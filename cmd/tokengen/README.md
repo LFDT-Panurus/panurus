@@ -49,7 +49,7 @@ tokengen gen fabtoken.v1 --auditors ./msp/auditor --issuers ./msp/issuer --outpu
 | `-s`, `--issuers` | Issuer MSP directories. The certificate is read from `signcerts/`. |
 | `-v`, `--version` | Override the protocol version in the public parameters. |
 | `-x`, `--extra` | Extra data as `key=path`. The file content is stored under `key`. |
-| `--x509-owner-roots` | Root CA certificates of x509 owners. Each value is a PEM file or a directory of single-certificate PEM files (for example `msp/cacerts`). Any other entry in the directory is an error. |
+| `--x509-owner-roots` | Root CA certificates of x509 owners. Each value is a PEM file or a directory of single-certificate PEM files (for example `msp/cacerts`). Any other entry in the directory is an error. Repeat the flag for more values; commas are not separators. |
 | `--x509-owner-intermediates` | Intermediate CA certificates of x509 owners. Same format (for example `msp/intermediatecerts`). Requires `--x509-owner-roots`. |
 
 With `--x509-owner-roots`, an x509 owner identity is trusted only if its certificate chains to one of the roots.

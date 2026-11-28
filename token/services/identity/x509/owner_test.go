@@ -179,6 +179,7 @@ func TestZeroValue_Unchanged(t *testing.T) {
 
 	m, err := (&AuditMatcherDeserializer{}).GetAuditInfoMatcher(t.Context(), nil, forgedInfo)
 	require.NoError(t, err)
+	assert.Equal(t, &AuditInfoMatcher{EnrollmentID: "victim"}, m)
 	require.NoError(t, m.Match(t.Context(), f.forged.PEM))
 
 	ai, err := (&AuditInfoDeserializer{}).DeserializeAuditInfo(t.Context(), f.forged.PEM, forgedInfo)

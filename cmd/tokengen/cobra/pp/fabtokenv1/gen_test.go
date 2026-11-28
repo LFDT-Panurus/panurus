@@ -27,8 +27,18 @@ func TestCmd(t *testing.T) {
 			f := cmd.Flags().Lookup(name)
 			require.NotNil(t, f, name)
 			assert.Empty(t, f.Shorthand, name)
-			assert.Equal(t, "stringSlice", f.Value.Type(), name)
+			assert.Equal(t, "stringArray", f.Value.Type(), name)
 		}
+	})
+
+	t.Run("x509_owner_flags_keep_commas", func(t *testing.T) {
+		defer func() { X509OwnerRoots, X509OwnerIntermediates = nil, nil }()
+		require.NoError(t, cmd.ParseFlags([]string{
+			"--x509-owner-roots", "/certs/org1,prod/ca.pem", "--x509-owner-roots", "/certs/org2",
+			"--x509-owner-intermediates", "/certs/a,b",
+		}))
+		assert.Equal(t, []string{"/certs/org1,prod/ca.pem", "/certs/org2"}, X509OwnerRoots)
+		assert.Equal(t, []string{"/certs/a,b"}, X509OwnerIntermediates)
 	})
 
 	t.Run("trailing_args", func(t *testing.T) {

@@ -52,8 +52,8 @@ func Cmd() *cobra.Command {
 	flags.StringSliceVarP(&Issuers, "issuers", "s", nil, "list of issuer MSP directories containing the corresponding issuer certificate")
 	flags.Uint32VarP(&Version, "version", "v", 0, "allows the caller of tokengen to override the version number put in the public params")
 	flags.StringArrayVarP(&Extras, "extra", "x", []string{}, "extra data in key=value format, where value is the path to a file containing the data to load and store in the key")
-	flags.StringSliceVar(&X509OwnerRoots, "x509-owner-roots", nil, "list of PEM files or directories of PEM files with the root CA certificates of x509 owners")
-	flags.StringSliceVar(&X509OwnerIntermediates, "x509-owner-intermediates", nil, "list of PEM files or directories of PEM files with the intermediate CA certificates of x509 owners")
+	flags.StringArrayVar(&X509OwnerRoots, "x509-owner-roots", nil, "PEM file or directory of PEM files with root CA certificates of x509 owners; repeat the flag for more values")
+	flags.StringArrayVar(&X509OwnerIntermediates, "x509-owner-intermediates", nil, "PEM file or directory of PEM files with intermediate CA certificates of x509 owners; repeat the flag for more values")
 
 	return cobraCommand
 }

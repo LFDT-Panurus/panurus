@@ -541,7 +541,7 @@ Commit-time validation is the same on upgraded and old nodes.
 *   be exactly one PEM `CERTIFICATE` block, with no headers and no bytes before or after it;
 *   carry an ECDSA public key;
 *   not be a CA;
-*   chain to a root by signature, through at most 8 intermediates, honouring `MaxPathLen`.
+*   chain to a root by signature, through at most 8 intermediates, honouring `MaxPathLen`. As in RFC 5280, self-issued CA certificates do not count towards `MaxPathLen`.
 
 The audit info must match the certificate: its EID must equal the CN-derived EID, and its revocation handle must equal the one derived from the certificate key.
 The same parse serves the chain check and the EID/RH derivation.

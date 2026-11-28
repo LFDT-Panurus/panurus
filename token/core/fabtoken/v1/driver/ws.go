@@ -32,7 +32,6 @@ type BaseWalletServiceFactory struct {
 }
 
 // newWalletService returns a new wallet service for the passed configuration and parameters.
-// newWalletService returns a new wallet service for the passed configuration and parameters.
 func (d BaseWalletServiceFactory) newWalletService(
 	tmsConfig core.Config,
 	binder identity.NetworkBinderService,
@@ -53,10 +52,12 @@ func (d BaseWalletServiceFactory) newWalletService(
 	if len(fabPP.X509OwnerRoots) == 0 {
 		logger.Warnf("public parameters carry no x509 owner roots: x509 owner identities are not checked against a CA, any node can claim any enrollment ID")
 	}
-	eidrh, err := NewEIDRHDeserializerWithPublicParams(fabPP)
+	// one checker for both deserializers, so CAs are parsed once and owners are cached once
+	checker, err := newOwnerChainChecker(fabPP)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to create enrollment ID deserializer")
+		return nil, errors.WithMessagef(err, "failed to create x509 owner checker")
 	}
+	eidrh := newEIDRHDeserializer(checker)
 
 	deserializerManager := deserializer.NewTypedSignerDeserializerMultiplex()
 	identityDB, err := storageProvider.IdentityStore(tmsID)
@@ -122,10 +123,7 @@ func (d BaseWalletServiceFactory) newWalletService(
 		return nil, errors.Wrapf(err, "failed to get identity storage provider")
 	}
 	signerRouter.SetConfIDResolver(walletDB)
-	deserializer, err := NewDeserializerWithPublicParams(fabPP)
-	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to create deserializer")
-	}
+	deserializer := newDeserializer(checker)
 	ws := wallet.NewService(
 		logger,
 		identityProvider,

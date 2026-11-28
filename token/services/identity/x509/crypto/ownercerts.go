@@ -163,19 +163,31 @@ func parseStrictPEMCertificate(raw []byte) (*x509.Certificate, error) {
 
 // chainsToRoot reports whether cert chains to one of roots via intermediates.
 // Only signatures, CA flags and MaxPathLen are checked; validity periods are not.
+// As in RFC 5280, self-issued CA certificates do not count towards MaxPathLen.
 func chainsToRoot(cert *x509.Certificate, intermediates, roots []*x509.Certificate) bool {
 	caBelow := 0
 	if cert.IsCA {
-		caBelow = 1
+		caBelow = pathLenCost(cert)
 	}
 
 	return walkChain(cert, caBelow, 0, intermediates, roots, map[chainState]struct{}{})
 }
 
-// chainState identifies a DFS node: a certificate reached after a given number of intermediates.
+// pathLenCost returns 0 for a self-issued CA certificate and 1 otherwise.
+func pathLenCost(ca *x509.Certificate) int {
+	if bytes.Equal(ca.RawSubject, ca.RawIssuer) {
+		return 0
+	}
+
+	return 1
+}
+
+// chainState identifies a DFS node: a certificate reached after a given number of intermediates,
+// with a given number of CA certificates counted towards MaxPathLen.
 type chainState struct {
-	cert  *x509.Certificate
-	depth int
+	cert    *x509.Certificate
+	depth   int
+	caBelow int
 }
 
 // walkChain is a depth-first search towards a root.
@@ -191,7 +203,8 @@ func walkChain(cert *x509.Certificate, caBelow, depth int, intermediates, roots 
 		return false
 	}
 	for _, ic := range intermediates {
-		s := chainState{cert: ic, depth: depth + 1}
+		next := caBelow + pathLenCost(ic)
+		s := chainState{cert: ic, depth: depth + 1, caBelow: next}
 		if _, ok := visited[s]; ok {
 			continue
 		}
@@ -199,7 +212,7 @@ func walkChain(cert *x509.Certificate, caBelow, depth int, intermediates, roots 
 			continue
 		}
 		visited[s] = struct{}{}
-		if walkChain(ic, caBelow+1, depth+1, intermediates, roots, visited) {
+		if walkChain(ic, next, depth+1, intermediates, roots, visited) {
 			return true
 		}
 	}

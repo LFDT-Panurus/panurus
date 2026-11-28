@@ -302,6 +302,26 @@ func TestOwnerCAs_VerifyOwner(t *testing.T) {
 	}
 }
 
+// TestOwnerCAs_SelfIssuedPathLen checks that self-issued CA certificates (key rollover) do not count towards MaxPathLen.
+func TestOwnerCAs_SelfIssuedPathLen(t *testing.T) {
+	pathLenZero := NewTestCATemplate("pathlen-zero")
+	pathLenZero.MaxPathLenZero = true
+	root := NewTestCertificate(t, pathLenZero, nil)
+	// rollover has the subject of root and a new key: it is self-issued.
+	rollover := NewTestCertificate(t, NewTestCATemplate("pathlen-zero"), root)
+	other := NewTestCertificate(t, NewTestCATemplate("other"), rollover)
+
+	cas, err := NewOwnerCAs(pems(root), pems(rollover))
+	require.NoError(t, err)
+	require.NoError(t, cas.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), rollover).Cert))
+
+	// other is not self-issued: it counts and exceeds the path length of root.
+	_, err = NewOwnerCAs(pems(root), pems(rollover, other))
+	require.Error(t, err)
+	cas = &OwnerCAs{roots: []*x509.Certificate{root.Cert}, intermediates: []*x509.Certificate{rollover.Cert, other.Cert}}
+	require.ErrorContains(t, cas.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), other).Cert), "does not chain")
+}
+
 // TestOwnerCAs_VerifyOwner_Loop checks that a cross-signed loop of intermediates terminates.
 func TestOwnerCAs_VerifyOwner_Loop(t *testing.T) {
 	keyA := NewTestCertificate(t, NewTestCATemplate("a"), nil)

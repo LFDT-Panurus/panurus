@@ -37,6 +37,10 @@ func (a *AuditMatcherDeserializer) GetAuditInfoMatcher(ctx context.Context, owne
 		return nil, errors.Wrapf(err, "failed to unmarshal")
 	}
 
+	if a.Checker == nil {
+		return &AuditInfoMatcher{EnrollmentID: ai.EID}, nil
+	}
+
 	return &AuditInfoMatcher{EnrollmentID: ai.EID, revocationHandle: string(ai.RH), checker: a.Checker}, nil
 }
 

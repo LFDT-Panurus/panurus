@@ -20,6 +20,7 @@ import (
 
 	idx509 "github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -54,7 +55,8 @@ func setupOwnerCA(dir, cn string) error {
 	if err != nil {
 		return errors.Wrap(err, "failed to create temporary owner CA dir")
 	}
-	defer func() { _ = os.RemoveAll(tmp) }()
+	// after a successful rename tmp no longer exists; a leftover tmp dir is harmless
+	defer utils.IgnoreErrorWithOneArg(os.RemoveAll, tmp)
 	if err := writeOwnerCA(tmp, cn); err != nil {
 		return err
 	}
