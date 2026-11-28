@@ -190,6 +190,11 @@ func ReceiveAnyTypedWithMetrics(s *session.S, d time.Duration, m *EnvelopeMetric
 	if err != nil {
 		return nil, err
 	}
+	if len(raw) == 0 {
+		info := s.Info()
+
+		return nil, errors.Errorf("received empty message, session closed [%s:%v]", info.ID, info.Closed)
+	}
 
 	env, err := UnwrapEnvelope(raw, "")
 	if err != nil {

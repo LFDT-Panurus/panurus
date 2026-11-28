@@ -507,6 +507,17 @@ func TestReceiveAnyTypedWithMetrics_Timeout(t *testing.T) {
 	require.ErrorIs(t, err, utilsession.ErrTimeout)
 }
 
+// An empty message means the session closed: report that, not an invalid envelope.
+func TestReceiveAnyTypedWithMetrics_EmptyMessageIsSessionClosed(t *testing.T) {
+	m, received, errs := newCountingMetrics()
+
+	_, err := jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, []byte{}), time.Second, m)
+	require.ErrorContains(t, err, "session closed")
+	require.NotErrorIs(t, err, jsession.ErrInvalidEnvelope)
+	assert.InDelta(t, 0, *received, 0)
+	assert.InDelta(t, 0, *errs, 0)
+}
+
 func TestTypedSession_ReceiveAnyTyped(t *testing.T) {
 	raw, err := json.Marshal(jsession.Envelope{Version: jsession.CurrentVersion, Type: testTypeC, Body: json.RawMessage(`{}`)})
 	require.NoError(t, err)
@@ -518,7 +529,8 @@ func TestTypedSession_ReceiveAnyTyped(t *testing.T) {
 }
 
 // FuzzReceiveAnyTypedWithMetrics feeds untrusted bytes to the any-type receive: it must not
-// panic, must return only well-formed envelopes, and must record exactly one metric.
+// panic, must return only well-formed envelopes, and must record exactly one metric for a
+// non-empty message. An empty message is a closed session and records none.
 func FuzzReceiveAnyTypedWithMetrics(f *testing.F) {
 	valid, err := json.Marshal(jsession.Envelope{Version: jsession.CurrentVersion, Type: testTypeA, Body: json.RawMessage(`{"k":"v"}`)})
 	require.NoError(f, err)
@@ -538,6 +550,13 @@ func FuzzReceiveAnyTypedWithMetrics(f *testing.F) {
 		env, err := jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, raw), time.Second, m)
 		if err != nil {
 			require.Nil(t, env)
+			if len(raw) == 0 {
+				require.ErrorContains(t, err, "session closed")
+				require.InDelta(t, 0, *errs, 0)
+				require.InDelta(t, 0, *received, 0)
+
+				return
+			}
 			require.InDelta(t, 1, *errs, 0)
 			require.InDelta(t, 0, *received, 0)
 

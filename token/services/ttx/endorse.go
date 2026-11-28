@@ -20,6 +20,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
+	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
@@ -34,8 +35,11 @@ type EndorseView struct {
 	// set when signature collection consumed the distribution message; receiveTransaction
 	// takes it from here rather than reading the session again
 	pendingMessage *jsession.Envelope
-	// receiveBudget bounds the whole signature collection; zero means DefaultReceiveTransactionTimeout
+	// receiveBudget bounds signature collection and distribution together; zero means
+	// DefaultReceiveTransactionTimeout
 	receiveBudget time.Duration
+	// deadline is set from receiveBudget when signature collection starts
+	deadline time.Time
 }
 
 // NewEndorseView returns an instance of the EndorseView embedding the passed transaction.
@@ -122,14 +126,14 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	for _, signerIdentity := range requiredSigners {
 		pending[signerIdentity.UniqueID()]++
 	}
-	// one deadline for the whole collection, so N requests cannot take N budgets
+	// one deadline for collection and distribution, so N requests cannot take N budgets
 	budget := s.receiveBudget
 	if budget == 0 {
 		budget = DefaultReceiveTransactionTimeout
 	}
-	deadline := time.Now().Add(budget)
+	s.deadline = time.Now().Add(budget)
 	for i := range requiredSigners {
-		more, err := s.handleSignatureRequestFor(context, typedSession, i, pending, deadline, tokenRequestToSign)
+		more, err := s.handleSignatureRequestFor(context, typedSession, i, pending, tokenRequestToSign)
 		if err != nil {
 			return err
 		}
@@ -142,7 +146,7 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 }
 
 // handleSignatureRequestFor answers one signature request, reporting whether more may follow.
-func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSession *jsession.TypedSession, i int, pending map[string]int, deadline time.Time, tokenRequestToSign []byte) (bool, error) {
+func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSession *jsession.TypedSession, i int, pending map[string]int, tokenRequestToSign []byte) (bool, error) {
 	signatureRequest := &SignatureRequest{}
 
 	if i == 0 && s.tx.FromSignatureRequest != nil {
@@ -152,7 +156,7 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 		// The remaining collection budget, not a shorter per-request deadline: the initiator
 		// may send fewer requests (WithPolicySigners), making this the receive that takes
 		// the distributed transaction.
-		env, err := typedSession.ReceiveAnyTyped(time.Until(deadline))
+		env, err := s.receiveEnvelope(typedSession)
 		if err != nil {
 			return false, errors.Wrap(err, "failed reading signature request")
 		}
@@ -224,12 +228,25 @@ func (s *EndorseView) receiveTransaction(context view.Context) ([]byte, error) {
 }
 
 // nextTransaction returns the distributed transaction, reusing a pendingMessage if set.
+// It reads under the collection deadline and accepts only transaction envelopes.
 func (s *EndorseView) nextTransaction(context view.Context) (*Transaction, error) {
 	env := s.pendingMessage
-	if env == nil {
-		return ReceiveTransaction(context)
-	}
 	s.pendingMessage = nil
+	if env == nil {
+		var err error
+		env, err = s.receiveEnvelope(jsession.NewTypedSessionFromContext(context))
+		if err != nil {
+			return nil, err
+		}
+	}
+	switch env.Type {
+	case TypeTransaction, TypeTransactionResponse:
+	case TypeSignatureRequest:
+		// the initiator asked for more signatures than this node derived
+		return nil, errors.Wrapf(ErrSignerIdentityMismatch, "unexpected signature request, no required signer outstanding")
+	default:
+		return nil, errors.Join(errors.Errorf("unexpected message type [%s]", env.Type), jsession.ErrTypeMismatch)
+	}
 
 	tx, err := transactionFromEnvelope(context, env)
 	if err != nil {
@@ -240,6 +257,24 @@ func (s *EndorseView) nextTransaction(context view.Context) (*Transaction, error
 	}
 
 	return tx, nil
+}
+
+// receiveEnvelope reads the next envelope with the time left before s.deadline.
+func (s *EndorseView) receiveEnvelope(typedSession *jsession.TypedSession) (*jsession.Envelope, error) {
+	remaining := time.Until(s.deadline)
+	if remaining <= 0 {
+		return nil, errors.Join(utilsession.ErrTimeout, ErrTimeout)
+	}
+	env, err := typedSession.ReceiveAnyTyped(remaining)
+	if err != nil {
+		if errors.Is(err, utilsession.ErrTimeout) {
+			return nil, errors.Join(err, ErrTimeout)
+		}
+
+		return nil, err
+	}
+
+	return env, nil
 }
 
 func validateEndorsedTransaction(expected, received *Transaction) error {

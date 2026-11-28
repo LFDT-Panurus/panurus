@@ -614,9 +614,11 @@ signature verification around it fall outside that window.
 
 The responder reads signature requests under this same budget: that receive may be the one
 that takes the distributed transaction, so it cannot carry a shorter deadline. The budget is
-one deadline for the whole collection, not one per request, so N requests cannot extend the
-wait to N budgets. Only a transaction envelope ends collection early; any other type fails
-with `ErrHandlingSignatureRequests`.
+one deadline for the whole collection and the distributed transaction, not one per receive,
+so N requests cannot extend the wait to N budgets. A timeout matches `ttx.ErrTimeout`. Only a
+transaction envelope ends collection early; any other type fails with
+`ErrHandlingSignatureRequests`. A signature request after all derived signers have been
+answered fails with `ErrSignerIdentityMismatch`.
 
 | Leg | Constant | Value |
 |---|---|---|

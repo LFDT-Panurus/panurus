@@ -568,8 +568,9 @@ func TestEndorseView_SignatureCollectionSharesOneDeadline(t *testing.T) {
 		ExtraTransferSender: token.Identity("a_sender"),
 		QueueNothing:        true,
 	})
-	const budget = time.Second
-	gap := 600 * time.Millisecond
+	// wide margins: the first request lands 1s before the deadline, the second 1s after
+	const budget = 3 * time.Second
+	gap := 2 * time.Second
 	msgs := [][]byte{
 		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: token.Identity("an_issuer")}),
 		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: token.Identity("a_sender")}),
@@ -592,6 +593,7 @@ func TestEndorseView_SignatureCollectionSharesOneDeadline(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, ttx.ErrHandlingSignatureRequests)
 	require.ErrorIs(t, err, utilsession.ErrTimeout)
+	require.ErrorIs(t, err, ttx.ErrTimeout)
 	// only the first request was answered
 	assert.Equal(t, 1, testCtx.session.SendCallCount())
 }
@@ -621,4 +623,50 @@ func TestEndorseView_MismatchReportsOutstandingCount(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, ttx.ErrSignerIdentityMismatch)
 	assert.Contains(t, err.Error(), "[1] still pending")
+}
+
+// The wait for distribution uses the time left on the collection deadline, not a fresh budget.
+func TestEndorseView_DistributionSharesCollectionDeadline(t *testing.T) {
+	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{SigRequestOnly: true})
+
+	v := ttx.NewEndorseView(testCtx.tx)
+	ttx.SetEndorseViewReceiveBudget(v, 500*time.Millisecond)
+	done := make(chan error, 1)
+	go func() { _, err := v.Call(testCtx.ctx); done <- err }()
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, ttx.ErrTimeout)
+		require.ErrorIs(t, err, utilsession.ErrTimeout)
+		assert.Contains(t, err.Error(), "failed receiving transaction")
+	case <-time.After(20 * time.Second):
+		t.Fatal("distribution receive did not honour the collection deadline")
+	}
+	assert.Equal(t, 1, testCtx.session.SendCallCount(), "only the token signature is sent")
+}
+
+// A signature request beyond the derived signers is rejected, not taken for the distributed transaction.
+func TestEndorseView_ExtraSignatureRequestRejected(t *testing.T) {
+	issuer := token.Identity("an_issuer")
+	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
+		IssuerIdentity:    issuer,
+		SignatureRequests: []token.Identity{issuer, issuer},
+	})
+
+	_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+	require.ErrorIs(t, err, ttx.ErrSignerIdentityMismatch)
+	assert.Equal(t, 1, testCtx.session.SendCallCount(), "no ack for the extra request")
+}
+
+// An expired deadline times out even when a request is already queued.
+func TestEndorseView_ExpiredDeadlineTimesOut(t *testing.T) {
+	for range 50 {
+		testCtx := newTestEndorseViewContext(t, nil)
+		v := ttx.NewEndorseView(testCtx.tx)
+		ttx.SetEndorseViewReceiveBudget(v, time.Nanosecond)
+
+		_, err := v.Call(testCtx.ctx)
+		require.ErrorIs(t, err, ttx.ErrTimeout)
+		require.Equal(t, 0, testCtx.session.SendCallCount())
+	}
 }
