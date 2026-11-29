@@ -443,3 +443,13 @@ func TestLoadCertificates(t *testing.T) {
 		assert.Contains(t, err.Error(), "extra content")
 	})
 }
+
+func TestCanonicalCertificatePEM(t *testing.T) {
+	_, err := canonicalCertificatePEM([]byte("not pem"))
+	require.EqualError(t, err, "no PEM block found")
+
+	raw := append([]byte("header\n"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte{1, 2}})...)
+	got, err := canonicalCertificatePEM(raw)
+	require.NoError(t, err)
+	assert.Equal(t, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte{1, 2}}), got)
+}

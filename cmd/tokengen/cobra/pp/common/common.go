@@ -154,7 +154,11 @@ func LoadCertificates(paths []string) ([][]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			certs = append(certs, canonicalCertificatePEM(content))
+			cert, err := canonicalCertificatePEM(content)
+			if err != nil {
+				return nil, errors.WithMessagef(err, "invalid certificate in %s", path)
+			}
+			certs = append(certs, cert)
 
 			continue
 		}
@@ -170,19 +174,25 @@ func LoadCertificates(paths []string) ([][]byte, error) {
 			if err != nil {
 				return nil, errors.WithMessagef(err, "failed to load certificates from %s", path)
 			}
-			certs = append(certs, canonicalCertificatePEM(content))
+			cert, err := canonicalCertificatePEM(content)
+			if err != nil {
+				return nil, errors.WithMessagef(err, "invalid certificate in %s", filepath.Join(path, e.Name()))
+			}
+			certs = append(certs, cert)
 		}
 	}
 
 	return certs, nil
 }
 
-// canonicalCertificatePEM re-encodes a PEM certificate checked by ReadSingleCertificateFromFile
-// as a plain PEM block.
-func canonicalCertificatePEM(raw []byte) []byte {
+// canonicalCertificatePEM re-encodes the first PEM block of raw as a plain PEM certificate block.
+func canonicalCertificatePEM(raw []byte) ([]byte, error) {
 	b, _ := pem.Decode(raw)
+	if b == nil {
+		return nil, errors.New("no PEM block found")
+	}
 
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes})
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes}), nil
 }
 
 // LoadExtras parses strings in the format "key=file_path" and returns a map

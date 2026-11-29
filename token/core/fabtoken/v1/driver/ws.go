@@ -138,8 +138,8 @@ func (d BaseWalletServiceFactory) newWalletService(
 // warnUntrustedOwners logs a warning for each local owner identity that fails the x509 owner checks of eidrh.
 // It covers the identities present when the wallet service is built.
 // ownerRootsWarningRole covers the identities registered later.
-// The check runs before SignerRouter.SetConfIDResolver: the resolver serves signer lookups only,
-// and IdentityInfo.Get only stores and binds the identity descriptor, as the wallet registry does on first use.
+// The check runs before SignerRouter.SetConfIDResolver: the resolver serves signer lookups only.
+// x509 owners are not anonymous, so IdentityInfo.Get returns the identity cached at load: no storage write, no bind.
 func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *EIDRHDeserializer) {
 	ids, err := owners.IdentityIDs()
 	if err != nil {
@@ -181,7 +181,8 @@ type ownerRootsWarningRole struct {
 }
 
 // RegisterIdentity registers the identity with the wrapped role.
-// Then it checks the owner identities that the registration added.
+// Then it checks the owner identities that the registration added, and config.ID if listed.
+// config.ID covers an identity registered again under an existing ID.
 // A failed check only logs a warning. Use of the identity fails later with identity.ErrUntrustedIdentity.
 func (r *ownerRootsWarningRole) RegisterIdentity(ctx context.Context, config idriver.IdentityConfiguration) error {
 	before, listErr := r.IdentityIDs()
@@ -203,13 +204,13 @@ func (r *ownerRootsWarningRole) RegisterIdentity(ctx context.Context, config idr
 	for _, id := range before {
 		known[id] = struct{}{}
 	}
-	added := make([]string, 0, len(after))
+	ids := make([]string, 0, len(after))
 	for _, id := range after {
-		if _, ok := known[id]; !ok {
-			added = append(added, id)
+		if _, ok := known[id]; !ok || id == config.ID {
+			ids = append(ids, id)
 		}
 	}
-	warnUntrustedOwnerIDs(ctx, r.logger, r.Role, r.eidrh, added)
+	warnUntrustedOwnerIDs(ctx, r.logger, r.Role, r.eidrh, ids)
 
 	return nil
 }

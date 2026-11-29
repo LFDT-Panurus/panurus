@@ -110,6 +110,9 @@ func loadOwnerCA(dir string) (*ownerCA, error) {
 		return nil, errors.WithMessagef(err, "invalid owner CA certificate in [%s]", dir)
 	}
 	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		return nil, errors.Errorf("no PEM block in owner CA certificate in [%s]", dir)
+	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to parse owner CA certificate")

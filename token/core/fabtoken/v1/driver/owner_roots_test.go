@@ -159,6 +159,24 @@ func TestOwnerRoots_ForgedOwnerMalformedAuditInfo(t *testing.T) {
 	}
 }
 
+// TestOwnerRoots_CompositeUnresolvableMemberFirst checks that a composite owner whose first member is
+// unresolvable and whose second member is forged is unresolvable: it never resolves to the forged enrollment ID.
+func TestOwnerRoots_CompositeUnresolvableMemberFirst(t *testing.T) {
+	f := newOwnerRootsFixture(t)
+	des, eidrh := f.deserializers(t, f.pp)
+	ctx := t.Context()
+
+	id, err := multisig.WrapIdentities(f.legit.id, f.forged.id)
+	require.NoError(t, err)
+	info, err := multisig.WrapAuditInfo([][]byte{[]byte("garbage"), f.forged.info})
+	require.NoError(t, err)
+
+	eid, err := eidrh.GetEnrollmentID(ctx, id, info)
+	require.ErrorIs(t, err, identity.ErrUnresolvableIdentity)
+	assert.Empty(t, eid)
+	require.Error(t, des.MatchIdentity(ctx, id, info))
+}
+
 func TestOwnerRoots_Accepted(t *testing.T) {
 	f := newOwnerRootsFixture(t)
 	des, eidrh := f.deserializers(t, f.pp)

@@ -126,6 +126,16 @@ func TestOwnerRootsWarningRole(t *testing.T) {
 	assert.Contains(t, logger.warnings[0], "local owner identity [new] fails the x509 owner checks")
 	assert.Equal(t, 1, role.GetIdentityInfoCallCount())
 
+	// an identity registered again under an existing ID is checked
+	role = newRole()
+	role.IdentityIDsReturns([]string{"old", "new"}, nil)
+	logger = &warnLogger{}
+	wrapped = &ownerRootsWarningRole{Role: role, logger: logger, eidrh: eidrh}
+	require.NoError(t, wrapped.RegisterIdentity(t.Context(), cfg))
+	require.Len(t, logger.warnings, 1)
+	assert.Contains(t, logger.warnings[0], "local owner identity [new] fails the x509 owner checks")
+	assert.Equal(t, 1, role.GetIdentityInfoCallCount())
+
 	// a failed registration is returned and checks nothing
 	role = newRole()
 	role.RegisterIdentityReturns(errors.New("boom"))

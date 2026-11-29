@@ -582,6 +582,8 @@ Two cases are not exempt:
 **Failure mode.** A failed check fails closed with `identity.ErrUntrustedIdentity`.
 The EIDRH layer does not join it with `identity.ErrUnresolvableIdentity`.
 So the auditor fails the audit instead of leaving the input unattributed.
+Composite owners resolve their members in order and stop at the first error.
+If an earlier member is unresolvable, the owner is unresolvable and stays unattributed. It never resolves to the enrollment ID of an untrusted member.
 The circuit breaker does not count `ErrUntrustedIdentity` as a failure, so forged input cannot trip it.
 When roots are set, the driver also logs a warning for each local owner identity that fails the checks.
 It checks the owner identities present when it builds the wallet service, and each owner identity registered later with `RegisterIdentity`.
