@@ -425,7 +425,7 @@ func BenchmarkRoundTrip(b *testing.B) {
 	}
 }
 
-// --- ReceiveAnyTyped ---
+// --- ReceiveOneOfTyped ---
 
 type countingCounter struct{ n *float64 }
 
@@ -462,13 +462,13 @@ func newSessionWith(t *testing.T, raw []byte) *utilsession.S {
 	return utilsession.New(mockSession, t.Context(), jsession.JSONMarshaller{})
 }
 
-func TestReceiveAnyTypedWithMetrics_AcceptsAnyType(t *testing.T) {
+func TestReceiveOneOfTypedWithMetrics_AcceptsAllowedTypes(t *testing.T) {
 	for _, typ := range []string{testTypeA, testTypeB} {
 		raw, err := json.Marshal(jsession.Envelope{Version: jsession.CurrentVersion, Type: typ, Body: json.RawMessage(`{"k":1}`)})
 		require.NoError(t, err)
 		m, received, errs := newCountingMetrics()
 
-		env, err := jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, raw), time.Second, m)
+		env, err := jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, raw), time.Second, m, testTypeA, testTypeB)
 		require.NoError(t, err)
 		assert.Equal(t, typ, env.Type)
 		assert.JSONEq(t, `{"k":1}`, string(env.Body))
@@ -477,7 +477,26 @@ func TestReceiveAnyTypedWithMetrics_AcceptsAnyType(t *testing.T) {
 	}
 }
 
-func TestReceiveAnyTypedWithMetrics_RejectsInvalidEnvelope(t *testing.T) {
+// A type outside the allowed set is rejected and counted as an error, never as a
+// type-labelled receive, so a peer cannot create metric series.
+func TestReceiveOneOfTypedWithMetrics_RejectsOtherType(t *testing.T) {
+	raw, err := json.Marshal(jsession.Envelope{Version: jsession.CurrentVersion, Type: "peer-chosen", Body: json.RawMessage(`{}`)})
+	require.NoError(t, err)
+	m, received, errs := newCountingMetrics()
+
+	env, err := jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, raw), time.Second, m, testTypeA, testTypeB)
+	require.ErrorIs(t, err, jsession.ErrTypeMismatch)
+	assert.Nil(t, env)
+	assert.InDelta(t, 0, *received, 0)
+	assert.InDelta(t, 1, *errs, 0)
+}
+
+func TestReceiveOneOfTypedWithMetrics_NoAllowedTypes(t *testing.T) {
+	_, err := jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, nil), time.Second, nil)
+	require.ErrorContains(t, err, "no allowed message types")
+}
+
+func TestReceiveOneOfTypedWithMetrics_RejectsInvalidEnvelope(t *testing.T) {
 	cases := map[string]struct {
 		env    jsession.Envelope
 		target error
@@ -491,7 +510,7 @@ func TestReceiveAnyTypedWithMetrics_RejectsInvalidEnvelope(t *testing.T) {
 			require.NoError(t, err)
 			m, received, errs := newCountingMetrics()
 
-			_, err = jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, raw), time.Second, m)
+			_, err = jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, raw), time.Second, m, testTypeA)
 			require.Error(t, err)
 			if tc.target != nil {
 				require.ErrorIs(t, err, tc.target)
@@ -502,36 +521,36 @@ func TestReceiveAnyTypedWithMetrics_RejectsInvalidEnvelope(t *testing.T) {
 	}
 }
 
-func TestReceiveAnyTypedWithMetrics_Timeout(t *testing.T) {
-	_, err := jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, nil), time.Millisecond, nil)
+func TestReceiveOneOfTypedWithMetrics_Timeout(t *testing.T) {
+	_, err := jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, nil), time.Millisecond, nil, testTypeA)
 	require.ErrorIs(t, err, utilsession.ErrTimeout)
 }
 
 // An empty message means the session closed: report that, not an invalid envelope.
-func TestReceiveAnyTypedWithMetrics_EmptyMessageIsSessionClosed(t *testing.T) {
+func TestReceiveOneOfTypedWithMetrics_EmptyMessageIsSessionClosed(t *testing.T) {
 	m, received, errs := newCountingMetrics()
 
-	_, err := jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, []byte{}), time.Second, m)
+	_, err := jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, []byte{}), time.Second, m, testTypeA)
 	require.ErrorContains(t, err, "session closed")
 	require.NotErrorIs(t, err, jsession.ErrInvalidEnvelope)
 	assert.InDelta(t, 0, *received, 0)
 	assert.InDelta(t, 0, *errs, 0)
 }
 
-func TestTypedSession_ReceiveAnyTyped(t *testing.T) {
+func TestTypedSession_ReceiveOneOfTyped(t *testing.T) {
 	raw, err := json.Marshal(jsession.Envelope{Version: jsession.CurrentVersion, Type: testTypeC, Body: json.RawMessage(`{}`)})
 	require.NoError(t, err)
 	ts := &jsession.TypedSession{S: newSessionWith(t, raw)}
 
-	env, err := ts.ReceiveAnyTyped(time.Second)
+	env, err := ts.ReceiveOneOfTyped(time.Second, testTypeA, testTypeC)
 	require.NoError(t, err)
 	assert.Equal(t, testTypeC, env.Type)
 }
 
-// FuzzReceiveAnyTypedWithMetrics feeds untrusted bytes to the any-type receive: it must not
-// panic, must return only well-formed envelopes, and must record exactly one metric for a
-// non-empty message. An empty message is a closed session and records none.
-func FuzzReceiveAnyTypedWithMetrics(f *testing.F) {
+// FuzzReceiveOneOfTypedWithMetrics feeds untrusted bytes to the one-of-types receive: it must
+// not panic, must return only well-formed envelopes of an allowed type, and must record exactly
+// one metric for a non-empty message. An empty message is a closed session and records none.
+func FuzzReceiveOneOfTypedWithMetrics(f *testing.F) {
 	valid, err := json.Marshal(jsession.Envelope{Version: jsession.CurrentVersion, Type: testTypeA, Body: json.RawMessage(`{"k":"v"}`)})
 	require.NoError(f, err)
 	f.Add(valid)
@@ -541,13 +560,14 @@ func FuzzReceiveAnyTypedWithMetrics(f *testing.F) {
 	f.Add([]byte(`{"v":1,"t":"","b":{}}`))
 	f.Add([]byte(`{"t":"x","b":{}}`))
 	f.Add([]byte(`null`))
+	f.Add([]byte(`{"v":1,"t":"not-allowed","b":{}}`))
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		if raw == nil {
 			raw = []byte{} // nil would queue no message
 		}
 		m, received, errs := newCountingMetrics()
-		env, err := jsession.ReceiveAnyTypedWithMetrics(newSessionWith(t, raw), time.Second, m)
+		env, err := jsession.ReceiveOneOfTypedWithMetrics(newSessionWith(t, raw), time.Second, m, testTypeA, testTypeB)
 		if err != nil {
 			require.Nil(t, env)
 			if len(raw) == 0 {
@@ -563,7 +583,7 @@ func FuzzReceiveAnyTypedWithMetrics(f *testing.F) {
 			return
 		}
 		require.Equal(t, jsession.CurrentVersion, env.Version)
-		require.NotEmpty(t, env.Type)
+		require.Contains(t, []string{testTypeA, testTypeB}, env.Type)
 		require.InDelta(t, 1, *received, 0)
 		require.InDelta(t, 0, *errs, 0)
 	})

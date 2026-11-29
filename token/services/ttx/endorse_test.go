@@ -678,21 +678,68 @@ func TestEndorseView_ConfiguredIdentityDepth(t *testing.T) {
 	})
 }
 
-// A node without a resource limits provider fails signature collection.
+// A node without a resource limits provider expands required signers under the default limits.
 func TestEndorseView_MissingResourceLimitsProvider(t *testing.T) {
-	testCtx := newTestEndorseViewContext(t, nil)
-	base := testCtx.ctx.GetServiceStub
-	testCtx.ctx.GetServiceStub = func(v any) (any, error) {
-		if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*driver.ResourceLimitsProvider]() {
-			return nil, errors.New("not registered")
-		}
+	withoutProvider := func(testCtx *TestEndorseViewContext) {
+		base := testCtx.ctx.GetServiceStub
+		testCtx.ctx.GetServiceStub = func(v any) (any, error) {
+			if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*driver.ResourceLimitsProvider]() {
+				return nil, errors.New("not registered")
+			}
 
-		return base(v)
+			return base(v)
+		}
 	}
 
-	_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
-	require.ErrorIs(t, err, ttx.ErrHandlingSignatureRequests)
-	assert.Contains(t, err.Error(), "failed getting resource limits provider")
+	t.Run("plain signer is endorsed", func(t *testing.T) {
+		testCtx := newTestEndorseViewContext(t, nil)
+		withoutProvider(testCtx)
+		_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+		require.NoError(t, err)
+	})
+	t.Run("default depth still applies", func(t *testing.T) {
+		leaf := token.Identity("an_issuer")
+		testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
+			RequestIssuer:     nestedMultisig(t, leaf, driver.DefaultResourceLimits().MaxIdentityDepth+1),
+			SignatureRequests: []token.Identity{leaf},
+		})
+		withoutProvider(testCtx)
+		_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+		require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
+	})
+}
+
+// The responder rejects a composite signer with more components than the configured bound,
+// before signing anything.
+func TestEndorseView_ConfiguredIdentityComponents(t *testing.T) {
+	leaf := token.Identity("an_issuer")
+	ms, err := multisig.WrapIdentities(leaf, token.Identity("bob"), token.Identity("carol"))
+	require.NoError(t, err)
+	limits := driver.DefaultResourceLimits()
+	limits.MaxIdentityComponents = 2
+
+	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
+		RequestIssuer:     ms,
+		SignatureRequests: []token.Identity{leaf},
+		Limits:            &limits,
+	})
+	_, err = ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
+	assert.Equal(t, 0, testCtx.session.SendCallCount())
+}
+
+// A received request for a signer this node did not derive fails at once, instead of
+// waiting for a transaction the initiator never sends.
+func TestEndorseView_ReceivedRequestForNoRequiredSigner(t *testing.T) {
+	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{QueueNothing: true})
+	testCtx.tokenIP.IsMeReturns(false, nil)
+	testCtx.tx.FromSignatureRequest = &ttx.SignatureRequest{Signer: token.Identity("an_issuer")}
+
+	v := ttx.NewEndorseView(testCtx.tx)
+	ttx.SetEndorseViewReceiveBudget(v, 5*time.Second)
+	_, err := v.Call(testCtx.ctx)
+	require.ErrorIs(t, err, ttx.ErrSignerIdentityMismatch)
+	require.NotErrorIs(t, err, ttx.ErrTimeout)
 	assert.Equal(t, 0, testCtx.session.SendCallCount())
 }
 

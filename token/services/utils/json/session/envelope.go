@@ -183,9 +183,13 @@ func ReceiveTypedWithTimeoutAndMetrics(s *session.S, expectedType string, dst an
 	return json.Unmarshal(env.Body, dst)
 }
 
-// ReceiveAnyTypedWithMetrics receives an envelope of any type, validating the version but not
-// the type, and records metrics. The caller dispatches on the returned envelope's Type.
-func ReceiveAnyTypedWithMetrics(s *session.S, d time.Duration, m *EnvelopeMetrics) (*Envelope, error) {
+// ReceiveOneOfTypedWithMetrics receives an envelope whose type is one of allowed, and records
+// metrics. Other types fail with ErrTypeMismatch before any type-labelled metric is recorded,
+// so a peer cannot grow the metric label set. The caller dispatches on the returned envelope's Type.
+func ReceiveOneOfTypedWithMetrics(s *session.S, d time.Duration, m *EnvelopeMetrics, allowed ...string) (*Envelope, error) {
+	if len(allowed) == 0 {
+		return nil, errors.New("no allowed message types")
+	}
 	raw, err := s.ReceiveRawWithTimeout(d)
 	if err != nil {
 		return nil, err
@@ -201,6 +205,11 @@ func ReceiveAnyTypedWithMetrics(s *session.S, d time.Duration, m *EnvelopeMetric
 		m.observeError(classifyError(err))
 
 		return nil, err
+	}
+	if !slices.Contains(allowed, env.Type) {
+		m.observeError(classifyError(ErrTypeMismatch))
+
+		return nil, errors.Join(errors.Errorf("expected one of %v, got %q", allowed, env.Type), ErrTypeMismatch)
 	}
 	m.observeReceive(env)
 
@@ -272,10 +281,10 @@ func (t *TypedSession) ReceiveTypedWithTimeout(expectedType string, dst any, d t
 	return ReceiveTypedWithTimeoutAndMetrics(t.S, expectedType, dst, d, t.metrics)
 }
 
-// ReceiveAnyTyped receives an envelope of any type, recording metrics. The caller dispatches
-// on the returned envelope's Type.
-func (t *TypedSession) ReceiveAnyTyped(d time.Duration) (*Envelope, error) {
-	return ReceiveAnyTypedWithMetrics(t.S, d, t.metrics)
+// ReceiveOneOfTyped receives an envelope whose type is one of allowed, recording metrics.
+// The caller dispatches on the returned envelope's Type.
+func (t *TypedSession) ReceiveOneOfTyped(d time.Duration, allowed ...string) (*Envelope, error) {
+	return ReceiveOneOfTypedWithMetrics(t.S, d, t.metrics, allowed...)
 }
 
 func classifyError(err error) string {

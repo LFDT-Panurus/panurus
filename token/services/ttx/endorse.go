@@ -132,6 +132,11 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	for _, signerIdentity := range requiredSigners {
 		pending[signerIdentity.UniqueID()]++
 	}
+	// a request already received for a signer this node did not derive would otherwise go
+	// unanswered while both sides wait out their timeouts
+	if req := s.tx.FromSignatureRequest; req != nil && pending[req.Signer.UniqueID()] <= 0 {
+		return errors.Wrapf(ErrSignerIdentityMismatch, "signature request's signer [%s] is not a required signer of this node", req.Signer)
+	}
 	// one deadline for collection and distribution, so N requests cannot take N budgets
 	budget := s.receiveBudget
 	if budget == 0 {
@@ -271,7 +276,7 @@ func (s *EndorseView) receiveEnvelope(typedSession *jsession.TypedSession) (*jse
 	if remaining <= 0 {
 		return nil, errors.Join(utilsession.ErrTimeout, ErrTimeout)
 	}
-	env, err := typedSession.ReceiveAnyTyped(remaining)
+	env, err := typedSession.ReceiveOneOfTyped(remaining, TypeSignatureRequest, TypeTransaction, TypeTransactionResponse)
 	if err != nil {
 		if errors.Is(err, utilsession.ErrTimeout) {
 			return nil, errors.Join(err, ErrTimeout)
@@ -367,11 +372,15 @@ func (s *EndorseView) ack(context view.Context, msg []byte) error {
 }
 
 // withIdentityNestingLimits returns ctx carrying the node's configured bounds on composite
-// identity nesting, so signer expansion matches what the validator accepts.
+// identity nesting, so signer expansion matches what the validator accepts. A node without a
+// ResourceLimitsProvider gets the defaults, as unseeded identity paths do.
 func withIdentityNestingLimits(sp token.ServiceProvider, ctx context.Context) (context.Context, error) {
 	provider, err := dep.GetResourceLimitsProvider(sp)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed getting resource limits provider")
+		logger.DebugfContext(ctx, "no resource limits provider, using the default identity nesting limits: %s", err)
+		d := driver.DefaultResourceLimits()
+
+		return driver.WithIdentityNestingLimits(ctx, d.MaxIdentityDepth, d.MaxIdentityComponents), nil
 	}
 	limits, err := provider.ResourceLimits()
 	if err != nil {
@@ -424,9 +433,9 @@ func appendSignerGroup(ctx context.Context, res *[]token.Identity, signers []tok
 
 			continue
 		}
-		inner, err := driver.EnterCompositeIdentity(ctx)
+		inner, err := enterCompositeSigner(ctx, signer, len(components))
 		if err != nil {
-			return errors.Wrapf(err, "cannot expand composite signer [%s]", signer)
+			return err
 		}
 		if err := appendSignerGroup(inner, res, components); err != nil {
 			return err
@@ -434,6 +443,20 @@ func appendSignerGroup(ctx context.Context, res *[]token.Identity, signers []tok
 	}
 
 	return nil
+}
+
+// enterCompositeSigner checks a composite signer against the depth and component-count bounds
+// in ctx, and returns the context for its components.
+func enterCompositeSigner(ctx context.Context, signer token.Identity, components int) (context.Context, error) {
+	if maxComponents := driver.MaxIdentityComponentsFrom(ctx); components > maxComponents {
+		return nil, errors.Wrapf(driver.ErrTooManyIdentityComponents, "composite signer [%s] has %d components, the maximum is %d", signer, components, maxComponents)
+	}
+	inner, err := driver.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return nil, errors.Wrapf(err, "cannot expand composite signer [%s]", signer)
+	}
+
+	return inner, nil
 }
 
 // unwrapComposite returns the component identities of a composite identity (multisig or

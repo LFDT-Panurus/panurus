@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -234,9 +233,9 @@ func (c *CollectEndorsementsView) tryMultiSigSignature(
 		return nil, false, nil
 	}
 
-	inner, err := driver.EnterCompositeIdentity(nesting)
+	inner, err := enterCompositeSigner(nesting, signerIdentity, len(multiSigners))
 	if err != nil {
-		return nil, true, errors.Wrapf(err, "cannot expand composite signer [%s]", signerIdentity)
+		return nil, true, err
 	}
 	logger.DebugfContext(context.Context(), "found multi-sig identity [%s], request multi-sig signature to [%d] parties", signerIdentity, len(multiSigners))
 	// collect the signatures from multiSigners
@@ -271,9 +270,9 @@ func (c *CollectEndorsementsView) tryPolicySignature(
 		return nil, false, nil
 	}
 
-	inner, err := driver.EnterCompositeIdentity(nesting)
+	inner, err := enterCompositeSigner(nesting, signerIdentity, len(pi.Identities))
 	if err != nil {
-		return nil, true, errors.Wrapf(err, "cannot expand composite signer [%s]", signerIdentity)
+		return nil, true, err
 	}
 	componentIDs := make([]token.Identity, len(pi.Identities))
 	for idx, b := range pi.Identities {
@@ -423,7 +422,10 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 	// node, reaches only that session. Workers share no state: the sigmas map is
 	// populated here from the collected answers.
 	if len(remoteSigners) > 0 {
-		nodes := groupByNode(context, remoteSigners)
+		nodes, err := c.openNodeSessions(context, groupByNode(context, remoteSigners))
+		if err != nil {
+			return nil, err
+		}
 		logger.DebugfContext(context.Context(), "request [%d] remote signatures from [%d] nodes concurrently", len(remoteSigners), len(nodes))
 		// fanOut abandons workers on the first error or its deadline; done stops them between requests
 		done, cancel := collectionContext(context.Context())
@@ -434,8 +436,8 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 		if err != nil {
 			return nil, err
 		}
-		for i, parties := range nodes {
-			for j, party := range parties {
+		for i, node := range nodes {
+			for j, party := range node.parties {
 				sigmas[party.UniqueID()] = nodeSigmas[i][j]
 			}
 		}
@@ -483,19 +485,23 @@ func collectionContext(parent context.Context) (context.Context, context.CancelF
 }
 
 // groupByNode groups parties by the long-term identity of their node, in first-seen order.
-// A party whose node cannot be resolved forms its own group; opening its session reports
-// the failure.
+// A party whose node cannot be resolved, or resolves to an empty identity, forms its own
+// group; opening its session reports any failure.
 func groupByNode(context view.Context, parties []view.Identity) [][]view.Identity {
 	resolver := endpoint.GetService(context)
 	index := make(map[string]int, len(parties))
 	groups := make([][]view.Identity, 0, len(parties))
 	for _, party := range parties {
-		key := party.UniqueID()
+		// the "party:" and "node:" prefixes keep a party's own key apart from any node's key
+		key := "party:" + party.UniqueID()
 		longTerm, _, _, err := resolver.Resolve(context.Context(), party)
-		if err != nil {
+		switch {
+		case err != nil:
 			logger.DebugfContext(context.Context(), "cannot resolve node of [%s], ask it on its own session: %s", party, err)
-		} else {
-			key = longTerm.UniqueID()
+		case longTerm.IsNone():
+			logger.DebugfContext(context.Context(), "node of [%s] resolved to an empty identity, ask it on its own session", party)
+		default:
+			key = "node:" + longTerm.UniqueID()
 		}
 		i, ok := index[key]
 		if !ok {
@@ -509,26 +515,54 @@ func groupByNode(context view.Context, parties []view.Identity) [][]view.Identit
 	return groups
 }
 
-// signRemoteNode asks each of parties, all on one node, for a signature over one session, in order.
+// remoteNode is the session to one node and the parties asked over it, in order.
+type remoteNode struct {
+	session view.Session
+	parties []view.Identity
+}
+
+// openNodeSessions gets a session for each group. Groups that get the same session are merged,
+// so no two workers read one session. The sessions are not closed here: the context may have
+// handed out a session an earlier view opened and its caller still uses.
+func (c *CollectEndorsementsView) openNodeSessions(context view.Context, groups [][]view.Identity) ([]remoteNode, error) {
+	nodes := make([]remoteNode, 0, len(groups))
+	index := make(map[string]int, len(groups))
+	for _, parties := range groups {
+		session, err := context.GetSession(context.Initiator(), parties[0])
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed getting session for party [%s]", parties[0])
+		}
+		if id := session.Info().ID; id != "" {
+			if i, ok := index[id]; ok {
+				nodes[i].parties = append(nodes[i].parties, parties...)
+
+				continue
+			}
+			index[id] = len(nodes)
+		}
+		nodes = append(nodes, remoteNode{session: session, parties: parties})
+	}
+
+	return nodes, nil
+}
+
+// signRemoteNode asks each party of node for a signature over the node's session, in order.
+// A node's requests share one fan-out phase bound, so they run in turn.
 // It stops before the next request once done is cancelled.
 func (c *CollectEndorsementsView) signRemoteNode(
 	done context.Context,
 	context view.Context,
-	parties []view.Identity,
+	node remoteNode,
 	txRaw []byte,
 	requestRaw []byte,
 	verifierGetter verifierGetterFunc,
 ) ([][]byte, error) {
-	session, err := context.GetSession(context.Initiator(), parties[0])
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting session for party [%s]", parties[0])
-	}
-	sigmas := make([][]byte, len(parties))
-	for i, party := range parties {
+	sigmas := make([][]byte, len(node.parties))
+	for i, party := range node.parties {
 		if err := done.Err(); err != nil {
 			return nil, errors.Wrapf(err, "signature collection ended before asking party [%s]", party)
 		}
-		sigma, err := c.signRemote(context, session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
+		sigma, err := c.signRemote(context, node.session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed signing remote for party [%s]", party)
 		}

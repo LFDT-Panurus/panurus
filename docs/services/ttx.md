@@ -609,9 +609,17 @@ concurrently, one worker per node, so its cost is one phase bound rather than on
 identity — but the two phases are additive. A node's signers, grouped by the long-term
 identity the endpoint service resolves, are asked in turn over one session. Distribution is
 also per node, so the responder that answered the requests is the one that receives the
-transaction. A signer whose node cannot be resolved is asked on its own session. The phase bound is `AnswerCollectionTimeout`, not the per-signer
+transaction. A signer whose node cannot be resolved, or resolves to an empty identity, is
+asked on its own session. Sessions are opened before the fan-out; groups that the context
+maps to the same session are merged, so no two workers read one session. These sessions are
+not closed when collection fails: the context can return a session an earlier view opened,
+such as the one `RequestRecipientIdentity` used, and its caller may still use it. The phase bound is `AnswerCollectionTimeout`, not the per-signer
 `SigResponseTimeout`: the latter covers only the receive, while the session dial and
 signature verification around it fall outside that window.
+
+A node's requests run in turn, so one node must answer all its signers within one phase
+bound. A node that hosts three signers and takes 45 s per signature exceeds the 2 min bound.
+The bound does not grow with the group size, because that would break the invariant below.
 
 **Invariant:** `responder receive > 2 x signature phase + audit + approval`
 
@@ -620,8 +628,10 @@ that takes the distributed transaction, so it cannot carry a shorter deadline. T
 one deadline for the whole collection and the distributed transaction, not one per receive,
 so N requests cannot extend the wait to N budgets. A timeout matches `ttx.ErrTimeout`. Only a
 transaction envelope ends collection early; any other type fails with
-`ErrHandlingSignatureRequests`. A signature request after all derived signers have been
-answered fails with `ErrSignerIdentityMismatch`.
+`ErrHandlingSignatureRequests` before it is recorded in the envelope metrics, so a peer cannot
+create metric series. A signature request after all derived signers have been answered, or a
+request already received for a signer the node did not derive, fails with
+`ErrSignerIdentityMismatch`.
 
 | Leg | Constant | Value |
 |---|---|---|
