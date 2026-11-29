@@ -156,7 +156,7 @@ CI checks the rules on both sides:
 - Keep the local `replace` lines in every `go.mod`.
 - Never commit a `go.work` file. A workspace breaks FSC's node builder, which the integration tests use.
 - Requires between Panurus modules point at the last published release. Phase 5 of each final release on the newest line bumps them on `main`. Never require `v0.0.0`, a placeholder (a fake version such as `v0.0.0-00010101000000-000000000000`), or an unpublished version. A tagged `go.mod` reaches consumers as is, and they cannot resolve a placeholder. Exception: the release commits L, C and R require the version that their own PR tags.
-- For a fix that a supported line needs, ask a maintainer for the `backport/release-0.N` label.
+- For a fix that a supported line needs, add a `### Backport` section to the PR description. Name the line and say why the next minor is too late ([What can be backported](#51-what-can-be-backported)). A maintainer then adds `backport/release-0.N`.
 - Never run `/update-fsc` ([`update-fsc.md`](update-fsc.md)) against a release branch. [Patch releases](#64-patch-releases) say how to bump FSC there.
 
 ### 4.2 Changing a module that other modules use
@@ -178,7 +178,7 @@ The flow on `main`:
 
 ## 5. Backports
 
-A backport copies a fix from `main` to a release branch, by hand.
+A backport copies a fix from `main` to a release branch, by hand. FSC automates this with Mergify. Panurus does not, because Mergify titles PRs `(backport #N)` and commits conflict markers.
 
 ### 5.1 What can be backported
 
@@ -196,7 +196,7 @@ The previous supported line ([Support window](#66-support-window-and-end-of-life
 
 ### 5.2 Rules
 
-- The fix merges on `main` first. Exception: a fix for code that no longer exists on `main` goes straight to the release branch. The PR says why. Such a PR has no label and no `(#PR)` suffix. Title it `[release-0.N] <type>(<scope>): <summary>`.
+- The fix merges on `main` first. Exception: a fix for code that no longer exists on `main` goes straight to the release branch. The PR says why. Such a PR has no label and no `(#PR)` suffix. Title it `[release-0.N] <type>(<scope>): <summary>`. An FSC bump on a line is such a PR too ([Patch releases](#64-patch-releases)): `main` moves to a newer FSC, so there is no `main` PR to backport.
 - The label `backport/release-0.N` requests a backport. There is no "done" label. A backport is done when the title of a merged backport PR on `release-0.N` contains `#<original PR>` as a whole token: the next character is not a digit, so `#12` does not match `#123`.
 - Title: `[release-0.N] <original PR title> (#<original PR>)`. Keep the Conventional Commit type; the changelog script reads it.
 - Cherry-pick the original PR's squash commit with `-x` (records the original commit) and `-s` (adds your sign-off for DCO). The original author and sign-off stay. When one backport combines several merged PRs, cherry-pick each and list every PR in the title, for example `[release-0.N] fix(ttx): reject empty owner (#A, #B)`.
@@ -211,6 +211,7 @@ The previous supported line ([Support window](#66-support-window-and-end-of-life
     git fetch origin
     git checkout -b backport-<PR>-release-0.N origin/release-0.N
     sha=$(gh pr view <PR> --json mergeCommit -q .mergeCommit.oid)
+    title=$(gh pr view <PR> --json title -q .title)
     git cherry-pick -x -s "$sha"
     ```
 
@@ -222,7 +223,7 @@ The previous supported line ([Support window](#66-support-window-and-end-of-life
     ```bash
     git push -u <your-fork> backport-<PR>-release-0.N
     gh pr create --base release-0.N --head <your-user>:backport-<PR>-release-0.N \
-      --title "[release-0.N] <original PR title> (#<PR>)" \
+      --title "[release-0.N] $title (#<PR>)" \
       --body "Backport of #<PR>. Refs #<issue>"
     ```
 
@@ -249,11 +250,14 @@ flowchart LR
 At feature freeze, the release manager opens the new line:
 
 1. Decide which unmerged feature branches wait. They merge into `main` after the cut.
-2. Create `release-0.N` from the tip of `main`: `git push origin origin/main:refs/heads/release-0.N`. Only release managers can create it ([Rulesets](#131-rulesets)).
-3. Create the label `backport/release-0.N`.
-4. Create milestones named by version, for example `v0.N.0` and `v0.N.1`.
-5. Add a `target-branch: release-0.N` entry to `.github/dependabot.yml`, for github-actions only.
-6. Add the branch to the scheduled govulncheck job ([CI workflows](#133-ci-workflows)).
+2. Check that `main` pins FSC to a final tag of a minor that FSC still supports. FSC ships patches only from its `release-X.Y` branches. A line on an FSC pseudo-version or an unsupported FSC minor gets FSC fixes only through an FSC minor bump. If the check fails, first bump `main` to the latest FSC final tag.
+3. Create `release-0.N` from the tip of `main`: `git push origin origin/main:refs/heads/release-0.N`. Only release managers can create it ([Rulesets](#131-rulesets)).
+4. Check that the Release branches ruleset applies: `gh api repos/LFDT-Panurus/panurus/rules/branches/release-0.N --jq '.[] | {type, parameters}'`. It must list every rule of the Release branches ruleset in [Rulesets](#131-rulesets). Merge nothing into the branch before that.
+5. Create the label `backport/release-0.N`.
+6. Create milestones named by version, for example `v0.N.0` and `v0.N.1`.
+7. Add a `target-branch: release-0.N` entry to `.github/dependabot.yml`, for github-actions only.
+8. Add the branch to the scheduled govulncheck job ([CI workflows](#133-ci-workflows)).
+9. Open a PR on `main` that adds the next upgrade guide, `docs/upgrade/v0.N-to-v0.(N+1).md`, and links it from `docs/README.md` and `mkdocs.yml` ([Changelog and release notes](#10-changelog-and-release-notes)).
 
 Keep the time between a cut and its `.0` short, because every fix in that window needs a backport.
 
@@ -267,6 +271,9 @@ make release VERSION=v0.N.P
 
 - `DRY=1` runs Phases 0 and 1 locally only. It does not sign, push or open a PR.
 - `SECURITY=1` skips the nightly-results check of Phase 0, and nothing else ([Security releases](#65-security-releases)).
+- `release.sh` asks before each write outside the checkout: the branch push and PR (Phase 2), the tag push (Phase 3), the workflow dispatch (Phase 4) and the PR on `main` (Phase 5). Any answer but `y` or `yes`, or no input, stops it. Before the tag push it lists the 11 tags, C's SHA and the URL of `origin`, and says that this cannot be undone.
+- `YES=1` answers every question with yes. Use it only in tests.
+- Agents run `make release` or `ci/scripts/release.sh` only with `DRY=1`. [`AGENTS.md`](../../AGENTS.md) states the same rule.
 
 The script runs six phases, 0 to 5:
 
@@ -274,16 +281,34 @@ The script runs six phases, 0 to 5:
 Phase 0  preflight:
          - branch is release-0.N and matches VERSION
          - working tree clean; HEAD == origin/release-0.N
-         - VERSION greater than the last v0.N.* tag; vX does not exist yet,
-           checked with `git ls-remote --tags` (never with the go command:
-           an early lookup makes the proxy cache "not found" for up to 30 min)
+         - VERSION is the next version of the line: v0.N.0-rc.1 or v0.N.0 first;
+           rc.(K+1) or v0.N.0 after rc.K; v0.N.(P+1) after the highest final
+           v0.N.P. RC tags are not final: git's default version sort ranks
+           v0.N.0-rc.K above v0.N.0
+         - vX does not exist yet, checked with `git ls-remote --tags` (never with
+           the go command: an early lookup makes the proxy cache "not found"
+           for up to 30 min)
+         - no open PR into release-0.N titled "chore(release): …" for another
+           version (`gh pr list --base release-0.N --state open --json title`);
+           an open one for vX itself means a resume
          - environment: GOWORK=off; GOFLAGS, GOPRIVATE, GONOPROXY, GONOSUMDB empty;
            GOTOOLCHAIN pinned to the go directive's version
-         - every go.mod except tools/ is in GO_MODULES; each module path read from its `module` line
+         - every go.mod in `git ls-tree -r --name-only HEAD`, except tools/go.mod,
+           is in GO_MODULES; each module path read from its `module` line
          - no .gitattributes with export-ignore or export-subst (they change the zip hash)
-         - docs/releases/vX.md exists
+         - .github/workflows/release.yml and .github/allowed_signers equal the
+           copies on origin/main (`git diff --quiet origin/main HEAD -- <both>`);
+           otherwise stop and backport them
+         - docs/releases/vX.md exists; it and the compatibility.md row name the
+           FSC version that the root go.mod requires
+         - RCs and v0.N.0: docs/upgrade/v0.(N-1)-to-v0.N.md exists
+         - patches: SECURITY.md on origin/main (`git show origin/main:SECURITY.md`)
+           lists 0.N.x as `Yes` or `Security fixes only`
          - FSC pinned to a tagged version or a documented commit
          - api-gate passes (patch releases)
+         - patches: no PR merged on the line since PREV has type feat in its
+           title, after the [release-0.N] prefix; L, C, R and the notes
+           commit are skipped
          - no pending backports (merged main PR labelled backport/release-0.N,
            and no merged backport PR on the branch whose title contains its #PR
            as a whole token)
@@ -295,7 +320,7 @@ Phase 1  build the release commits locally:
          C  per cmd/*: drop every replace (including FSC ones);
             go mod edit -require <sibling>@vX
             tidy against a local bare clone of the working tree, tagged vX
-            (GOPROXY=direct, url.insteadOf, throwaway GOMODCACHE)
+            (GOPROXY=direct, GONOSUMDB=<Panurus path>, url.insteadOf, throwaway GOMODCACHE)
             assert: only cmd/*/go.{mod,sum} changed since L
             assert: no replace and no placeholder require in any cmd/* go.mod
             assert: `GOFLAGS=-mod=readonly go build ./... && go mod verify` passes in every cmd/*
@@ -310,8 +335,12 @@ Phase 2  open one PR into release-0.N with commits L, C, R
          after the merge, rerun `make release VERSION=vX`
 Phase 3  tag:
          - find the merged C; require tree(merged C) == tree(reviewed C), and the same for R
+         - refuse if any of the 11 tags exists locally or on origin
+           (`git ls-remote --tags`); create none
          - sign the 11 tags on merged C (`git tag -s`, SSH)
-         - `git push --atomic origin <the 11 tags>`  (never --tags)
+         - list the 11 tags, C's SHA and origin's URL; ask before the push
+         - `git push --atomic origin <the 11 tags>`  (never --tags);
+           if the push fails or the answer is no, delete the 11 local tags
          - poll with only GOPROXY=https://proxy.golang.org until `go mod download -json`
            succeeds for every module at vX; compare each .Sum with the precomputed value
            and with sum.golang.org/lookup; time out after 35 min
@@ -330,6 +359,7 @@ Terms used above:
 
 - `GOTOOLCHAIN` pinning makes tidy and the hash checks use exactly the Go version of the `go` directive.
 - `url.insteadOf` points the module path at the local clone. A throwaway `GOMODCACHE` keeps the real module cache clean.
+- `GONOSUMDB=github.com/LFDT-Panurus/panurus` applies to the local-clone steps only. Without it, `go mod download` asks sum.golang.org for the unpublished `vX`. That lookup fails and is the early lookup that Phase 0 warns about. FSC and other dependencies are still checked against the checksum database.
 - `h1:` is the module hash that `go.sum` records. The `/go.mod h1:` line is the hash of the `go.mod` file alone.
 - Tree equality means the merged commit has the same files as the reviewed one.
 - `.Sum` is the hash that the proxy reports for the module zip.
@@ -343,9 +373,13 @@ Terms used above:
 
 **On failure:**
 
-- **Before the tag push**, nothing is permanent. `release.sh` stops. Fix the cause and run it again. If it stopped after signing and before the push, first delete the local tags with `git tag -d <the 11 tags>`, and check with `git ls-remote --tags origin` that none reached origin.
+- **Before the tag push**, nothing is permanent. `release.sh` stops. Fix the cause and run it again. If the push failed or you answered no, `release.sh` already deleted the local tags. If the run was interrupted after signing and before the push, delete them with `git tag -d <the 11 tags>`. In both cases, check with `git ls-remote --tags origin` that none reached origin.
 - **The merged tree differs from the reviewed tree.** This happens when someone used "Update branch" or rebased the release PR after review. `release.sh` refuses to tag. Rerun it. It starts again at Phase 1 on the new tip.
 - **All 11 tags cannot sit on one commit.** `release.sh` stops. The release manager escalates to the maintainers.
+- **Abandoned or redone after the merge, before the tags.** R requires the Panurus siblings at `vX`, which is not published, and a rerun would tag the merged C.
+    - Revert R, C, L (if present) and then the release notes commit with `git revert -s`, in one PR into `release-0.N` titled `[release-0.N] revert: chore(release): vX`. Rebase-merge it.
+    - `release.sh` then treats `vX` as not started. The next run, with the same or a new VERSION, starts from Phase 0 and needs a new release notes PR.
+    - `changelog.sh` skips the reverted commits and their reverts.
 - **After the tag push**, never retag.
     - **Phase 3 times out**, with no hash mismatch. Rerun `release.sh`. It resumes the Phase 3 checks.
     - **The `release.yml` run fails.** Delete the draft GitHub Release, if one exists. Dispatch the workflow again: `gh workflow run release.yml --ref vX -f version=vX`.
@@ -354,7 +388,7 @@ Terms used above:
 **After `v0.N.0`**, the release manager:
 
 1. switches the release-branch run of scheduled fuzz and CodeQL from `release-0.(N-1)` to `release-0.N`. `main` keeps its run ([CI workflows](#133-ci-workflows));
-2. adds the line to the supported-versions table in `SECURITY.md`;
+2. opens a PR on `main` that adds the row `| 0.N.x | Yes |` to the supported-versions table in `SECURITY.md`. A supported line reads `Yes` or `Security fixes only`, so Phase 0 of a patch can match it;
 3. applies [Support window and end of life](#66-support-window-and-end-of-life) to the older lines.
 
 ### 6.3 Release candidates
@@ -377,10 +411,12 @@ The release manager decides when an RC is ready to ship. `v0.N.0` is then a new 
 A patch release is the same run with `VERSION=v0.N.P`. It adds these rules:
 
 - No incompatible API change, except in `integration`. Phase 0 runs the API gate ([Gates](#92-gates)).
+- No `feat` PR. Phase 0 refuses a patch when a PR merged on the line since `PREV` has type `feat` ([What can be backported](#51-what-can-be-backported)). Fix a mistyped title on the backport PR, then rerun.
 - A patch on an older line skips Phase 5, because the follow-up PR would downgrade `main`. Its GitHub Release is never marked "latest".
 - Raise the `go` directive only for a security fix. See [Go version policy](#85-go-version-policy).
 - Bump a dependency minor version only for a security fix or an FSC fix. The release notes say so.
-- Bump FSC only through a `[release-0.N] chore(deps): …` backport PR. Prefer an FSC tag. Otherwise pin a commit and record it as [Version numbers](#32-version-numbers) says.
+- Bump FSC only through a `[release-0.N] chore(deps): …` PR straight into `release-0.N` ([Rules](#52-rules)). Prefer a patch tag of the line's FSC minor. Otherwise pin a commit and record it as [Version numbers](#32-version-numbers) says.
+- To get an FSC fix onto a line, fix it on FSC `main` and request a backport to FSC's `release-X.Y`, as FSC's [workflow](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/dev/workflow.md) says. Name the waiting Panurus line in the request. FSC can backport only once its `release-X.Y` exists. After FSC tags the patch, bump it with the PR above.
 - An FSC fix that breaks the Panurus exported API is not allowed in a patch release. It ships in the next minor.
 
 ### 6.5 Security releases
@@ -409,6 +445,7 @@ The number of supported lines depends on the release cadence. When `v0.(N+1).0` 
 
 - [`SECURITY.md`](../../SECURITY.md) lists the supported lines.
 - A longer window comes only with a v1 core module ([Versioning towards v1.0](#14-versioning-towards-v10)).
+- FSC supports only its latest two minors ([FSC releasing](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/dev/releasing.md)), and ships about one minor a week. When a line's FSC minor leaves that window, an FSC fix needs a newer FSC minor. [Patch releases](#64-patch-releases) apply: if the bump breaks the Panurus API, the fix ships in the next Panurus minor.
 
 At end of life, the release manager:
 
@@ -416,6 +453,7 @@ At end of life, the release manager:
 2. removes the branch's Dependabot entry;
 3. removes the branch from the nightly jobs;
 4. freezes the branch: adds it to the "Frozen release branches" ruleset ([Rulesets](#131-rulesets)). The branch is never deleted.
+5. deletes the label `backport/release-0.N`: `gh label delete backport/release-0.N --yes`. The backport PR titles keep the record.
 
 ## 7. Special cases
 
@@ -445,6 +483,7 @@ The repository has 11 tagged modules. The prefix of each tag matches the module 
 
 - `tools/` is never tagged.
 - `release.sh` tags the explicit `GO_MODULES` list from the `Makefile`. It fails on any `go.mod` outside that list, except `tools/go.mod`.
+- `release.sh` reads the module list from the git tree of the commit it works on: HEAD in Phases 0 and 1, the merged C in Phase 3. It never walks the filesystem, so nested worktrees such as `.claude/worktrees` and untracked files take no part.
 
 At C, modules require each other as shown. Arrows show direct requires at `vX`. Libraries keep their local replaces at C. `cmd/*` modules have none. `cmd/profiler` requires no Panurus module.
 
@@ -514,7 +553,7 @@ go install github.com/LFDT-Panurus/panurus/cmd/profiler/injecttracer@vX
 
 ### 8.4 Version reporting
 
-Every tool has a `version` command. It reports the module version that Go records in the binary, or VCS data for a local build. Builds do not set the version with `-ldflags -X`.
+Every tool has a `version` command. It reports the module version that Go records in the binary, or VCS data for a local build. Builds do not set the version with `-ldflags -X`. A tool that links FSC also reports the FSC version from the same build info. FSC's `pkg/utils/buildinfo` (`buildinfo.Get().FSCVersion`) extracts it.
 
 ### 8.5 Go version policy
 
@@ -613,13 +652,13 @@ Before each release, the release manager:
 
 1. runs `make changelog VERSION=vX` on `release-0.N`;
 2. opens a PR into `release-0.N` titled `[release-0.N] docs(release): vX notes`. It adds `docs/releases/vX.md`, the `CHANGELOG.md` link and the `docs/releases/compatibility.md` row;
-3. makes the manual edits in that PR: the RC it follows (for `v0.N.0`), the FSC version and the retractions;
-4. merges it before running the release. Phase 0 fails if `docs/releases/vX.md` is missing.
+3. makes the manual edits in that PR: the RC it follows (for `v0.N.0`) and the retractions. For an RC or `v0.N.0`, the release manager also confirms that the upgrade guide (below) is complete;
+4. merges it before running the release. Phase 0 fails if `docs/releases/vX.md` is missing, or if it names another FSC version than the root `go.mod`.
 
 The script combines two sources.
 
 1. **Commits** from `git log --format=%s PREV..NEW`.
-    - It skips the release commits L, C and R, and the release notes commit.
+    - It skips the release commits L, C and R, the release notes commit, and the reverts of an abandoned release ([On failure](#62-releasing-a-version)).
     - It maps each commit to its PR with `gh api repos/LFDT-Panurus/panurus/commits/{sha}/pulls`. It does not rely on a `(#N)` suffix, because commits from rebase merges have none.
     - It gets the PR title, author and link from `gh pr view`.
     - It strips the `[release-0.N]` prefix of backport titles.
@@ -641,9 +680,21 @@ The script combines two sources.
 Every release note also states:
 
 - the FSC version that the release requires and was tested with;
+- the minimum Go version;
 - breaking changes caused by FSC;
 - any dependency minor bump or `go` directive raise in a patch, and why;
 - retracted versions.
+
+`changelog.sh` writes the FSC version and the `go` directive from the root `go.mod`, into the note and the `compatibility.md` row. It runs `GOWORK=off go list -m -f '{{.Version}}' github.com/hyperledger-labs/fabric-smart-client` and `GOWORK=off go list -m -f '{{.GoVersion}}'` with the default `-mod=readonly`.
+
+**Upgrade guides.** Each minor has an upgrade guide, `docs/upgrade/v0.(N-1)-to-v0.N.md`. It starts on `main` right after the cut of `release-0.(N-1)` ([Cutting a release branch](#61-cutting-a-release-branch)).
+
+- A PR on `main` that gets the `breaking-change` label adds a section: what broke and what to do.
+- Breaks in `integration` and in mocks need no section.
+- A `go` directive raise and an FSC minor bump get a section too. The reviewer adds it if the author did not, `bump-fsc` PRs included.
+- The guide ends with a checklist.
+- A guide change that merges on `main` after the cut is backported to `release-0.N` like a docs fix.
+- The release notes of each RC and of `v0.N.0` link the guide.
 
 `PREV` is the previous release. It is never an RC:
 
@@ -699,6 +750,8 @@ The workflow runs these steps:
 Each version has one GitHub Release, on the root tag. Panurus publishes no Docker images.
 
 The release manager reviews the draft: assets, notes, and the pre-release and latest flags. Publish it soon. Until then, any user with write access can publish a different Release for the tag. Once published, immutable releases lock the Release and its root tag.
+
+After publishing, the release manager posts the Release link in `#panurus` on the [LFDT Discord](https://discord.gg/hyperledger). For a security release, post after the advisory is published ([Security releases](#65-security-releases), step 8). `release.sh` prints this reminder at the end of Phase 4.
 
 The `latest` alias moves at draft time, before you publish. The move is idempotent, so a second dispatch of `release.yml` is harmless.
 
@@ -766,7 +819,7 @@ The process depends on these GitHub and CI settings. `release-*` branches get at
 - Labels:
     - `breaking-change`, set by the apidiff PR check;
     - `breaking-change-approved`, applied by a stable-tier code owner;
-    - `backport/release-0.N`, created at each cut.
+    - `backport/release-0.N`, created at each cut and deleted at end of life.
 - Immutable releases are enabled.
 
 ### 13.3 CI workflows
@@ -804,7 +857,11 @@ Phase 0 checks these jobs as described in [Releasing a version](#62-releasing-a-
 These items do not exist yet. The rollout adds them.
 
 - **Scripts and Make targets:** `ci/scripts/release.sh`, `ci/scripts/changelog.sh`, `ci/scripts/api-report.sh`, and the targets `release`, `api-report`, `api-gate` and `changelog`. `make release` replaces `make tag-release` and `ci/scripts/tag-release.sh`, which are removed.
-- **Files:** `.github/allowed_signers`, `.github/workflows/release.yml`, `.goreleaser.yaml`, `CODEOWNERS`, `CHANGELOG.md`, `docs/releases/compatibility.md`, an empty `.apidiff-allow`, and a supported-versions table in `SECURITY.md`.
+- **Script tests:** Go tests for `release.sh`, `changelog.sh` and `api-report.sh`, in a test-only package of the root module under `ci/scripts/`, so `make unit-tests` runs them on every PR.
+    - Each test runs a script against a bare `origin` in a temp directory, with a fake `gh` on `PATH` that logs its calls and a throwaway SSH signing key in a temp `HOME`. `YES=1` answers the prompts.
+    - Each Phase 0 refusal has a case. Each case checks that the script names the reason, that the tags and branches of `origin` are unchanged, and that the fake `gh` logged no `gh pr create` and no `gh workflow run`.
+    - One case runs Phases 1 to 3, through the tag push. It checks the `cmd/*/go.sum` hashes against the bare clone (`url.insteadOf`, `GOPROXY=direct`, `GONOSUMDB`) and runs `git verify-tag` on the pushed tags.
+- **Files:** `.github/allowed_signers`, `.github/workflows/release.yml`, `.goreleaser.yaml`, `CODEOWNERS`, `CHANGELOG.md`, `docs/releases/compatibility.md`, an empty `.apidiff-allow`, a supported-versions table in `SECURITY.md` (rows `| 0.N.x | Yes |` or `| 0.N.x | Security fixes only |`), the first upgrade guide under `docs/upgrade/` linked from `docs/README.md` and `mkdocs.yml`, and the agent release rule in `AGENTS.md`.
 - **Modules:**
     - Add `cmd/profiler` to `GO_MODULES`. Today it lists 10 modules.
     - Move `cmd/profiler/auto-instrument.go` to `cmd/profiler/autoinstrument/`, next to `injecttracer/`.
