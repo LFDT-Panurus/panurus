@@ -91,6 +91,18 @@ func TestOwnerChainChecker_Bind(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.checker.bind(issuerCA.PEM, "issuer-ca", issuerCARH))
 
+	// exempt identities match byte for byte, so non-canonical PEM listed in the public parameters is accepted
+	sloppyIssuer := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("sloppy"), nil)
+	sloppyPEM := append(append([]byte{}, sloppyIssuer.PEM...), '\n', '\n')
+	typedSloppy, err := identity.WrapWithType(IdentityType, sloppyPEM)
+	require.NoError(t, err)
+	sloppyRH, err := crypto.RevocationHandleFromCert(sloppyIssuer.Cert)
+	require.NoError(t, err)
+	listed := newOwnerFixture(t, typedSloppy)
+	require.NoError(t, listed.checker.bind(sloppyPEM, "sloppy", sloppyRH))
+	// the canonical form is not listed, so it must chain
+	require.ErrorIs(t, listed.checker.bind(sloppyIssuer.PEM, "sloppy", sloppyRH), identity.ErrUntrustedIdentity)
+
 	tests := []struct {
 		name string
 		raw  []byte
@@ -98,6 +110,7 @@ func TestOwnerChainChecker_Bind(t *testing.T) {
 		rh   []byte
 		err  string
 	}{
+		{name: "unlisted non-canonical PEM", raw: sloppyPEM, eid: "sloppy", rh: sloppyRH, err: "trailing bytes"},
 		{name: "forged", raw: f.forged.PEM, eid: "victim", rh: rh, err: "does not chain"},
 		{name: "EID mismatch", raw: f.legit.PEM, eid: "alice", rh: rh, err: "expected enrollment ID [alice], got [victim]"},
 		{name: "RH mismatch", raw: f.legit.PEM, eid: "victim", rh: []byte("rh"), err: "revocation handle does not match"},

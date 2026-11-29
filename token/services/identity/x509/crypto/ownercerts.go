@@ -39,7 +39,8 @@ type OwnerCAs struct {
 
 // NewOwnerCAs checks and parses the x509 owner CA certificates of the public parameters.
 // Each entry must be exactly one PEM CERTIFICATE block with no headers and no bytes around it,
-// at most 64 KiB, and a CA (basic constraints, CertSign if key usage is set, no name constraints).
+// at most 64 KiB, and a CA (basic constraints, CertSign if key usage is set, no name constraints,
+// no unhandled critical extensions).
 // Each list holds at most 64 entries and no certificate may appear twice.
 // Every intermediate must chain to a root by signature, through at most 8 intermediates,
 // honouring MaxPathLen. Validity periods are not checked.
@@ -76,11 +77,14 @@ func NewOwnerCAs(roots, intermediates [][]byte) (*OwnerCAs, error) {
 	return &OwnerCAs{roots: rootCerts, intermediates: intermediateCerts}, nil
 }
 
-// VerifyOwner checks that cert is not a CA and chains to a root by signature.
-// Validity periods are not checked.
+// VerifyOwner checks that cert is not a CA, has no unhandled critical extensions,
+// and chains to a root by signature. Validity periods are not checked.
 func (o *OwnerCAs) VerifyOwner(cert *x509.Certificate) error {
 	if cert.IsCA {
 		return errors.New("x509 owner certificate is a CA")
+	}
+	if len(cert.UnhandledCriticalExtensions) != 0 {
+		return errors.Errorf("x509 owner certificate [%s] has unhandled critical extensions", cert.Subject)
 	}
 	if !chainsToRoot(cert, o.intermediates, o.roots) {
 		return errors.Errorf("x509 owner certificate [%s] does not chain to an owner root", cert.Subject)
@@ -119,6 +123,9 @@ func parseCACertificates(kind string, raws [][]byte) ([]*x509.Certificate, error
 		}
 		if c.KeyUsage != 0 && c.KeyUsage&x509.KeyUsageCertSign == 0 {
 			return nil, errors.Errorf("x509 owner %s [%d] lacks the CertSign key usage", kind, i)
+		}
+		if len(c.UnhandledCriticalExtensions) != 0 {
+			return nil, errors.Errorf("x509 owner %s [%d] has unhandled critical extensions", kind, i)
 		}
 		for _, ext := range c.Extensions {
 			if ext.Id.Equal(oidNameConstraints) {
@@ -162,7 +169,8 @@ func parseStrictPEMCertificate(raw []byte) (*x509.Certificate, error) {
 }
 
 // chainsToRoot reports whether cert chains to one of roots via intermediates.
-// Only signatures, CA flags and MaxPathLen are checked; validity periods are not.
+// Only signatures, CA flags, MaxPathLen and unhandled critical extensions of the parents
+// are checked; validity periods are not.
 // As in RFC 5280, self-issued CA certificates do not count towards MaxPathLen.
 func chainsToRoot(cert *x509.Certificate, intermediates, roots []*x509.Certificate) bool {
 	caBelow := 0
@@ -221,8 +229,9 @@ func walkChain(cert *x509.Certificate, caBelow, depth int, intermediates, roots 
 }
 
 // isIssuedBy reports whether parent signed cert and allows caBelow CA certificates below it.
+// A parent with unhandled critical extensions issues nothing.
 func isIssuedBy(cert, parent *x509.Certificate, caBelow int) bool {
-	if cert == parent || !bytes.Equal(cert.RawIssuer, parent.RawSubject) {
+	if cert == parent || len(parent.UnhandledCriticalExtensions) != 0 || !bytes.Equal(cert.RawIssuer, parent.RawSubject) {
 		return false
 	}
 	if (parent.MaxPathLen > 0 || parent.MaxPathLenZero) && caBelow > parent.MaxPathLen {

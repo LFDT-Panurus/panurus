@@ -11,6 +11,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"fmt"
 	"math/big"
@@ -334,4 +336,38 @@ func TestOwnerCAs_VerifyOwner_Loop(t *testing.T) {
 
 	cas := &OwnerCAs{roots: []*x509.Certificate{root.Cert}, intermediates: []*x509.Certificate{a, b}}
 	require.ErrorContains(t, cas.VerifyOwner(leaf.Cert), "does not chain")
+}
+
+// withUnknownCriticalExtension adds a critical extension that crypto/x509 does not handle.
+func withUnknownCriticalExtension(tmpl *x509.Certificate) *x509.Certificate {
+	tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, pkix.Extension{
+		Id:       asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 99999, 1},
+		Critical: true,
+		Value:    []byte{0x05, 0x00},
+	})
+
+	return tmpl
+}
+
+func TestOwnerCAs_UnhandledCriticalExtensions(t *testing.T) {
+	root := NewTestCertificate(t, NewTestCATemplate("root"), nil)
+	critRoot := NewTestCertificate(t, withUnknownCriticalExtension(NewTestCATemplate("crit-root")), nil)
+	critInt := NewTestCertificate(t, withUnknownCriticalExtension(NewTestCATemplate("crit-int")), root)
+	require.NotEmpty(t, critRoot.Cert.UnhandledCriticalExtensions)
+
+	_, err := NewOwnerCAs(pems(critRoot), nil)
+	require.ErrorContains(t, err, "x509 owner root [0] has unhandled critical extensions")
+	_, err = NewOwnerCAs(pems(root), pems(critInt))
+	require.ErrorContains(t, err, "x509 owner intermediate [0] has unhandled critical extensions")
+
+	cas, err := NewOwnerCAs(pems(root), nil)
+	require.NoError(t, err)
+	critLeaf := NewTestCertificate(t, withUnknownCriticalExtension(NewTestLeafTemplate("alice")), root)
+	require.ErrorContains(t, cas.VerifyOwner(critLeaf.Cert), "has unhandled critical extensions")
+
+	// The chain walk rejects such CAs even when they bypass NewOwnerCAs.
+	raw := &OwnerCAs{roots: []*x509.Certificate{critRoot.Cert, root.Cert}, intermediates: []*x509.Certificate{critInt.Cert}}
+	require.ErrorContains(t, raw.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), critRoot).Cert), "does not chain")
+	require.ErrorContains(t, raw.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), critInt).Cert), "does not chain")
+	require.NoError(t, raw.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), root).Cert))
 }

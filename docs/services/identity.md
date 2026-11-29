@@ -541,6 +541,7 @@ Commit-time validation is the same on upgraded and old nodes.
 *   be exactly one PEM `CERTIFICATE` block, with no headers and no bytes before or after it;
 *   carry an ECDSA public key;
 *   not be a CA;
+*   have no unhandled critical extensions;
 *   chain to a root by signature, through at most 8 intermediates, honouring `MaxPathLen`. As in RFC 5280, self-issued CA certificates do not count towards `MaxPathLen`.
 
 The audit info must match the certificate: its EID must equal the CN-derived EID, and its revocation handle must equal the one derived from the certificate key.
@@ -553,11 +554,13 @@ The checker caches up to 1024 certificates that passed the chain check. It never
 *   at most 64 entries in each list;
 *   a CA: valid basic constraints with `IsCA`, and `CertSign` when key usage is set;
 *   no name constraints extension. CAs with name constraints are rejected;
+*   no unhandled critical extensions (critical extensions that `crypto/x509` does not process);
 *   no certificate twice across both lists;
 *   every intermediate to chain to a root;
 *   no intermediates without roots.
 
-**What is not checked.** The chain walk checks signatures, CA flags and `MaxPathLen` only.
+**What is not checked.** The chain walk checks signatures, CA flags, `MaxPathLen` and unhandled critical extensions only.
+A certificate with an unhandled critical extension is rejected as leaf, intermediate or root.
 It does not call `x509.Verify`.
 It ignores validity periods, so expired certificates are accepted.
 It checks no CRLs and no extended key usage.
@@ -566,8 +569,10 @@ It checks no CRLs and no extended key usage.
 Any root or intermediate can certify any EID.
 Add only CAs that you trust for every EID.
 
-**Issuer and auditor exemption.** X.509 identities listed in `pp.Issuers()` and `pp.Auditors()` skip the chain and leaf-CA rules.
+**Issuer and auditor exemption.** X.509 identities listed in `pp.Issuers()` and `pp.Auditors()` skip the chain and leaf rules (CA flag and unhandled critical extensions).
 The match is on the exact certificate bytes.
+It runs before the strict PEM parse, so listed identities stored as non-canonical PEM (for example with trailing blank lines) are accepted.
+The same bytes, when not listed, fail the strict parse.
 Their audit info must still match the certificate.
 Two cases are not exempt:
 
@@ -579,6 +584,8 @@ The EIDRH layer does not join it with `identity.ErrUnresolvableIdentity`.
 So the auditor fails the audit instead of leaving the input unattributed.
 The circuit breaker does not count `ErrUntrustedIdentity` as a failure, so forged input cannot trip it.
 When roots are set, the driver also logs a warning for each local owner identity that fails the checks.
+It checks the owner identities present when it builds the wallet service, and each owner identity registered later with `RegisterIdentity`.
+The warning does not block the identity. Its use fails with `identity.ErrUntrustedIdentity`.
 
 **Residual risks.**
 

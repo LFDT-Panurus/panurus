@@ -25,21 +25,9 @@ type Deserializer struct {
 }
 
 // NewDeserializer returns a new deserializer for fabtoken.
-// It does not check x509 owners against the x509 owner roots of the public parameters,
-// see NewDeserializerWithPublicParams.
+// It does not check x509 owners against the x509 owner roots of the public parameters.
 func NewDeserializer() *Deserializer {
 	return newDeserializer(nil)
-}
-
-// NewDeserializerWithPublicParams returns a new deserializer for fabtoken.
-// When pp carries x509 owner roots, x509 owners must chain to them to match their audit info.
-func NewDeserializerWithPublicParams(pp *v1.PublicParams) (*Deserializer, error) {
-	checker, err := newOwnerChainChecker(pp)
-	if err != nil {
-		return nil, err
-	}
-
-	return newDeserializer(checker), nil
 }
 
 // newDeserializer returns a new deserializer whose x509 audit info matchers use checker, if not nil.
@@ -80,21 +68,9 @@ func (p *PublicParamsDeserializer) DeserializePublicParams(raw []byte, name driv
 type EIDRHDeserializer = deserializer.EIDRHDeserializer
 
 // NewEIDRHDeserializer returns a new EIDRHDeserializer for fabtoken.
-// It does not check x509 owners against the x509 owner roots of the public parameters,
-// see NewEIDRHDeserializerWithPublicParams.
+// It does not check x509 owners against the x509 owner roots of the public parameters.
 func NewEIDRHDeserializer() *EIDRHDeserializer {
 	return newEIDRHDeserializer(nil)
-}
-
-// NewEIDRHDeserializerWithPublicParams returns a new EIDRHDeserializer for fabtoken.
-// When pp carries x509 owner roots, x509 owners must chain to them and their audit info must be bound to them.
-func NewEIDRHDeserializerWithPublicParams(pp *v1.PublicParams) (*EIDRHDeserializer, error) {
-	checker, err := newOwnerChainChecker(pp)
-	if err != nil {
-		return nil, err
-	}
-
-	return newEIDRHDeserializer(checker), nil
 }
 
 // newEIDRHDeserializer returns a new EIDRHDeserializer whose x509 audit info deserializer uses checker, if not nil.

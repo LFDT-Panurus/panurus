@@ -73,6 +73,8 @@ var cobraCommand = &cobra.Command{
 			GenerateCCPackage:      GenerateCCPackage,
 			Issuers:                Issuers,
 			Auditors:               Auditors,
+			Version:                Version,
+			Extras:                 Extras,
 			X509OwnerRoots:         X509OwnerRoots,
 			X509OwnerIntermediates: X509OwnerIntermediates,
 		})
@@ -101,6 +103,10 @@ type GeneratorArgs struct {
 	Issuers []string
 	// Auditors is the list of auditor MSP directories containing the corresponding auditor certificate.
 	Auditors []string
+	// Version overrides the version number put in the public parameters. Zero selects the default version.
+	Version uint32
+	// Extras is the list of extra data in key=value format, where value is the path to a file containing the data.
+	Extras []string
 	// X509OwnerRoots is the list of PEM files or directories with the root CA certificates of x509 owners.
 	X509OwnerRoots []string
 	// X509OwnerIntermediates is the list of PEM files or directories with the intermediate CA certificates of x509 owners.
@@ -111,8 +117,8 @@ type GeneratorArgs struct {
 func Gen(args *GeneratorArgs) ([]byte, error) {
 	// Setup
 	ver := setupv1.ProtocolV1
-	if Version != 0 {
-		ver = driver.TokenDriverVersion(Version)
+	if args.Version != 0 {
+		ver = driver.TokenDriverVersion(args.Version)
 	}
 	pp, err := setupv1.WithVersion(setupv1.DefaultPrecision, ver)
 	if err != nil {
@@ -133,7 +139,7 @@ func Gen(args *GeneratorArgs) ([]byte, error) {
 	}
 
 	// load extras
-	pp.ExtraData, err = common.LoadExtras(Extras)
+	pp.ExtraData, err = common.LoadExtras(args.Extras)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed loading extras")
 	}

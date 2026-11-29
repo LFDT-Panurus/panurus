@@ -9,6 +9,7 @@ package x509
 import (
 	"bytes"
 	"container/list"
+	"crypto/ecdsa"
 	"crypto/x509"
 	"sync"
 
@@ -71,14 +72,24 @@ func (c *OwnerChainChecker) check(raw []byte) (*x509.Certificate, error) {
 	return cert, nil
 }
 
-// verify parses raw strictly and, unless it is exempt, verifies it chains to an owner root.
+// verify parses raw and, unless it is exempt, verifies it chains to an owner root.
+// Exempt certificates match a listed identity byte for byte, so they are decoded leniently:
+// the public parameters may store them as non-canonical PEM. All other certificates are parsed strictly.
 func (c *OwnerChainChecker) verify(raw []byte) (*x509.Certificate, error) {
+	if _, ok := c.exempt[string(raw)]; ok {
+		cert, err := crypto.PemDecodeCert(raw)
+		if err != nil {
+			return nil, errors.WithMessage(errors.Join(identity.ErrUntrustedIdentity, err), "invalid exempt x509 certificate")
+		}
+		if _, ok := cert.PublicKey.(*ecdsa.PublicKey); !ok {
+			return nil, errors.Wrapf(identity.ErrUntrustedIdentity, "unsupported x509 public key type [%T]", cert.PublicKey)
+		}
+
+		return cert, nil
+	}
 	cert, err := crypto.ParseOwnerCertificate(raw)
 	if err != nil {
 		return nil, errors.WithMessage(errors.Join(identity.ErrUntrustedIdentity, err), "invalid x509 owner certificate")
-	}
-	if _, ok := c.exempt[string(raw)]; ok {
-		return cert, nil
 	}
 	if err := c.cas.VerifyOwner(cert); err != nil {
 		return nil, errors.Join(identity.ErrUntrustedIdentity, err)

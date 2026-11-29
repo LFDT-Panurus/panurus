@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package driver_test
+package driver
 
 import (
 	"context"
@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
-	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/driver"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/validator"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
@@ -77,14 +76,12 @@ func newOwnerRootsFixture(t *testing.T) *ownerRootsFixture {
 	}
 }
 
-func (f *ownerRootsFixture) deserializers(t *testing.T, pp *setup.PublicParams) (*driver.Deserializer, *driver.EIDRHDeserializer) {
+func (f *ownerRootsFixture) deserializers(t *testing.T, pp *setup.PublicParams) (*Deserializer, *EIDRHDeserializer) {
 	t.Helper()
-	des, err := driver.NewDeserializerWithPublicParams(pp)
-	require.NoError(t, err)
-	eidrh, err := driver.NewEIDRHDeserializerWithPublicParams(pp)
+	checker, err := newOwnerChainChecker(pp)
 	require.NoError(t, err)
 
-	return des, eidrh
+	return newDeserializer(checker), newEIDRHDeserializer(checker)
 }
 
 // wrapped returns member wrapped in multisig, boolpolicy and htlc identities, with audit info.
@@ -232,15 +229,13 @@ func TestOwnerRoots_VerifierUnchanged(t *testing.T) {
 }
 
 func TestOwnerRoots_Constructors(t *testing.T) {
-	_, err := driver.NewDeserializerWithPublicParams(nil)
-	require.Error(t, err)
-	_, err = driver.NewEIDRHDeserializerWithPublicParams(nil)
+	_, err := newOwnerChainChecker(nil)
 	require.Error(t, err)
 
 	// the constructors without public parameters never check owner roots
 	f := newOwnerRootsFixture(t)
-	require.NoError(t, driver.NewDeserializer().MatchIdentity(t.Context(), f.forged.id, f.forged.info))
-	eid, err := driver.NewEIDRHDeserializer().GetEnrollmentID(t.Context(), f.forged.id, f.forged.info)
+	require.NoError(t, NewDeserializer().MatchIdentity(t.Context(), f.forged.id, f.forged.info))
+	eid, err := NewEIDRHDeserializer().GetEnrollmentID(t.Context(), f.forged.id, f.forged.info)
 	require.NoError(t, err)
 	assert.Equal(t, "victim", eid)
 }

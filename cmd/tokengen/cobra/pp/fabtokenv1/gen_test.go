@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	setupv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,15 +65,14 @@ func TestGen(t *testing.T) {
 	})
 
 	t.Run("success_with_version", func(t *testing.T) {
-		Version = 2
 		args := &GeneratorArgs{
 			OutputDir: tempDir,
+			Version:   2,
 		}
 		raw, err := Gen(args)
 		require.NoError(t, err)
 		assert.NotNil(t, raw)
 		assert.FileExists(t, filepath.Join(tempDir, "fabtoken2_pp.json"))
-		Version = 0 // reset
 	})
 
 	t.Run("fail_setup_issuers", func(t *testing.T) {
@@ -97,16 +97,15 @@ func TestGen(t *testing.T) {
 		err = os.WriteFile(extraFile, []byte("extra content"), 0644)
 		require.NoError(t, err)
 
-		Extras = []string{"key=" + extraFile}
 		args := &GeneratorArgs{
 			OutputDir: tempDir,
 			Issuers:   []string{certDir},
 			Auditors:  []string{certDir},
+			Extras:    []string{"key=" + extraFile},
 		}
 		raw, err := Gen(args)
 		require.NoError(t, err)
 		assert.NotNil(t, raw)
-		Extras = nil // reset
 	})
 
 	t.Run("success_cc", func(t *testing.T) {
@@ -117,6 +116,43 @@ func TestGen(t *testing.T) {
 		raw, err := Gen(args)
 		require.NoError(t, err)
 		assert.NotNil(t, raw)
+	})
+}
+
+// TestGenIgnoresGlobals tests that Gen reads Version and Extras from its arguments, not from the package globals.
+func TestGenIgnoresGlobals(t *testing.T) {
+	dir := t.TempDir()
+	extraFile := filepath.Join(dir, "extra.txt")
+	require.NoError(t, os.WriteFile(extraFile, []byte("extra content"), 0600))
+
+	oldVersion, oldExtras := Version, Extras
+	defer func() { Version, Extras = oldVersion, oldExtras }()
+	Version = 7
+	Extras = []string{"stale=" + filepath.Join(dir, "missing")}
+
+	t.Run("args_values", func(t *testing.T) {
+		out := t.TempDir()
+		raw, err := Gen(&GeneratorArgs{
+			OutputDir: out,
+			Version:   2,
+			Extras:    []string{"key=" + extraFile},
+		})
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(out, "fabtoken2_pp.json"))
+		assert.NoFileExists(t, filepath.Join(out, "fabtoken7_pp.json"))
+		pp, err := setupv1.NewPublicParamsFromBytes(raw, setupv1.FabTokenDriverName, 2)
+		require.NoError(t, err)
+		assert.Equal(t, driver.Extras{"key": []byte("extra content")}, pp.ExtraData)
+	})
+
+	t.Run("zero_args", func(t *testing.T) {
+		out := t.TempDir()
+		raw, err := Gen(&GeneratorArgs{OutputDir: out})
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(out, "fabtoken1_pp.json"))
+		pp, err := setupv1.NewPublicParamsFromBytes(raw, setupv1.FabTokenDriverName, setupv1.ProtocolV1)
+		require.NoError(t, err)
+		assert.Empty(t, pp.ExtraData)
 	})
 }
 

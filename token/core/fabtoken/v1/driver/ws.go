@@ -98,6 +98,7 @@ func (d BaseWalletServiceFactory) newWalletService(
 	}
 	if len(fabPP.X509OwnerRoots) != 0 {
 		warnUntrustedOwners(context.Background(), logger, newRole, eidrh)
+		newRole = &ownerRootsWarningRole{Role: newRole, logger: logger, eidrh: eidrh}
 	}
 	roles := role.NewRoles()
 	roles.Register(identity.OwnerRole, newRole)
@@ -135,6 +136,10 @@ func (d BaseWalletServiceFactory) newWalletService(
 }
 
 // warnUntrustedOwners logs a warning for each local owner identity that fails the x509 owner checks of eidrh.
+// It covers the identities present when the wallet service is built.
+// ownerRootsWarningRole covers the identities registered later.
+// The check runs before SignerRouter.SetConfIDResolver: the resolver serves signer lookups only,
+// and IdentityInfo.Get only stores and binds the identity descriptor, as the wallet registry does on first use.
 func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *EIDRHDeserializer) {
 	ids, err := owners.IdentityIDs()
 	if err != nil {
@@ -142,6 +147,11 @@ func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idri
 
 		return
 	}
+	warnUntrustedOwnerIDs(ctx, logger, owners, eidrh, ids)
+}
+
+// warnUntrustedOwnerIDs logs a warning for each passed owner identity that fails the x509 owner checks of eidrh.
+func warnUntrustedOwnerIDs(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *EIDRHDeserializer, ids []string) {
 	for _, id := range ids {
 		info, err := owners.GetIdentityInfo(ctx, id)
 		if err != nil {
@@ -159,6 +169,49 @@ func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idri
 			logger.Warnf("local owner identity [%s] fails the x509 owner checks of the public parameters: %v", id, err)
 		}
 	}
+}
+
+// ownerRootsWarningRole wraps the owner role.
+// It logs a warning for each owner identity registered at runtime that fails the x509 owner checks of eidrh.
+type ownerRootsWarningRole struct {
+	idriver.Role
+
+	logger logging.Logger
+	eidrh  *EIDRHDeserializer
+}
+
+// RegisterIdentity registers the identity with the wrapped role.
+// Then it checks the owner identities that the registration added.
+// A failed check only logs a warning. Use of the identity fails later with identity.ErrUntrustedIdentity.
+func (r *ownerRootsWarningRole) RegisterIdentity(ctx context.Context, config idriver.IdentityConfiguration) error {
+	before, listErr := r.IdentityIDs()
+	if err := r.Role.RegisterIdentity(ctx, config); err != nil {
+		return err
+	}
+	if listErr != nil {
+		r.logger.Warnf("failed to list local owner identities: %v", listErr)
+
+		return nil
+	}
+	after, err := r.IdentityIDs()
+	if err != nil {
+		r.logger.Warnf("failed to list local owner identities: %v", err)
+
+		return nil
+	}
+	known := make(map[string]struct{}, len(before))
+	for _, id := range before {
+		known[id] = struct{}{}
+	}
+	added := make([]string, 0, len(after))
+	for _, id := range after {
+		if _, ok := known[id]; !ok {
+			added = append(added, id)
+		}
+	}
+	warnUntrustedOwnerIDs(ctx, r.logger, r.Role, r.eidrh, added)
+
+	return nil
 }
 
 // WalletServiceFactory is a factory for fabtoken wallet services.

@@ -50,8 +50,9 @@ func TestWarnUntrustedOwners(t *testing.T) {
 	legitID, legitInfo := owner(crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), root))
 	forgedID, forgedInfo := owner(crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), nil))
 
-	eidrh, err := NewEIDRHDeserializerWithPublicParams(&setup.PublicParams{X509OwnerRoots: [][]byte{root.PEM}})
+	checker, err := newOwnerChainChecker(&setup.PublicParams{X509OwnerRoots: [][]byte{root.PEM}})
 	require.NoError(t, err)
+	eidrh := newEIDRHDeserializer(checker)
 	role := &idrivermock.Role{}
 	role.IdentityIDsReturns([]string{"legit", "forged", "missing"}, nil)
 	role.GetIdentityInfoStub = func(_ context.Context, id string) (idriver.IdentityInfo, error) {
@@ -79,6 +80,77 @@ func TestWarnUntrustedOwners(t *testing.T) {
 	role.IdentityIDsReturns(nil, errors.New("boom"))
 	logger = &warnLogger{}
 	warnUntrustedOwners(t.Context(), logger, role, eidrh)
+	require.Len(t, logger.warnings, 1)
+	assert.Contains(t, logger.warnings[0], "failed to list local owner identities")
+}
+
+func TestOwnerRootsWarningRole(t *testing.T) {
+	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
+	forged := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), nil)
+	forgedID, err := identity.WrapWithType(x509.IdentityType, forged.PEM)
+	require.NoError(t, err)
+	rh, err := crypto.RevocationHandleFromCert(forged.Cert)
+	require.NoError(t, err)
+	forgedInfo, err := (&x509.AuditInfo{EID: "alice", RH: rh}).Bytes()
+	require.NoError(t, err)
+
+	checker, err := newOwnerChainChecker(&setup.PublicParams{X509OwnerRoots: [][]byte{root.PEM}})
+	require.NoError(t, err)
+	eidrh := newEIDRHDeserializer(checker)
+
+	newRole := func() *idrivermock.Role {
+		role := &idrivermock.Role{}
+		role.GetIdentityInfoStub = func(_ context.Context, id string) (idriver.IdentityInfo, error) {
+			get := func(context.Context) (tdriver.Identity, []byte, error) {
+				return forgedID, forgedInfo, nil
+			}
+
+			return membership.NewIdentityInfo(&membership.LocalIdentity{Name: id}, get), nil
+		}
+
+		return role
+	}
+
+	// only the identities added by the registration are checked
+	role := newRole()
+	role.IdentityIDsReturnsOnCall(0, []string{"old"}, nil)
+	role.IdentityIDsReturnsOnCall(1, []string{"old", "new"}, nil)
+	logger := &warnLogger{}
+	wrapped := &ownerRootsWarningRole{Role: role, logger: logger, eidrh: eidrh}
+	cfg := idriver.IdentityConfiguration{ID: "new"}
+	require.NoError(t, wrapped.RegisterIdentity(t.Context(), cfg))
+	require.Equal(t, 1, role.RegisterIdentityCallCount())
+	_, gotCfg := role.RegisterIdentityArgsForCall(0)
+	assert.Equal(t, cfg, gotCfg)
+	require.Len(t, logger.warnings, 1)
+	assert.Contains(t, logger.warnings[0], "local owner identity [new] fails the x509 owner checks")
+	assert.Equal(t, 1, role.GetIdentityInfoCallCount())
+
+	// a failed registration is returned and checks nothing
+	role = newRole()
+	role.RegisterIdentityReturns(errors.New("boom"))
+	logger = &warnLogger{}
+	wrapped = &ownerRootsWarningRole{Role: role, logger: logger, eidrh: eidrh}
+	require.EqualError(t, wrapped.RegisterIdentity(t.Context(), cfg), "boom")
+	assert.Empty(t, logger.warnings)
+	assert.Zero(t, role.GetIdentityInfoCallCount())
+
+	// a listing failure only logs a warning
+	role = newRole()
+	role.IdentityIDsReturnsOnCall(0, nil, errors.New("list"))
+	logger = &warnLogger{}
+	wrapped = &ownerRootsWarningRole{Role: role, logger: logger, eidrh: eidrh}
+	require.NoError(t, wrapped.RegisterIdentity(t.Context(), cfg))
+	require.Len(t, logger.warnings, 1)
+	assert.Contains(t, logger.warnings[0], "failed to list local owner identities")
+	assert.Zero(t, role.GetIdentityInfoCallCount())
+
+	role = newRole()
+	role.IdentityIDsReturnsOnCall(0, []string{"old"}, nil)
+	role.IdentityIDsReturnsOnCall(1, nil, errors.New("list"))
+	logger = &warnLogger{}
+	wrapped = &ownerRootsWarningRole{Role: role, logger: logger, eidrh: eidrh}
+	require.NoError(t, wrapped.RegisterIdentity(t.Context(), cfg))
 	require.Len(t, logger.warnings, 1)
 	assert.Contains(t, logger.warnings[0], "failed to list local owner identities")
 }
