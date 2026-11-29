@@ -114,6 +114,7 @@ type GeneratorArgs struct {
 }
 
 // Gen generates the public parameters for the FabToken driver.
+// It reads only args. It ignores the package variables, such as Version and Extras, that the command flags set.
 func Gen(args *GeneratorArgs) ([]byte, error) {
 	// Setup
 	ver := setupv1.ProtocolV1

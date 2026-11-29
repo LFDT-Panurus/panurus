@@ -9,7 +9,9 @@ package driver
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
@@ -28,10 +30,13 @@ import (
 // warnLogger records the Warnf messages.
 type warnLogger struct {
 	logging.MockLogger
+	mu       sync.Mutex
 	warnings []string
 }
 
 func (l *warnLogger) Warnf(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.warnings = append(l.warnings, fmt.Sprintf(format, args...))
 }
 
@@ -163,4 +168,76 @@ func TestOwnerRootsWarningRole(t *testing.T) {
 	require.NoError(t, wrapped.RegisterIdentity(t.Context(), cfg))
 	require.Len(t, logger.warnings, 1)
 	assert.Contains(t, logger.warnings[0], "failed to list local owner identities")
+}
+
+// TestOwnerRootsWarningRole_Concurrent checks that concurrent registrations warn once for each identity.
+func TestOwnerRootsWarningRole_Concurrent(t *testing.T) {
+	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
+	forged := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), nil)
+	forgedID, err := identity.WrapWithType(x509.IdentityType, forged.PEM)
+	require.NoError(t, err)
+	rh, err := crypto.RevocationHandleFromCert(forged.Cert)
+	require.NoError(t, err)
+	forgedInfo, err := (&x509.AuditInfo{EID: "alice", RH: rh}).Bytes()
+	require.NoError(t, err)
+	checker, err := newOwnerChainChecker(&setup.PublicParams{X509OwnerRoots: [][]byte{root.PEM}})
+	require.NoError(t, err)
+
+	var mu sync.Mutex
+	var ids []string
+	entered := map[string]chan struct{}{"a": make(chan struct{}), "b": make(chan struct{})}
+	releaseA := make(chan struct{})
+	role := &idrivermock.Role{}
+	role.IdentityIDsStub = func() ([]string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return append([]string(nil), ids...), nil
+	}
+	role.RegisterIdentityStub = func(_ context.Context, config idriver.IdentityConfiguration) error {
+		close(entered[config.ID])
+		if config.ID == "a" {
+			<-releaseA
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		ids = append(ids, config.ID)
+
+		return nil
+	}
+	role.GetIdentityInfoStub = func(_ context.Context, id string) (idriver.IdentityInfo, error) {
+		get := func(context.Context) (tdriver.Identity, []byte, error) {
+			return forgedID, forgedInfo, nil
+		}
+
+		return membership.NewIdentityInfo(&membership.LocalIdentity{Name: id}, get), nil
+	}
+	logger := &warnLogger{}
+	wrapped := &ownerRootsWarningRole{Role: role, logger: logger, eidrh: newEIDRHDeserializer(checker)}
+
+	var wg sync.WaitGroup
+	register := func(id string) {
+		defer wg.Done()
+		assert.NoError(t, wrapped.RegisterIdentity(t.Context(), idriver.IdentityConfiguration{ID: id}))
+	}
+	wg.Add(2)
+	go register("a")
+	<-entered["a"]
+	go register("b")
+	// b must wait for a to complete
+	isClosed := func(c chan struct{}) bool {
+		select {
+		case <-c:
+			return true
+		default:
+			return false
+		}
+	}
+	assert.Never(t, func() bool { return isClosed(entered["b"]) }, 100*time.Millisecond, 5*time.Millisecond)
+	close(releaseA)
+	wg.Wait()
+
+	require.Len(t, logger.warnings, 2)
+	assert.Contains(t, logger.warnings[0], "local owner identity [a] fails the x509 owner checks")
+	assert.Contains(t, logger.warnings[1], "local owner identity [b] fails the x509 owner checks")
 }

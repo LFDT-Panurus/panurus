@@ -50,13 +50,15 @@ tokengen gen fabtoken.v1 --auditors ./msp/auditor --issuers ./msp/issuer --outpu
 | `-v`, `--version` | Override the protocol version in the public parameters. |
 | `-x`, `--extra` | Extra data as `key=path`. The file content is stored under `key`. |
 | `--x509-owner-roots` | Root CA certificates of x509 owners. Each value is a PEM file or a directory of single-certificate PEM files (for example `msp/cacerts`). Any other entry in the directory is an error. Repeat the flag for more values; commas are not separators. |
-| `--x509-owner-intermediates` | Intermediate CA certificates of x509 owners. Same format (for example `msp/intermediatecerts`). Requires `--x509-owner-roots`. |
+| `--x509-owner-intermediates` | Intermediate CA certificates of x509 owners. Same format (for example `msp/intermediatecerts`). An empty directory is an error, so omit the flag when there are no intermediates. Requires `--x509-owner-roots`. |
 
 With `--x509-owner-roots`, an x509 owner identity is trusted only if its certificate chains to one of the roots.
 Issuer and auditor identities in the public parameters are exempt from the chain check.
 Without it, `tokengen` prints a warning: any x509 owner certificate is accepted, as before.
 `tokengen` validates the certificates before it writes the public parameters.
 See [Public Parameters](../../docs/public_parameters.md) for the full rules.
+
+The example below assumes that the owner MSP has intermediate CAs.
 
 ```bash
 tokengen gen fabtoken.v1 --issuers ./msp/issuer --auditors ./msp/auditor \

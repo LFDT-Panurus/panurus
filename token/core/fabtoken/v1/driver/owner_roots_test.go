@@ -257,3 +257,23 @@ func TestOwnerRoots_Constructors(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "victim", eid)
 }
+
+// TestOwnerRoots_HTLCForgedSender pins the HTLC coverage: MatchIdentity checks the sender and the recipient,
+// while GetEnrollmentID checks and attributes the recipient only.
+func TestOwnerRoots_HTLCForgedSender(t *testing.T) {
+	f := newOwnerRootsFixture(t)
+	des, eidrh := f.deserializers(t, f.pp)
+	ctx := t.Context()
+
+	script, err := json.Marshal(&htlc.Script{Sender: f.forged.id, Recipient: f.legit.id})
+	require.NoError(t, err)
+	id, err := identity.WrapWithType(htlc.ScriptType, script)
+	require.NoError(t, err)
+	info, err := (&htlcid.ScriptInfo{Sender: f.forged.info, Recipient: f.legit.info}).Marshal()
+	require.NoError(t, err)
+
+	require.ErrorIs(t, des.MatchIdentity(ctx, id, info), identity.ErrUntrustedIdentity)
+	eid, err := eidrh.GetEnrollmentID(ctx, id, info)
+	require.NoError(t, err)
+	assert.Equal(t, "victim", eid)
+}

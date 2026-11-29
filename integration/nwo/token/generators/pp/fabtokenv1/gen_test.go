@@ -49,8 +49,13 @@ func TestGenerateOwnerRoots(t *testing.T) {
 	require.Empty(t, pp.X509OwnerIntermediates)
 	require.Equal(t, uint64(32), pp.Precision())
 
-	// no owner CA directory, or a directory without the CA: no roots
+	// no owner CA directory: no roots
 	require.Empty(t, generate("", "32").X509OwnerRoots)
-	require.Empty(t, generate(t.TempDir()).X509OwnerRoots)
 	require.Empty(t, generate().X509OwnerRoots)
+
+	// a directory without the CA, or a non-string directory: error
+	_, err = NewFabTokenPublicParamsGenerator(DefaultDriverVersion).Generate(tms, &topology.Wallets{}, t.TempDir())
+	require.ErrorIs(t, err, os.ErrNotExist)
+	_, err = NewFabTokenPublicParamsGenerator(DefaultDriverVersion).Generate(tms, &topology.Wallets{}, 1)
+	require.ErrorContains(t, err, "expected string as owner CA directory")
 }

@@ -8,6 +8,7 @@ package driver
 
 import (
 	"context"
+	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/core"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -178,6 +179,8 @@ type ownerRootsWarningRole struct {
 
 	logger logging.Logger
 	eidrh  *EIDRHDeserializer
+	// mu serializes RegisterIdentity, so that concurrent registrations do not see each other's identities.
+	mu sync.Mutex
 }
 
 // RegisterIdentity registers the identity with the wrapped role.
@@ -185,6 +188,8 @@ type ownerRootsWarningRole struct {
 // config.ID covers an identity registered again under an existing ID.
 // A failed check only logs a warning. Use of the identity fails later with identity.ErrUntrustedIdentity.
 func (r *ownerRootsWarningRole) RegisterIdentity(ctx context.Context, config idriver.IdentityConfiguration) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	before, listErr := r.IdentityIDs()
 	if err := r.Role.RegisterIdentity(ctx, config); err != nil {
 		return err

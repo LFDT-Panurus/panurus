@@ -87,19 +87,20 @@ func precisionFromArgs(args []any) (uint64, error) {
 }
 
 // addOwnerRoots sets the owner roots of pp to the owner CA certificate in the directory passed as first
-// generator argument, if that directory is set and contains it.
+// generator argument. With no argument or an empty directory name, pp gets no owner roots.
+// A set directory without the owner CA certificate is an error.
 func addOwnerRoots(pp *setup.PublicParams, args []any) error {
 	if len(args) == 0 {
 		return nil
 	}
 	dir, ok := args[0].(string)
-	if !ok || len(dir) == 0 {
+	if !ok {
+		return errors.Errorf("expected string as owner CA directory, got [%T]", args[0])
+	}
+	if len(dir) == 0 {
 		return nil
 	}
 	certPEM, err := os.ReadFile(filepath.Join(dir, cryptogen.OwnerCACertFileName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
 	if err != nil {
 		return errors.Wrapf(err, "failed to read owner CA certificate in [%s]", dir)
 	}

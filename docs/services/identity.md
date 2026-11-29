@@ -530,6 +530,9 @@ The zero values `&x509.AuditMatcherDeserializer{}` and `&x509.AuditInfoDeseriali
 *   `x509.AuditInfoDeserializer.DeserializeAuditInfo`. This serves `deserializer.EIDRHDeserializer` (`GetEnrollmentID`, `GetRevocationHandler`, `GetEIDAndRH`), and through it the auditor and `Metadata.FilterBy`.
 
 Wrapped identities (multisig, boolpolicy, HTLC) reach the same checks through their components.
+For an HTLC script, `Match` checks the sender and the recipient.
+`DeserializeAuditInfo` returns, and so checks, the recipient's audit info only.
+The sender is not attributed to an EID.
 
 **Where the checks do not run.** `IdentityDeserializer.DeserializeVerifier`, `GetOwnerVerifier` and the committer validator do not change.
 A forged owner can still receive and spend tokens on the ledger.
@@ -563,7 +566,7 @@ The checker caches up to 1024 certificates that passed the chain check. It never
 A certificate with an unhandled critical extension is rejected as leaf, intermediate or root.
 It does not call `x509.Verify`.
 It ignores validity periods, so expired certificates are accepted.
-It checks no CRLs and no extended key usage.
+It checks no CRLs, no extended key usage and no key usage of the owner certificate.
 
 **One trust domain.** All roots share one EID namespace.
 Any root or intermediate can certify any EID.
