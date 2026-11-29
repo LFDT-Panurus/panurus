@@ -6,9 +6,44 @@ SPDX-License-Identifier: Apache-2.0
 
 package ttx
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+)
 
 // SetEndorseViewReceiveBudget overrides the signature-collection budget of v.
 func SetEndorseViewReceiveBudget(v *EndorseView, d time.Duration) {
 	v.receiveBudget = d
+}
+
+// SetEndorseViewClock overrides the clock v uses for its collection deadline.
+func SetEndorseViewClock(v *EndorseView, now func() time.Time) {
+	v.now = now
+}
+
+// RequestSignatures runs c.requestTopLevelSignatures.
+func RequestSignatures(c *CollectEndorsementsView, ctx view.Context, signers []view.Identity, verifier func(context.Context, view.Identity) (token.Verifier, error)) (map[string][]byte, error) {
+	return c.requestTopLevelSignatures(ctx, signers, verifier, map[string]ExternalWalletSigner{})
+}
+
+// DistributionLongTerms returns the long-term identity of each distribution entry built for parties.
+func DistributionLongTerms(c *CollectEndorsementsView, ctx view.Context, parties []view.Identity) ([]view.Identity, error) {
+	var entries []distributionListEntry
+	var err error
+	for _, p := range parties {
+		entries, err = c.addPartyToDistributionList(ctx, p, collections.NewSet[string](), entries)
+		if err != nil {
+			return nil, err
+		}
+	}
+	res := make([]view.Identity, len(entries))
+	for i, e := range entries {
+		res[i] = e.LongTerm
+	}
+
+	return res, nil
 }

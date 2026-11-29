@@ -605,8 +605,11 @@ out on a transaction that was still legitimately in progress.
 
 Signature collection runs `requestSignaturesOnIssues` and `requestSignaturesOnTransfers` as
 serial phases, unconditionally, for any transaction carrying both. Each phase fans out
-concurrently, so its cost is one phase bound rather than one per identity — but the two
-phases are additive. The phase bound is `AnswerCollectionTimeout`, not the per-signer
+concurrently, one worker per node, so its cost is one phase bound rather than one per
+identity — but the two phases are additive. A node's signers, grouped by the long-term
+identity the endpoint service resolves, are asked in turn over one session. Distribution is
+also per node, so the responder that answered the requests is the one that receives the
+transaction. A signer whose node cannot be resolved is asked on its own session. The phase bound is `AnswerCollectionTimeout`, not the per-signer
 `SigResponseTimeout`: the latter covers only the receive, while the session dial and
 signature verification around it fall outside that window.
 

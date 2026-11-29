@@ -52,6 +52,8 @@ type TestEndorseViewContextInput struct {
 	SignatureRequests []token.Identity
 	// QueueNothing leaves the session channel empty; the test feeds it via ch.
 	QueueNothing bool
+	// Limits are the node's configured resource limits. Defaults to driver.DefaultResourceLimits.
+	Limits *driver.ResourceLimits
 }
 
 type TestEndorseViewContext struct {
@@ -63,6 +65,8 @@ type TestEndorseViewContext struct {
 	session         *mock2.Session
 	ch              chan *view.Message
 	txRaw           []byte
+	tms             *mock2.TokenManagementServiceWithExtensions
+	tokenIP         *mock.IdentityProvider
 }
 
 func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput) *TestEndorseViewContext {
@@ -149,6 +153,12 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 	nis.SignReturns([]byte("an_ack_signature"), nil)
 	networkIdentityProvider.GetSignerReturns(nis, nil)
 
+	limits := driver.DefaultResourceLimits()
+	if input.Limits != nil {
+		limits = *input.Limits
+	}
+	var limitsProvider driver.ResourceLimitsProvider = driver.StaticResourceLimits(limits)
+
 	// Resolve services by their requested type rather than by call order, so the
 	// stub is robust to additional GetService lookups (e.g. envelope metrics).
 	getService := func(v any) (any, error) {
@@ -167,6 +177,8 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 			return &endpoint.Service{}, nil
 		case "*ttx.StorageProvider":
 			return storageProvider, nil
+		case "*driver.ResourceLimitsProvider":
+			return limitsProvider, nil
 		case "*session.EnvelopeMetrics":
 			return nil, errors.New("envelope metrics not registered in test")
 		default:
@@ -248,6 +260,8 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 		session:         session,
 		ch:              ch,
 		txRaw:           txRaw,
+		tms:             tms,
+		tokenIP:         tokenIP,
 	}
 
 	return c
@@ -563,32 +577,32 @@ func TestEndorseView_SameSignerAcrossIssueAndTransfer(t *testing.T) {
 }
 
 // Each request arrives within the budget, but together they exceed it: the collection must time out.
+// A fake clock advances 0.6 budget per read, so the outcome does not depend on scheduling.
 func TestEndorseView_SignatureCollectionSharesOneDeadline(t *testing.T) {
 	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
 		ExtraTransferSender: token.Identity("a_sender"),
 		QueueNothing:        true,
 	})
-	// wide margins: the first request lands 1s before the deadline, the second 1s after
-	const budget = 3 * time.Second
-	gap := 2 * time.Second
-	msgs := [][]byte{
+	for _, msg := range [][]byte{
 		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: token.Identity("an_issuer")}),
 		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: token.Identity("a_sender")}),
 		mustEnvelopeBytes(t, ttx.TypeTransaction, &ttx.TransactionPayload{Raw: testCtx.txRaw}),
+	} {
+		testCtx.ch <- &view.Message{Payload: msg}
 	}
-	go func() {
-		for _, msg := range msgs {
-			select {
-			case <-time.After(gap):
-			case <-t.Context().Done():
-				return
-			}
-			testCtx.ch <- &view.Message{Payload: msg}
-		}
-	}()
 
+	const budget = time.Minute
+	base := time.Now()
+	reads := 0
 	v := ttx.NewEndorseView(testCtx.tx)
 	ttx.SetEndorseViewReceiveBudget(v, budget)
+	// reads: deadline set at 0, first receive at 0.6 budget, second receive at 1.2 budget
+	ttx.SetEndorseViewClock(v, func() time.Time {
+		now := base.Add(time.Duration(reads) * budget * 6 / 10)
+		reads++
+
+		return now
+	})
 	_, err := v.Call(testCtx.ctx)
 	require.Error(t, err)
 	require.ErrorIs(t, err, ttx.ErrHandlingSignatureRequests)
@@ -609,6 +623,76 @@ func TestEndorseView_UnexpectedMessageTypeDuringCollection(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, ttx.ErrHandlingSignatureRequests)
 	require.ErrorIs(t, err, jsession.ErrTypeMismatch)
+	assert.Equal(t, 0, testCtx.session.SendCallCount())
+}
+
+// Two signers on this node are asked over one session, then the transaction is distributed on it.
+func TestEndorseView_TwoSignersOnOneSession(t *testing.T) {
+	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
+		ExtraTransferSender: token.Identity("a_sender"),
+		SignatureRequests:   []token.Identity{token.Identity("an_issuer"), token.Identity("a_sender")},
+	})
+
+	_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+	require.NoError(t, err)
+	// two token signatures, then the ack
+	assert.Equal(t, 3, testCtx.session.SendCallCount())
+}
+
+// nestedMultisig wraps leaf in depth levels of multisig.
+func nestedMultisig(t *testing.T, leaf token.Identity, depth int) token.Identity {
+	t.Helper()
+	id := leaf
+	for range depth {
+		var err error
+		id, err = multisig.WrapIdentities(id)
+		require.NoError(t, err)
+	}
+
+	return id
+}
+
+// The responder expands required signers under the node's configured depth, not the default.
+func TestEndorseView_ConfiguredIdentityDepth(t *testing.T) {
+	leaf := token.Identity("an_issuer")
+	deep := driver.DefaultResourceLimits().MaxIdentityDepth + 1
+	limits := driver.DefaultResourceLimits()
+	limits.MaxIdentityDepth = deep + 2
+
+	t.Run("configured depth admits the identity", func(t *testing.T) {
+		testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
+			RequestIssuer:     nestedMultisig(t, leaf, deep),
+			SignatureRequests: []token.Identity{leaf},
+			Limits:            &limits,
+		})
+		_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+		require.NoError(t, err)
+	})
+	t.Run("default depth rejects the identity", func(t *testing.T) {
+		testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
+			RequestIssuer:     nestedMultisig(t, leaf, deep),
+			SignatureRequests: []token.Identity{leaf},
+		})
+		_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+		require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
+	})
+}
+
+// A node without a resource limits provider fails signature collection.
+func TestEndorseView_MissingResourceLimitsProvider(t *testing.T) {
+	testCtx := newTestEndorseViewContext(t, nil)
+	base := testCtx.ctx.GetServiceStub
+	testCtx.ctx.GetServiceStub = func(v any) (any, error) {
+		if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*driver.ResourceLimitsProvider]() {
+			return nil, errors.New("not registered")
+		}
+
+		return base(v)
+	}
+
+	_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
+	require.ErrorIs(t, err, ttx.ErrHandlingSignatureRequests)
+	assert.Contains(t, err.Error(), "failed getting resource limits provider")
 	assert.Equal(t, 0, testCtx.session.SendCallCount())
 }
 
@@ -663,7 +747,8 @@ func TestEndorseView_ExpiredDeadlineTimesOut(t *testing.T) {
 	for range 50 {
 		testCtx := newTestEndorseViewContext(t, nil)
 		v := ttx.NewEndorseView(testCtx.tx)
-		ttx.SetEndorseViewReceiveBudget(v, time.Nanosecond)
+		// a negative budget puts the deadline in the past, whatever the clock resolution
+		ttx.SetEndorseViewReceiveBudget(v, -time.Second)
 
 		_, err := v.Call(testCtx.ctx)
 		require.ErrorIs(t, err, ttx.ErrTimeout)

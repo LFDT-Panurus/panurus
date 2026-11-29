@@ -40,6 +40,8 @@ type EndorseView struct {
 	receiveBudget time.Duration
 	// deadline is set from receiveBudget when signature collection starts
 	deadline time.Time
+	// now reads the clock for deadline checks; nil means time.Now
+	now func() time.Time
 }
 
 // NewEndorseView returns an instance of the EndorseView embedding the passed transaction.
@@ -106,7 +108,11 @@ const SigFanOutTimeout = 1 * time.Minute
 func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	// Process signature requests
 	logger.DebugfContext(context.Context(), "check expected number of requests to sign for tx id [%s]", s.tx.ID())
-	requiredSigners, err := extractRequiredSigners(context.Context(), s.tx.TMS.SigService(), s.tx.Request())
+	ctx, err := withIdentityNestingLimits(context, context.Context())
+	if err != nil {
+		return errors.Wrapf(err, "failed collecting requests of signature")
+	}
+	requiredSigners, err := extractRequiredSigners(ctx, s.tx.TMS.SigService(), s.tx.Request())
 	if err != nil {
 		return errors.Wrapf(err, "failed collecting requests of signature")
 	}
@@ -131,7 +137,7 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	if budget == 0 {
 		budget = DefaultReceiveTransactionTimeout
 	}
-	s.deadline = time.Now().Add(budget)
+	s.deadline = s.clock().Add(budget)
 	for i := range requiredSigners {
 		more, err := s.handleSignatureRequestFor(context, typedSession, i, pending, tokenRequestToSign)
 		if err != nil {
@@ -261,7 +267,7 @@ func (s *EndorseView) nextTransaction(context view.Context) (*Transaction, error
 
 // receiveEnvelope reads the next envelope with the time left before s.deadline.
 func (s *EndorseView) receiveEnvelope(typedSession *jsession.TypedSession) (*jsession.Envelope, error) {
-	remaining := time.Until(s.deadline)
+	remaining := s.deadline.Sub(s.clock())
 	if remaining <= 0 {
 		return nil, errors.Join(utilsession.ErrTimeout, ErrTimeout)
 	}
@@ -275,6 +281,15 @@ func (s *EndorseView) receiveEnvelope(typedSession *jsession.TypedSession) (*jse
 	}
 
 	return env, nil
+}
+
+// clock returns the current time from s.now, or time.Now when unset.
+func (s *EndorseView) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+
+	return time.Now()
 }
 
 func validateEndorsedTransaction(expected, received *Transaction) error {
@@ -349,6 +364,21 @@ func (s *EndorseView) ack(context view.Context, msg []byte) error {
 	}
 
 	return nil
+}
+
+// withIdentityNestingLimits returns ctx carrying the node's configured bounds on composite
+// identity nesting, so signer expansion matches what the validator accepts.
+func withIdentityNestingLimits(sp token.ServiceProvider, ctx context.Context) (context.Context, error) {
+	provider, err := dep.GetResourceLimitsProvider(sp)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting resource limits provider")
+	}
+	limits, err := provider.ResourceLimits()
+	if err != nil {
+		return nil, errors.Wrap(err, "failed resolving resource limits")
+	}
+
+	return driver.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents), nil
 }
 
 // extractRequiredSigners extracts from the given token request a list of identities that can generate a signature over it.

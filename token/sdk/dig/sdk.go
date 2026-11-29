@@ -274,6 +274,7 @@ func (p *SDK) Install() error {
 		digutils.Register[trace.TracerProvider](p.Container()),
 		digutils.Register[metrics.Provider](p.Container()),
 		digutils.Register[dep.TokenManagementServiceProvider](p.Container()),
+		digutils.Register[ftsdriver.ResourceLimitsProvider](p.Container()),
 		digutils.Register[dep.NetworkProvider](p.Container()),
 		digutils.Register[*wrapper2.StorageProvider](p.Container()),
 		digutils.Register[*wrapper2.NetworkIdentityProvider](p.Container()),

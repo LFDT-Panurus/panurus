@@ -223,6 +223,13 @@ recipient, an auditor inspecting a request, tests — and those **still get the 
 running unbounded, so a seeding site added later and forgotten weakens the bound to the default
 instead of disabling it.
 
+Signature collection seeds the same configured limits. `CollectEndorsementsView` bounds its
+recursion into composite signers with them, and `EndorseView` bounds its expansion of the required
+signers. Both read them from the `driver.ResourceLimitsProvider` registered in the SDK
+(`dep.GetResourceLimitsProvider`). Each node reads its own `token.validation.limits`. To endorse
+every identity the validator accepts, configure every signing node with the validator's limits.
+A node without that provider fails signature collection.
+
 The fan-out bound is applied on every chain above that walks a component list — verifier
 deserialization, matcher construction and audit-info collection — through the same
 `validateComponentIdentities` choke point, which also rejects an empty or duplicated component. The

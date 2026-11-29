@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -174,10 +175,10 @@ func (c *CollectEndorsementsView) requestSignaturesOnIssues(context view.Context
 	logger.DebugfContext(context.Context(), "collecting signature on [%d] request issue", c.tx.TokenRequest.Metadata.NumIssues())
 
 	// Use IssueSigners() - the action context is preserved in metadata and used by AppendSignatures()
-	return c.requestSignatures(
+	return c.requestTopLevelSignatures(
+		context,
 		c.tx.TokenRequest.IssueSigners(),
 		c.tx.TokenService().SigService().IssuerVerifier,
-		context,
 		externalWallets,
 	)
 }
@@ -188,12 +189,23 @@ func (c *CollectEndorsementsView) requestSignaturesOnTransfers(context view.Cont
 	logger.DebugfContext(context.Context(), "collecting signature on [%d] request transfer", c.tx.TokenRequest.Metadata.NumTransfers())
 
 	// Use TransferSigners() - the action context is preserved in metadata and used by AppendSignatures()
-	return c.requestSignatures(
+	return c.requestTopLevelSignatures(
+		context,
 		c.tx.TokenRequest.TransferSigners(),
 		c.tx.TokenService().SigService().OwnerVerifier,
-		context,
 		externalWallets,
 	)
+}
+
+// requestTopLevelSignatures runs requestSignatures with the node's configured bounds on
+// composite-signer nesting.
+func (c *CollectEndorsementsView) requestTopLevelSignatures(context view.Context, signers []view.Identity, verifierGetter verifierGetterFunc, externalWallets map[string]ExternalWalletSigner) (map[string][]byte, error) {
+	nesting, err := withIdentityNestingLimits(context, context.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	return c.requestSignatures(nesting, signers, verifierGetter, context, externalWallets)
 }
 
 // requestSignatures collects signatures from the specified signers for the token request.
@@ -207,7 +219,13 @@ func (c *CollectEndorsementsView) requestSignaturesOnTransfers(context view.Cont
 // tryMultiSigSignature handles the case where signerIdentity is a multi-sig identity: it
 // recursively collects signatures from every component signer and joins them. handled is false
 // (with a nil sigma and error) when signerIdentity isn't a multi-sig identity.
-func (c *CollectEndorsementsView) tryMultiSigSignature(signerIdentity view.Identity, verifierGetter verifierGetterFunc, context view.Context, externalWallets map[string]ExternalWalletSigner) (sigma []byte, handled bool, err error) {
+func (c *CollectEndorsementsView) tryMultiSigSignature(
+	nesting context.Context,
+	signerIdentity view.Identity,
+	verifierGetter verifierGetterFunc,
+	context view.Context,
+	externalWallets map[string]ExternalWalletSigner,
+) (sigma []byte, handled bool, err error) {
 	multiSigners, ok, err := multisig.Unwrap(signerIdentity)
 	if err != nil {
 		return nil, false, errors.Wrapf(err, "failed unwrapping multi-sig identity [%s]", signerIdentity)
@@ -216,9 +234,13 @@ func (c *CollectEndorsementsView) tryMultiSigSignature(signerIdentity view.Ident
 		return nil, false, nil
 	}
 
+	inner, err := driver.EnterCompositeIdentity(nesting)
+	if err != nil {
+		return nil, true, errors.Wrapf(err, "cannot expand composite signer [%s]", signerIdentity)
+	}
 	logger.DebugfContext(context.Context(), "found multi-sig identity [%s], request multi-sig signature to [%d] parties", signerIdentity, len(multiSigners))
 	// collect the signatures from multiSigners
-	multiSignersSigmas, err := c.requestSignatures(multiSigners, verifierGetter, context, externalWallets)
+	multiSignersSigmas, err := c.requestSignatures(inner, multiSigners, verifierGetter, context, externalWallets)
 	if err != nil {
 		return nil, true, errors.WithMessagef(err, "failed requesting signatures")
 	}
@@ -234,7 +256,13 @@ func (c *CollectEndorsementsView) tryMultiSigSignature(signerIdentity view.Ident
 // tryPolicySignature handles the case where signerIdentity is a policy identity: it collects
 // signatures from the relevant policy components and joins them. handled is false (with a nil
 // sigma and error) when signerIdentity isn't a policy identity.
-func (c *CollectEndorsementsView) tryPolicySignature(signerIdentity view.Identity, verifierGetter verifierGetterFunc, context view.Context, externalWallets map[string]ExternalWalletSigner) (sigma []byte, handled bool, err error) {
+func (c *CollectEndorsementsView) tryPolicySignature(
+	nesting context.Context,
+	signerIdentity view.Identity,
+	verifierGetter verifierGetterFunc,
+	context view.Context,
+	externalWallets map[string]ExternalWalletSigner,
+) (sigma []byte, handled bool, err error) {
 	pi, ok, err := boolpolicy.Unwrap(signerIdentity)
 	if err != nil {
 		return nil, false, errors.Wrapf(err, "failed unwrapping policy identity [%s]", signerIdentity)
@@ -243,6 +271,10 @@ func (c *CollectEndorsementsView) tryPolicySignature(signerIdentity view.Identit
 		return nil, false, nil
 	}
 
+	inner, err := driver.EnterCompositeIdentity(nesting)
+	if err != nil {
+		return nil, true, errors.Wrapf(err, "cannot expand composite signer [%s]", signerIdentity)
+	}
 	componentIDs := make([]token.Identity, len(pi.Identities))
 	for idx, b := range pi.Identities {
 		componentIDs[idx] = b
@@ -253,7 +285,7 @@ func (c *CollectEndorsementsView) tryPolicySignature(signerIdentity view.Identit
 	// which satisfies OR branches without unnecessary network calls.
 	collectIDs := c.policyCollectIDs(componentIDs)
 	logger.DebugfContext(context.Context(), "found policy identity [%s], collecting signatures from [%d/%d] components", signerIdentity, len(collectIDs), len(componentIDs))
-	componentSigmas, err := c.requestSignatures(collectIDs, verifierGetter, context, externalWallets)
+	componentSigmas, err := c.requestSignatures(inner, collectIDs, verifierGetter, context, externalWallets)
 	if err != nil {
 		return nil, true, errors.WithMessagef(err, "failed requesting policy signatures")
 	}
@@ -316,6 +348,7 @@ func (c *CollectEndorsementsView) tryLocalSignature(context view.Context, signer
 // wallet, local signer) for a single signer identity. handled is false when none applied and the
 // caller should fall back to a remote signature request.
 func (c *CollectEndorsementsView) tryNonRemoteSignature(
+	nesting context.Context,
 	i int,
 	signerIdentity view.Identity,
 	verifierGetter verifierGetterFunc,
@@ -325,10 +358,10 @@ func (c *CollectEndorsementsView) tryNonRemoteSignature(
 ) ([]byte, bool, error) {
 	logger.DebugfContext(context.Context(), "collecting signature [%d] on request from [%s]", i, signerIdentity)
 
-	if sigma, handled, err := c.tryMultiSigSignature(signerIdentity, verifierGetter, context, externalWallets); handled || err != nil {
+	if sigma, handled, err := c.tryMultiSigSignature(nesting, signerIdentity, verifierGetter, context, externalWallets); handled || err != nil {
 		return sigma, handled, err
 	}
-	if sigma, handled, err := c.tryPolicySignature(signerIdentity, verifierGetter, context, externalWallets); handled || err != nil {
+	if sigma, handled, err := c.tryPolicySignature(nesting, signerIdentity, verifierGetter, context, externalWallets); handled || err != nil {
 		return sigma, handled, err
 	}
 	if sigma, handled, err := c.tryExternalWalletSignature(context, signerIdentity, requestRaw, externalWallets); handled || err != nil {
@@ -350,7 +383,7 @@ func (c *CollectEndorsementsView) tryNonRemoteSignature(
 // Returns a map of signer identity unique IDs to their signatures.
 //
 //nolint:gocognit // collects signatures from remote and local signers over the same request bytes; splitting risks a signer being asked to sign something other than what every other signer saw.
-func (c *CollectEndorsementsView) requestSignatures(signers []view.Identity, verifierGetter verifierGetterFunc, context view.Context, externalWallets map[string]ExternalWalletSigner) (map[string][]byte, error) {
+func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, signers []view.Identity, verifierGetter verifierGetterFunc, context view.Context, externalWallets map[string]ExternalWalletSigner) (map[string][]byte, error) {
 	logger.DebugfContext(context.Context(), "Request %d signatures", len(signers))
 	requestRaw, err := c.tx.TokenRequest.MarshalToSign()
 	if err != nil {
@@ -365,7 +398,7 @@ func (c *CollectEndorsementsView) requestSignatures(signers []view.Identity, ver
 	var remoteSigners []view.Identity
 	remoteSeen := collections.NewSet[string]()
 	for i, signerIdentity := range signers {
-		sigma, handled, err := c.tryNonRemoteSignature(i, signerIdentity, verifierGetter, context, externalWallets, requestRaw)
+		sigma, handled, err := c.tryNonRemoteSignature(nesting, i, signerIdentity, verifierGetter, context, externalWallets, requestRaw)
 		if err != nil {
 			return nil, err
 		}
@@ -376,8 +409,7 @@ func (c *CollectEndorsementsView) requestSignatures(signers []view.Identity, ver
 		}
 
 		// Case: the signature must be generated by a remote party.
-		// The same signer can back multiple actions; contact each party once,
-		// so no two workers share the party's session.
+		// The same signer can back multiple actions; ask each party once.
 		logger.DebugfContext(context.Context(), "no signer or wallet found for party [%s], request remote signature", signerIdentity)
 		if !remoteSeen.Contains(signerIdentity.UniqueID()) {
 			remoteSeen.Add(signerIdentity.UniqueID())
@@ -385,25 +417,27 @@ func (c *CollectEndorsementsView) requestSignatures(signers []view.Identity, ver
 		}
 	}
 
-	// Remote parties are independent, fan out their round-trips so total latency
-	// tracks the slowest party instead of the sum. Workers share no state: the
-	// sigmas map is populated here from the collected answers.
+	// Nodes are independent, fan out their round-trips so total latency tracks the
+	// slowest node instead of the sum. A node's signers are asked in turn over one
+	// session: its responder must answer them all, and distribution, which is per
+	// node, reaches only that session. Workers share no state: the sigmas map is
+	// populated here from the collected answers.
 	if len(remoteSigners) > 0 {
-		logger.DebugfContext(context.Context(), "request [%d] remote signatures concurrently", len(remoteSigners))
-		remoteSigmas, err := fanOut(context.Context(), len(remoteSigners), AnswerCollectionTimeout, func(i int) ([]byte, error) {
-			party := remoteSigners[i]
-			sigma, err := c.signRemote(context, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
-			if err != nil {
-				return nil, errors.WithMessagef(err, "failed signing remote for party [%s]", party)
-			}
-
-			return sigma, nil
+		nodes := groupByNode(context, remoteSigners)
+		logger.DebugfContext(context.Context(), "request [%d] remote signatures from [%d] nodes concurrently", len(remoteSigners), len(nodes))
+		// fanOut abandons workers on the first error or its deadline; done stops them between requests
+		done, cancel := collectionContext(context.Context())
+		defer cancel()
+		nodeSigmas, err := fanOut(done, len(nodes), AnswerCollectionTimeout, func(i int) ([][]byte, error) {
+			return c.signRemoteNode(done, context, nodes[i], txRaw, requestRaw, verifierGetter)
 		})
 		if err != nil {
 			return nil, err
 		}
-		for i, party := range remoteSigners {
-			sigmas[party.UniqueID()] = remoteSigmas[i]
+		for i, parties := range nodes {
+			for j, party := range parties {
+				sigmas[party.UniqueID()] = nodeSigmas[i][j]
+			}
 		}
 	}
 	logger.DebugfContext(context.Context(), "Done signing")
@@ -443,20 +477,78 @@ func (c *CollectEndorsementsView) signExternal(ctx context.Context, party view.I
 // signer's reply within a signature fan-out phase.
 const SigResponseTimeout = 1 * time.Minute
 
-// signRemote requests a signature from a remote party by opening a network session,
-// sending the signature request, receiving the signature, and verifying it.
+// collectionContext bounds one signature fan-out phase.
+func collectionContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(parent, AnswerCollectionTimeout)
+}
+
+// groupByNode groups parties by the long-term identity of their node, in first-seen order.
+// A party whose node cannot be resolved forms its own group; opening its session reports
+// the failure.
+func groupByNode(context view.Context, parties []view.Identity) [][]view.Identity {
+	resolver := endpoint.GetService(context)
+	index := make(map[string]int, len(parties))
+	groups := make([][]view.Identity, 0, len(parties))
+	for _, party := range parties {
+		key := party.UniqueID()
+		longTerm, _, _, err := resolver.Resolve(context.Context(), party)
+		if err != nil {
+			logger.DebugfContext(context.Context(), "cannot resolve node of [%s], ask it on its own session: %s", party, err)
+		} else {
+			key = longTerm.UniqueID()
+		}
+		i, ok := index[key]
+		if !ok {
+			i = len(groups)
+			index[key] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], party)
+	}
+
+	return groups
+}
+
+// signRemoteNode asks each of parties, all on one node, for a signature over one session, in order.
+// It stops before the next request once done is cancelled.
+func (c *CollectEndorsementsView) signRemoteNode(
+	done context.Context,
+	context view.Context,
+	parties []view.Identity,
+	txRaw []byte,
+	requestRaw []byte,
+	verifierGetter verifierGetterFunc,
+) ([][]byte, error) {
+	session, err := context.GetSession(context.Initiator(), parties[0])
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed getting session for party [%s]", parties[0])
+	}
+	sigmas := make([][]byte, len(parties))
+	for i, party := range parties {
+		if err := done.Err(); err != nil {
+			return nil, errors.Wrapf(err, "signature collection ended before asking party [%s]", party)
+		}
+		sigma, err := c.signRemote(context, session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "failed signing remote for party [%s]", party)
+		}
+		sigmas[i] = sigma
+	}
+
+	return sigmas, nil
+}
+
+// signRemote requests a signature from a remote party over session: it sends the
+// signature request, receives the signature, and verifies it.
 // This is used when the signing party is on a different node.
 func (c *CollectEndorsementsView) signRemote(
 	context view.Context,
+	session view.Session,
 	party view.Identity,
 	signatureRequest *SignatureRequest,
 	requestRaw []byte,
 	verifierGetter verifierGetterFunc,
 ) ([]byte, error) {
-	session, err := context.GetSession(context.Initiator(), party)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed getting session")
-	}
 	ts := session2.NewTypedSession(context, session)
 	if err := ts.SendTyped(context.Context(), signatureRequest, TypeSignatureRequest); err != nil {
 		return nil, errors.Wrap(err, "failed sending transaction content")
