@@ -438,6 +438,10 @@ sequenceDiagram
     end
 ```
 
+The initiator sends one signature request per distinct signer per group — the issue actions, the transfer actions, and the components of each composite (multisig or policy) identity are separate groups. So an identity signing two transfers is asked once, while one signing an issue and a transfer is asked twice.
+
+The responder derives the same list but treats it as an **upper bound**: the initiator may send fewer, since `WithPolicySigners` can narrow a policy identity to one OR branch. Collection therefore ends when the initiator starts distributing the transaction, and each request is matched against the outstanding signers so an unexpected identity gets no signature.
+
 `EndorseView` (`endorse.go`) is the responder for the signature-request leg; before acknowledging the final distribution it requires the token actions, TMS identity, network transaction creator/nonce, signer, and transient data to match the transaction it reviewed. `AcceptView` (`accept.go`) responds to the transaction-distribution leg with a signed acknowledgement. `ReceiveTransactionView` (`receivetx.go`) unwraps the envelope and accepts `TypeTransaction`, `TypeTransactionResponse`, or `TypeSignatureRequest`. Transaction and transient ASN.1 decoders reject trailing data, duplicate transient keys, and key/value cardinality mismatches.
 
 ## Auditor Approval Flow
@@ -601,12 +605,33 @@ out on a transaction that was still legitimately in progress.
 
 Signature collection runs `requestSignaturesOnIssues` and `requestSignaturesOnTransfers` as
 serial phases, unconditionally, for any transaction carrying both. Each phase fans out
-concurrently, so its cost is one phase bound rather than one per identity — but the two
-phases are additive. The phase bound is `AnswerCollectionTimeout`, not the per-signer
+concurrently, one worker per node, so its cost is one phase bound rather than one per
+identity — but the two phases are additive. A node's signers, grouped by the long-term
+identity the endpoint service resolves, are asked in turn over one session. Distribution is
+also per node, so the responder that answered the requests is the one that receives the
+transaction. A signer whose node cannot be resolved, or resolves to an empty identity, is
+asked on its own session. Sessions are opened before the fan-out; groups that the context
+maps to the same session are merged, so no two workers read one session. These sessions are
+not closed when collection fails: the context can return a session an earlier view opened,
+such as the one `RequestRecipientIdentity` used, and its caller may still use it. The phase bound is `AnswerCollectionTimeout`, not the per-signer
 `SigResponseTimeout`: the latter covers only the receive, while the session dial and
 signature verification around it fall outside that window.
 
+A node's requests run in turn, so one node must answer all its signers within one phase
+bound. A node that hosts three signers and takes 45 s per signature exceeds the 2 min bound.
+The bound does not grow with the group size, because that would break the invariant below.
+
 **Invariant:** `responder receive > 2 x signature phase + audit + approval`
+
+The responder reads signature requests under this same budget: that receive may be the one
+that takes the distributed transaction, so it cannot carry a shorter deadline. The budget is
+one deadline for the whole collection and the distributed transaction, not one per receive,
+so N requests cannot extend the wait to N budgets. A timeout matches `ttx.ErrTimeout`. Only a
+transaction envelope ends collection early; any other type fails with
+`ErrHandlingSignatureRequests` before it is recorded in the envelope metrics, so a peer cannot
+create metric series. A signature request after all derived signers have been answered, or a
+request already received for a signer the node did not derive, fails with
+`ErrSignerIdentityMismatch`.
 
 | Leg | Constant | Value |
 |---|---|---|

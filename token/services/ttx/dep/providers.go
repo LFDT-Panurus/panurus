@@ -11,8 +11,10 @@ import (
 	"reflect"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
@@ -23,7 +25,22 @@ var (
 	networkIdentityProviderType = reflect.TypeFor[*NetworkIdentityProvider]()
 	transactionDBProviderType   = reflect.TypeFor[*TransactionDBProvider]()
 	auditDBProviderType         = reflect.TypeFor[*AuditDBProvider]()
+	resourceLimitsProviderType  = reflect.TypeFor[*driver.ResourceLimitsProvider]()
 )
+
+// GetResourceLimitsProvider retrieves the node's driver.ResourceLimitsProvider from the given ServiceProvider.
+func GetResourceLimitsProvider(sp token.ServiceProvider) (driver.ResourceLimitsProvider, error) {
+	s, err := sp.GetService(resourceLimitsProviderType)
+	if err != nil {
+		return nil, err
+	}
+	p, ok := s.(driver.ResourceLimitsProvider)
+	if !ok {
+		return nil, errors.Errorf("unexpected service type [%T] for resource limits provider", s)
+	}
+
+	return p, nil
+}
 
 // Network defines the subset of function of the network service needed by the ttx service.
 //
