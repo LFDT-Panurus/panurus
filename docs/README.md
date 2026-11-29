@@ -42,6 +42,7 @@ If you are developing *using* Panurus or contributing *to* Panurus, check out th
 *   [Idiomatic Go](development/idiomatic.md)
 *   [Dependency License Dispositions](development/license-dispositions.md)
 *   [Testing](development/testing.md)
+*   [Release Process](development/release-process.md)
 *   [Monitoring](development/monitoring.md), the [Metrics Reference](development/metrics.md) and the
     [Grafana dashboards](monitoring/grafana/README.md)
 *   [Test & Benchmark Profiler](../cmd/profiler/README.md)
