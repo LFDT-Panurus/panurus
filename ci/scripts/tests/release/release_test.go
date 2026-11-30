@@ -479,8 +479,11 @@ func answerPR(r *scripttest.Repo, version string, n int, state, head, body strin
 }
 
 // rebaseMerge replays the commits of origin/rel/<version> onto release-0.29 with new SHAs and pushes it.
+// GitHub records itself as the committer, so the merged commits never have the SHAs of the PR
+// commits, also when the cherry-pick runs in the same second.
 func rebaseMerge(r *scripttest.Repo, version string) {
-	r.Git("cherry-pick", "--allow-empty", "origin/"+branch+"..origin/rel/"+version)
+	r.Git("-c", "user.name=GitHub", "-c", "user.email=noreply@github.com",
+		"cherry-pick", "--allow-empty", "origin/"+branch+"..origin/rel/"+version)
 	r.Push(branch)
 }
 

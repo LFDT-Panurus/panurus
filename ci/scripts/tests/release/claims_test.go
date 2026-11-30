@@ -841,7 +841,8 @@ func TestMakeTargets(t *testing.T) {
 	require.NoError(t, err)
 	require.FileExists(t, filepath.Join(root, "ci", "scripts", "release.sh"))
 	errorLine := func(code int) *regexp.Regexp {
-		return regexp.MustCompile(`make: \*\*\* \[([^]]*:)?release\] Error ` + strconv.Itoa(code))
+		// GNU make 4 prints "[Makefile:351: release]"; under a parent make it prints "make[1]:".
+		return regexp.MustCompile(`(?m)^make(\[[0-9]+\])?: \*\*\* \[([^]]*: ?)?release\] Error ` + strconv.Itoa(code) + `$`)
 	}
 	mk, err := exec.LookPath("make")
 	require.NoError(t, err)
