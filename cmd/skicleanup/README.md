@@ -88,6 +88,41 @@ This differs from `signers`. Statistics and errors go to stderr.
 
 **Caveat on spent tokens:** spent tokens are listed too. The runtime cleanup service deletes the SKIs of spent tokens after its TTL. Tokens it has already cleaned may have no keys left in the keystore.
 
+### `identity-configs`
+
+Lists the SKIs of every row of the `IdentityConfigurations` table, of any type (owner, issuer, auditor, certifier, ...).
+
+This is a **read-only** operation.
+
+```bash
+skicleanup identity-configs --config <path-to-config.yaml> [--skis-only]
+```
+
+**Flags:**
+
+| Flag | Required | Default | Description |
+|------|----------|---------|-------------|
+| `--config` | Yes | — | Path to the YAML configuration file |
+| `--skis-only` | No | `false` | Print only the sorted, de-duplicated SKIs, one per line |
+
+**Output format:** by default, one line per row, ordered by id, type, url, on stdout:
+
+```
+[<id>][<type>][<url>]: [<ski1>, <ski2>]
+```
+
+A row without SKIs prints an empty list: `[<id>][<type>][<url>]: []`. With `--skis-only`, stdout holds only the SKIs. Statistics go to stderr.
+
+**Errors:** a row that cannot be parsed logs `WARN: identity-config [<id>][<type>][<url>]: <error>` to stderr, prints an empty list, and processing continues. The exit code stays zero. A failure to read the table is an error and the exit code is non-zero.
+
+**SKI semantics:** the `type` column holds the role, not the key kind, so the kind is detected by parsing the `raw` column.
+
+| Kind | SKI shown | Notes |
+|------|-----------|-------|
+| x509 | SHA-256 of the ECDSA public key of the wallet certificate | Runtime cleanup deliberately treats `x509` as having no SKI. Do not read these values as deletable keystore keys. |
+| idemix | The user-key `Signer.Ski` stored in the configuration | Nym SKIs are never shown. Use `signers` or `owned-skis`. A configuration that embeds the secret key and has no `Ski` warns and prints an empty list. |
+| Empty `raw` | none | The material lives only on disk at `url`. The row prints an empty list. |
+
 ## Configuration
 
 The tool reads a YAML file that describes how to connect to the target database.

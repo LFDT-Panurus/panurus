@@ -175,6 +175,23 @@ func (s *IdentityStore) IteratorConfigurations(ctx context.Context, configuratio
 	return &IdentityConfigurationsIterator{Iterator: it}, nil
 }
 
+// IteratorAllConfigurations returns an iterator over the configurations of every type.
+func (s *IdentityStore) IteratorAllConfigurations(ctx context.Context) (idriver.IdentityConfigurationIterator, error) {
+	it, err := s.kvs.GetByPartialCompositeID(
+		ctx,
+		IdentityDBPrefix,
+		[]string{
+			IdentityDBConfigurationPrefix,
+			s.tmsID.String(),
+		},
+	)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to get registered identities from kvs")
+	}
+
+	return &IdentityConfigurationsIterator{Iterator: it}, nil
+}
+
 // ConfigurationsByID returns all configurations with the given id and type, regardless of their url.
 // The composite key encodes id and url together, so this implementation scans the type and filters by id.
 func (s *IdentityStore) ConfigurationsByID(ctx context.Context, id, configurationType string) ([]storage.IdentityConfiguration, error) {

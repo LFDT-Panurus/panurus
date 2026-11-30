@@ -180,6 +180,9 @@ type IdentityStoreService interface {
 	ConfigurationExists(ctx context.Context, id, typ, url string) (bool, error)
 	// IteratorConfigurations returns an iterator to all configurations stored
 	IteratorConfigurations(ctx context.Context, configurationType string) (IdentityConfigurationIterator, error)
+	// IteratorAllConfigurations returns an iterator over every stored configuration of every
+	// type, with ID, Type, URL, Config and Raw populated. It never writes.
+	IteratorAllConfigurations(ctx context.Context) (IdentityConfigurationIterator, error)
 	// Notifier returns an IdentityConfigurationNotifier for this store to subscribe to configuration changes.
 	Notifier() (IdentityConfigurationNotifier, error)
 	// StoreIdentityData stores the passed identity and token information

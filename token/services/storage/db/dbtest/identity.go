@@ -9,6 +9,7 @@ package dbtest
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -61,6 +62,7 @@ var IdentityCases = []struct {
 	{"IdentityInfo", TIdentityInfo},
 	{"SignerInfo", TSignerInfo},
 	{"Configurations", TConfigurations},
+	{"AllConfigurations", TAllConfigurations},
 	{"GetConfiguration", TGetConfiguration},
 	{"GetConfigurationID", TGetConfigurationID},
 	{"SignerInfoConcurrent", TSignerInfoConcurrent},
@@ -122,6 +124,51 @@ func TConfigurations(t *testing.T, db driver.IdentityStore) {
 		Raw:    []byte("raw"),
 	}
 	require.NoError(t, db.AddConfiguration(ctx, expected))
+}
+
+// TAllConfigurations checks that IteratorAllConfigurations returns the rows of every type.
+func TAllConfigurations(t *testing.T, db driver.IdentityStore) {
+	t.Helper()
+	ctx := t.Context()
+
+	drain := func() []driver.IdentityConfiguration {
+		it, err := db.IteratorAllConfigurations(ctx)
+		require.NoError(t, err)
+		defer it.Close()
+		var res []driver.IdentityConfiguration
+		for {
+			c, err := it.Next()
+			require.NoError(t, err)
+			if c == nil {
+				break
+			}
+			res = append(res, *c)
+		}
+		sort.Slice(res, func(i, j int) bool { return res[i].ID+"|"+res[i].Type < res[j].ID+"|"+res[j].Type })
+
+		return res
+	}
+
+	assert.Empty(t, drain())
+
+	expected := []driver.IdentityConfiguration{
+		{ID: "a", Type: "owner", URL: "u1", Config: []byte("c1"), Raw: []byte("r1")},
+		{ID: "b", Type: "issuer", URL: "u2", Config: []byte("c2"), Raw: nil},
+		{ID: "c", Type: "auditor", URL: "u3", Config: []byte("c3"), Raw: []byte("r3")},
+	}
+	for _, c := range expected {
+		require.NoError(t, db.AddConfiguration(ctx, c))
+	}
+
+	got := drain()
+	require.Len(t, got, len(expected))
+	for i := range expected {
+		assert.Equal(t, expected[i].ID, got[i].ID)
+		assert.Equal(t, expected[i].Type, got[i].Type)
+		assert.Equal(t, expected[i].URL, got[i].URL)
+		assert.Equal(t, expected[i].Config, got[i].Config)
+		assert.Equal(t, string(expected[i].Raw), string(got[i].Raw))
+	}
 }
 
 func TGetConfiguration(t *testing.T, db driver.IdentityStore) {

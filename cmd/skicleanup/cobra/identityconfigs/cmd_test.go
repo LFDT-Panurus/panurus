@@ -1,0 +1,215 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package identityconfigs
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/internal/skistest"
+	idemixcrypto "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
+	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
+	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/storage"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const certPath = "../../../../token/services/identity/x509/testdata/msp/signcerts/auditor.org1.example.com-cert.pem"
+
+func execCmd(t *testing.T, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	cmd := Cmd()
+	cmd.SetArgs(args)
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	err = cmd.Execute()
+
+	return out.String(), errOut.String(), err
+}
+
+func x509Raw(t *testing.T) ([]byte, string) {
+	t.Helper()
+	pemBytes, err := os.ReadFile(filepath.Clean(certPath))
+	require.NoError(t, err)
+	block, _ := pem.Decode(pemBytes)
+	cert, err := x509.ParseCertificate(block.Bytes)
+	require.NoError(t, err)
+	ecdhKey, err := cert.PublicKey.(*ecdsa.PublicKey).ECDH()
+	require.NoError(t, err)
+	h := sha256.Sum256(ecdhKey.Bytes())
+	raw, err := x509crypto.MarshalConfig(&x509crypto.Config{
+		SigningIdentity: &x509crypto.SigningIdentityInfo{PublicSigner: pemBytes},
+	})
+	require.NoError(t, err)
+
+	return raw, hex.EncodeToString(h[:])
+}
+
+func idemixRaw(t *testing.T, signer *idemixconfig.IdemixSignerConfig) []byte {
+	t.Helper()
+	raw, err := proto.Marshal(&idemixconfig.IdemixConfig{
+		Version: idemixcrypto.ProtobufProtocolVersionV1, Ipk: []byte("ipk"), Signer: signer,
+	})
+	require.NoError(t, err)
+
+	return raw
+}
+
+func newDB(t *testing.T, rows ...storage.IdentityConfiguration) *skistest.DB {
+	t.Helper()
+	db := skistest.NewDB(t)
+	require.NoError(t, db.Identity.CreateSchema())
+	for _, r := range rows {
+		require.NoError(t, db.Identity.AddConfiguration(t.Context(), r))
+	}
+
+	return db
+}
+
+func TestCmd_ListsAllTypes(t *testing.T) {
+	x509raw, x509ski := x509Raw(t)
+	db := newDB(t,
+		storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw},
+		storage.IdentityConfiguration{ID: "bob", Type: "issuer", URL: "/b", Raw: x509raw},
+		storage.IdentityConfiguration{ID: "carol", Type: "owner", URL: "/c", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Ski: []byte{0xca, 0xfe}})},
+	)
+
+	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath)
+	require.NoError(t, err)
+	assert.Equal(t,
+		"[alice][owner][/a]: ["+x509ski+"]\n"+
+			"[bob][issuer][/b]: ["+x509ski+"]\n"+
+			"[carol][owner][/c]: [cafe]\n", stdout)
+	assert.Contains(t, stderr, "identity configurations: 3")
+	assert.Contains(t, stderr, "warnings: 0")
+}
+
+func TestCmd_EmptyListAndBadRowsDoNotStop(t *testing.T) {
+	x509raw, x509ski := x509Raw(t)
+	db := newDB(t,
+		storage.IdentityConfiguration{ID: "a-empty", Type: "owner", URL: "/1", Raw: nil},
+		storage.IdentityConfiguration{ID: "b-garbage", Type: "owner", URL: "/2", Raw: []byte{0xff, 0x01, 0x02}},
+		storage.IdentityConfiguration{ID: "c-noski", Type: "owner", URL: "/3", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Sk: []byte("sk")})},
+		storage.IdentityConfiguration{ID: "d-ok", Type: "auditor", URL: "/4", Raw: x509raw},
+	)
+
+	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath)
+	require.NoError(t, err)
+	assert.Equal(t,
+		"[a-empty][owner][/1]: []\n"+
+			"[b-garbage][owner][/2]: []\n"+
+			"[c-noski][owner][/3]: []\n"+
+			"[d-ok][auditor][/4]: ["+x509ski+"]\n", stdout)
+	assert.NotContains(t, stdout, "WARN")
+	assert.Contains(t, stderr, "WARN: identity-config [b-garbage][owner][/2]")
+	assert.Contains(t, stderr, "WARN: identity-config [c-noski][owner][/3]")
+	assert.NotContains(t, stderr, "a-empty")
+	assert.Contains(t, stderr, "warnings: 2")
+	assert.Contains(t, stderr, "with SKIs: 1")
+}
+
+func TestCmd_SKIsOnly(t *testing.T) {
+	x509raw, x509ski := x509Raw(t)
+	db := newDB(t,
+		storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1", Raw: x509raw},
+		storage.IdentityConfiguration{ID: "b", Type: "issuer", URL: "/2", Raw: x509raw},
+		storage.IdentityConfiguration{ID: "c", Type: "owner", URL: "/3", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Ski: []byte{0x00, 0x01}})},
+		storage.IdentityConfiguration{ID: "d", Type: "owner", URL: "/4", Raw: []byte{0xff}},
+	)
+
+	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath, "--skis-only")
+	require.NoError(t, err)
+	assert.Equal(t, "0001\n"+x509ski+"\n", stdout, "sorted and de-duplicated")
+	assert.Contains(t, stderr, "WARN: identity-config [d]")
+}
+
+func TestCmd_EmptyTable(t *testing.T) {
+	db := newDB(t)
+
+	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath)
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+	assert.Contains(t, stderr, "identity configurations: 0")
+
+	stdout, _, err = execCmd(t, "--config", db.ConfigPath, "--skis-only")
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+}
+
+func TestCmd_MissingConfigFlag(t *testing.T) {
+	_, _, err := execCmd(t)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "config")
+}
+
+func TestCmd_ReadOnly(t *testing.T) {
+	db := newDB(t, storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1", Raw: []byte{0xff}})
+	_, _, err := execCmd(t, "--config", db.ConfigPath)
+	require.NoError(t, err)
+
+	it, err := db.Identity.IteratorAllConfigurations(t.Context())
+	require.NoError(t, err)
+	defer it.Close()
+	c, err := it.Next()
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	assert.Equal(t, []byte{0xff}, c.Raw)
+}
+
+func TestCmd_OrderedByIDTypeURL(t *testing.T) {
+	db := newDB(t,
+		storage.IdentityConfiguration{ID: "b", Type: "owner", URL: "/1"},
+		storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/2"},
+		storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1"},
+		storage.IdentityConfiguration{ID: "a", Type: "issuer", URL: "/9"},
+	)
+
+	stdout, _, err := execCmd(t, "--config", db.ConfigPath)
+	require.NoError(t, err)
+	assert.Equal(t,
+		"[a][issuer][/9]: []\n"+
+			"[a][owner][/1]: []\n"+
+			"[a][owner][/2]: []\n"+
+			"[b][owner][/1]: []\n", stdout)
+}
+
+func TestCmd_TableReadFailure(t *testing.T) {
+	db := skistest.NewDB(t) // schema not created: the query fails
+
+	_, _, err := execCmd(t, "--config", db.ConfigPath)
+	require.Error(t, err)
+}
+
+func TestCmd_IterationErrorFails(t *testing.T) {
+	db := newDB(t)
+	tbl := db.TableNames.IdentityConfigurations
+	// Rebuild the table without NOT NULL so that a row can fail to scan into a string.
+	for _, stmt := range []string{
+		"DROP TABLE " + tbl,
+		"CREATE TABLE " + tbl + " (id TEXT, type TEXT, url TEXT, conf BYTEA, raw BYTEA, conf_id TEXT)",
+		"INSERT INTO " + tbl + " (id, type, url, conf_id) VALUES ('a', 'owner', '/1', 'c1')",
+		"INSERT INTO " + tbl + " (id, type, url, conf_id) VALUES ('b', NULL, '/2', 'c2')",
+	} {
+		_, err := db.ReadDB.ExecContext(t.Context(), stmt)
+		require.NoError(t, err)
+	}
+
+	stdout, _, err := execCmd(t, "--config", db.ConfigPath)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to read identity configurations")
+	assert.Contains(t, stdout, "[a][owner][/1]")
+}

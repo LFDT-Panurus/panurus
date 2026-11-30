@@ -299,6 +299,10 @@ jobs:
             dir: ./cmd/skicleanup
             pkg: ./cobra/internal/skis
             func: FuzzCompositeSKIProviderNoPanic
+          - name: skicleanup-config-skis
+            dir: ./cmd/skicleanup
+            pkg: ./cobra/internal/configskis
+            func: FuzzSKIsFromConfiguration
 
     steps:
       - name: Checkout code
