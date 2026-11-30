@@ -23,7 +23,7 @@ This page is the contract of the scripts and workflows that run a Panurus releas
     - [3.3 The apidiff PR job](#33-the-apidiff-pr-job)
 - [4. changelog.sh](#4-changelogsh)
 - [5. release.yml](#5-releaseyml)
-- [6. check-gomod.sh](#6-check-gomodsh)
+- [6. go.mod checks](#6-gomod-checks)
 - [7. Script tests](#7-script-tests)
 - [8. The shared lib](#8-the-shared-lib)
 
@@ -47,7 +47,7 @@ This page is the contract of the scripts and workflows that run a Panurus releas
 - pushing `rel/vX` and opening its PR;
 - deleting a leftover `rel/vX` branch with no open PR;
 - the tag push;
-- the dispatch of `release.yml`.
+- the dispatch of `release.yml` and `bom.yml`. One prompt covers both.
 
 Any answer but `y` or `yes` stops it with exit 1.
 
@@ -59,7 +59,7 @@ Any answer but `y` or `yes` stops it with exit 1.
 | 1 | In a temporary worktree, it builds D (the docs commit), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. |
 | 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`. The PR body has one line `D: <sha>`, `L: <sha>` (if present), `C: <sha>` and `R: <sha>` per commit. It exits. |
 | 3 | The merged trees of C and R equal the reviewed trees. No tag of the tag set exists. It pushes the tag set atomically. The proxy hashes equal a clone of C. Every tool installs with `go install`. |
-| 4 | It dispatches `release.yml` from `main`, watches the run and prints the draft Release URL. |
+| 4 | It dispatches `release.yml` from `main` and `bom.yml` on the tag `vX`, watches the `release.yml` run and prints the draft Release URL. A failed `bom.yml` dispatch prints a warning with the command to run by hand, and the release goes on. |
 
 ### 1.4 Phase 0 checks
 
@@ -76,6 +76,7 @@ Fresh start only:
 - the checkout is on `release-M.N`;
 - the tree is clean, except an uncommitted `docs/releases/vX.md`;
 - HEAD equals `origin/release-M.N`;
+- the `Makefile` has one `GO_MODULES :=` line, and no entry is invalid or listed twice;
 - every `go.mod` is in `GO_MODULES`, except the unreleased modules ([The shared lib](#8-the-shared-lib)), and declares its module path; from major 2 the path ends in `/vM`;
 - `VERSION` is the next version of the line;
 - after an RC, no Go change since that RC, outside the unreleased modules;
@@ -105,7 +106,7 @@ After a revert and a rerun, a branch can hold several commits with one subject. 
 | State | Action |
 |---|---|
 | Some `vX` tags on origin, but not the whole tag set on one commit | Stop. `vX` is burned. |
-| The whole tag set on origin, no GitHub Release | Rerun the Phase 3 proxy and smoke checks, then Phase 4. |
+| The whole tag set on origin, no GitHub Release | Rerun the Phase 3 proxy and smoke checks, then Phase 4. Phase 4 dispatches `release.yml` and `bom.yml` only when no `release.yml` run is active. |
 | Draft Release exists | Print the publish reminder. Exit. |
 | Release published | Print `vX complete`. Exit. |
 | Release PR merged, `vX` reverted | Start at Phase 0. |
@@ -120,7 +121,6 @@ After a revert and a rerun, a branch can hold several commits with one subject. 
 make api-report [BASE=…] [HEAD=…] [MODULES=…] [TAGS=…] [FORMAT=md|json]
 make changelog  VERSION=vX [PREV=…] [DRY=1]
 make release    VERSION=vX [DRY=1]
-make check-gomod [DRY=1]
 make release-preflight
 make release-status VERSION=vX
 make backport-status LINE=M.N
@@ -186,8 +186,7 @@ The script tests check these codes. Run a script directly to get its code: throu
 |---|---|---|---|
 | `release.sh` | success or a planned stop | a failed check or a declined prompt | a usage error |
 | `changelog.sh` | success | a failed check | a usage error |
-| `api-report.sh` | success | | a tool or input error |
-| `check-gomod.sh` | no problem | a problem, one `file:line` each | a usage or tool error |
+| `api-report.sh` | the report is printed, with or without API changes, `apidiff-failed` records or removed modules | | a tool, setup or input error |
 | `release-preflight.sh` | no item is NOT OK | an item is NOT OK | a usage error |
 | `release-status.sh` | the report is complete | a query failed (`STATE unknown`) | a usage error |
 | `backport-status.sh` | every labelled PR is backported, and no PR into the line is open | an item is NOT OK, or a query failed | a usage error |
@@ -202,7 +201,10 @@ The script tests check these codes. Run a script directly to get its code: throu
 - It compares `git archive` copies of `BASE` and `HEAD`, so uncommitted changes take no part.
 - On `release-M.N`, `BASE` defaults to `PREV` ([Version numbers](release-process.md#32-version-numbers)): the latest final tag of the line, else the highest final root tag below `vM.N.0`. Elsewhere `BASE` is required.
 - It runs one pass per entry of `RELEASE_API_PASSES` ([The shared lib](#8-the-shared-lib)), on `GOOS=linux`. Today these are the default pass with `CGO_ENABLED=0`, and `-tags=pkcs11` with `CGO_ENABLED=1`. `TAGS` adds tags to every pass.
-- `FORMAT=json` emits `[{module, package, kind, message, filtered}]`.
+- `FORMAT=json` emits `[{module, package, kind, message, filtered}]`. The kinds are `incompatible`, `compatible`, `new-module`, `path-changed` and `apidiff-failed`.
+- When apidiff fails on the base, the head or the diff of a pass, the module gets one `apidiff-failed` record. Its message is `apidiff failed on the <base|head|diff> of the <default|pkcs11> pass:`, then the last 20 lines of the error. The module's later passes are skipped, and the other modules are still reported. With `GITHUB_ACTIONS` set, stderr also gets a `::warning::` line.
+- A removed module is a `GO_MODULES` entry at `BASE` that is not in `GO_MODULES` at `HEAD`, or a selected entry with no `go.mod` at `HEAD`. If it has a base, it gets an `incompatible` record with the message `module removed`. An entry dropped from `GO_MODULES` is reported whatever `MODULES` selects.
+- It exits 2 on a missing tool, a bad input variable, a bad `GO_MODULES` at `HEAD` or `BASE`, a failed `git archive` or `jq`, or a selected module with no `go.mod` at `HEAD` and no base. A `BASE` with no `Makefile` or no `GO_MODULES` line lists no module and is not an error.
 
 ### 3.2 Filters and blind spots
 
@@ -219,8 +221,11 @@ The script tests check these codes. Run a script directly to get its code: throu
 
 - A changed module is a `GO_MODULES` directory with a changed file since the merge-base. A file belongs to the deepest such directory.
 - The job writes the report to the job summary.
-- **Into `main`:** it never fails.
-- **Into `release-*`:** it fails on any incompatible change against the latest tag of the line, or the cut commit before the first tag, while the PR lacks `breaking-change`. The modules of `RELEASE_REPORT_ONLY_MODULES`, with or without a `/vM` suffix, do not block.
+- **Into `main`:** it fails only on a setup error: the report step exits non-zero, or its output is not a JSON array.
+- **Into `release-*`:** against the latest tag of the line, or the cut commit before the first tag, it fails on:
+    - any unfiltered `apidiff-failed` record, with or without `breaking-change`;
+    - any unfiltered `incompatible` record, `module removed` included, while the PR lacks `breaking-change`.
+- The modules of `RELEASE_REPORT_ONLY_MODULES`, with or without a `/vM` suffix, block in no case.
 
 ## 4. changelog.sh
 
@@ -232,6 +237,7 @@ The script tests check these codes. Run a script directly to get its code: throu
 - It refuses to overwrite that file. Delete it to regenerate.
 - HEAD must equal `origin/release-M.N`.
 - It maps each commit since `PREV` to its PR and skips the release commits and their reverts.
+- When apidiff cannot compare a module (`apidiff-failed`), that module's section says `**apidiff failed**: the API changes of this module are unknown.`, and the script prints `changelog.sh: WARNING: apidiff failed for <module>; its API changes are not in the notes`.
 
 The `SECTIONS` table at the top of `changelog.sh` maps PR titles to sections, in output order. Today it holds:
 
@@ -270,7 +276,9 @@ The releaser adds `FSC breaking changes`, `Retractions` and an upgrade guide lin
 
 ## 5. release.yml
 
-Phase 4 dispatches it from `main`: `gh workflow run release.yml --ref main -f version=vX`. It has no push trigger, because GitHub sends no push event when more than 3 tags are pushed at once. The input `dry_run` builds everything and creates no Release. It needs the tag `vX` on origin.
+Phase 4 dispatches it from `main`: `gh workflow run release.yml --ref main -f version=vX`. `release.yml` has no push trigger, because GitHub sends no push event when more than 3 tags are pushed at once. The input `dry_run` builds everything and creates no Release. It needs the tag `vX` on origin.
+
+For the same reason, Phase 4 then dispatches `gh workflow run bom.yml --ref vX`. `bom.yml` uploads the SBOM and the CBOM as workflow artifacts. The dispatch needs `workflow_dispatch` in the `bom.yml` of the tagged commit.
 
 It guarantees:
 
@@ -285,9 +293,9 @@ The step "Compute the Release flags" sets the flags: an RC is a pre-release; a f
 
 The goreleaser pin is the top-level `env` of `release.yml`: `GORELEASER_VERSION`, `GORELEASER_SHA256` (of `goreleaser_Linux_x86_64.tar.gz`) and `GORELEASER_CONFIG_VERSION`. No job overrides them. The comment above the block gives the bump procedure. A new goreleaser major needs the `.goreleaser.yaml` change on every supported line first ([How a change reaches a line](release-process.md#133-how-a-change-reaches-a-line)).
 
-## 6. check-gomod.sh
+## 6. go.mod checks
 
-`make check-gomod` checks that each `GO_MODULES` module has a local `replace` for every Panurus module it requires, that no Panurus require is `v0.0.0` or `v0.0.0-*`, and that no `go.mod` in the repository has a `toolchain` line.
+`make gomod-requires-check` (part of `make checks-fast`) checks the requires, replaces and `toolchain` lines of every tracked `go.mod`. [Internal requires](versioning.md#internal-requires) gives its rules.
 
 ## 7. Script tests
 
@@ -295,7 +303,6 @@ Go tests under `ci/scripts/tests/` run the scripts against a synthetic origin, w
 
 - Each Phase 0 refusal has a case.
 - One case runs Phases 0 to 4 and checks the `cmd/*/go.sum` hashes against origin. It runs only with `RELEASE_E2E=1`.
-- `TestCheckGomod` in `ci/scripts/tests/apireport` covers `check-gomod`.
 - `ci/scripts/tests/status` runs `release-status.sh` in each state of [Resuming](#16-resuming), with an HTTP proxy that counts its requests.
 - `ci/scripts/tests/backport` and `ci/scripts/tests/revert` cover `backport-status.sh` and `release-revert.sh`.
 - `ci/scripts/tests/packaging` checks `.goreleaser.yaml` and `release.yml`. The builds must equal the main packages of the `cmd/*` modules in `GO_MODULES`, and no two builds share an id or a binary name. It also checks the goreleaser pin and the Release flags.
@@ -312,7 +319,7 @@ Every release script, and the gate of `apidiff.yml`, sources `ci/scripts/lib/rel
 
 Its functions:
 
-- `release_parse_go_modules` reads `GO_MODULES` from the `Makefile`. It joins lines that end in a backslash, drops comments, and applies one `GO_MODULES :=` line and any `GO_MODULES +=` lines. It refuses no `:=` line, two `:=` lines, an empty list and an invalid entry.
+- `release_parse_go_modules` reads `GO_MODULES` from the `Makefile`. It joins lines that end in a backslash, drops comments, and applies one `GO_MODULES :=` line and any `GO_MODULES +=` lines. It refuses no `:=` line, two `:=` lines, an empty list, an invalid entry and a duplicate entry.
 - `release_modpath` gives the module path of an entry; from major 2 it ends in `/vM`.
 - `release_is_unreleased`, `release_is_tool` (a `cmd/*` entry) and `release_is_library` classify an entry.
 - `release_current_commit` finds the current release commit with a subject, as [Release commits](#15-release-commits) defines it.

@@ -87,7 +87,6 @@ These targets help keep your project clean and tidy.
 | `make backport-status LINE=M.N` | Lists labelled `main` PRs that are not backported to `release-M.N`. Read-only. |
 | `make release-revert VERSION=vX [DRY=1]` | Builds a local branch that reverts the release commits of `vX`. It never pushes. |
 | `make changelog VERSION=vX [PREV=...] [DRY=1]` | Writes `docs/releases/vX.md`. |
-| `make check-gomod` | Checks the local replaces, placeholder requires and `toolchain` lines of the `go.mod` files. |
 
 [Release Scripts and Workflows](release-scripts.md#2-make-targets) specifies each target.
 

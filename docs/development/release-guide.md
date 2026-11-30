@@ -109,7 +109,7 @@ Run this section for each RC, for `vM.N.0` and for each patch.
     - `backport-status` lists the labelled `main` PRs that are not on `release-M.N`, and the open PRs into it ([backport-status.sh](release-scripts.md#22-backport-statussh)). Backport each one, or a maintainer removes its label.
     - `govulncheck` passes on the checkout.
 
-    A red fuzz or CodeQL run on `main` does not block. Say why in the release PR. The CodeQL check that blocks is the required one on the release PR into `release-M.N`. To see the runs on `main` by hand:
+    A red fuzz or CodeQL run on `main` does not block. Say why in the release PR. The CodeQL check that blocks is the required `Analyze` check on the release PR into `release-M.N`. To see the runs on `main` by hand:
 
     ```bash
     gh run list --repo LFDT-Panurus/panurus --workflow nightly-fuzz.yml --branch main --limit 1
@@ -129,7 +129,7 @@ Run this section for each RC, for `vM.N.0` and for each patch.
 
 3. Open the release PR: `make release VERSION=vX`. It checks, builds D, L, C and R, then asks before it pushes `rel/vX` and opens the release PR with the notes.
 4. A second maintainer approves the release PR. Rebase-merge it. Then delete the local notes: `rm docs/releases/vX.md`. The branch now holds the file, and the untracked copy blocks `git switch`.
-5. Tag and build: `make release VERSION=vX`. It prints the tag set and the commit C, then asks before the tag push. It checks the proxy, runs the smoke test and asks before it dispatches `release.yml`. It ends with the draft Release URL.
+5. Tag and build: `make release VERSION=vX`. It prints the tag set and the commit C, then asks before the tag push. It checks the proxy, runs the smoke test and asks before it dispatches `release.yml` and `bom.yml`. It ends with the draft Release URL. If the `bom.yml` dispatch fails, run the command that the warning prints.
 
     This step can take 40 minutes: the proxy check waits up to 35 minutes. Keep the terminal open. If the run stops after the tag push, for example on Ctrl-C or a lost connection, rerun the same command. It resumes at the proxy check.
 

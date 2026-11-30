@@ -129,6 +129,10 @@ Panurus has several modules. When one requires another:
 
 `make gomod-requires-check` (part of `make checks-fast`) enforces these rules. It also fails if a Panurus require has no unversioned local `replace`. The first valid release of each module is in `min_version` in `ci/scripts/gomod-requires-check.sh`; add new modules there.
 
+The checker reads only the `go.mod` files. It enforces the placeholders, the `min_version` floor, the replaces and the `toolchain` lines. It does not check that a required tag exists. `release.sh` ensures publication: Phase 3 checks the proxy hashes of every module and runs `go install` on every tool.
+
+The tagged release commit C drops the replaces of `cmd/*`, so that `go install …@vX` works, and the next commit R restores them ([The release commits](release-process.md#34-the-release-commits)). C fails the checker by design. CI checks the release PR at its head, R.
+
 ### Tagging a Panurus release
 
 `make release VERSION=vX` tags every module in lockstep, in Phase 3 of `ci/scripts/release.sh`. It pushes the tag set atomically and checks the proxy hashes. See [Releasing a Version: Step by Step](release-guide.md) and [Release Scripts and Workflows](release-scripts.md#13-phases).

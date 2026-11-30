@@ -142,7 +142,8 @@ Every release tags every module with the same version, even modules with no chan
 
 - A tag name is the module directory plus `/vX`, for example `integration/v0.29.0`. The root tag is `vX`.
 - All tags sit on the release commit C.
-- Tags are annotated and permanent. The tag rulesets ([Rulesets](#121-rulesets)) block their update and deletion, and the Go proxy and checksum database keep each published version forever. Never move or delete a tag. A later release retracts a bad version ([Retracting versions](#85-retracting-versions)).
+- Tags are annotated and unsigned. The Go checksum database and the Phase 3 proxy hash check pin the content of each module version, and the tag rulesets block a moved tag, so a signature adds little today. Signing can be added later with no change to the tag names.
+- Tags are permanent. The tag rulesets ([Rulesets](#121-rulesets)) block their update and deletion, and the Go proxy and checksum database keep each published version forever. Never move or delete a tag. A later release retracts a bad version ([Retracting versions](#85-retracting-versions)).
 
 ### 3.4 The release commits
 
@@ -152,7 +153,7 @@ Tools must install with `go install …@vX`, so the tagged commit C has no `repl
 
 - **D**, the docs commit, adds `docs/releases/vX.md`.
 - **L** bumps the sibling requires of the library submodules to `vX`. They keep their local replaces, because Go ignores `replace` lines in a dependency. `release.sh` omits L when it would change nothing.
-- **C** drops every `replace` in `cmd/*` and requires the Panurus siblings at `vX`. It is tagged.
+- **C** drops every `replace` in `cmd/*` and requires the Panurus siblings at `vX`. It is tagged. `release.sh` builds each `cmd/*` module of C with `GOFLAGS=-mod=readonly`, and `release.yml` builds the tag with it.
 - **R** restores the replaces. Requires stay at `vX`.
 
 One PR lands them together in one rebase-merge, so no other commit can fall between them.
@@ -162,7 +163,7 @@ One PR lands them together in one rebase-merge, so no other commit can fall betw
 ### 4.1 Day-to-day development
 
 - Open PRs against `main`, fixes included. PRs into `main` are squash-merged.
-- Use a Conventional Commit PR title, for example `fix(ttx): reject empty owner`. The release notes group PRs by type.
+- Use a Conventional Commit PR title, for example `fix(ttx): reject empty owner`. `changelog.sh` maps the type to a section of the notes ([changelog.sh](release-scripts.md#4-changelogsh)). The releaser fixes a wrong type in the notes.
 - Keep the local `replace` line for every Panurus module that a `go.mod` requires.
 - Avoid committing a `go.work` file. A workspace breaks FSC's node builder, which the integration tests use.
 - Requires between Panurus modules may lag behind the latest release. Bump them by hand when a consumer needs it.
@@ -278,6 +279,7 @@ A patch release is the same run with `VERSION=vM.N.P`. It adds these rules:
 
 - No incompatible API change, except in the report-only modules. The required apidiff check on `release-*` enforces it ([Gates](#92-gates)).
 - No features. Reviewers enforce it.
+- No wire format or DB schema change without a migration ([Upgradability](../upgradability.md)). On `release-*` PRs, the `proto-breaking` job also checks the protos against the line's last release tag ([CI workflows](#123-ci-workflows)).
 - Raise the `go` directive or bump a dependency minor only for a security or FSC fix, and say why in the notes.
 - Get FSC fixes through FSC's backport [workflow](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/dev/workflow.md), then bump with a `[release-M.N] chore(deps): …` PR ([Rules](#52-rules)).
 - A patch on an older line is never marked latest.
@@ -331,7 +333,7 @@ Tools report the module version that Go records in the binary (`go version -m <b
 ### 8.4 Go version policy
 
 - The minimum Go version is the `go` directive of the root `go.mod`.
-- `go.mod` files have no `toolchain` lines. `make check-gomod` rejects them.
+- `go.mod` files have no `toolchain` lines. `make gomod-requires-check` rejects them.
 - `release.sh` pins `GOTOOLCHAIN` to the `go` directive's version. Release binaries are built with the latest patch of that Go minor.
 - Users with an older Go get the required version automatically under the default `GOTOOLCHAIN=auto`.
 
@@ -359,15 +361,16 @@ apidiff comes from `golang.org/x/exp`, which has no tags. `tools/go.mod` pins it
 
 | Context | Gate |
 |---|---|
-| PR into `main` | Report in the job summary. Never fails. |
-| PR into `release-*` | Fails on an incompatible change against the latest tag of the line, or the cut commit before the first tag. |
+| PR into `main` | Report in the job summary. Fails only on a setup error of the job. |
+| PR into `release-*` | Fails on an incompatible change against the latest tag of the line, or the cut commit before the first tag. A module removed from `GO_MODULES` counts as an incompatible change. Fails also when apidiff cannot compare a module (`apidiff-failed`). |
 | Minor release | Report only, in the release notes. |
 
 - These gates assume major 0. [Versioning towards v1.0](v1-roadmap.md) describes the path to a v1 module.
 - The modules of `RELEASE_REPORT_ONLY_MODULES` in `ci/scripts/lib/release-common.sh` are report-only in every gate. They are test infrastructure, and real breaks fail the `cmd/*` builds.
 - `apidiff.yml` runs the PR check ([The apidiff PR job](release-scripts.md#33-the-apidiff-pr-job)). Its check `apidiff` is required on `main` and `release-*` ([Rulesets](#121-rulesets)).
 - apidiff has blind spots. [Filters and blind spots](release-scripts.md#32-filters-and-blind-spots) lists them.
-- For a false positive or a needed break on `release-*`, a maintainer applies the `breaking-change` label and says why in the PR. The check then passes.
+- For a false positive or a needed break on `release-*`, a maintainer applies the `breaking-change` label and says why in the PR. The check then passes. The label does not exempt an `apidiff-failed` record: the API of that module is unknown.
+- A PR into `main` fails the check only on a setup error of the job.
 
 ## 10. Changelog and release notes
 
@@ -382,6 +385,8 @@ Upgrade guides are optional: write `docs/upgrade/v<prev>-to-vM.N.md` when a brea
 ### 11.1 The release workflow
 
 `.github/workflows/release.yml` is dispatched from `main` and checks out the tag. It builds linux and darwin binaries and `checksums.txt`, and creates a draft GitHub Release. Each version has one Release. Panurus signs nothing, publishes no SBOM and publishes no Docker images. [release.yml](release-scripts.md#5-releaseyml) specifies it.
+
+Phase 4 also dispatches `.github/workflows/bom.yml` on the tag. It uploads the SBOM and the CBOM as workflow artifacts, not as release assets. The tag push sends no push event for more than 3 tags, so `bom.yml` does not run on its own.
 
 ### 11.2 Verifying artifacts
 
@@ -399,14 +404,14 @@ The process depends on these GitHub and CI settings. `release-*` branches get at
 
 | Ruleset | Target | Rules | Bypass |
 |---|---|---|---|
-| Release branches | `refs/heads/release-*` | No deletion or force-push. PRs with 1 approval, **rebase only**, branch up to date (`strict_required_status_checks_policy: true`). Required checks `DCO`, `tests-ok`, `apidiff` and `CodeQL`, each pinned to its app. Linear history. | None |
+| Release branches | `refs/heads/release-*` | No deletion or force-push. PRs with 1 approval, **rebase only**, branch up to date (`strict_required_status_checks_policy: true`). Required checks `DCO`, `tests-ok`, `apidiff` and `Analyze`, each pinned to its app. Linear history. | None |
 | Release-branch creation | `refs/heads/release-*` | Restrict creation. | Repository roles Maintain and Admin |
 | Tag creation | `refs/tags/v*`, `refs/tags/**/v*` | Restrict creation. | Repository roles Maintain and Admin |
 | Tag immutability | `refs/tags/v*`, `refs/tags/**/v*` | Restrict update and deletion. Block non-fast-forward. | None |
 
 - Every [`MAINTAINERS.md`](../../MAINTAINERS.md) member holds the Maintain role.
 - Tags need two rulesets, because a bypass actor bypasses every rule of its ruleset.
-- Pin `tests-ok`, `apidiff` and `CodeQL` to the GitHub Actions app, and `DCO` to the DCO app.
+- Pin `tests-ok`, `apidiff` and `Analyze` (the CodeQL job) to the GitHub Actions app (`integration_id` 15368), and `DCO` to the DCO app.
 - A `main` ruleset requires squash merges and the `tests-ok` and `apidiff` checks.
 
 ### 12.2 Labels and settings
@@ -422,10 +427,15 @@ The process depends on these GitHub and CI settings. `release-*` branches get at
 
 ### 12.3 CI workflows
 
-- **`tests.yml`** runs on pushes and PRs to `main` and `release-*`. It runs `make check-gomod` and sets `GOFLAGS=-mod=readonly` on `release-*`. `make release-preflight` checks these three items by a text match. Its required `tests-ok` job fails if any other job fails or is cancelled. On PRs, the `proto-breaking` job passes `BUF_BREAKING_AGAINST=.git#ref=origin/$GITHUB_BASE_REF`.
+- **`tests.yml`** runs on pushes and PRs to `main` and `release-*`.
+    - Its `checks` job runs `make checks-fast`, which includes `gomod-requires-check` and `tidy-check`.
+    - Its required `tests-ok` job needs every other job. It fails if one of them fails or is cancelled.
+    - It sets `GOFLAGS=-mod=mod`. `-mod=readonly` applies where the release builds: commit C in `release.sh` and `release.yml` ([The release commits](#34-the-release-commits)).
+    - On PRs, the `proto-breaking` job checks the protos against the base branch. On `release-*` PRs, a second pass checks them against the line's last release tag, or the branch tip before `vM.N.0` (`BUF_BREAKING_AGAINST` in `checks.mk`). See [Upgradability](../upgradability.md).
+    - `make release-preflight` checks the `release-*` trigger, the `tests-ok` job and `make checks-fast` by a text match.
 - **`apidiff.yml`** runs the apidiff PR check ([Gates](#92-gates)).
-- **CodeQL** runs on `release-*`.
-- **`nightly-fsc.yml` and the `bump-fsc` action** run on `main` only.
+- **`codeql-analysis.yml`** runs on `main` and `release-*`. Its job `Analyze` is a required check.
+- **`bom.yml`** builds one SBOM per module, with the detected license of every dependency, on pushes to `main`, on `go.mod` PRs into `main`, and on the Phase 4 dispatch. [Dependency License Dispositions](license-dispositions.md) records the decision on each flagged license. `ci/scripts/depscan.sh` lists archived or stale GitHub dependencies. `release.sh` runs no license scan of its own, and `make govulncheck` checks vulnerabilities ([Release vX](release-guide.md#4-release-vx)).
 
 ### 12.4 One-time setup
 
@@ -433,7 +443,7 @@ An Admin completes this setup before the first release. `make release-preflight`
 
 - The release tooling is on `main`: the scripts in `ci/scripts/`, the lib `ci/scripts/lib/release-common.sh`, their Make targets, `release.yml`, `apidiff.yml` and `.goreleaser.yaml`. A release branch is cut from `main`, and `release.sh` dispatches `release.yml` from `main`.
 - Every setting of this section, the CI workflows included.
-- `make check-gomod` passes, and `make checks` runs it.
+- `make gomod-requires-check` passes, and `make checks` runs it.
 - The `retract` blocks of [Retracting versions](#85-retracting-versions) are on `main`.
 - The first `make release VERSION=vX DRY=1` reaches "Phases 0 and 1 passed". It needs the release branch, the milestone and the notes, so it runs after the cut.
 
@@ -446,12 +456,12 @@ An Admin completes this setup before the first release. `make release-preflight`
 | Change | Files |
 |---|---|
 | The repository, a label, the project, a ruleset, the environment, a version or subject regex, the unreleased or report-only modules, the apidiff passes | `ci/scripts/lib/release-common.sh`. `release.yml` has copies of the version regex; a test checks that they agree. |
-| A module | `GO_MODULES` in the `Makefile`. A tool also needs its builds in `.goreleaser.yaml` ([Special cases](#7-special-cases)). |
+| A module | `GO_MODULES` in the `Makefile`. Before another module requires it, add its first release to `min_version` in `ci/scripts/gomod-requires-check.sh`. An unreleased module goes in `RELEASE_UNRELEASED_MODULES` instead of `GO_MODULES`. A tool also needs its builds in `.goreleaser.yaml` ([Special cases](#7-special-cases)). |
 | A release step or check | The script, its tests under `ci/scripts/tests/`, [Release Scripts and Workflows](release-scripts.md), and the guide if a command or message changes. |
 | A release commit subject | `release.sh`, `release-revert.sh`, `changelog.sh` and `RELEASE_SUBJECT_RE`. Old lines keep the old subjects in their history. |
 | A changelog section | The `SECTIONS` table of `changelog.sh` and [changelog.sh](release-scripts.md#4-changelogsh). |
 | The goreleaser version | The `env` block at the top of `release.yml`. A new goreleaser major also changes `GORELEASER_CONFIG_VERSION` and the `version:` of `.goreleaser.yaml`. |
-| A required setting | [Required configuration](#12-required-configuration), the preflight checks, and [One-time setup](#124-one-time-setup). |
+| A required setting | [Required configuration](#12-required-configuration), the preflight checks, [One-time setup](#124-one-time-setup), and the check list of `.mergify.yml` for a required check on `main`. |
 
 ### 13.2 Testing a change
 
