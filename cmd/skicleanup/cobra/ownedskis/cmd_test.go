@@ -155,27 +155,6 @@ func TestCmd_EmptyDB(t *testing.T) {
 	assert.Empty(t, content)
 }
 
-// The temp file is removed and the target untouched when the rename fails.
-func TestWriteFileAtomic_RenameFailure(t *testing.T) {
-	dir := t.TempDir()
-	// A non-empty directory as target makes the rename fail.
-	target := filepath.Join(dir, "target")
-	require.NoError(t, os.Mkdir(target, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(target, "keep"), nil, 0o600))
-
-	err := writeFileAtomic(target, []byte("data"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "rename temp file")
-	assert.Equal(t, []string{"target"}, dirEntries(t, dir), "temp file removed")
-}
-
-// A missing target directory fails before any file is created.
-func TestWriteFileAtomic_MissingDir(t *testing.T) {
-	err := writeFileAtomic(filepath.Join(t.TempDir(), "nope", "skis.txt"), []byte("data"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "create temp file")
-}
-
 // A file write that fails after stdout succeeded: stdout holds the full list, the command fails.
 func TestCmd_FileWriteFailsAfterStdout(t *testing.T) {
 	db := skistest.NewDB(t)

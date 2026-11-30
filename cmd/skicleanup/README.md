@@ -95,7 +95,7 @@ Lists the SKIs of every row of the `IdentityConfigurations` table, of any type (
 This is a **read-only** operation.
 
 ```bash
-skicleanup identity-configs --config <path-to-config.yaml> [--skis-only]
+skicleanup identity-configs --config <path-to-config.yaml> [--skis-only] [--output <file>]
 ```
 
 **Flags:**
@@ -104,6 +104,7 @@ skicleanup identity-configs --config <path-to-config.yaml> [--skis-only]
 |------|----------|---------|-------------|
 | `--config` | Yes | — | Path to the YAML configuration file |
 | `--skis-only` | No | `false` | Print only the sorted, de-duplicated SKIs, one per line |
+| `--output` | No | — | Also write the output to this file (mode `0600`). The file is replaced atomically by a rename. A symlink at this path is replaced by a regular file; its target is not changed. `-` is rejected. |
 
 **Output format:** by default, one line per row, ordered by id, type, url, on stdout:
 
@@ -113,7 +114,7 @@ skicleanup identity-configs --config <path-to-config.yaml> [--skis-only]
 
 A row without SKIs prints an empty list: `[<id>][<type>][<url>]: []`. With `--skis-only`, stdout holds only the SKIs. Statistics go to stderr.
 
-**Errors:** a row that cannot be parsed logs `WARN: identity-config [<id>][<type>][<url>]: <error>` to stderr, prints an empty list, and processing continues. The exit code stays zero. A failure to read the table is an error and the exit code is non-zero.
+**Errors:** a row that cannot be parsed logs `WARN: identity-config [<id>][<type>][<url>]: <error>` to stderr, prints an empty list, and processing continues. The exit code stays zero. A failure to read the table is an error and the exit code is non-zero: nothing goes to stdout and the output file is not touched. The output goes to stdout first, then to the file. If the file write fails after stdout succeeded, stdout holds the complete output and the exit code is non-zero.
 
 **SKI semantics:** the `type` column holds the role, not the key kind, so the kind is detected by parsing the `raw` column.
 

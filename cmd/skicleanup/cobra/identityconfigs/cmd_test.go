@@ -211,5 +211,129 @@ func TestCmd_IterationErrorFails(t *testing.T) {
 	stdout, _, err := execCmd(t, "--config", db.ConfigPath)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to read identity configurations")
-	assert.Contains(t, stdout, "[a][owner][/1]")
+	assert.Empty(t, stdout, "no partial output")
+}
+
+func TestCmd_OutputFileMatchesStdout(t *testing.T) {
+	x509raw, _ := x509Raw(t)
+	db := newDB(t, storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
+	out := filepath.Join(t.TempDir(), "configs.txt")
+
+	stdout, _, err := execCmd(t, "--config", db.ConfigPath, "--output", out)
+	require.NoError(t, err)
+
+	content, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, stdout, string(content))
+	assert.NotEmpty(t, content)
+	fi, err := os.Stat(out)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), fi.Mode().Perm())
+}
+
+func TestCmd_OutputFileSKIsOnly(t *testing.T) {
+	x509raw, x509ski := x509Raw(t)
+	db := newDB(t, storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
+	out := filepath.Join(t.TempDir(), "skis.txt")
+
+	_, _, err := execCmd(t, "--config", db.ConfigPath, "--skis-only", "--output", out)
+	require.NoError(t, err)
+
+	content, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, x509ski+"\n", string(content))
+}
+
+func TestCmd_OutputFileOverwrites(t *testing.T) {
+	db := newDB(t)
+	out := filepath.Join(t.TempDir(), "configs.txt")
+	require.NoError(t, os.WriteFile(out, []byte("old content that is longer than the new output\n"), 0o644))
+
+	_, _, err := execCmd(t, "--config", db.ConfigPath, "--output", out)
+	require.NoError(t, err)
+
+	content, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Empty(t, content)
+}
+
+func TestCmd_OutputIsDirectory(t *testing.T) {
+	db := newDB(t)
+
+	stdout, _, err := execCmd(t, "--config", db.ConfigPath, "--output", t.TempDir())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is a directory")
+	assert.Empty(t, stdout)
+}
+
+func TestCmd_OutputDashRejected(t *testing.T) {
+	db := newDB(t)
+	t.Chdir(t.TempDir())
+
+	stdout, _, err := execCmd(t, "--config", db.ConfigPath, "--output", "-")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--output - is not supported")
+	assert.Empty(t, stdout)
+	entries, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+func TestCmd_FileWriteFailsAfterStdout(t *testing.T) {
+	x509raw, _ := x509Raw(t)
+	db := newDB(t, storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
+	out := filepath.Join(t.TempDir(), "missing", "configs.txt")
+
+	stdout, _, err := execCmd(t, "--config", db.ConfigPath, "--output", out)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write output to ["+out+"]")
+	assert.Contains(t, stdout, "[alice][owner][/a]")
+}
+
+func TestCmd_StdoutWriteError(t *testing.T) {
+	db := newDB(t)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "configs.txt")
+
+	cmd := Cmd()
+	cmd.SetArgs([]string{"--config", db.ConfigPath, "--output", out})
+	cmd.SetOut(skistest.FailingWriter{})
+	cmd.SetErr(&bytes.Buffer{})
+	err := cmd.Execute()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write output to stdout")
+	_, statErr := os.Stat(out)
+	assert.True(t, os.IsNotExist(statErr), "file not written")
+}
+
+func TestCmd_NoOutputFileOnReadError(t *testing.T) {
+	db := skistest.NewDB(t) // schema not created: the query fails
+	dir := t.TempDir()
+	out := filepath.Join(dir, "configs.txt")
+	require.NoError(t, os.WriteFile(out, []byte("previous\n"), 0o600))
+
+	_, _, err := execCmd(t, "--config", db.ConfigPath, "--output", out)
+	require.Error(t, err)
+	content, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Equal(t, "previous\n", string(content), "existing file untouched")
+}
+
+func TestCmd_OutputSymlinkReplaced(t *testing.T) {
+	db := newDB(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.txt")
+	link := filepath.Join(dir, "link.txt")
+	require.NoError(t, os.WriteFile(target, []byte("old\n"), 0o600))
+	require.NoError(t, os.Symlink(target, link))
+
+	_, _, err := execCmd(t, "--config", db.ConfigPath, "--output", link)
+	require.NoError(t, err)
+
+	fi, err := os.Lstat(link)
+	require.NoError(t, err)
+	assert.True(t, fi.Mode().IsRegular())
+	content, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "old\n", string(content), "symlink target untouched")
 }
