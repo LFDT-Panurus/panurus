@@ -159,7 +159,7 @@ func TestSections(t *testing.T) {
 	sha = r.Commit("chore: foreign PR only")
 	mapPR(t, r, sha, newPull(40, false, "main"), newPull(41, true, "other"))
 
-	// Release commits, notes commits and reverts are skipped: they have no gh rule of their own,
+	// Release commits (D, L, C and R) and reverts are skipped: they have no gh rule of their own,
 	// so a lookup would land them in Other.
 	for _, s := range []string{
 		"docs(release): v0.29.0-rc.1 notes",
@@ -182,6 +182,12 @@ func TestSections(t *testing.T) {
 	assert.NotContains(t, note, "Upgrade guide:")
 	assert.NotContains(t, note, "## FSC breaking changes")
 	assert.NotContains(t, note, "## Retractions")
+
+	// The sections come in the fixed order of the template.
+	assert.Equal(t, []string{
+		"## Breaking changes", "## Features", "## Fixes", "## Performance", "## Docs",
+		"## CI/Build", "## Dependencies", "## Other", "## API changes per module",
+	}, topHeaders(note), note)
 
 	// Only the ! title marks a breaking change.
 	assert.Equal(t, entry("feat(token)!: drop V", 19, "heidi"), section(note, "Breaking changes"))
@@ -258,6 +264,37 @@ func TestPrevDefault(t *testing.T) {
 	assert.Contains(t, res.Stdout, "\n- chore: v0.29.1\n")
 }
 
+// TestPrevUnpublished checks that an auto-picked PREV without a published GitHub Release,
+// such as a burned version, gives a warning (S9).
+func TestPrevUnpublished(t *testing.T) {
+	t.Parallel()
+	r := setup(t)
+	r.ReleaseBranch("0.29")
+	const warning = "changelog.sh: WARNING: PREV v0.28.0 has no published GitHub Release; " +
+		"if v0.28.0 is burned, set PREV to the last published version\n"
+	for _, tc := range []struct {
+		name    string
+		answer  string // the gh release view answer; "" fails with not found
+		env     []string
+		warning bool
+	}{
+		{name: "no Release", warning: true},
+		{name: "draft Release", answer: `{"isDraft":true}`, warning: true},
+		{name: "published Release", answer: `{"isDraft":false}`},
+		{name: "explicit PREV", env: []string{"PREV=v0.28.0"}},
+	} {
+		if tc.answer == "" {
+			r.GH.Fail(1, "release not found\n", "release", "view", "v0.28.0")
+		} else {
+			r.GH.On(tc.answer, "release", "view", "v0.28.0")
+		}
+		res := r.Run(script, append([]string{"VERSION=v0.29.0", "DRY=1"}, tc.env...))
+		require.Equal(t, 0, res.Code, "%s: %s", tc.name, res.Stderr)
+		assert.Contains(t, res.Stderr, "changelog.sh: PREV=v0.28.0\n", tc.name)
+		assert.Equal(t, tc.warning, strings.Contains(res.Stderr, warning), "%s: %s", tc.name, res.Stderr)
+	}
+}
+
 func TestDryWritesNothing(t *testing.T) {
 	t.Parallel()
 	r := setup(t)
@@ -325,6 +362,13 @@ func TestRefusals(t *testing.T) {
 		{
 			name: "HEAD on another branch", env: []string{"VERSION=v0.29.0"}, code: 1, reason: "is not origin/release-0.29",
 			prep: func() { r.Git("checkout", "-q", "-B", "other", "origin/main"); r.Commit("chore: elsewhere") },
+		},
+		{
+			name: "uncommitted notes exist", env: []string{"VERSION=v0.29.0"}, code: 1, reason: "docs/releases/v0.29.0.md already exists; delete it to regenerate",
+			prep: func() {
+				r.Git("checkout", "-q", "-B", "release-0.29", "origin/release-0.29")
+				r.WriteFiles(map[string]string{"docs/releases/v0.29.0.md": "# v0.29.0\n"})
+			},
 		},
 		{
 			name: "notes exist", env: []string{"VERSION=v0.29.0"}, code: 1, reason: "docs/releases/v0.29.0.md already exists; delete it to regenerate",

@@ -19,7 +19,6 @@ jobs:
     permissions:
       contents: read
     env:
-      ROOT: github.com/LFDT-Panurus/panurus
       BASE_REF: ${{ github.base_ref }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
@@ -61,12 +60,12 @@ jobs:
             echo "::error::unsupported base branch '$BASE_REF'"
             exit 1
           fi
-          line="$(sed -n 's/^GO_MODULES :=//p' Makefile)"
-          read -r -a mods <<< "$line"
-          if [ "${#mods[@]}" -eq 0 ]; then
-            echo "::error::no GO_MODULES line in the Makefile"
+          source "$GITHUB_WORKSPACE/ci/scripts/lib/release-common.sh"
+          if ! release_parse_go_modules "$(cat Makefile)"; then
+            echo "::error::bad GO_MODULES in the Makefile: $RELEASE_ERR"
             exit 1
           fi
+          mods=("${RELEASE_MODULES[@]}")
           # A file belongs to the deepest GO_MODULES directory that contains it.
           changed=""
           while IFS= read -r f; do
@@ -121,11 +120,16 @@ jobs:
         if: github.base_ref != 'main'
         run: |
           set -euo pipefail
+          source "$GITHUB_WORKSPACE/ci/scripts/lib/release-common.sh"
           report="$RUNNER_TEMP/apidiff/report.json"
-          bad="$(jq -r --arg i "$ROOT/integration" '
-            .[] | select(.kind == "incompatible" and (.filtered | not) and .module != $i)
+          # The report-only modules, with or without a /vM suffix, do not block.
+          exempt="$(printf '%s\n' "${RELEASE_REPORT_ONLY_MODULES[@]}" | jq -R --arg r "$RELEASE_ROOT" '$r + "/" + .' | jq -s .)"
+          bad="$(jq -r --argjson x "$exempt" '
+            def exempt: . as $m | any($x[]; . as $p | $m == $p
+              or (($m | startswith($p + "/v")) and ($m | ltrimstr($p + "/v") | test("^[0-9]+$"))));
+            .[] | select(.kind == "incompatible" and (.filtered | not) and (.module | exempt | not))
             | "\(.module) \(.package): \(.message)"' "$report")"
-          if [ -n "$bad" ] && ! jq -e 'any(.[]; . == "breaking-change")' <<< "$LABELS" > /dev/null; then
+          if [ -n "$bad" ] && ! jq -e --arg l "$RELEASE_BREAKING_LABEL" 'any(.[]; . == $l)' <<< "$LABELS" > /dev/null; then
             echo "::error::incompatible change on a release branch without the breaking-change label"
             printf '%s\n' "$bad"
             exit 1

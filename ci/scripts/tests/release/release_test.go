@@ -91,8 +91,10 @@ type refusal struct {
 	name    string
 	version string
 	env     []string
-	args    []string
-	setup   func(t *testing.T, r *scripttest.Repo)
+	// envf returns more env entries; it runs after setup.
+	envf  func(t *testing.T, r *scripttest.Repo) []string
+	args  []string
+	setup func(t *testing.T, r *scripttest.Repo)
 	// noNotes skips writeNotes before the run.
 	noNotes bool
 	want    string
@@ -109,6 +111,9 @@ func TestPhase0Refusals(t *testing.T) {
 		{name: "usage: RC zero", version: "v0.29.0-rc.0", want: "usage error: VERSION must match", code: 2},
 		{name: "usage: RC of a patch", version: "v0.29.1-rc.1", want: "usage error: an RC is vM.N.0-rc.K", code: 2},
 		{name: "usage: YES value", env: []string{"YES=y"}, want: "usage error: YES must be 1", code: 2},
+		{name: "usage: POLL_INTERVAL value", env: []string{"POLL_INTERVAL=5s"}, want: "usage error: POLL_INTERVAL must be a positive number of seconds, got '5s'", code: 2},
+		{name: "usage: POLL_TIMEOUT zero", env: []string{"POLL_TIMEOUT=0"}, want: "usage error: POLL_TIMEOUT must be a positive number of seconds", code: 2},
+		{name: "usage: DISPATCH_TIMEOUT value", env: []string{"DISPATCH_TIMEOUT=-1"}, want: "usage error: DISPATCH_TIMEOUT must be a positive number of seconds", code: 2},
 		{name: "usage: argument", args: []string{"v0.29.0-rc.1"}, want: "usage error: release.sh takes no arguments; set VERSION, DRY and YES", code: 2},
 		{name: "gh not logged in", setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
@@ -212,6 +217,11 @@ func TestPhase0Refusals(t *testing.T) {
 			t.Helper()
 			r.GH.On(`[{"title":"chore(release): v0.29.0-rc.2"}]`, "pr", "list", "--base", branch, "--state", "open")
 		}, want: "open release PR for another version exists: chore(release): v0.29.0-rc.2"},
+		{name: "goreleaser config version", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.WriteFiles(map[string]string{".goreleaser.yaml": "version: 3\n"})
+			commitPush(r, "chore: goreleaser v3 config")
+		}, want: ".goreleaser.yaml of release-0.29 has version '3', but release.yml on main needs version 2"},
 		{name: "gitattributes export-ignore", setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
 			r.WriteFiles(map[string]string{"lib/.gitattributes": "testdata export-ignore\n"})
@@ -236,6 +246,28 @@ func TestPhase0Refusals(t *testing.T) {
 			writeNotes(r, rc1)
 			commitPush(r, "docs(release): "+rc1+" notes")
 		}, want: "docs/releases/v0.29.0-rc.1.md is already on release-0.29"},
+		{name: "tool git missing", envf: toolsWithout("git"), want: "required tool git is not on PATH"},
+		{name: "tool go missing", envf: toolsWithout("go"), want: "required tool go is not on PATH"},
+		{name: "tool jq missing", envf: toolsWithout("jq"), want: "required tool jq is not on PATH"},
+		{name: "tool gh missing", envf: toolsWithout("gh"), want: "required tool gh is not on PATH"},
+		{name: "GOPRIVATE in go env -w", envf: goEnvFile("GOPRIVATE=example.com"), want: "GOPRIVATE is set to 'example.com'; unset it in the environment and in go env -w"},
+		{name: "GOFLAGS in go env -w", envf: goEnvFile("GOFLAGS=-mod=mod"), want: "GOFLAGS is set to '-mod=mod'"},
+		{name: "no origin remote", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.Git("remote", "remove", "origin")
+		}, want: "the repository has no remote origin"},
+		{name: "milestone query fails", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.GH.Fail(1, "HTTP 500\n", "api", milestones)
+		}, want: "gh api repos/LFDT-Panurus/panurus/milestones failed"},
+		{name: "open PR query fails", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.GH.Fail(1, "HTTP 500\n", "pr", "list", "--base", branch, "--state", "open")
+		}, want: "gh pr list of open release-0.29 PRs failed"},
+		{name: "release PR query fails", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.GH.Fail(1, "HTTP 500\n", "pr", "list", "--head", "rel/"+rc1, "--state", "all")
+		}, want: "gh pr list of release PRs failed"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -260,10 +292,15 @@ func runRefusal(t *testing.T, r *scripttest.Repo, c refusal) {
 	if !c.noNotes {
 		writeNotes(r, c.version)
 	}
+	env := append([]string{"VERSION=" + c.version, "YES=1"}, c.env...)
+	if c.envf != nil {
+		env = append(env, c.envf(t, r)...)
+	}
 	before := r.OriginRefs()
-	res := r.Run(script, append([]string{"VERSION=" + c.version, "YES=1"}, c.env...), c.args...)
+	res := r.Run(script, env, c.args...)
 	assert.Equal(t, c.code, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	assert.Contains(t, res.Stderr, "release.sh: phase 0: ")
+	assertOwnLines(t, res.Stderr, "0")
 	assert.Contains(t, res.Stderr, c.want)
 	if c.notWant != "" {
 		assert.NotContains(t, res.Stderr, c.notWant)
@@ -329,6 +366,15 @@ func TestPhase0Accepts(t *testing.T) {
 			})
 			commitPush(r, "[release-0.29] build: bump a tool (#41)")
 		}},
+		{name: "final after RC with only a cmd/profiler change", version: "v0.29.0", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.TagAll(rc1, "HEAD")
+			r.WriteFiles(map[string]string{
+				"cmd/profiler/go.mod":  "module " + scripttest.RootPath + "/cmd/profiler\n\ngo 1.20\n",
+				"cmd/profiler/main.go": "// Command profiler is a dev tool.\npackage main\n\nfunc main() {}\n",
+			})
+			commitPush(r, "[release-0.29] build: change the profiler (#43)")
+		}},
 		{name: "final without RC", version: "v0.29.0"},
 		{name: "cmd/profiler outside GO_MODULES", version: "v0.29.0", setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
@@ -372,12 +418,12 @@ func TestDryFreshStart(t *testing.T) {
 	require.Equal(t, 0, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	out := res.Stdout
 	assert.Contains(t, out, "state: start at Phase 0")
-	// N, L, C and R, in this order.
+	// D, L, C and R, in this order.
 	n := strings.Index(out, "DRY=1: commit docs(release): v0.29.0-rc.1 notes\n")
 	l := strings.Index(out, "DRY=1: commit chore(release): v0.29.0-rc.1: bump library requires\n")
 	c := strings.Index(out, "DRY=1: commit chore(release): v0.29.0-rc.1\n")
 	rr := strings.Index(out, "DRY=1: commit chore(release): v0.29.0-rc.1: restore replaces\n")
-	assert.True(t, n >= 0 && n < l && l < c && c < rr, "commit order N %d, L %d, C %d, R %d", n, l, c, rr)
+	assert.True(t, n >= 0 && n < l && l < c && c < rr, "commit order D %d, L %d, C %d, R %d", n, l, c, rr)
 	assert.Contains(t, out, "+++ b/docs/releases/v0.29.0-rc.1.md")
 	assert.Contains(t, out, "Signed-off-by: Script Test <scripttest@example.com>")
 	// L bumps lib; C drops the tool replaces and requires vX; R restores them.
@@ -400,7 +446,7 @@ func TestDryFreshStart(t *testing.T) {
 
 // releasePR builds commits with the release subjects on top of origin/release-0.29, pushes them
 // as rel/<version> and refs/pull/<n>/head, and answers the release PR lookup.
-// It returns the N, C and R SHAs.
+// It returns the D, C and R SHAs.
 func releasePR(t *testing.T, r *scripttest.Repo, version string, n int, state string) (string, string, string) {
 	t.Helper()
 	r.Git("checkout", "-q", "-b", "rel/"+version, "origin/"+branch)
@@ -413,7 +459,7 @@ func releasePR(t *testing.T, r *scripttest.Repo, version string, n int, state st
 	r.Push("rel/"+version, "rel/"+version+":refs/pull/"+strconv.Itoa(n)+"/head")
 	r.Git("checkout", "-q", branch)
 	r.Git("branch", "-q", "-D", "rel/"+version)
-	answerPR(r, version, n, state, rr, "N: "+nn+"\nC: "+c+"\nR: "+rr+"\n")
+	answerPR(r, version, n, state, rr, "D: "+nn+"\nC: "+c+"\nR: "+rr+"\n")
 
 	return nn, c, rr
 }
@@ -433,7 +479,7 @@ func rebaseMerge(r *scripttest.Repo, version string) {
 	r.Push(branch)
 }
 
-const staleMsg = "release PR #7 is stale: its base or head changed; close it with gh pr close 7 --delete-branch, then rerun"
+const staleMsg = "release PR #7 is stale: its base or head changed; close it with gh pr close 7 --delete-branch, then follow release-guide.md, section 7"
 
 func TestResumeStates(t *testing.T) {
 	t.Parallel()
@@ -543,9 +589,9 @@ func TestResumeStates(t *testing.T) {
 		{name: "open PR: head moved", code: 1, setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
 			nn, c, _ := releasePR(t, r, rc1, 7, "OPEN")
-			answerPR(r, rc1, 7, "OPEN", c, "N: "+nn+"\nC: "+c+"\nR: "+strings.Repeat("0", 40)+"\n")
+			answerPR(r, rc1, 7, "OPEN", c, "D: "+nn+"\nC: "+c+"\nR: "+strings.Repeat("0", 40)+"\n")
 		}, want: []string{staleMsg}},
-		{name: "open PR: no N line", code: 1, setup: func(t *testing.T, r *scripttest.Repo) {
+		{name: "open PR: no D line", code: 1, setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
 			_, c, rr := releasePR(t, r, rc1, 7, "OPEN")
 			answerPR(r, rc1, 7, "OPEN", rr, "C: "+c+"\nR: "+rr+"\n")
@@ -650,7 +696,7 @@ func TestE2E(t *testing.T) {
 	r.Git("fetch", "-q", "origin")
 	relHead := r.Git("rev-parse", "origin/rel/"+rc1)
 	notes := r.Git("rev-parse", relHead+"~3")
-	assert.Contains(t, body, "\n\nN: "+notes+"\nL: "+r.Git("rev-parse", relHead+"~2")+"\nC: "+r.Git("rev-parse", relHead+"^")+"\nR: "+relHead+"\n")
+	assert.Contains(t, body, "\n\nD: "+notes+"\nL: "+r.Git("rev-parse", relHead+"~2")+"\nC: "+r.Git("rev-parse", relHead+"^")+"\nR: "+relHead+"\n")
 	assert.Equal(t, "docs(release): "+rc1+" notes", r.Git("log", "-1", "--format=%s", notes))
 	assert.Equal(t, notesContent(rc1), r.Git("show", notes+":"+notesPath(rc1))+"\n")
 	assert.Equal(t, r.Git("rev-parse", "origin/"+branch), r.Git("rev-parse", notes+"^"))
@@ -703,9 +749,10 @@ func TestE2E(t *testing.T) {
 func e2eResume(t *testing.T, r *scripttest.Repo, refs map[string]string) {
 	t.Helper()
 	r.GH.Fail(1, "release not found\n", "release", "view", rc1, "--json", "isDraft")
+	var extra []string
 	rerun := func(want ...string) {
 		t.Helper()
-		res := r.Run(script, []string{"VERSION=" + rc1, "YES=1"})
+		res := r.Run(script, append([]string{"VERSION=" + rc1, "YES=1"}, extra...))
 		assert.Equal(t, 1, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 		for _, w := range want {
 			assert.Contains(t, res.Stdout+res.Stderr, w)
@@ -730,6 +777,15 @@ func e2eResume(t *testing.T, r *scripttest.Repo, refs map[string]string) {
 	r.GH.On(`{"url":"https://github.com/LFDT-Panurus/panurus/actions/runs/57"}`, "run", "view", "57")
 	rerun("watching release.yml run 57", "release.sh: phase 4: release.yml failed: https://github.com/LFDT-Panurus/panurus/actions/runs/57")
 	assert.Len(t, r.GH.WriteCalls(), dispatches, "Phase 4 dispatched despite the pending run")
+
+	// No run is active and the dispatched run never appears: Phase 4 stops after DISPATCH_TIMEOUT (R38).
+	r.GH.On(`[]`, "run", "list", "--workflow", "release.yml", "--branch", "main")
+	r.GH.On("", "workflow", "run")
+	// The message gives DISPATCH_TIMEOUT, which the environment can override (E15).
+	extra = []string{shimPath(r, clockShim(t, r)), "DISPATCH_TIMEOUT=7"}
+	rerun("release.sh: phase 4: the dispatched release.yml run did not appear within 7 seconds")
+	extra = nil
+	assert.Len(t, r.GH.WriteCalls(), dispatches+1, "one dispatch")
 
 	// The proxy serves other content for lib: vX is burned.
 	src := t.TempDir()

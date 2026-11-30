@@ -1,0 +1,295 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package release_test
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+)
+
+// The tests of this file check the claims of docs/development/release-scripts.md section 5
+// on .github/workflows/release.yml. They run the shell of its steps with a fake gh.
+
+type wfStep struct {
+	Name string            `yaml:"name"`
+	If   string            `yaml:"if"`
+	Uses string            `yaml:"uses"`
+	With map[string]any    `yaml:"with"`
+	Run  string            `yaml:"run"`
+	Env  map[string]string `yaml:"env"`
+}
+
+type wfJob struct {
+	Permissions map[string]string `yaml:"permissions"`
+	Environment string            `yaml:"environment"`
+	Steps       []wfStep          `yaml:"steps"`
+}
+
+type workflow struct {
+	On          map[string]map[string]map[string]map[string]any `yaml:"on"`
+	Permissions map[string]string                               `yaml:"permissions"`
+	Jobs        map[string]wfJob                                `yaml:"jobs"`
+}
+
+func loadWorkflow(t *testing.T) workflow {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "release.yml"))
+	require.NoError(t, err)
+	var wf workflow
+	require.NoError(t, yaml.Unmarshal(data, &wf))
+
+	return wf
+}
+
+func (j wfJob) step(t *testing.T, name string) wfStep {
+	t.Helper()
+	for _, s := range j.Steps {
+		if s.Name == name {
+			return s
+		}
+	}
+	require.Failf(t, "no step", "%q", name)
+
+	return wfStep{}
+}
+
+// runStep runs the shell of a step as GitHub does (bash -eo pipefail) in dir, with env and a
+// fake gh that logs its args to the returned file and answers GH_STDOUT, GH_STDERR and GH_EXIT.
+func runStep(t *testing.T, run, dir string, env ...string) (int, string, string) {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "bin")
+	log := filepath.Join(bin, "gh.log")
+	writeExec(t, bin, "gh", "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >>"+shellQuote(log)+
+		"\nprintf '%s' \"${GH_STDOUT-}\"\nprintf '%s' \"${GH_STDERR-}\" >&2\nexit \"${GH_EXIT:-0}\"\n")
+	cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", run)
+	cmd.Dir = dir
+	cmd.Env = append([]string{"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + t.TempDir(),
+		"GITHUB_OUTPUT=" + filepath.Join(bin, "output"), "GITHUB_REPOSITORY=LFDT-Panurus/panurus"}, env...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr)
+		code = exitErr.ExitCode()
+	}
+	calls, _ := os.ReadFile(log)
+	output, _ := os.ReadFile(filepath.Join(bin, "output"))
+
+	return code, stdout.String() + stderr.String() + string(output), string(calls)
+}
+
+// R72, R76: no push trigger; workflow_dispatch with version and dry_run; least permissions.
+func TestWorkflowTriggerAndPermissions(t *testing.T) {
+	t.Parallel()
+	wf := loadWorkflow(t)
+	require.Len(t, wf.On, 1, "triggers: %v", wf.On)
+	inputs := wf.On["workflow_dispatch"]["inputs"]
+	require.Len(t, inputs, 2)
+	assert.Equal(t, true, inputs["version"]["required"])
+	assert.Equal(t, "string", inputs["version"]["type"])
+	assert.Equal(t, "boolean", inputs["dry_run"]["type"])
+	assert.Equal(t, false, inputs["dry_run"]["default"])
+	assert.Empty(t, wf.Permissions)
+	assert.Equal(t, map[string]string{"contents": "read"}, wf.Jobs["build"].Permissions)
+	assert.Empty(t, wf.Jobs["build"].Environment)
+	assert.Equal(t, map[string]string{"contents": "write"}, wf.Jobs["publish"].Permissions)
+	assert.Equal(t, "release", wf.Jobs["publish"].Environment)
+}
+
+// R73: both jobs check the version against the VERSION expression and GITHUB_REF against refs/heads/main.
+func TestWorkflowInputCheck(t *testing.T) {
+	t.Parallel()
+	wf := loadWorkflow(t)
+	cases := []struct {
+		version, ref string
+		ok           bool
+	}{
+		{version: "v0.29.0", ref: "refs/heads/main", ok: true},
+		{version: "v0.29.0-rc.1", ref: "refs/heads/main", ok: true},
+		{version: "v1.0.12", ref: "refs/heads/main", ok: true},
+		{version: "v0.029.0", ref: "refs/heads/main"},
+		{version: "v0.29.0-rc.0", ref: "refs/heads/main"},
+		{version: "v0.29.0-rc.01", ref: "refs/heads/main"},
+		{version: "0.29.0", ref: "refs/heads/main"},
+		{version: "v0.29", ref: "refs/heads/main"},
+		{version: "v0.29.0-beta.1", ref: "refs/heads/main"},
+		{version: "", ref: "refs/heads/main"},
+		{version: "v0.29.0", ref: "refs/heads/release-0.29"},
+		{version: "v0.29.0", ref: "refs/tags/v0.29.0"},
+	}
+	for _, job := range []string{"build", "publish"} {
+		run := wf.Jobs[job].step(t, "Check the input").Run
+		for _, c := range cases {
+			code, out, _ := runStep(t, run, t.TempDir(), "VERSION="+c.version, "GITHUB_REF="+c.ref)
+			assert.Equal(t, c.ok, code == 0, "%s: %s on %s: %s", job, c.version, c.ref, out)
+		}
+	}
+}
+
+// R74: the jobs check out the tag, and build refuses when HEAD is not the commit of the tag.
+func TestWorkflowTagCommit(t *testing.T) {
+	t.Parallel()
+	wf := loadWorkflow(t)
+	for _, job := range []string{"build", "publish"} {
+		assert.Equal(t, "refs/tags/${{ inputs.version }}", wf.Jobs[job].step(t, "Checkout the tag").With["ref"], job)
+	}
+	run := wf.Jobs["build"].step(t, "Check that HEAD is the tag commit").Run
+
+	dir := t.TempDir()
+	origin, work := filepath.Join(dir, "origin.git"), filepath.Join(dir, "work")
+	git := func(d string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = d
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "git %v: %s", args, out)
+	}
+	git(dir, "init", "-q", "--bare", origin)
+	git(dir, "init", "-q", work)
+	git(work, "remote", "add", "origin", origin)
+	git(work, "commit", "-q", "--allow-empty", "-m", "a")
+	git(work, "tag", "-a", "v0.29.0", "-m", "v0.29.0")
+	git(work, "commit", "-q", "--allow-empty", "-m", "b")
+	git(work, "push", "-q", "origin", "HEAD:refs/heads/main", "v0.29.0")
+
+	code, out, _ := runStep(t, run, work, "VERSION=v0.29.0")
+	assert.Equal(t, 1, code, out)
+	assert.Contains(t, out, "but tag v0.29.0 points at")
+	git(work, "checkout", "-q", "v0.29.0")
+	code, out, _ = runStep(t, run, work, "VERSION=v0.29.0")
+	assert.Equal(t, 0, code, out)
+}
+
+// R75: outside a dry run, publish refuses when a Release exists; it creates a draft only,
+// with --prerelease for an RC and --latest only for the highest final; a dry run creates nothing.
+func TestWorkflowRelease(t *testing.T) {
+	t.Parallel()
+	wf := loadWorkflow(t)
+	publish := wf.Jobs["publish"]
+
+	t.Run("no Release exists", func(t *testing.T) {
+		t.Parallel()
+		s := publish.step(t, "Check that no Release exists")
+		assert.Equal(t, "${{ !inputs.dry_run }}", s.If)
+		cases := []struct {
+			name   string
+			env    []string
+			ok     bool
+			output string
+		}{
+			{name: "exists", env: []string{"GH_STDOUT={}"}, output: "a Release for v0.29.0 already exists"},
+			{name: "not found", env: []string{"GH_EXIT=1", "GH_STDERR=release not found"}, ok: true},
+			{name: "other error", env: []string{"GH_EXIT=1", "GH_STDERR=HTTP 502"}, output: "gh release view v0.29.0 failed: HTTP 502"},
+		}
+		for _, c := range cases {
+			code, out, calls := runStep(t, s.Run, t.TempDir(), append([]string{"VERSION=v0.29.0"}, c.env...)...)
+			assert.Equal(t, c.ok, code == 0, "%s: %s", c.name, out)
+			assert.Contains(t, out, c.output, c.name)
+			assert.Contains(t, calls, "release view v0.29.0", c.name)
+		}
+	})
+
+	t.Run("flags", func(t *testing.T) {
+		t.Parallel()
+		run := publish.step(t, "Compute the Release flags").Run
+		dir := t.TempDir()
+		origin, work := filepath.Join(dir, "origin.git"), filepath.Join(dir, "work")
+		for _, args := range [][]string{{"init", "-q", "--bare", origin}, {"init", "-q", work}} {
+			out, err := exec.Command("git", args...).CombinedOutput()
+			require.NoError(t, err, "%s", out)
+		}
+		gitIn := func(args ...string) {
+			t.Helper()
+			cmd := exec.Command("git", args...)
+			cmd.Dir = work
+			cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+				"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, "git %v: %s", args, out)
+		}
+		gitIn("remote", "add", "origin", origin)
+		gitIn("commit", "-q", "--allow-empty", "-m", "a")
+		for _, tag := range []string{"v0.28.0", "v0.28.1", "v0.29.0-rc.1", "v0.29.0", "v0.30.0-rc.1"} {
+			gitIn("tag", tag)
+		}
+		gitIn("push", "-q", "origin", "HEAD:refs/heads/main", "--tags")
+		require.NoError(t, os.MkdirAll(filepath.Join(work, "dist"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(work, "docs", "releases"), 0o750))
+		for _, f := range []string{"dist/a.tar.gz", "dist/checksums.txt", "docs/releases/v0.29.0.md", "docs/releases/v0.28.2.md",
+			"docs/releases/v0.30.0-rc.1.md"} {
+			require.NoError(t, os.WriteFile(filepath.Join(work, f), nil, 0o600))
+		}
+		cases := []struct {
+			version, want string
+		}{
+			{version: "v0.29.0", want: "final=true\nlatest=true\n"},
+			{version: "v0.28.2", want: "final=true\nlatest=false\n"},
+			{version: "v0.30.0-rc.1", want: "final=false\nlatest=false\n"},
+		}
+		for _, c := range cases {
+			code, out, _ := runStep(t, run, work, "VERSION="+c.version)
+			require.Equal(t, 0, code, out)
+			assert.True(t, strings.HasSuffix(out, c.want), "%s: %s", c.version, out)
+		}
+	})
+
+	t.Run("create", func(t *testing.T) {
+		t.Parallel()
+		run := publish.step(t, "Create the draft Release").Run
+		cases := []struct {
+			name           string
+			env            []string
+			want, notWant  []string
+			noCall         bool
+			wantOutputPart string
+		}{
+			{name: "RC", env: []string{"VERSION=v0.29.0-rc.1", "FINAL=false", "LATEST=false", "DRY_RUN=false"},
+				want: []string{"--draft", "--prerelease", "--latest=false", "--verify-tag", "--notes-file docs/releases/v0.29.0-rc.1.md"}},
+			{name: "highest final", env: []string{"VERSION=v0.29.0", "FINAL=true", "LATEST=true", "DRY_RUN=false"},
+				want: []string{"--draft", "--latest "}, notWant: []string{"--prerelease", "--latest=false"}},
+			{name: "older final", env: []string{"VERSION=v0.28.2", "FINAL=true", "LATEST=false", "DRY_RUN=false"},
+				want: []string{"--draft", "--latest=false"}, notWant: []string{"--prerelease"}},
+			{name: "dry run", env: []string{"VERSION=v0.29.0", "FINAL=true", "LATEST=true", "DRY_RUN=true"}, noCall: true,
+				wantOutputPart: "dry run: gh release create v0.29.0"},
+		}
+		for _, c := range cases {
+			dir := t.TempDir()
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "dist"), 0o750))
+			for _, f := range []string{"dist/a.tar.gz", "dist/checksums.txt"} {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, f), nil, 0o600))
+			}
+			code, out, calls := runStep(t, run, dir, c.env...)
+			require.Equal(t, 0, code, "%s: %s", c.name, out)
+			if c.noCall {
+				assert.Empty(t, calls, c.name)
+				assert.Contains(t, out, c.wantOutputPart)
+
+				continue
+			}
+			assert.True(t, strings.HasPrefix(calls, "release create "), "%s: %s", c.name, calls)
+			for _, w := range c.want {
+				assert.Contains(t, calls, w, c.name)
+			}
+			for _, w := range c.notWant {
+				assert.NotContains(t, calls, w, c.name)
+			}
+			assert.Contains(t, calls, "dist/a.tar.gz dist/checksums.txt", c.name)
+		}
+	})
+}

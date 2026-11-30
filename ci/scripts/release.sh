@@ -16,15 +16,20 @@
 
 set -euo pipefail
 
-readonly ROOT=github.com/LFDT-Panurus/panurus
-readonly REPO=LFDT-Panurus/panurus
+here=${BASH_SOURCE[0]%/*}
+[[ $here != "${BASH_SOURCE[0]}" ]] || here=.
+# shellcheck source=lib/release-common.sh
+source "$here/lib/release-common.sh"
+
+readonly ROOT=$RELEASE_ROOT
+readonly REPO=$RELEASE_REPO
 # gh repo-scoped commands target REPO, whatever the git remotes are.
 export GH_REPO=$REPO
+readonly SEMVER_RE=$RELEASE_VERSION_RE
 # POLL_INTERVAL: seconds between proxy polls. POLL_TIMEOUT: seconds to wait for the proxy
 # to serve every module. DISPATCH_TIMEOUT: seconds to wait for a dispatched run to appear.
-readonly POLL_INTERVAL=30 POLL_TIMEOUT=2100 DISPATCH_TIMEOUT=120
-readonly SEMVER_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.([1-9][0-9]*))?$'
-readonly RELEASE_SUBJECT_RE='^(chore\(release\): v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?(: bump library requires|: restore replaces)?|docs\(release\): v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)? notes)$'
+# The environment can override them; parse_inputs checks them.
+POLL_INTERVAL=${POLL_INTERVAL:-30} POLL_TIMEOUT=${POLL_TIMEOUT:-2100} DISPATCH_TIMEOUT=${DISPATCH_TIMEOUT:-120}
 
 PHASE=0
 WORK=""
@@ -119,10 +124,10 @@ pub() {
     env GOPROXY="$RELEASE_PROXY" GOMODCACHE="$cache" "$@"
 }
 
-modpath() { if [[ $1 == . ]]; then printf '%s' "$ROOT"; else printf '%s/%s' "$ROOT" "$1"; fi; }
+modpath() { release_modpath "$1" "$MAJ"; }
 tagname() { if [[ $1 == . ]]; then printf '%s' "$VERSION"; else printf '%s/%s' "$1" "$VERSION"; fi; }
-is_tool() { [[ $1 == cmd/* ]]; }
-is_library() { [[ $1 != . ]] && ! is_tool "$1"; }
+is_tool() { release_is_tool "$1"; }
+is_library() { release_is_library "$1"; }
 
 # semkey prints a sort key of a version; keys compare as strings in semver order.
 # git's version sort is not used: it ranks vM.N.0-rc.K above vM.N.0.
@@ -135,16 +140,16 @@ semkey() {
 
 # load_modules reads GO_MODULES from the Makefile at commit $1 into MODS.
 load_modules() {
-    local mk line d
+    local mk
     mk=$(git show "$1:Makefile" 2>/dev/null) || die "no Makefile at $1"
-    line=$(sed -n 's/^GO_MODULES[[:space:]]*:=[[:space:]]*//p' <<<"$mk")
-    line=${line%%$'\n'*}
-    read -r -a MODS <<<"$line" || true
-    [[ ${#MODS[@]} -gt 0 ]] || die "no GO_MODULES := line in the Makefile at $1"
-    for d in "${MODS[@]}"; do
-        [[ $d == . || $d =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$ ]] ||
-            die "invalid GO_MODULES entry '$d' in the Makefile at $1"
-    done
+    if ! release_parse_go_modules "$mk"; then
+        case $RELEASE_ERR in
+        none) die "no GO_MODULES := line in the Makefile at $1" ;;
+        many) die "more than one GO_MODULES := line in the Makefile at $1" ;;
+        *) die "invalid GO_MODULES entry '${RELEASE_ERR#invalid }' in the Makefile at $1" ;;
+        esac
+    fi
+    MODS=("${RELEASE_MODULES[@]}")
 }
 
 # panurus_requires sets REQS to the Panurus module paths that go.mod file $1 requires.
@@ -174,7 +179,7 @@ load_origin_tags() {
 
 origin_tag_commit() { awk -v n="$1" '$2 == n { print $1 }' <<<"$ORIGIN_TAGS"; }
 
-# is_release_commit reports whether commit $1 is a release commit (L, C, R, notes)
+# is_release_commit reports whether commit $1 is a release commit (D, L, C, R)
 # or a revert of one.
 is_release_commit() {
     local subj body sha
@@ -188,21 +193,8 @@ is_release_commit() {
     return 1
 }
 
-# current_commit sets CUR to the newest commit on ref $1 with subject $2 that no later
-# commit reverts, and NEWEST to the newest one with that subject.
-current_commit() {
-    local ref=$1 log c body
-    CUR="" NEWEST=""
-    log=$(git log --format='%H %s' "$ref") || die "git log $ref failed"
-    for c in $(awk -v s="$2" 'substr($0, 42) == s { print $1 }' <<<"$log"); do
-        [[ -n $NEWEST ]] || NEWEST=$c
-        body=$(git log --format=%B "$c..$ref") || die "git log $c..$ref failed"
-        if ! grep -qF "This reverts commit $c" <<<"$body"; then
-            CUR=$c
-            return 0
-        fi
-    done
-}
+# current_commit runs release_current_commit; it dies when git log fails.
+current_commit() { release_current_commit "$@" || die "git log $1 failed"; }
 
 # ---------------------------------------------------------------- inputs
 
@@ -215,6 +207,9 @@ parse_inputs() {
     done
     DRY=${DRY-} YES=${YES-}
     VERSION=${VERSION-}
+    for f in POLL_INTERVAL POLL_TIMEOUT DISPATCH_TIMEOUT; do
+        [[ ${!f} =~ ^[1-9][0-9]*$ ]] || usage "$f must be a positive number of seconds, got '${!f}'"
+    done
     [[ $VERSION =~ $SEMVER_RE ]] || usage "VERSION must match ^v[0-9]+\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?\$ without leading zeros, got '$VERSION'"
     MAJ=${BASH_REMATCH[1]} MIN=${BASH_REMATCH[2]} PAT=${BASH_REMATCH[3]} RCK=${BASH_REMATCH[5]}
     if [[ -n $RCK && $PAT != 0 ]]; then usage "an RC is vM.N.0-rc.K, got $VERSION"; fi
@@ -257,8 +252,8 @@ every_run_checks() {
     top=$(git rev-parse --show-toplevel) || die "not inside a git repository"
     cd "$top" || die "cannot cd to $top"
     url=$(git remote get-url origin) || die "the repository has no remote origin"
-    [[ $url =~ [:/]LFDT-Panurus/panurus(\.git)?$ ]] ||
-        die "origin is $url, not LFDT-Panurus/panurus; release.sh pushes and reads tags on origin"
+    [[ $url =~ $RELEASE_ORIGIN_RE ]] ||
+        die "origin is $url, not $REPO; release.sh pushes and reads tags on origin"
     git fetch -q --prune --tags origin || die "git fetch --prune --tags origin failed"
     for name in GOFLAGS GOPRIVATE GONOPROXY GONOSUMDB GOINSECURE; do
         v=$(go env "$name") || die "go env $name failed"
@@ -298,8 +293,9 @@ check_version() {
 check_no_go_change_since_rc() {
     [[ $IS_RC == 0 && $IS_PATCH == 0 && $HIGHEST == *-rc.* ]] || return 0
     git rev-parse -q --verify "refs/tags/$HIGHEST^{commit}" >/dev/null || die "tag $HIGHEST is not in the local clone"
-    local list c bad=""
-    list=$(git log --format=%H "$HIGHEST..HEAD" -- '*.go' go.mod go.sum '*/go.mod' '*/go.sum' ':(exclude)tools/') ||
+    local list c d bad="" spec=('*.go' go.mod go.sum '*/go.mod' '*/go.sum')
+    for d in "${RELEASE_UNRELEASED_MODULES[@]}"; do spec+=(":(exclude)$d/"); done
+    list=$(git log --format=%H "$HIGHEST..HEAD" -- "${spec[@]}") ||
         die "git log $HIGHEST..HEAD failed"
     for c in $list; do
         is_release_commit "$c" || bad="$bad $c"
@@ -313,8 +309,7 @@ check_modules() {
     mods=$(grep -E '(^|/)go\.mod$' <<<"$tree" || true)
     for f in $mods; do
         d=$(dirname "$f")
-        # tools and the cmd/profiler dev tool are not released.
-        [[ $d != tools && $d != cmd/profiler ]] || continue
+        ! release_is_unreleased "$d" || continue
         found=0
         for want in "${MODS[@]}"; do [[ $want != "$d" ]] || found=1; done
         [[ $found == 1 ]] || die "$f is outside GO_MODULES of the Makefile"
@@ -338,6 +333,21 @@ check_gitattributes() {
             die "$line uses export-ignore or export-subst, which change the module zip hash"
         fi
     done
+}
+
+# check_goreleaser_config refuses before any write when release.yml on main cannot read the
+# .goreleaser.yaml of HEAD (release-process.md, section 13.3).
+check_goreleaser_config() {
+    local want got
+    want=$(git show origin/main:.github/workflows/release.yml 2>/dev/null |
+        sed -n -E "s/^[[:space:]]*GORELEASER_CONFIG_VERSION:[[:space:]]*[\"']?([0-9]+)[\"']?[[:space:]]*(#.*)?\$/\1/p") ||
+        die "origin/main has no .github/workflows/release.yml"
+    [[ -n $want ]] || die "release.yml on origin/main sets no GORELEASER_CONFIG_VERSION"
+    got=$(git show HEAD:.goreleaser.yaml 2>/dev/null |
+        sed -n -E "s/^version:[[:space:]]*[\"']?([0-9]+)[\"']?[[:space:]]*(#.*)?\$/\1/p") ||
+        die "HEAD has no .goreleaser.yaml"
+    [[ $got == "$want" ]] ||
+        die ".goreleaser.yaml of $BRANCH has version '${got:-none}', but release.yml on main needs version $want; backport the .goreleaser.yaml change to $BRANCH"
 }
 
 check_milestone() {
@@ -380,6 +390,7 @@ fresh_start_checks() {
         fi
     done <<<"$titles"
     check_gitattributes
+    check_goreleaser_config
     check_milestone
     check_notes
 }
@@ -398,11 +409,11 @@ phase1() {
     git worktree add -q --detach "$wt" "$base" || die "cannot create a worktree"
     WORKTREES+=("$wt")
 
-    # N: the release notes.
+    # D: the docs commit, with the release notes.
     mkdir -p "$wt/docs/releases" && cp "docs/releases/$VERSION.md" "$wt/docs/releases/" ||
         die "cannot copy docs/releases/$VERSION.md to the worktree"
     commit_all "$wt" "docs(release): $VERSION notes"
-    N=$(git -C "$wt" rev-parse HEAD)
+    D=$(git -C "$wt" rev-parse HEAD)
 
     # L: library submodules require their siblings at VERSION and keep their replaces.
     for d in "${MODS[@]}"; do
@@ -481,7 +492,7 @@ phase1() {
 
     if [[ $DRY == 1 ]]; then
         local c
-        for c in $N $L $C $R; do
+        for c in $D $L $C $R; do
             say "DRY=1: commit $(git -C "$wt" log -1 --format=%s "$c")"
             git -C "$wt" --no-pager show --no-color --format='%H%n%n%B' "$c" || die "git show $c failed"
         done
@@ -502,11 +513,11 @@ phase2() {
     fi
     ask "push rel/$VERSION to origin and open the PR 'chore(release): $VERSION' into $BRANCH"
     rw git push -q origin "$R:refs/heads/rel/$VERSION" || die "git push rel/$VERSION failed"
-    body="Release $VERSION, built by ci/scripts/release.sh."$'\n\n'"N: $N"$'\n'
+    body="Release $VERSION, built by ci/scripts/release.sh."$'\n\n'"D: $D"$'\n'
     [[ -z $L ]] || body="${body}L: $L"$'\n'
     body="${body}C: $C"$'\n'"R: $R"$'\n'
     url=$(rw gh pr create --base "$BRANCH" --head "rel/$VERSION" --title "chore(release): $VERSION" --body "$body" \
-        --assignee @me --label release --milestone "$MILESTONE" --project Panurus) || die "gh pr create failed"
+        --assignee @me --label "$RELEASE_LABEL" --milestone "$MILESTONE" --project "$RELEASE_PROJECT") || die "gh pr create failed"
     say "release PR: $url"
     say "get a second maintainer's approval, rebase-merge it, then rerun make release VERSION=$VERSION"
 }
@@ -650,7 +661,7 @@ phase4() {
         rw gh workflow run release.yml --ref main -f "version=$VERSION" || die "gh workflow run release.yml failed"
         deadline=$(($(date +%s) + DISPATCH_TIMEOUT))
         while [[ -z $id ]]; do
-            [[ $(date +%s) -lt $deadline ]] || die "the dispatched release.yml run did not appear within 2 minutes"
+            [[ $(date +%s) -lt $deadline ]] || die "the dispatched release.yml run did not appear within $DISPATCH_TIMEOUT seconds"
             sleep 5
             list=$(run_ids true --event workflow_dispatch) || exit 1
             id=$(jq -r --argjson b "$before" '. - $b | max // empty' <<<"$list") || die "cannot parse gh run list output"
@@ -669,7 +680,7 @@ phase4() {
 publish_reminder() {
     local ms=""
     [[ $IS_RC == 1 ]] || ms=", close milestone $MILESTONE, create v$LINE.$((PAT + 1))"
-    say "review and publish the draft Release of $VERSION$ms, and post in #panurus (release-guide.md, section 4)"
+    say "review and publish the draft Release of $VERSION$ms, and post in $RELEASE_CHANNEL (release-guide.md, section 4)"
 }
 
 # ---------------------------------------------------------------- state detection (section 1.6)
@@ -761,14 +772,14 @@ main() {
         exit 0
         ;;
     OPEN)
-        first=$(body_sha N)
+        first=$(body_sha D)
         if [[ -n $first && $PR_HEAD == "$(body_sha R)" ]] &&
             [[ $(git rev-parse -q --verify "$first^" 2>/dev/null) == "$(git rev-parse "origin/$BRANCH")" ]]; then
             say "state: release PR open and current"
             say "release PR: https://github.com/$REPO/pull/$PR_NUM"
             exit 0
         fi
-        die "release PR #$PR_NUM is stale: its base or head changed; close it with gh pr close $PR_NUM --delete-branch, then rerun"
+        die "release PR #$PR_NUM is stale: its base or head changed; close it with gh pr close $PR_NUM --delete-branch, then follow release-guide.md, section 7"
         ;;
     *) fresh_start ;;
     esac

@@ -15,9 +15,18 @@
 
 set -euo pipefail
 
-readonly REPO="LFDT-Panurus/panurus"
-readonly RULESETS=("Release branches" "Release-branch creation" "Tag creation" "Tag immutability")
-readonly LABELS=("release" "breaking-change")
+here=${BASH_SOURCE[0]%/*}
+[[ $here != "${BASH_SOURCE[0]}" ]] || here=.
+# shellcheck source=lib/release-common.sh
+source "$here/lib/release-common.sh"
+
+readonly REPO="$RELEASE_REPO"
+readonly RULESETS=("${RELEASE_RULESETS[@]}")
+readonly LABELS=("$RELEASE_LABEL" "$RELEASE_BREAKING_LABEL")
+readonly ENVIRONMENT="$RELEASE_ENVIRONMENT"
+# The release tooling that must be on main before the first release.
+readonly TOOLING=(ci/scripts/release.sh ci/scripts/changelog.sh ci/scripts/api-report.sh ci/scripts/check-gomod.sh
+    ci/scripts/lib/release-common.sh .github/workflows/release.yml .github/workflows/apidiff.yml .goreleaser.yaml)
 
 if [[ $# -gt 0 ]]; then
     echo "usage: $0" >&2
@@ -87,7 +96,7 @@ if [[ $have_gh == 1 ]]; then
 fi
 
 if url=$(git remote get-url origin 2>/dev/null); then
-    if [[ $url =~ [:/]LFDT-Panurus/panurus(\.git)?$ ]]; then
+    if [[ $url =~ $RELEASE_ORIGIN_RE ]]; then
         ok "origin is $REPO"
     else
         notok "origin" "origin is $url, not $REPO"
@@ -120,6 +129,34 @@ else
     notok "make check-gomod" "it reports problems; run make check-gomod"
 fi
 
+if git rev-parse --verify -q origin/main >/dev/null; then
+    absent=()
+    for f in "${TOOLING[@]}"; do
+        git cat-file -e "origin/main:$f" 2>/dev/null || absent+=("$f")
+    done
+    if [[ ${#absent[@]} -eq 0 ]]; then
+        ok "release tooling on origin/main: release.yml, apidiff.yml, .goreleaser.yaml and the ci/scripts"
+    else
+        notok "release tooling on origin/main" "missing ${absent[*]}"
+    fi
+    # A text check of tests.yml; release-process.md, section 12.3, gives the full rules.
+    if wf=$(git show origin/main:.github/workflows/tests.yml 2>/dev/null); then
+        lacking=()
+        grep -q 'release-\*' <<<"$wf" || lacking+=("a release-* trigger")
+        grep -q 'check-gomod' <<<"$wf" || lacking+=("make check-gomod")
+        grep -q -- '-mod=readonly' <<<"$wf" || lacking+=("GOFLAGS=-mod=readonly")
+        if [[ ${#lacking[@]} -eq 0 ]]; then
+            ok "CI workflows: tests.yml on origin/main runs on release-*, runs make check-gomod and sets -mod=readonly"
+        else
+            notok "CI workflows" "tests.yml on origin/main lacks: $(IFS=,; echo "${lacking[*]}") (release-process.md, section 12.3)"
+        fi
+    else
+        notok "CI workflows" "origin/main has no .github/workflows/tests.yml"
+    fi
+else
+    notok "release tooling on origin/main" "no origin/main; run git fetch origin"
+fi
+
 # make -n prints the recipes of checks and its prerequisites without running them.
 if make -n checks 2>/dev/null | grep -q 'check-gomod'; then
     ok "make checks runs check-gomod"
@@ -140,18 +177,71 @@ if [[ $have_gh == 1 ]]; then
         notok "rulesets" "gh api repos/$REPO/rulesets failed"
     fi
 
-    for l in "${LABELS[@]}"; do
-        if gh api "repos/$REPO/labels/$l" --jq .name >/dev/null 2>&1; then
+    # A backport label for each release-M.N branch on origin.
+    backports=()
+    if heads=$(git ls-remote --heads origin 'refs/heads/release-*' 2>/dev/null); then
+        for b in $(awk '{ sub(/^refs\/heads\//, "", $2); print $2 }' <<<"$heads"); do
+            [[ ! $b =~ ^release-[0-9]+\.[0-9]+$ ]] || backports+=("$RELEASE_BACKPORT_LABEL_PREFIX$b")
+        done
+    else
+        notok "backport labels" "git ls-remote --heads origin failed"
+    fi
+    for l in "${LABELS[@]}" ${backports[@]+"${backports[@]}"}; do
+        # The label name is a path segment: encode its slash.
+        if gh api "repos/$REPO/labels/${l//\//%2F}" --jq .name >/dev/null 2>&1; then
             ok "label '$l' exists"
         else
             notok "label '$l'" "missing; run gh label create $l"
         fi
     done
 
-    if gh api "repos/$REPO/environments/release" --jq .name >/dev/null 2>&1; then
-        ok "environment 'release' exists (its branch policy is not checked)"
+    if ! policy=$(gh api "repos/$REPO/environments/$ENVIRONMENT" --jq '.deployment_branch_policy.custom_branch_policies // false' 2>/dev/null); then
+        notok "environment '$ENVIRONMENT'" "missing (release-process.md, section 12.2)"
+    elif [[ $policy == true ]] &&
+        branches=$(gh api "repos/$REPO/environments/$ENVIRONMENT/deployment-branch-policies" --jq '[.branch_policies[] | "\(.type // "branch"):\(.name)"] | join(",")' 2>/dev/null) &&
+        [[ $branches == "branch:main" ]]; then
+        ok "environment '$ENVIRONMENT' allows only the main branch"
     else
-        notok "environment 'release'" "missing (release-process.md, section 12.2)"
+        notok "environment '$ENVIRONMENT'" "it must allow only the main branch (release-process.md, section 12.2)"
+    fi
+
+    # rules/branches/main lists the active rules of every ruleset that targets main.
+    if main_rules=$(gh api "repos/$REPO/rules/branches/main" --jq '([.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods // [] | join(",")] | first // "") + " " + ([.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(","))' 2>/dev/null); then
+        merge=${main_rules%% *}
+        checks=${main_rules#* }
+        if [[ $merge == squash && ,$checks, == *,tests-ok,* && ,$checks, == *,apidiff,* ]]; then
+            ok "main ruleset: squash merges only, required checks tests-ok and apidiff"
+        else
+            notok "main ruleset" "main must allow only squash merges and require tests-ok and apidiff (release-process.md, section 12.1)"
+        fi
+    else
+        notok "main ruleset" "gh api repos/$REPO/rules/branches/main failed"
+    fi
+
+    # The GitHub IDs of the Active Maintainers table: the second column, [id][id].
+    if [[ -f MAINTAINERS.md ]]; then
+        ids=$(awk '/^## /{on = ($0 == "## Active Maintainers")} on && /^\|/ {split($0, c, "|"); if (match(c[3], /\[[^]]+\]/)) print substr(c[3], RSTART + 1, RLENGTH - 2)}' MAINTAINERS.md)
+        weak=()
+        for id in $ids; do
+            r=$(gh api "repos/$REPO/collaborators/$id/permission" --jq .role_name 2>/dev/null) || r="?"
+            [[ $r == maintain || $r == admin ]] || weak+=("$id($r)")
+        done
+        if [[ -z $ids ]]; then
+            notok "MAINTAINERS.md members" "no GitHub ID found in the Active Maintainers table"
+        elif [[ ${#weak[@]} -eq 0 ]]; then
+            ok "MAINTAINERS.md members hold the Maintain or Admin role"
+        else
+            notok "MAINTAINERS.md members" "without the Maintain role: ${weak[*]} (release-process.md, section 12.1)"
+        fi
+    else
+        notok "MAINTAINERS.md members" "no MAINTAINERS.md"
+    fi
+
+    # Only an organization owner can read this field; others get null.
+    if [[ $(gh api "orgs/${REPO%%/*}" --jq '.two_factor_requirement_enabled' 2>/dev/null) == true ]]; then
+        ok "the organization requires 2FA"
+    else
+        manual "every account with the Maintain or Admin role uses 2FA (organization setting; readable by owners only)"
     fi
 
     if del=$(gh api "repos/$REPO" --jq .delete_branch_on_merge 2>/dev/null) && [[ $del == true ]]; then
@@ -163,7 +253,7 @@ fi
 
 manual "immutable releases are enabled (repository settings)"
 manual "the retract blocks of release-process.md, section 8.5, are on main"
-manual "the CI workflows of release-process.md, section 12.3, are on main"
+manual "CodeQL runs on release-*, and nightly-fsc.yml runs on main only (release-process.md, section 12.3)"
 manual "make release VERSION=<first version> DRY=1 reaches \"Phases 0 and 1 passed\""
 
 echo

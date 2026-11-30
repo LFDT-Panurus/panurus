@@ -18,10 +18,14 @@
 
 set -euo pipefail
 
+here=${BASH_SOURCE[0]%/*}
+[[ $here != "${BASH_SOURCE[0]}" ]] || here=.
+# shellcheck source=lib/release-common.sh
+source "$here/lib/release-common.sh"
+
 readonly PROG="api-report.sh"
 readonly FILTER_RE='(^|/)(mocks?|fakes?|testutils)(\.|/|:|$)'
 readonly ROOT_TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
-readonly DIR_RE='^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$'
 
 die() {
     local code="$1"
@@ -76,16 +80,13 @@ HEAD_SHA="$(git rev-parse -q --verify "${HEAD}^{commit}")" || die 2 "HEAD '${HEA
 
 # GO_MODULES from the Makefile at HEAD.
 makefile="$(git show "${HEAD_SHA}:Makefile" 2>/dev/null)" || die 2 "no Makefile at ${HEAD}"
-gomod_lines="$(printf '%s\n' "${makefile}" | sed -n 's/^GO_MODULES[[:space:]]*:=[[:space:]]*//p')"
-if [[ -z "${gomod_lines}" || "$(printf '%s\n' "${gomod_lines}" | wc -l | tr -d ' ')" != "1" ]]; then
-    die 2 "the Makefile at ${HEAD} must have exactly one non-empty 'GO_MODULES :=' line"
+if ! release_parse_go_modules "${makefile}"; then
+    case "${RELEASE_ERR}" in
+        invalid*) die 2 "invalid GO_MODULES entry '${RELEASE_ERR#invalid }'" ;;
+        *) die 2 "the Makefile at ${HEAD} must have exactly one non-empty 'GO_MODULES :=' line" ;;
+    esac
 fi
-read -r -a GO_MODULES <<<"${gomod_lines}"
-for dir in "${GO_MODULES[@]}"; do
-    if [[ "${dir}" != "." && ( ! "${dir}" =~ ${DIR_RE} || "/${dir}/" == */../* || "/${dir}/" == */./* ) ]]; then
-        die 2 "invalid GO_MODULES entry '${dir}'"
-    fi
-done
+GO_MODULES=("${RELEASE_MODULES[@]}")
 
 in_go_modules() {
     local want="$1" d
@@ -109,30 +110,13 @@ else
     done
 fi
 
-# PREV of release-process.md, "Version numbers", for release-M.N.
-compute_prev() {
-    local major="$1" minor="$2" tag
-    if tag="$(git describe --tags --abbrev=0 --match "v${major}.${minor}.*" --exclude "v${major}.${minor}.*-*" "${HEAD_SHA}" 2>/dev/null)" &&
-        [[ "${tag}" =~ ^v${major}\.${minor}\.[0-9]+$ ]]; then
-        printf '%s\n' "${tag}"
-        return 0
-    fi
-    # Highest final root tag below vM.N.0 by semver.
-    git tag -l 'v*' |
-        sed -n 's/^v\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)$/\1 \2 \3/p' |
-        awk -v M="${major}" -v N="${minor}" '($1 < M) || ($1 == M && $2 < N)' |
-        sort -k1,1n -k2,2n -k3,3n |
-        tail -n 1 |
-        awk '{ printf "v%s.%s.%s\n", $1, $2, $3 }'
-}
-
 if [[ -z "${BASE}" ]]; then
     branch="$(git symbolic-ref -q --short HEAD 2>/dev/null || true)"
     if [[ "${branch}" =~ ^release-([0-9]+)\.([0-9]+)$ ]]; then
-        BASE="$(compute_prev "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")"
-        if [[ -z "${BASE}" ]]; then
+        # PREV of release-process.md, "Version numbers": the VERSION is unknown here, so the
+        # latest final tag of the line, else the highest final root tag below vM.N.0.
+        BASE="$(release_prev "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${HEAD_SHA}" auto)" ||
             die 2 "BASE: no PREV for ${branch}: no final root tag below v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0"
-        fi
     else
         die 2 "BASE is required outside a release-M.N branch"
     fi
@@ -214,10 +198,6 @@ RECORDS="${WORK}/records.tsv"
 MODLIST="${WORK}/modules.jsonl"
 : >"${MODLIST}"
 
-pkcs11_tags="pkcs11"
-if [[ -n "${TAGS}" ]]; then
-    pkcs11_tags="pkcs11,${TAGS}"
-fi
 
 for dir in "${SELECTED[@]}"; do
     head_mod="$(module_line "${HEAD_SHA}" "${dir}")"
@@ -237,15 +217,14 @@ for dir in "${SELECTED[@]}"; do
     base_dir="$(src_dir "${base_sha}")/${dir}"
     head_dir="$(src_dir "${HEAD_SHA}")/${dir}"
     key="$(printf '%s' "${dir}" | tr '/.' '__')"
-    for pass in default pkcs11; do
-        if [[ "${pass}" == "default" ]]; then
-            envs=()
-            while IFS= read -r e; do envs+=("${e}"); done < <(pass_env "${TAGS}" 0)
-        else
-            envs=()
-            while IFS= read -r e; do envs+=("${e}"); done < <(pass_env "${pkcs11_tags}" 1)
-        fi
-        out="${WORK}/${key}.${pass}"
+    for pass in "${RELEASE_API_PASSES[@]}"; do
+        # pass is "<tags>:<cgo>"; TAGS adds to the tags of every pass.
+        tags="${pass%%:*}"
+        tags="${tags}${tags:+${TAGS:+,}}${TAGS}"
+        envs=()
+        while IFS= read -r e; do envs+=("${e}"); done < <(pass_env "${tags}" "${pass##*:}")
+        name="${pass%%:*}"
+        out="${WORK}/${key}.${name:-default}"
         run_tool "${out}.base.log" "${base_dir}" env "${envs[@]}" apidiff -m -w "${out}.base" .
         run_tool "${out}.head.log" "${head_dir}" env "${envs[@]}" apidiff -m -w "${out}.head" .
         run_tool "${out}.diff.log" "${WORK}" apidiff -m "${out}.base" "${out}.head" >"${out}.diff"
@@ -262,7 +241,8 @@ done
 REPORT="${WORK}/report.json"
 # Records: module, dir, kind, package (empty: derived from the message), message.
 jq -R -s \
-    --arg filter "${FILTER_RE}" '
+    --arg filter "${FILTER_RE}" \
+    --arg reportonly " ${RELEASE_REPORT_ONLY_MODULES[*]} " '
     def object: (index(": ")) as $i | if $i then .[:$i] else . end;
     # [package, identifier] of an apidiff -m message in module $mod.
     def locate($mod):
@@ -280,7 +260,7 @@ jq -R -s \
       | .filtered = (
             (.kind == "incompatible" or .kind == "compatible") and (
                 (.message | object | test($filter))
-                or (.dir == "integration" and ($loc[1] | test("^\\(?\\*?Test")))
+                or ((.dir as $d | $reportonly | contains(" " + $d + " ")) and ($loc[1] | test("^\\(?\\*?Test")))
             ))
     ]
     | unique_by([.module, .package, .kind, .message])

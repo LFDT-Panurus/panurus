@@ -182,7 +182,10 @@ func New(t *testing.T) *Repo {
 	replace := func(rel string) string { return "replace " + RootPath + " => " + rel + "\n" }
 	r.WriteFiles(map[string]string{
 		"Makefile": "GO_MODULES := " + strings.Join(Modules, " ") + "\nTIDY_GO_MODULES := $(GO_MODULES)\n",
-		"go.mod":   "module " + RootPath + "\n\ngo " + goLine + "\n\nrequire " + FSCPath + " " + FSCVersion + "\n",
+		// release.sh checks that the goreleaser config versions agree.
+		".goreleaser.yaml":              "version: 2\n",
+		".github/workflows/release.yml": "env:\n  GORELEASER_CONFIG_VERSION: '2'\n",
+		"go.mod":                        "module " + RootPath + "\n\ngo " + goLine + "\n\nrequire " + FSCPath + " " + FSCVersion + "\n",
 		"panurus.go": "// Package panurus is the synthetic root package.\npackage panurus\n\nimport \"" + FSCPath + "\"\n\n" +
 			"// FSC returns the FSC version.\nfunc FSC() string { return fsc.Version() }\n",
 		LibDir + "/go.mod": "module " + RootPath + "/" + LibDir + "\n\ngo " + goLine + "\n\nrequire " + RootPath + " " + BaseVersion + "\n\n" + replace("../"),

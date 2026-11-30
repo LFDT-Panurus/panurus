@@ -21,6 +21,16 @@ on:
 
 permissions: {}
 
+# The goreleaser pin. To bump it, take a release from https://github.com/goreleaser/goreleaser/releases
+# and the sha256 of goreleaser_Linux_x86_64.tar.gz from its checksums.txt.
+# A new major also needs GORELEASER_CONFIG_VERSION and the `version:` of .goreleaser.yaml changed on main
+# and on every supported release-* branch: the build reads the .goreleaser.yaml of the tag.
+env:
+  GORELEASER_VERSION: v2.20.3
+  GORELEASER_SHA256: a36d5d7d07a5e538e052cef2a9f93f1cd4af493cf5a3712b9177c1ebe360f0e7
+  # The .goreleaser.yaml `version:` that GORELEASER_VERSION reads.
+  GORELEASER_CONFIG_VERSION: '2'
+
 concurrency:
   group: release-${{ inputs.version }}
   cancel-in-progress: false
@@ -36,8 +46,6 @@ jobs:
       GOWORK: 'off'
       GOFLAGS: -mod=readonly
       GOPROXY: https://proxy.golang.org
-      GORELEASER_VERSION: v2.20.3
-      GORELEASER_SHA256: a36d5d7d07a5e538e052cef2a9f93f1cd4af493cf5a3712b9177c1ebe360f0e7
     steps:
       - name: Check the input
         run: |
@@ -66,6 +74,19 @@ jobs:
           tag="$(git rev-parse "refs/tags/$VERSION^{commit}")"
           if [ "$head" != "$tag" ]; then
             echo "::error::HEAD is $head, but tag $VERSION points at $tag"
+            exit 1
+          fi
+
+      - name: Check the goreleaser config version
+        run: |
+          set -euo pipefail
+          if [ ! -f .goreleaser.yaml ]; then
+            echo "::error::tag $VERSION has no .goreleaser.yaml"
+            exit 1
+          fi
+          got="$(sed -n -E "s/^version:[[:space:]]*[\"']?([0-9]+)[\"']?[[:space:]]*(#.*)?\$/\1/p" .goreleaser.yaml)"
+          if [ "$got" != "$GORELEASER_CONFIG_VERSION" ]; then
+            echo "::error::the .goreleaser.yaml of $VERSION has version '${got:-none}', but release.yml on main runs goreleaser $GORELEASER_VERSION, which needs version $GORELEASER_CONFIG_VERSION. Backport the .goreleaser.yaml change to the release branch before you tag it"
             exit 1
           fi
 

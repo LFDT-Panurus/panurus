@@ -9,6 +9,8 @@ env:
 
 # One build per main package of the cmd/* modules in GO_MODULES.
 # ldflags drop -X: the tools report the version that Go records in the binary.
+# Every build goes into the one archive of its OS/arch: ids and binary names must be unique.
+# ci/scripts/tests/packaging checks both.
 builds:
   - id: tokengen
     dir: cmd/tokengen

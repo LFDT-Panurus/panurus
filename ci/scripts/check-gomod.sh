@@ -10,7 +10,7 @@
 #   Panurus module it requires, directly or indirectly;
 # - no Panurus require is v0.0.0 or v0.0.0-*;
 # - no go.mod (tools/go.mod included) has a toolchain line.
-# See docs/development/release-scripts.md, section "CI workflow details".
+# See docs/development/release-scripts.md, section 6 (check-gomod.sh).
 #
 # The script is read-only, so DRY=1 changes nothing.
 # Exit codes: 0 on success, 1 on a failed check (one file:line per problem),
@@ -18,9 +18,13 @@
 
 set -euo pipefail
 
+here=${BASH_SOURCE[0]%/*}
+[[ $here != "${BASH_SOURCE[0]}" ]] || here=.
+# shellcheck source=lib/release-common.sh
+source "$here/lib/release-common.sh"
+
 readonly PROG="check-gomod.sh"
-readonly ROOT_PATH="github.com/LFDT-Panurus/panurus"
-readonly DIR_RE='^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$'
+readonly ROOT_PATH="${RELEASE_ROOT}"
 
 die() {
     local code="$1"
@@ -48,11 +52,13 @@ cd "${TOP}"
 if [[ ! -f Makefile ]]; then
     die 2 "no Makefile in ${TOP}"
 fi
-gomod_lines="$(sed -n 's/^GO_MODULES[[:space:]]*:=[[:space:]]*//p' Makefile)"
-if [[ -z "${gomod_lines}" || "$(printf '%s\n' "${gomod_lines}" | wc -l | tr -d ' ')" != "1" ]]; then
-    die 2 "the Makefile must have exactly one non-empty 'GO_MODULES :=' line"
+if ! release_parse_go_modules "$(cat Makefile)"; then
+    case "${RELEASE_ERR}" in
+        invalid*) die 2 "invalid GO_MODULES entry '${RELEASE_ERR#invalid }'" ;;
+        *) die 2 "the Makefile must have exactly one non-empty 'GO_MODULES :=' line" ;;
+    esac
 fi
-read -r -a GO_MODULES <<<"${gomod_lines}"
+GO_MODULES=("${RELEASE_MODULES[@]}")
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/check-gomod.XXXXXX")" || die 2 "cannot create a temporary directory"
 trap 'rm -rf "${WORK}"' EXIT
@@ -62,11 +68,7 @@ mods="${WORK}/mods.jsonl"
 problems="${WORK}/problems.txt"
 : >"${problems}"
 
-files=()
 for dir in "${GO_MODULES[@]}"; do
-    if [[ "${dir}" != "." && ( ! "${dir}" =~ ${DIR_RE} || "/${dir}/" == */../* || "/${dir}/" == */./* ) ]]; then
-        die 2 "invalid GO_MODULES entry '${dir}'"
-    fi
     file="go.mod"
     if [[ "${dir}" != "." ]]; then
         file="${dir}/go.mod"
@@ -75,15 +77,11 @@ for dir in "${GO_MODULES[@]}"; do
         printf '%s:0: missing go.mod of GO_MODULES entry %s\n' "${file}" "${dir}" >>"${problems}"
         continue
     fi
-    files+=("${file}")
     json="$(GOWORK=off GOFLAGS='' go mod edit -json "${file}" 2>"${WORK}/err")" ||
         die 2 "go mod edit -json ${file} failed: $(cat "${WORK}/err")"
     jq -c --arg dir "${dir}" --arg file "${file}" '{dir: $dir, file: $file, mod: .}' <<<"${json}" >>"${mods}" ||
         die 2 "cannot parse go mod edit -json ${file}"
 done
-if [[ -f tools/go.mod ]]; then
-    files+=("tools/go.mod")
-fi
 
 # Each finding is "file<TAB>kind<TAB>token<TAB>message"; kind selects the line:
 # require (a require of token), replace (a replace of token), module.
@@ -137,9 +135,13 @@ while IFS=$'\t' read -r file kind token message; do
     printf '%s:%s: %s\n' "${file}" "${line:-0}" "${message}" >>"${problems}"
 done <"${WORK}/findings.tsv"
 
-for file in ${files[@]+"${files[@]}"}; do
+# The toolchain rule covers every go.mod of the repository, tracked or not ignored.
+all_gomods="$(git ls-files --cached --others --exclude-standard -- 'go.mod' '*/go.mod' | sort -u)" ||
+    die 2 "git ls-files failed"
+while IFS= read -r file; do
+    [[ -n "${file}" && -f "${file}" ]] || continue
     awk -v f="${file}" '$1 == "toolchain" { printf "%s:%d: toolchain line is not allowed\n", f, FNR }' "${file}" >>"${problems}"
-done
+done <<<"${all_gomods}"
 
 if [[ -s "${problems}" ]]; then
     cat "${problems}" >&2

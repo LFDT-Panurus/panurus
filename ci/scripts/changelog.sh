@@ -13,14 +13,30 @@
 
 set -euo pipefail
 
-REPO="LFDT-Panurus/panurus"
+here=${BASH_SOURCE[0]%/*}
+[[ $here != "${BASH_SOURCE[0]}" ]] || here=.
+# shellcheck source=lib/release-common.sh
+source "$here/lib/release-common.sh"
+
+REPO=$RELEASE_REPO
 FSC_PATH="github.com/hyperledger-labs/fabric-smart-client"
-# The VERSION expression of release.sh (release-scripts.md, 1.1): no leading zeros, K >= 1.
-VERSION_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.([1-9][0-9]*))?$'
-FINAL_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
-V_RE='v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?'
+VERSION_RE=$RELEASE_VERSION_RE
+FINAL_RE=$RELEASE_FINAL_RE
 BREAKING_TITLE_RE='^[A-Za-z]+(\([^)]*\))?!: '
-RELEASE_SUBJECT_RE="^(chore\\(release\\): ${V_RE}(: bump library requires|: restore replaces)?|docs\\(release\\): ${V_RE} notes)\$"
+
+# SECTIONS are the sections of the note, in order, as "key|heading|patterns". A PR title with
+# "!" before ": " goes to breaking; else to the first section with a shell pattern that matches
+# it; else to other.
+SECTIONS=(
+    "breaking|Breaking changes|"
+    "features|Features|feat:* feat(*"
+    "fixes|Fixes|fix:* fix(*"
+    "performance|Performance|perf:* perf(*"
+    "docs|Docs|docs:* docs(*"
+    "cibuild|CI/Build|ci:* ci(* build:* build(*"
+    "deps|Dependencies|chore(deps)* Bump*"
+    "other|Other|"
+)
 
 usage() {
     echo "changelog.sh: $*" >&2
@@ -97,22 +113,25 @@ NOTES="docs/releases/${VERSION}.md"
 
 # --- PREV -------------------------------------------------------------------
 
+AUTO_PREV=0
 if [[ -z "$PREV" ]]; then
+    AUTO_PREV=1
     if [[ "$IS_PATCH" == 1 ]]; then
-        PREV="$(git describe --tags --abbrev=0 --match "v${LINE}.*" --exclude "v${LINE}.*-*" HEAD 2>/dev/null)" ||
-            die "no v${LINE}.* tag below HEAD; set PREV"
+        PREV="$(release_prev "$MAJOR" "$MINOR" HEAD patch)" || die "no v${LINE}.* tag below HEAD; set PREV"
     else
-        # The highest final root tag below vM.N.0 by semver.
-        PREV="$(git tag -l 'v*' | grep -E "$FINAL_RE" | sed 's/^v//' |
-            awk -F. -v M="$MAJOR" -v N="$MINOR" '($1 < M) || ($1 == M && $2 < N)' |
-            sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" || true
-        [[ -n "$PREV" ]] || die "no final root tag below v${LINE}.0; set PREV"
-        PREV="v${PREV}"
+        PREV="$(release_prev "$MAJOR" "$MINOR" HEAD minor)" || die "no final root tag below v${LINE}.0; set PREV"
     fi
 fi
 [[ "$PREV" =~ $FINAL_RE ]] || die "PREV '$PREV' is not a final version"
 git rev-parse --verify --quiet "refs/tags/${PREV}^{commit}" >/dev/null || die "tag $PREV does not exist locally; run git fetch --tags origin"
 info "PREV=$PREV"
+# A burned version has tags but no published Release; the notes must not start there.
+if [[ "$AUTO_PREV" == 1 ]]; then
+    draft="$(gh release view "$PREV" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)" || draft=""
+    if [[ "$draft" != false ]]; then
+        info "WARNING: PREV $PREV has no published GitHub Release; if $PREV is burned, set PREV to the last published version"
+    fi
+fi
 
 # --- FSC and Go -------------------------------------------------------------
 
@@ -128,11 +147,10 @@ fi
 
 # --- commits ----------------------------------------------------------------
 
-sections="breaking features fixes performance docs cibuild deps other"
-for s in $sections; do : >"$TMP/$s"; done
+for s in "${SECTIONS[@]}"; do : >"$TMP/${s%%|*}"; done
 : >"$TMP/seen"
 
-# skip_subject reports whether a commit is a release commit, a notes commit or a revert of one.
+# skip_subject reports whether a commit is a release commit (D, L, C or R) or a revert of one.
 skip_subject() {
     local subject="$1" inner
     if [[ "$subject" =~ $RELEASE_SUBJECT_RE ]]; then
@@ -147,22 +165,25 @@ skip_subject() {
     return 1
 }
 
-# section_of prints the section of a PR title.
+# section_of prints the SECTIONS key of a PR title.
 section_of() {
-    local title="$1"
+    local title="$1" s rest pat pats
     if [[ "$title" =~ $BREAKING_TITLE_RE ]]; then
         echo breaking
         return
     fi
-    case "$title" in
-        feat:* | feat\(*) echo features ;;
-        fix:* | fix\(*) echo fixes ;;
-        perf:* | perf\(*) echo performance ;;
-        docs:* | docs\(*) echo docs ;;
-        ci:* | ci\(* | build:* | build\(*) echo cibuild ;;
-        chore\(deps\)* | Bump*) echo deps ;;
-        *) echo other ;;
-    esac
+    for s in "${SECTIONS[@]}"; do
+        rest="${s#*|}"
+        read -r -a pats <<<"${rest#*|}" || true
+        for pat in ${pats[@]+"${pats[@]}"}; do
+            # shellcheck disable=SC2053 # pat is a shell pattern
+            if [[ "$title" == $pat ]]; then
+                echo "${s%%|*}"
+                return
+            fi
+        done
+    done
+    echo other
 }
 
 git log --format='%H %s' "${PREV}..HEAD" >"$TMP/commits" || die "git log ${PREV}..HEAD failed"
@@ -218,7 +239,7 @@ def lines($xs): $xs | sort_by(.package) | map("- `\(.package)`: \(.message)") | 
 | ($c | map(select(.filtered))) as $f
 | [
     (if any($u[]; .kind == "new-module") then "New module." else empty end),
-    ($u[] | select(.kind == "path-changed") | "**MODULE PATH CHANGED**: \(.message)"),
+    ($u[] | select(.kind == "path-changed") | "**MODULE PATH CHANGED**: \(.message | ltrimstr("MODULE PATH CHANGED: "))"),
     (if ($i | length) > 0 then "#### Incompatible\n\n" + lines($i) else empty end),
     (if ($k | length) > 0 then "#### Compatible\n\n" + lines($k) else empty end),
     (if ($f | length) > 0 then "<details>\n<summary>Mocks and test helpers</summary>\n\n" + lines($f) + "\n\n</details>" else empty end)
@@ -259,14 +280,10 @@ section() {
     fi
     echo "Go: ${GO_VERSION}"
     echo
-    section "Breaking changes" "$TMP/breaking"
-    section "Features" "$TMP/features"
-    section "Fixes" "$TMP/fixes"
-    section "Performance" "$TMP/performance"
-    section "Docs" "$TMP/docs"
-    section "CI/Build" "$TMP/cibuild"
-    section "Dependencies" "$TMP/deps"
-    section "Other" "$TMP/other"
+    for s in "${SECTIONS[@]}"; do
+        rest="${s#*|}"
+        section "${rest%%|*}" "$TMP/${s%%|*}"
+    done
     printf '## API changes per module\n\n'
     cat "$TMP/api"
 } >"$TMP/note"

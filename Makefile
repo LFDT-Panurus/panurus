@@ -365,6 +365,21 @@ changelog:
 release-preflight:
 	@./ci/scripts/release-preflight.sh
 
+.PHONY: release-status
+# report the state of a release and the next action (read-only). Usage: make release-status VERSION=v0.29.0
+release-status:
+	@VERSION="$(VERSION)" ./ci/scripts/release-status.sh
+
+.PHONY: backport-status
+# report the backports of a release line (read-only). Usage: make backport-status LINE=0.29
+backport-status:
+	@LINE="$(LINE)" ./ci/scripts/backport-status.sh
+
+.PHONY: release-revert
+# create the local branch revert-VERSION that reverts the merged release commits; never pushes. Usage: make release-revert VERSION=v0.29.0 [DRY=1]
+release-revert:
+	@VERSION="$(VERSION)" DRY="$(DRY)" ./ci/scripts/release-revert.sh
+
 .PHONY: check-gomod
 # check local replaces, placeholder requires and toolchain lines in go.mod files
 check-gomod:
