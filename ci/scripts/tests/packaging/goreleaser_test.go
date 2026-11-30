@@ -88,7 +88,7 @@ func mainPackages(t *testing.T, root, dir string) []string {
 	out, err := cmd.Output()
 	require.NoError(t, err, "go list in %s: %s", dir, stderr.String())
 	var pkgs []string
-	for _, line := range strings.Fields(string(out)) {
+	for line := range strings.FieldsSeq(string(out)) {
 		abs, err := filepath.EvalSymlinks(line)
 		require.NoError(t, err)
 		rel, err := filepath.Rel(root, abs)

@@ -110,7 +110,7 @@ func scopeOutputs(t *testing.T, r *scripttest.Repo, s step, baseRef, baseSHA str
 	data, err := os.ReadFile(out)
 	require.NoError(t, err)
 	got := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		k, v, _ := strings.Cut(line, "=")
 		got[k] = v
 	}

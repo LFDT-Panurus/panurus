@@ -62,7 +62,7 @@ func fixture(t *testing.T, withL bool) (*scripttest.Repo, commits) {
 func revertedOrder(t *testing.T, r *scripttest.Repo, rev string) []string {
 	t.Helper()
 	var got []string
-	for _, b := range strings.Split(r.Git("log", "--reverse", "--format=%B%x00", "origin/"+branch+".."+rev), "\x00") {
+	for b := range strings.SplitSeq(r.Git("log", "--reverse", "--format=%B%x00", "origin/"+branch+".."+rev), "\x00") {
 		if m := regexp.MustCompile(`This reverts commit ([0-9a-f]{40})`).FindStringSubmatch(b); m != nil {
 			got = append(got, m[1])
 			assert.Contains(t, b, "Signed-off-by: Script Test <scripttest@example.com>")
