@@ -23,7 +23,7 @@ type (
 // ErrUnresolvableIdentity marks an identity this identity layer cannot decode —
 // an unknown identity type, a missing deserializer, undecodable audit info.
 // Errors carrying it keep the underlying cause in their chain.
-var ErrUnresolvableIdentity = errors.New("identity does not resolve")
+var ErrUnresolvableIdentity = tdriver.ErrUnresolvableIdentity
 
 // ErrUntrustedIdentity marks an identity that decodes but fails a trust check,
 // such as an x509 owner certificate that does not chain to the owner roots of the

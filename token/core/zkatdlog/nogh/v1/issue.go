@@ -23,13 +23,20 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
+// OwnerEnrollmentIDResolver extracts an enrollment ID directly from an owner
+// identity when no local audit info is stored (e.g. legacy X.509 FabToken owners).
+type OwnerEnrollmentIDResolver interface {
+	ResolveOwnerEnrollmentID(owner driver.Identity) (string, error)
+}
+
 type IssueService struct {
-	Logger                  logging.Logger
-	PublicParametersManager PublicParametersManager
-	WalletService           driver.WalletService
-	Deserializer            driver.Deserializer
-	TokensService           *token2.TokensService
-	TokensUpgradeService    *upgrade.Service
+	Logger                    logging.Logger
+	PublicParametersManager   PublicParametersManager
+	WalletService             driver.WalletService
+	Deserializer              driver.Deserializer
+	TokensService             *token2.TokensService
+	TokensUpgradeService      *upgrade.Service
+	OwnerEnrollmentIDResolver OwnerEnrollmentIDResolver
 }
 
 func NewIssueService(
@@ -48,6 +55,14 @@ func NewIssueService(
 		TokensService:           tokensService,
 		TokensUpgradeService:    tokensUpgradeService,
 	}
+}
+
+// WithOwnerEnrollmentIDResolver configures the fallback resolver used when
+// local audit info is unavailable for upgraded tokens.
+func (s *IssueService) WithOwnerEnrollmentIDResolver(resolver OwnerEnrollmentIDResolver) *IssueService {
+	s.OwnerEnrollmentIDResolver = resolver
+
+	return s
 }
 
 // resolveUpgradeIssueParams handles the special case where the issue also contains a redemption:
@@ -78,6 +93,9 @@ func (s *IssueService) resolveUpgradeIssueParams(ctx context.Context, opts *driv
 		}
 		totalValue += q.Uint64()
 	}
+	if err := s.checkSingleUpgradeInputEID(ctx, tokensToUpgrade); err != nil {
+		return nil, "", nil, err
+	}
 
 	s.Logger.DebugfContext(ctx, "upgrade: extracted token type [%s] and value [%d] from the passed tokens", tokenType, totalValue)
 
@@ -88,6 +106,62 @@ func (s *IssueService) resolveUpgradeIssueParams(ctx context.Context, opts *driv
 	}
 
 	return issuerIdentity, tokenType, []uint64{totalValue}, nil
+}
+
+// checkSingleUpgradeInputEID ensures upgraded tokens resolve to at most one enrollment ID.
+// Plaintext IDs are omitted from errors since upgrade errors propagate to remote callers.
+func (s *IssueService) checkSingleUpgradeInputEID(ctx context.Context, tokens []token.Token) error {
+	if len(tokens) <= 1 {
+		return nil
+	}
+	var checker driver.SingleEIDChecker
+	for i, t := range tokens {
+		if len(t.Owner) == 0 {
+			s.debugf(ctx, "skipping upgrade token [%d] in single-EID check: empty owner", i)
+
+			continue
+		}
+		eID, err := s.resolveUpgradeOwnerEID(ctx, t.Owner)
+		if _, _, checkErr := checker.Observe(ctx, eID, err); checkErr != nil {
+			if errors.Is(checkErr, driver.ErrMultipleSenderEIDs) {
+				return errors.Wrap(checkErr, "tokens to upgrade belong to multiple enrollment IDs")
+			}
+
+			return errors.Wrapf(checkErr, "failed resolving enrollment id for upgrade token [%d] owner", i)
+		}
+		if err != nil {
+			s.debugf(ctx, "skipping upgrade token [%d] in single-EID check: unresolvable owner (%v)", i, err)
+		} else if eID == "" {
+			s.debugf(ctx, "skipping upgrade token [%d] in single-EID check: empty enrollment ID", i)
+		}
+	}
+
+	return nil
+}
+
+func (s *IssueService) resolveUpgradeOwnerEID(ctx context.Context, owner driver.Identity) (string, error) {
+	if s.WalletService != nil {
+		auditInfo, err := s.WalletService.GetAuditInfo(ctx, owner)
+		if err != nil {
+			return "", errors.Wrap(err, "failed getting audit info")
+		}
+		if len(auditInfo) > 0 {
+			eID, _, err := s.WalletService.GetEIDAndRH(ctx, owner, auditInfo)
+
+			return eID, err
+		}
+	}
+	if s.OwnerEnrollmentIDResolver != nil {
+		return s.OwnerEnrollmentIDResolver.ResolveOwnerEnrollmentID(owner)
+	}
+
+	return "", nil
+}
+
+func (s *IssueService) debugf(ctx context.Context, format string, args ...any) {
+	if s.Logger != nil {
+		s.Logger.DebugfContext(ctx, format, args...)
+	}
 }
 
 // buildIssueInputsMetadata builds the upgrade-request inputs metadata and, if this issue also

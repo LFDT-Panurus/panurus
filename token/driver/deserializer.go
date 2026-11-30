@@ -6,7 +6,16 @@ SPDX-License-Identifier: Apache-2.0
 
 package driver
 
-import "context"
+import (
+	"context"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+)
+
+// ErrUnresolvableIdentity marks an identity the identity layer cannot decode —
+// an unknown identity type, a missing deserializer, or undecodable audit info.
+// Errors carrying it keep the underlying cause in their chain.
+var ErrUnresolvableIdentity = errors.New("identity does not resolve")
 
 //go:generate counterfeiter -o mock/matcher_deserializer.go -fake-name MatcherDeserializer . MatcherDeserializer
 

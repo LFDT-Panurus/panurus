@@ -392,6 +392,9 @@ func (r *Request) Transfer(ctx context.Context, wallet *OwnerWallet, typ token.T
 	if err != nil {
 		return nil, errors.Wrap(err, "failed creating transfer action")
 	}
+	if err := r.checkSingleTransferMetadataEID(ctx, transferMetadata); err != nil {
+		return nil, err
+	}
 	if r.TokenService.logger.IsEnabledFor(zapcore.DebugLevel) {
 		// double check
 		if err := ts.VerifyTransfer(ctx, transfer, transferMetadata.Outputs); err != nil {
@@ -447,6 +450,9 @@ func (r *Request) Redeem(ctx context.Context, wallet *OwnerWallet, typ token.Typ
 	)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed creating transfer action")
+	}
+	if err := r.checkSingleTransferMetadataEID(ctx, transferMetadata); err != nil {
+		return nil, err
 	}
 
 	if r.TokenService.logger.IsEnabledFor(zapcore.DebugLevel) {
@@ -1652,7 +1658,93 @@ func (r *Request) parseInputIDs(ctx context.Context, inputs []*token.ID) ([]*tok
 		}
 	}
 
+	if err := r.checkSingleInputEID(ctx, inputTokens); err != nil {
+		return nil, nil, "", err
+	}
+
 	return inputs, sum, typ, nil
+}
+
+// checkSingleInputEID ensures explicitly passed input tokens resolve to at most one enrollment ID.
+func (r *Request) checkSingleInputEID(ctx context.Context, inputTokens []*token.Token) error {
+	if len(inputTokens) <= 1 {
+		return nil
+	}
+	wm := r.TokenService.WalletManager()
+	if wm == nil || wm.walletService == nil {
+		return nil
+	}
+	var checker driver.SingleEIDChecker
+	for i, tok := range inputTokens {
+		if tok == nil || len(tok.Owner) == 0 {
+			r.debugf(ctx, "skipping input token [%d] in single-EID check: empty owner", i)
+
+			continue
+		}
+		eID, _, err := wm.GetEIDAndRH(ctx, tok.Owner, nil)
+		first, second, checkErr := checker.Observe(ctx, eID, err)
+		if checkErr != nil {
+			if errors.Is(checkErr, driver.ErrMultipleSenderEIDs) {
+				return errors.Wrapf(checkErr, "tokens belong to multiple enrollment IDs ([%s] and [%s])", first, second)
+			}
+
+			return errors.Wrapf(checkErr, "failed getting enrollment id for input token [%d]", i)
+		}
+		if err != nil {
+			r.debugf(ctx, "skipping input token [%d] in single-EID check: unresolvable owner (%v)", i, err)
+		} else if eID == "" {
+			r.debugf(ctx, "skipping input token [%d] in single-EID check: empty enrollment ID", i)
+		}
+	}
+
+	return nil
+}
+
+// checkSingleTransferMetadataEID ensures generated sender metadata resolves to at most one enrollment ID,
+// catching composite owners whose audit info is synthesized during TransferService.Transfer.
+func (r *Request) checkSingleTransferMetadataEID(ctx context.Context, meta *driver.TransferMetadata) error {
+	if meta == nil || len(meta.Inputs) <= 1 {
+		return nil
+	}
+	wm := r.TokenService.WalletManager()
+	if wm == nil || wm.walletService == nil {
+		return nil
+	}
+	var checker driver.SingleEIDChecker
+	for i, in := range meta.Inputs {
+		if in == nil {
+			continue
+		}
+		for _, sender := range in.Senders {
+			if sender == nil || len(sender.Identity) == 0 {
+				r.debugf(ctx, "skipping transfer input [%d] in single-EID check: empty sender identity", i)
+
+				continue
+			}
+			eID, _, err := wm.GetEIDAndRH(ctx, sender.Identity, sender.AuditInfo)
+			first, second, checkErr := checker.Observe(ctx, eID, err)
+			if checkErr != nil {
+				if errors.Is(checkErr, driver.ErrMultipleSenderEIDs) {
+					return errors.Wrapf(checkErr, "tokens belong to multiple enrollment IDs ([%s] and [%s])", first, second)
+				}
+
+				return errors.Wrapf(checkErr, "failed getting enrollment id for transfer input [%d]", i)
+			}
+			if err != nil {
+				r.debugf(ctx, "skipping transfer input [%d] in single-EID check: unresolvable sender (%v)", i, err)
+			} else if eID == "" {
+				r.debugf(ctx, "skipping transfer input [%d] in single-EID check: empty enrollment ID", i)
+			}
+		}
+	}
+
+	return nil
+}
+
+func (r *Request) debugf(ctx context.Context, format string, args ...any) {
+	if r.TokenService != nil && r.TokenService.logger != nil {
+		r.TokenService.logger.DebugfContext(ctx, format, args...)
+	}
 }
 
 func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *OwnerWallet, tokenType token.Type, values []uint64, owners []Identity, transferOpts *TransferOptions) ([]*token.ID, []*token.Token, error) {
