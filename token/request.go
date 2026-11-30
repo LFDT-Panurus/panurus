@@ -1518,13 +1518,19 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 		// in.EnrollmentID, in.RevocationHandler and in.Owner were read off the blob the
 		// request carries (extractTransferInputs), so the record keeps that same blob.
 		localAuditInfo, err := r.TokenService.tms.WalletService().GetAuditInfo(ctx, toks[i].Owner)
-		if err != nil {
-			return nil, errors.Wrapf(err, "failed getting audit info for owner [%s]", toks[i].Owner)
-		}
 		switch {
 		case len(in.OwnerAuditInfo) == 0:
 			// only an issue action's inputs: a transfer input carrying none fails GetEIDAndRH
+			if err != nil {
+				return nil, errors.Wrapf(err, "failed getting audit info for owner [%s]", toks[i].Owner)
+			}
 			in.OwnerAuditInfo = localAuditInfo
+		case err != nil:
+			// the local copy only feeds the check below, so its failure is not fatal
+			r.TokenService.logger.Warnf(
+				"input [%v] of request [%s]: failed getting the local audit info for owner [%s], using the carried one: %v",
+				in.Id, r.Anchor, toks[i].Owner, err,
+			)
 		case len(localAuditInfo) != 0 && !bytes.Equal(localAuditInfo, in.OwnerAuditInfo):
 			// warn, never fail: nothing binds the local copy to this request
 			// (docs/services/auditor.md, "Input Attribution")

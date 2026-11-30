@@ -17,6 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	fsclogging "github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1114,9 +1115,12 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 	owner := Identity("owner1")
 	metadataAuditInfo := []byte("audit-info-from-metadata")
 	localAuditInfo := []byte("audit-info-from-wallet-service")
+	const differsMsg = "differs from the locally stored one"
+	const lookupFailedMsg = "failed getting the local audit info"
 
 	// no output keeps the action deobfuscation out of play
-	newTransferRequest := func(senderAuditInfo []byte) (*Request, *driver2.WalletService) {
+	newTransferRequest := func(t *testing.T, senderAuditInfo []byte) (*Request, *driver2.WalletService, *fsclogging.Recorder) {
+		t.Helper()
 		transferAction := &driver2.TransferAction{}
 		transferAction.NumInputsReturns(1)
 		transferAction.NumOutputsReturns(0)
@@ -1127,7 +1131,7 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 		tms := &driver2.TokenManagerService{}
 		tms.TransferServiceReturns(transferService)
 
-		return newAuditRecordRequest(tms, &driver.TokenRequest{
+		return newAuditRecordRequest(t, tms, &driver.TokenRequest{
 			Actions: []*driver.TypedAction{
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
 			},
@@ -1150,36 +1154,8 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 		}, owner)
 	}
 
-	// the case the change is about: the enrollment id has to resolve from the
-	// blob stored next to it
-	t.Run("the two sources disagree", func(t *testing.T) {
-		req, walletService := newTransferRequest(metadataAuditInfo)
-		record, err := req.AuditRecord(ctx)
-		require.NoError(t, err)
-		require.Equal(t, 1, record.Inputs.Count())
-
-		in := record.Inputs.At(0)
-		assert.Equal(t, metadataAuditInfo, in.OwnerAuditInfo)
-		assert.Equal(t, eidFor(metadataAuditInfo), in.EnrollmentID)
-		assert.Equal(t, rhFor(metadataAuditInfo), in.RevocationHandler)
-		assert.NotEqual(t, eidFor(localAuditInfo), in.EnrollmentID)
-		// still read, to notice the disagreement
-		assert.Equal(t, 1, walletService.GetAuditInfoCallCount())
-	})
-
-	t.Run("the two sources agree", func(t *testing.T) {
-		req, walletService := newTransferRequest(localAuditInfo)
-		record, err := req.AuditRecord(ctx)
-		require.NoError(t, err)
-		require.Equal(t, 1, record.Inputs.Count())
-
-		in := record.Inputs.At(0)
-		assert.Equal(t, localAuditInfo, in.OwnerAuditInfo)
-		assert.Equal(t, eidFor(localAuditInfo), in.EnrollmentID)
-		assert.Equal(t, 1, walletService.GetAuditInfoCallCount())
-	})
-
-	t.Run("an upgrade input falls back to the local store", func(t *testing.T) {
+	newUpgradeRequest := func(t *testing.T) (*Request, *driver2.WalletService, *fsclogging.Recorder) {
+		t.Helper()
 		issueAction := &driver2.IssueAction{}
 		issueAction.NumInputsReturns(1)
 		issueAction.NumOutputsReturns(0)
@@ -1190,7 +1166,7 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 		tms := &driver2.TokenManagerService{}
 		tms.IssueServiceReturns(issueService)
 
-		req, walletService := newAuditRecordRequest(tms, &driver.TokenRequest{
+		return newAuditRecordRequest(t, tms, &driver.TokenRequest{
 			Actions: []*driver.TypedAction{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 			},
@@ -1206,12 +1182,94 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 				},
 			},
 		}, owner)
+	}
+
+	// the case the change is about: the enrollment id has to resolve from the
+	// blob stored next to it
+	t.Run("the two sources disagree", func(t *testing.T) {
+		req, walletService, rec := newTransferRequest(t, metadataAuditInfo)
+		record, err := req.AuditRecord(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, record.Inputs.Count())
+
+		in := record.Inputs.At(0)
+		assert.Equal(t, metadataAuditInfo, in.OwnerAuditInfo)
+		assert.Equal(t, eidFor(metadataAuditInfo), in.EnrollmentID)
+		assert.Equal(t, rhFor(metadataAuditInfo), in.RevocationHandler)
+		assert.NotEqual(t, eidFor(localAuditInfo), in.EnrollmentID)
+		// still read, to notice the disagreement
+		assert.Equal(t, 1, walletService.GetAuditInfoCallCount())
+		assert.Len(t, rec.MessagesContaining(differsMsg), 1)
+	})
+
+	t.Run("the two sources agree", func(t *testing.T) {
+		req, walletService, rec := newTransferRequest(t, localAuditInfo)
+		record, err := req.AuditRecord(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, record.Inputs.Count())
+
+		in := record.Inputs.At(0)
+		assert.Equal(t, localAuditInfo, in.OwnerAuditInfo)
+		assert.Equal(t, eidFor(localAuditInfo), in.EnrollmentID)
+		assert.Equal(t, 1, walletService.GetAuditInfoCallCount())
+		assert.Empty(t, rec.MessagesContaining(differsMsg))
+	})
+
+	// a counterparty's owner: the auditor stores no copy
+	t.Run("the local store has no copy", func(t *testing.T) {
+		req, walletService, rec := newTransferRequest(t, metadataAuditInfo)
+		walletService.GetAuditInfoReturns(nil, nil)
+
+		record, err := req.AuditRecord(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, record.Inputs.Count())
+
+		in := record.Inputs.At(0)
+		assert.Equal(t, metadataAuditInfo, in.OwnerAuditInfo)
+		assert.Equal(t, eidFor(metadataAuditInfo), in.EnrollmentID)
+		assert.Empty(t, rec.MessagesContaining(differsMsg))
+	})
+
+	t.Run("the local lookup fails for a transfer input", func(t *testing.T) {
+		req, walletService, rec := newTransferRequest(t, metadataAuditInfo)
+		walletService.GetAuditInfoReturns(nil, errors.New("store unavailable"))
+
+		record, err := req.AuditRecord(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, record.Inputs.Count())
+
+		in := record.Inputs.At(0)
+		assert.Equal(t, metadataAuditInfo, in.OwnerAuditInfo)
+		assert.Equal(t, eidFor(metadataAuditInfo), in.EnrollmentID)
+		assert.Len(t, rec.MessagesContaining(lookupFailedMsg), 1)
+	})
+
+	t.Run("an upgrade input falls back to the local store", func(t *testing.T) {
+		req, walletService, _ := newUpgradeRequest(t)
 
 		record, err := req.AuditRecord(ctx)
 		require.NoError(t, err)
 		require.Equal(t, 1, record.Inputs.Count())
 		assert.Equal(t, localAuditInfo, record.Inputs.At(0).OwnerAuditInfo)
 		assert.Equal(t, 1, walletService.GetAuditInfoCallCount())
+	})
+
+	t.Run("an upgrade input with no audit info anywhere", func(t *testing.T) {
+		req, walletService, _ := newUpgradeRequest(t)
+		walletService.GetAuditInfoReturns(nil, nil)
+
+		record, err := req.AuditRecord(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, record.Inputs.Count())
+		assert.Empty(t, record.Inputs.At(0).OwnerAuditInfo)
+	})
+
+	t.Run("the local lookup fails for an upgrade input", func(t *testing.T) {
+		req, walletService, _ := newUpgradeRequest(t)
+		walletService.GetAuditInfoReturns(nil, errors.New("store unavailable"))
+
+		_, err := req.AuditRecord(ctx)
+		require.ErrorContains(t, err, "store unavailable")
 	})
 }
 
@@ -1222,13 +1280,16 @@ func rhFor(b []byte) string  { return "rh-of-" + string(b) }
 
 // newAuditRecordRequest assembles a Request with one input token owned by owner,
 // whose wallet service stores "audit-info-from-wallet-service" for every
-// identity and resolves any blob to eidFor/rhFor of it.
+// identity and resolves any blob to eidFor/rhFor of it. The returned recorder
+// holds what the request logs.
 func newAuditRecordRequest(
+	tb testing.TB,
 	tms *driver2.TokenManagerService,
 	actions *driver.TokenRequest,
 	metadata *driver.TokenRequestMetadata,
 	owner Identity,
-) (*Request, *driver2.WalletService) {
+) (*Request, *driver2.WalletService, *fsclogging.Recorder) {
+	tb.Helper()
 	walletService := &driver2.WalletService{}
 	walletService.GetAuditInfoReturns([]byte("audit-info-from-wallet-service"), nil)
 	walletService.GetEIDAndRHCalls(func(_ context.Context, _ driver.Identity, auditInfo []byte) (string, string, error) {
@@ -1253,7 +1314,7 @@ func newAuditRecordRequest(
 	vault := &driver2.Vault{}
 	vault.QueryEngineReturns(qe)
 
-	logger := logging.MustGetLogger()
+	logger, rec := fsclogging.NewTestLogger(tb)
 
 	return &Request{
 		Anchor:   "test-anchor",
@@ -1264,5 +1325,5 @@ func newAuditRecordRequest(
 			logger: logger,
 			vault:  &Vault{v: vault, logger: logger},
 		},
-	}, walletService
+	}, walletService, rec
 }
