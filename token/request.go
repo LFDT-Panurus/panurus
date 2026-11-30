@@ -1515,8 +1515,9 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 		}
 		in.Quantity = q
 
-		// in.EnrollmentID, in.RevocationHandler and in.Owner were read off the blob the
-		// request carries (extractTransferInputs), so the record keeps that same blob.
+		// extractTransferInputs read in.EnrollmentID, in.RevocationHandler and in.Owner
+		// from the request's sender. For a transfer input they are re-resolved below
+		// from the stored owner and the audit info kept here.
 		localAuditInfo, err := r.TokenService.tms.WalletService().GetAuditInfo(ctx, toks[i].Owner)
 		switch {
 		case len(in.OwnerAuditInfo) == 0:
