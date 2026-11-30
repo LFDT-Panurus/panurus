@@ -185,15 +185,20 @@ func TestAuditInfoDeserializer_WithChecker(t *testing.T) {
 	require.NotErrorIs(t, err, identity.ErrUntrustedIdentity)
 }
 
-// TestZeroValue_Unchanged pins that the zero-value structs check neither the chain nor the binding.
+// TestZeroValue_Unchanged pins that the zero-value structs do not check the certificate chain.
 func TestZeroValue_Unchanged(t *testing.T) {
 	f := newOwnerFixture(t)
 	forgedInfo := auditInfoOf(t, f.legit, "victim")
 
 	m, err := (&AuditMatcherDeserializer{}).GetAuditInfoMatcher(t.Context(), nil, forgedInfo)
 	require.NoError(t, err)
-	assert.Equal(t, &AuditInfoMatcher{EnrollmentID: "victim"}, m)
-	require.NoError(t, m.Match(t.Context(), f.forged.PEM))
+	rh, err := crypto.RevocationHandleFromCert(f.legit.Cert)
+	require.NoError(t, err)
+	assert.Equal(t, &AuditInfoMatcher{EnrollmentID: "victim", revocationHandle: string(rh)}, m)
+	// without a checker the chain is not checked, but the revocation handle still is
+	err = m.Match(t.Context(), f.forged.PEM)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, identity.ErrUntrustedIdentity)
 
 	ai, err := (&AuditInfoDeserializer{}).DeserializeAuditInfo(t.Context(), f.forged.PEM, forgedInfo)
 	require.NoError(t, err)

@@ -1515,8 +1515,9 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 		}
 		in.Quantity = q
 
-		// in.EnrollmentID, in.RevocationHandler and in.Owner were read off the blob the
-		// request carries (extractTransferInputs), so the record keeps that same blob.
+		// extractTransferInputs read in.EnrollmentID, in.RevocationHandler and in.Owner
+		// from the request's sender. For a transfer input they are re-resolved below
+		// from the stored owner and the audit info kept here.
 		localAuditInfo, err := r.TokenService.tms.WalletService().GetAuditInfo(ctx, toks[i].Owner)
 		switch {
 		case len(in.OwnerAuditInfo) == 0:
@@ -1538,6 +1539,18 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 				"input [%v] of request [%s]: the audit info carried for owner [%s] differs from the locally stored one, using the carried one",
 				in.Id, r.Anchor, toks[i].Owner,
 			)
+		}
+
+		// Resolve the enrollment ID and revocation handle again from the stored
+		// owner and the audit info kept above, not from the metadata sender.
+		if in.ActionType == request.ActionType_ACTION_TYPE_TRANSFER {
+			eID, rID, err := r.TokenService.tms.WalletService().GetEIDAndRH(ctx, toks[i].Owner, in.OwnerAuditInfo)
+			if err != nil {
+				return nil, errors.Wrapf(err, "failed getting enrollment id and revocation handle for input [%d]", i)
+			}
+			in.Owner = toks[i].Owner
+			in.EnrollmentID = eID
+			in.RevocationHandler = rID
 		}
 	}
 

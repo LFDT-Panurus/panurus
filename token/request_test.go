@@ -1271,6 +1271,36 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 		_, err := req.AuditRecord(ctx)
 		require.ErrorContains(t, err, "store unavailable")
 	})
+
+	// the stored token, not the metadata sender, names the owner and enrollment id
+	t.Run("owner and enrollment ID come from the stored token", func(t *testing.T) {
+		req, _, _ := newTransferRequest(t, metadataAuditInfo)
+		req.Metadata.Actions[0].TransferMetadata.Inputs[0].Senders[0].Identity = Identity("mallory")
+
+		record, err := req.AuditRecord(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, record.Inputs.Count())
+
+		in := record.Inputs.At(0)
+		assert.Equal(t, owner, in.Owner)
+		assert.Equal(t, eidFor(metadataAuditInfo), in.EnrollmentID)
+	})
+
+	t.Run("enrollment ID resolution failure is returned", func(t *testing.T) {
+		req, walletService, _ := newTransferRequest(t, metadataAuditInfo)
+		calls := 0
+		walletService.GetEIDAndRHCalls(func(context.Context, driver.Identity, []byte) (string, string, error) {
+			calls++
+			if calls > 1 {
+				return "", "", errors.New("boom")
+			}
+
+			return "eid", "rh", nil
+		})
+
+		_, err := req.AuditRecord(ctx)
+		require.ErrorContains(t, err, "failed getting enrollment id and revocation handle for input [0]")
+	})
 }
 
 // eidFor and rhFor are what blob b resolves to, mirroring the identity layer
