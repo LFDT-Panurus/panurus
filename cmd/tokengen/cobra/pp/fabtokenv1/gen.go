@@ -36,6 +36,10 @@ var (
 	Version uint32
 	// Extras allows the caller to add extra parameters to the public parameters.
 	Extras []string
+	// X509OwnerRoots is the list of PEM files or directories with the root CA certificates of x509 owners.
+	X509OwnerRoots []string
+	// X509OwnerIntermediates is the list of PEM files or directories with the intermediate CA certificates of x509 owners.
+	X509OwnerIntermediates []string
 )
 
 // Cmd returns the Cobra Command for FabToken public parameters generation.
@@ -48,6 +52,8 @@ func Cmd() *cobra.Command {
 	flags.StringSliceVarP(&Issuers, "issuers", "s", nil, "list of issuer MSP directories containing the corresponding issuer certificate")
 	flags.Uint32VarP(&Version, "version", "v", 0, "allows the caller of tokengen to override the version number put in the public params")
 	flags.StringArrayVarP(&Extras, "extra", "x", []string{}, "extra data in key=value format, where value is the path to a file containing the data to load and store in the key")
+	flags.StringArrayVar(&X509OwnerRoots, "x509-owner-roots", nil, "PEM file or directory of PEM files with root CA certificates of x509 owners; repeat the flag for more values")
+	flags.StringArrayVar(&X509OwnerIntermediates, "x509-owner-intermediates", nil, "PEM file or directory of PEM files with intermediate CA certificates of x509 owners; repeat the flag for more values")
 
 	return cobraCommand
 }
@@ -63,10 +69,14 @@ var cobraCommand = &cobra.Command{
 		// Parsing of the command line is done so silence cmd usage
 		cmd.SilenceUsage = true
 		raw, err := Gen(&GeneratorArgs{
-			OutputDir:         OutputDir,
-			GenerateCCPackage: GenerateCCPackage,
-			Issuers:           Issuers,
-			Auditors:          Auditors,
+			OutputDir:              OutputDir,
+			GenerateCCPackage:      GenerateCCPackage,
+			Issuers:                Issuers,
+			Auditors:               Auditors,
+			Version:                Version,
+			Extras:                 Extras,
+			X509OwnerRoots:         X509OwnerRoots,
+			X509OwnerIntermediates: X509OwnerIntermediates,
 		})
 		if err != nil {
 			return errors.Wrap(err, "failed to generate public parameters")
@@ -93,14 +103,23 @@ type GeneratorArgs struct {
 	Issuers []string
 	// Auditors is the list of auditor MSP directories containing the corresponding auditor certificate.
 	Auditors []string
+	// Version overrides the version number put in the public parameters. Zero selects the default version.
+	Version uint32
+	// Extras is the list of extra data in key=value format, where value is the path to a file containing the data.
+	Extras []string
+	// X509OwnerRoots is the list of PEM files or directories with the root CA certificates of x509 owners.
+	X509OwnerRoots []string
+	// X509OwnerIntermediates is the list of PEM files or directories with the intermediate CA certificates of x509 owners.
+	X509OwnerIntermediates []string
 }
 
 // Gen generates the public parameters for the FabToken driver.
+// It reads only args. It ignores the package variables, such as Version and Extras, that the command flags set.
 func Gen(args *GeneratorArgs) ([]byte, error) {
 	// Setup
 	ver := setupv1.ProtocolV1
-	if Version != 0 {
-		ver = driver.TokenDriverVersion(Version)
+	if args.Version != 0 {
+		ver = driver.TokenDriverVersion(args.Version)
 	}
 	pp, err := setupv1.WithVersion(setupv1.DefaultPrecision, ver)
 	if err != nil {
@@ -110,8 +129,18 @@ func Gen(args *GeneratorArgs) ([]byte, error) {
 		return nil, err
 	}
 
+	// load x509 owner CA certificates
+	pp.X509OwnerRoots, err = common.LoadCertificates(args.X509OwnerRoots)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed loading x509 owner roots")
+	}
+	pp.X509OwnerIntermediates, err = common.LoadCertificates(args.X509OwnerIntermediates)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed loading x509 owner intermediates")
+	}
+
 	// load extras
-	pp.ExtraData, err = common.LoadExtras(Extras)
+	pp.ExtraData, err = common.LoadExtras(args.Extras)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed loading extras")
 	}
@@ -124,6 +153,10 @@ func Gen(args *GeneratorArgs) ([]byte, error) {
 	// warn in case no issuers are specified
 	if len(pp.Issuers()) == 0 {
 		fmt.Println("No issuers specified. The public parameters allow anyone to create tokens.")
+	}
+	// warn in case no x509 owner roots are specified
+	if len(pp.X509OwnerRoots) == 0 {
+		fmt.Println("No x509 owner roots specified. The public parameters accept any x509 owner certificate.")
 	}
 
 	// Store Public Params
