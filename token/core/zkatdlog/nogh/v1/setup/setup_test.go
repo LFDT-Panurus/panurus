@@ -466,6 +466,34 @@ func TestSerializationEdgeCases(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestDeserializeContainer(t *testing.T) {
+	issuerPK := testingHelper(t)
+	pp, err := Setup(32, issuerPK, math3.BN254)
+	require.NoError(t, err)
+	raw, err := pp.Serialize()
+	require.NoError(t, err)
+	container, err := pp3.Unmarshal(raw)
+	require.NoError(t, err)
+
+	// same result as deserializing the raw bytes
+	pp2 := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1}
+	require.NoError(t, pp2.DeserializeContainer(container))
+	require.NoError(t, pp2.Validate())
+	assert.Equal(t, pp.Curve, pp2.Curve)
+	assert.Equal(t, pp.DriverVersion, pp2.DriverVersion)
+
+	// identifier mismatch
+	wrongVersion := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: 2}
+	err = wrongVersion.DeserializeContainer(container)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid identifier")
+
+	// nil container
+	err = (&PublicParams{}).DeserializeContainer(nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "nil public parameters container")
+}
+
 func TestPublicParamsString(t *testing.T) {
 	pp := &PublicParams{
 		DriverName:    DLogNoGHDriverName,
