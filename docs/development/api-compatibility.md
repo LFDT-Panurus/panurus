@@ -3,7 +3,7 @@
 The API report lists the exported API changes of each Go module between a base git ref and `HEAD`.
 It uses [`apidiff`](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff) in module mode.
 
-The report is **advisory**. It fails no build and gates no merge.
+The report is **advisory**. It never fails on API changes and gates no merge.
 This stays so until the release process is adopted.
 
 ## Running it locally
@@ -25,6 +25,7 @@ The script is `ci/scripts/api-report.sh`. Run it directly for more options:
 
 The script checks out the base and `HEAD` in temporary `git worktree`s under `$TMPDIR` and removes them afterwards.
 It compares committed `HEAD`: uncommitted changes are not included.
+It exits non-zero on a setup error, for example when `apidiff` is missing, the base ref is unknown, or a git command fails.
 It runs with `GOWORK=off`. Each module resolves its local `replace` directives, so the submodules are compared against the root code of the same ref.
 
 ## Reading the report

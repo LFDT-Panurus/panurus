@@ -6,7 +6,8 @@
 #
 # Prints a Markdown API compatibility report (apidiff, module mode) for the
 # Go modules of this repository, HEAD against a base git ref.
-# Report-only: exits 0 unless --fail-on-incompatible is set.
+# Report-only: API changes do not fail it unless --fail-on-incompatible is set.
+# Exits non-zero on a setup error (missing apidiff, unknown base, git failure).
 # See docs/development/api-compatibility.md.
 
 set -euo pipefail

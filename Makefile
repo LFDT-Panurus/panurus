@@ -154,7 +154,7 @@ tidy:
 
 .PHONY: api-report
 # print an advisory API compatibility report (apidiff) of the modules changed
-# since BASE (default: the merge-base with origin/main); never fails
+# since BASE (default: the merge-base with origin/main); never fails on API changes
 api-report:
 	@GO_MODULES="$(GO_MODULES)" ./ci/scripts/api-report.sh $(if $(BASE),--base $(BASE))
 
