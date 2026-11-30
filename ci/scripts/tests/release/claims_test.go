@@ -772,6 +772,67 @@ func TestProxyPoll(t *testing.T) {
 	}
 }
 
+// Phase 4 dispatches bom.yml on the tag with release.yml, under one prompt: the atomic push of the
+// tag set sends no push event. A failed bom.yml dispatch only warns. An active release.yml run,
+// a complete release and DRY=1 dispatch nothing.
+func TestPhase4Dispatch(t *testing.T) {
+	t.Parallel()
+	prompt := "dispatch release.yml on main and bom.yml on " + rc1 + " for " + rc1 + " [y/N]"
+	timeout := "release.sh: phase 4: the dispatched release.yml run did not appear within 7 seconds"
+	warning := "release.sh: phase 4: warning: gh workflow run bom.yml failed; run it by hand: gh workflow run bom.yml --ref " + rc1
+	cases := []struct {
+		name   string
+		env    []string
+		setup  func(r *scripttest.Repo)
+		code   int
+		want   []string
+		writes [][]string
+	}{
+		{name: "dispatches release.yml and bom.yml", env: []string{"YES=1"}, code: 1, setup: func(r *scripttest.Repo) {
+			r.GH.On("", "workflow", "run")
+		}, want: []string{prompt, timeout},
+			writes: [][]string{{"workflow", "run", "release.yml", "--ref", "main", "-f", "version=" + rc1}, {"workflow", "run", "bom.yml", "--ref", rc1}}},
+		{name: "failed bom.yml dispatch warns", env: []string{"YES=1"}, code: 1, setup: func(r *scripttest.Repo) {
+			r.GH.On("", "workflow", "run")
+			r.GH.Fail(1, "HTTP 403\n", "workflow", "run", "bom.yml")
+		}, want: []string{prompt, warning, timeout},
+			writes: [][]string{{"workflow", "run", "release.yml", "--ref", "main", "-f", "version=" + rc1}, {"workflow", "run", "bom.yml", "--ref", rc1}}},
+		{name: "active run: no dispatch", env: []string{"YES=1"}, setup: func(r *scripttest.Repo) {
+			r.GH.On(`[{"databaseId":55,"status":"queued","displayTitle":"release `+rc1+`"}]`, "run", "list", "--workflow", "release.yml")
+			r.GH.On("", "run", "watch", "55")
+			r.GH.On(`{"url":"https://github.com/LFDT-Panurus/panurus/releases/tag/untagged-1"}`, "release", "view", rc1, "--json", "url")
+		}, want: []string{"watching release.yml run 55", "draft Release: https://github.com/LFDT-Panurus/panurus/releases/tag/untagged-1"}},
+		{name: "complete release: no dispatch", env: []string{"YES=1"}, setup: func(r *scripttest.Repo) {
+			r.GH.On(`{"isDraft":false}`, "release", "view", rc1)
+		}, want: []string{rc1 + " complete"}},
+		{name: "DRY=1: no dispatch", env: []string{"DRY=1"},
+			want: []string{"then Phase 4" + ", which dispatches release.yml and bom.yml"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := fixture(t)
+			r.TagAll(rc1, "HEAD")
+			r.GH.On("[]", "run", "list", "--workflow", "release.yml")
+			if c.setup != nil {
+				c.setup(r)
+			}
+			before := r.OriginRefs()
+			// go install passes, so the smoke test passes despite the replaces of HEAD.
+			path, _ := goShim(t, r, `if [[ $1 == install ]]; then exit 0; fi`)
+			path = strings.Replace(path, "PATH=", "PATH="+clockShim(t, r)+string(os.PathListSeparator), 1)
+			res := r.Run(script, append([]string{"VERSION=" + rc1, path, "DISPATCH_TIMEOUT=7"}, c.env...))
+			assert.Equal(t, c.code, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+			for _, w := range c.want {
+				assert.Contains(t, res.Stdout+res.Stderr, w)
+			}
+			assert.Equal(t, c.writes, r.GH.WriteCalls())
+			assert.Equal(t, before, r.OriginRefs(), "origin refs changed")
+			assertNothingLeft(t, r)
+		})
+	}
+}
+
 // R70, R71: the make targets pass their variables; through make a script failure exits 2
 // and make prints "make: *** [<target>] Error 1".
 func TestMakeTargets(t *testing.T) {
@@ -809,7 +870,6 @@ func TestMakeTargets(t *testing.T) {
 			{args: []string{"changelog", "VERSION=v0.29.0", "PREV=v0.28.0", "DRY=1"}, want: `VERSION="v0.29.0" PREV="v0.28.0" DRY="1" ./ci/scripts/changelog.sh`},
 			{args: []string{"api-report", "BASE=v0.28.0", "HEAD=main", "MODULES=.", "TAGS=pkcs11", "FORMAT=json"},
 				want: `BASE="v0.28.0" HEAD="main" MODULES="." TAGS="pkcs11" FORMAT="json"`},
-			{args: []string{"check-gomod", "DRY=1"}, want: `DRY="1" ./ci/scripts/check-gomod.sh`},
 			{args: []string{"release-preflight"}, want: `./ci/scripts/release-preflight.sh`},
 		}
 		for _, c := range cases {

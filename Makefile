@@ -379,8 +379,3 @@ backport-status:
 # create the local branch revert-VERSION that reverts the merged release commits; never pushes. Usage: make release-revert VERSION=v0.29.0 [DRY=1]
 release-revert:
 	@VERSION="$(VERSION)" DRY="$(DRY)" ./ci/scripts/release-revert.sh
-
-.PHONY: check-gomod
-# check local replaces, placeholder requires and toolchain lines in go.mod files
-check-gomod:
-	@DRY="$(DRY)" ./ci/scripts/check-gomod.sh

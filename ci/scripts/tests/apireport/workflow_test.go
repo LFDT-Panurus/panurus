@@ -195,7 +195,11 @@ func TestApidiffSummary(t *testing.T) {
 			"- incompatible `m/p`: X: removed\n",
 		},
 		"only filtered": {`[{"module":"m","package":"m/mock","kind":"compatible","message":"Y: added","filtered":true}]`, "No API changes.\n"},
-		"empty":         {`[]`, "No API changes.\n"},
+		"apidiff failed": {
+			`[{"module":"m","package":"m","kind":"apidiff-failed","message":"apidiff failed on the base of the default pass:\nerr 1\nerr 2","filtered":false}]`,
+			"- apidiff-failed `m`: apidiff failed on the base of the default pass:\n\n  ```text\n  err 1\n  err 2\n  ```\n",
+		},
+		"empty": {`[]`, "No API changes.\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -214,7 +218,8 @@ func TestApidiffSummary(t *testing.T) {
 }
 
 // TestApidiffGate checks the gate: none into main; into release-*, fail on an unfiltered
-// incompatible change outside integration unless the PR has breaking-change (A17, A18).
+// incompatible change outside integration unless the PR has breaking-change (A17, A18), and on
+// an apidiff-failed record outside integration with or without the label.
 func TestApidiffGate(t *testing.T) {
 	t.Parallel()
 	w := loadWorkflow(t, "apidiff.yml")
@@ -237,21 +242,27 @@ func TestApidiffGate(t *testing.T) {
 
 		return `{"module":"` + module + `","package":"` + module + `","kind":"` + kind + `","message":"X: removed","filtered":` + f + `}`
 	}
+	removed := `{"module":"` + lib + `","package":"` + lib + `","kind":"incompatible","message":"module removed","filtered":false}`
 	for name, tc := range map[string]struct {
 		report string
 		labels string
 		code   int
 	}{
-		"incompatible":                      {"[" + rec(lib, "incompatible", false) + "]", `[]`, 1},
-		"incompatible with another label":   {"[" + rec(lib, "incompatible", false) + "]", `["bug"]`, 1},
-		"incompatible with breaking-change": {"[" + rec(lib, "incompatible", false) + "]", `["bug","breaking-change"]`, 0},
-		"filtered incompatible":             {"[" + rec(lib, "incompatible", true) + "]", `[]`, 0},
-		"integration incompatible":          {"[" + rec(root+"/integration", "incompatible", false) + "]", `[]`, 0},
-		"integration v2 incompatible":       {"[" + rec(root+"/integration/v2", "incompatible", false) + "]", `[]`, 0},
-		"integrationx incompatible":         {"[" + rec(root+"/integrationx", "incompatible", false) + "]", `[]`, 1},
-		"compatible":                        {"[" + rec(lib, "compatible", false) + "]", `[]`, 0},
-		"new module":                        {"[" + rec(lib, "new-module", false) + "]", `[]`, 0},
-		"empty":                             {`[]`, `[]`, 0},
+		"incompatible":                        {"[" + rec(lib, "incompatible", false) + "]", `[]`, 1},
+		"incompatible with another label":     {"[" + rec(lib, "incompatible", false) + "]", `["bug"]`, 1},
+		"incompatible with breaking-change":   {"[" + rec(lib, "incompatible", false) + "]", `["bug","breaking-change"]`, 0},
+		"filtered incompatible":               {"[" + rec(lib, "incompatible", true) + "]", `[]`, 0},
+		"integration incompatible":            {"[" + rec(root+"/integration", "incompatible", false) + "]", `[]`, 0},
+		"integration v2 incompatible":         {"[" + rec(root+"/integration/v2", "incompatible", false) + "]", `[]`, 0},
+		"integrationx incompatible":           {"[" + rec(root+"/integrationx", "incompatible", false) + "]", `[]`, 1},
+		"compatible":                          {"[" + rec(lib, "compatible", false) + "]", `[]`, 0},
+		"new module":                          {"[" + rec(lib, "new-module", false) + "]", `[]`, 0},
+		"empty":                               {`[]`, `[]`, 0},
+		"module removed":                      {"[" + removed + "]", `[]`, 1},
+		"module removed with breaking-change": {"[" + removed + "]", `["breaking-change"]`, 0},
+		"apidiff failed":                      {"[" + rec(lib, "apidiff-failed", false) + "]", `[]`, 1},
+		"apidiff failed with breaking-change": {"[" + rec(lib, "apidiff-failed", false) + "]", `["breaking-change"]`, 1},
+		"integration apidiff failed":          {"[" + rec(root+"/integration", "apidiff-failed", false) + "]", `[]`, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -312,7 +323,7 @@ func TestRepoIdentityInLib(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, scripttest.RootPath, strings.TrimSpace(libBash(t, `echo "$RELEASE_ROOT"`)))
 	for _, f := range []string{
-		"ci/scripts/release.sh", "ci/scripts/changelog.sh", "ci/scripts/api-report.sh", "ci/scripts/check-gomod.sh",
+		"ci/scripts/release.sh", "ci/scripts/changelog.sh", "ci/scripts/api-report.sh",
 		"ci/scripts/release-preflight.sh", "ci/scripts/release-status.sh", ".github/workflows/apidiff.yml",
 	} {
 		data, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(f)))
@@ -336,6 +347,7 @@ func TestLibGoModules(t *testing.T) {
 		"parent directory": {"GO_MODULES := . ../x\n", "err invalid ../x"},
 		"dot segment":      {"GO_MODULES := . lib/./x\n", "err invalid lib/./x"},
 		"glob":             {"GO_MODULES := . *\n", "err invalid *"},
+		"duplicate":        {"GO_MODULES := . lib\nGO_MODULES += cmd/tool lib\n", "err duplicate lib"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -274,7 +274,7 @@ func TestAllOKItems(t *testing.T) {
 		"OK      label 'release' exists",
 		"CHECK   immutable releases are enabled",
 		"CHECK   the retract blocks of release-process.md, section 8.5, are on main",
-		"CHECK   CodeQL runs on release-*, and nightly-fsc.yml runs on main only (release-process.md, section 12.3)",
+		"CHECK   codeql-analysis.yml runs on release-*, and the ruleset 'Release branches' requires its Analyze check (release-process.md, section 12.3)",
 		"CHECK   make release VERSION=<first version> DRY=1 reaches \"Phases 0 and 1 passed\"",
 	}
 	for _, rs := range []string{"Release branches", "Release-branch creation", "Tag creation", "Tag immutability"} {

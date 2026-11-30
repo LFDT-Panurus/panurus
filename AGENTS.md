@@ -30,7 +30,7 @@
 - `make backport-status LINE=M.N` - Report the labelled main PRs not yet backported to `release-M.N`, and the open PRs into it (read-only).
 - `make release-revert VERSION=vX.Y.Z DRY=1` - Show the merged release commits to revert; without `DRY=1` it creates the local branch `revert-vX.Y.Z` with the reverts. It never pushes.
 - `make changelog VERSION=vX.Y.Z DRY=1` - Print the release notes; without `DRY=1` it writes `docs/releases/vX.md`.
-- `make check-gomod` - Check local replaces and placeholder requires in `go.mod` files.
+- `make gomod-requires-check` - Check the Panurus requires, local replaces and `toolchain` lines in `go.mod` files.
 
 ### Maintenance
 - `make clean` - Remove build artifacts

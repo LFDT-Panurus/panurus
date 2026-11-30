@@ -97,7 +97,15 @@ semkey() {
 load_modules() {
     local mk
     mk=$(git show "$1:Makefile" 2>"$WORK/err") || return 1
-    release_parse_go_modules "$mk" || return 1
+    if ! release_parse_go_modules "$mk"; then
+        case $RELEASE_ERR in
+        none) echo "no GO_MODULES := line" ;;
+        many) echo "more than one GO_MODULES := line" ;;
+        duplicate*) echo "duplicate GO_MODULES entry '${RELEASE_ERR#duplicate }'" ;;
+        *) echo "invalid GO_MODULES entry '${RELEASE_ERR#invalid }'" ;;
+        esac >"$WORK/err"
+        return 1
+    fi
     MODS=("${RELEASE_MODULES[@]}")
 }
 
@@ -274,7 +282,7 @@ if [[ -n $ROOTC ]]; then
     src=$ROOTC
 fi
 load_modules "$src" || {
-    fail "no GO_MODULES := line in the Makefile at $src"
+    fail "GO_MODULES of the Makefile at $src"
     unknown
 }
 WHOLE=1 tagset=" " stale=""

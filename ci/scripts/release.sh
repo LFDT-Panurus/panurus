@@ -146,6 +146,7 @@ load_modules() {
         case $RELEASE_ERR in
         none) die "no GO_MODULES := line in the Makefile at $1" ;;
         many) die "more than one GO_MODULES := line in the Makefile at $1" ;;
+        duplicate*) die "duplicate GO_MODULES entry '${RELEASE_ERR#duplicate }' in the Makefile at $1" ;;
         *) die "invalid GO_MODULES entry '${RELEASE_ERR#invalid }' in the Makefile at $1" ;;
         esac
     fi
@@ -555,7 +556,7 @@ phase3() {
         refs+=("refs/tags/$t")
     done
     if [[ $DRY == 1 ]]; then
-        say "DRY=1: the trees match and no tag exists; next: tag$tags on $mc, push the tags, poll the proxy, run the smoke test and Phase 4"
+        say "DRY=1: the trees match and no tag exists; next: tag$tags on $mc, push the tags, poll the proxy, run the smoke test and Phase 4, which dispatches release.yml and bom.yml"
         exit 0
     fi
     for t in $tags; do
@@ -657,8 +658,12 @@ phase4() {
     id=$(jq -r 'first // empty' <<<"$list") || die "cannot parse gh run list output"
     if [[ -z $id ]]; then
         before=$(run_ids true --event workflow_dispatch) || exit 1
-        ask "dispatch release.yml on main for $VERSION"
+        ask "dispatch release.yml on main and bom.yml on $VERSION for $VERSION"
         rw gh workflow run release.yml --ref main -f "version=$VERSION" || die "gh workflow run release.yml failed"
+        # The atomic push of the tag set sends no push event, so bom.yml does not run on its own.
+        # Its BOMs are workflow artifacts, not release assets: a failure only warns.
+        rw gh workflow run bom.yml --ref "$VERSION" ||
+            echo "release.sh: phase $PHASE: warning: gh workflow run bom.yml failed; run it by hand: gh workflow run bom.yml --ref $VERSION" >&2
         deadline=$(($(date +%s) + DISPATCH_TIMEOUT))
         while [[ -z $id ]]; do
             [[ $(date +%s) -lt $deadline ]] || die "the dispatched release.yml run did not appear within $DISPATCH_TIMEOUT seconds"
@@ -736,7 +741,7 @@ main() {
         none)
             say "state: the tag set is on origin, no Release"
             if [[ $DRY == 1 ]]; then
-                say "DRY=1: next: the Phase 3 proxy poll, hash comparison and smoke test on $rootc, then Phase 4"
+                say "DRY=1: next: the Phase 3 proxy poll, hash comparison and smoke test on $rootc, then Phase 4, which dispatches release.yml and bom.yml"
                 exit 0
             fi
             phase3_verify "$rootc"

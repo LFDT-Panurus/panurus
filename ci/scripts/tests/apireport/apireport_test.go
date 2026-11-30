@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// Package apireport tests ci/scripts/api-report.sh and ci/scripts/check-gomod.sh.
+// Package apireport tests ci/scripts/api-report.sh.
 package apireport
 
 import (
@@ -264,35 +264,17 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
-func TestCheckGomod(t *testing.T) {
+// TestDuplicateModule checks that a duplicate GO_MODULES entry at HEAD is a usage error.
+func TestDuplicateModule(t *testing.T) {
 	t.Parallel()
-	r := scripttest.New(t)
-	before, worktrees := r.OriginRefs(), r.Git("worktree", "list", "--porcelain")
-	res := r.Run("check-gomod.sh", []string{"DRY=1"})
-	assert.Equal(t, 0, res.Code, res.Stderr)
-	assert.Equal(t, "check-gomod.sh: ok\n", res.Stdout)
-	assertReadOnly(t, r, before, worktrees)
-
-	goLine := strings.TrimPrefix(runtime.Version(), "go")
-	r.WriteFiles(map[string]string{
-		scripttest.ToolDir + "/go.mod": "module " + root + "/" + scripttest.ToolDir + "\n\n" + // 1-2
-			"go " + goLine + "\n\n" + // 3-4
-			"toolchain go" + goLine + "\n\n" + // 5-6
-			"require " + lib + " v0.0.0-00010101000000-000000000000\n\n" + // 7-8
-			"replace " + lib + " => ../../" + scripttest.LibDir + "\n", // 9
-		scripttest.LibDir + "/go.mod": "module " + lib + "\n\n" + // 1-2
-			"go " + goLine + "\n\n" + // 3-4
-			"require " + root + " v0.1.0\n\n" + // 5-6
-			"replace " + root + " => ../" + scripttest.LibDir + "\n", // 7
-	})
-	res = r.Run("check-gomod.sh", nil)
-	assert.Equal(t, 1, res.Code, res.Stderr)
-	tool := scripttest.ToolDir + "/go.mod"
-	assert.Equal(t, strings.Join([]string{
-		scripttest.LibDir + "/go.mod:7: replace of " + root + " points to ../lib, not to the directory .",
-		tool + ":7: placeholder require " + lib + " v0.0.0-00010101000000-000000000000",
-		tool + ":1: requires " + root + " without a local replace",
-		tool + ":5: toolchain line is not allowed",
-		"check-gomod.sh: 4 problem(s) in the go.mod files",
-	}, "\n")+"\n", res.Stderr)
+	r := setup(t, nil)
+	mk, err := os.ReadFile(filepath.Join(r.Dir, "Makefile"))
+	require.NoError(t, err)
+	dup := strings.Replace(string(mk), "GO_MODULES := . lib cmd/tool", "GO_MODULES := . lib cmd/tool lib", 1)
+	require.NotEqual(t, string(mk), dup, "fixture Makefile changed")
+	r.WriteFiles(map[string]string{"Makefile": dup})
+	r.Commit("chore: duplicate entry")
+	res := r.Run("api-report.sh", []string{"BASE=v0.1.0"})
+	assert.Equal(t, 2, res.Code, res.Stderr)
+	assert.Contains(t, res.Stderr, "duplicate GO_MODULES entry 'lib' at ")
 }

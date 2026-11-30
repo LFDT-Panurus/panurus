@@ -64,10 +64,10 @@ RELEASE_CODEQL_WORKFLOW=codeql-analysis.yml
 # release_parse_go_modules parses the GO_MODULES of Makefile text $1 into the array
 # RELEASE_MODULES. It joins lines continued with a backslash, drops comments, and applies
 # one "GO_MODULES :=" line and any "GO_MODULES +=" lines in order. On failure it returns 1
-# and sets RELEASE_ERR to "none" (no or empty list), "many" (more than one := line) or
-# "invalid <entry>".
+# and sets RELEASE_ERR to "none" (no or empty list), "many" (more than one := line),
+# "invalid <entry>" or "duplicate <entry>".
 release_parse_go_modules() {
-    local defs line d n=0 entries=()
+    local defs line d n=0 entries=() seen=" "
     RELEASE_MODULES=() RELEASE_ERR=""
     defs=$(awk '
         /\\$/ { sub(/\\$/, ""); buf = buf $0 " "; next }
@@ -98,6 +98,11 @@ release_parse_go_modules() {
             RELEASE_ERR="invalid $d"
             return 1
         fi
+        if [[ $seen == *" $d "* ]]; then
+            RELEASE_ERR="duplicate $d"
+            return 1
+        fi
+        seen+="$d "
     done
     RELEASE_MODULES=("${entries[@]}")
 }

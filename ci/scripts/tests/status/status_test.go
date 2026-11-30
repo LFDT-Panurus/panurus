@@ -500,3 +500,20 @@ func TestMissingTool(t *testing.T) {
 	assert.Contains(t, res.Stdout, "STATE   unknown: a query failed")
 	assert.Contains(t, res.Stdout, "NEXT    install jq")
 }
+
+// TestDuplicateModule checks that a GO_MODULES parse error names its cause and ends with STATE unknown.
+func TestDuplicateModule(t *testing.T) {
+	t.Parallel()
+	r := fixture(t, rc1)
+	mk, err := os.ReadFile(filepath.Join(r.Dir, "Makefile"))
+	require.NoError(t, err)
+	dup := strings.Replace(string(mk), "GO_MODULES := . lib cmd/tool", "GO_MODULES := . lib cmd/tool lib", 1)
+	require.NotEqual(t, string(mk), dup)
+	r.WriteFiles(map[string]string{"Makefile": dup})
+	r.Commit("chore: duplicate entry")
+	r.Push(branch)
+	res := r.Run(script, []string{"VERSION=" + rc1})
+	assert.Equal(t, 1, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	assert.Contains(t, res.Stdout, "duplicate GO_MODULES entry 'lib'")
+	assert.Contains(t, res.Stdout, "STATE   unknown")
+}

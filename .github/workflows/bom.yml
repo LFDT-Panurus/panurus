@@ -16,6 +16,8 @@ name: Bill of materials
 on:
   push:
     branches: [ main ]
+    # A push of more than three tags sends no push event, so a release's atomic
+    # tag-set push does not trigger this; ci/scripts/release.sh dispatches it.
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]

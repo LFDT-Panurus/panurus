@@ -240,11 +240,19 @@ def lines($xs): $xs | sort_by(.package) | map("- `\(.package)`: \(.message)") | 
 | [
     (if any($u[]; .kind == "new-module") then "New module." else empty end),
     ($u[] | select(.kind == "path-changed") | "**MODULE PATH CHANGED**: \(.message | ltrimstr("MODULE PATH CHANGED: "))"),
+    ($u[] | select(.kind == "apidiff-failed") | "**apidiff failed**: the API changes of this module are unknown. \(.message | split("\n")[0])"),
     (if ($i | length) > 0 then "#### Incompatible\n\n" + lines($i) else empty end),
     (if ($k | length) > 0 then "#### Compatible\n\n" + lines($k) else empty end),
     (if ($f | length) > 0 then "<details>\n<summary>Mocks and test helpers</summary>\n\n" + lines($f) + "\n\n</details>" else empty end)
   ]
 | join("\n\n")'
+
+# An apidiff-failed record means that the notes cannot list the API changes of that module.
+failed="$(jq -r '[.[] | select(.kind == "apidiff-failed" and (.filtered | not)) | .module] | unique | .[]' "$TMP/api.json")" ||
+    die "cannot parse the api-report.sh output"
+for m in $failed; do
+    info "WARNING: apidiff failed for $m; its API changes are not in the notes"
+done
 
 {
     { echo "$ROOT_MODULE"; jq -r '.[].module' "$TMP/api.json"; } | sort -u >"$TMP/modules"

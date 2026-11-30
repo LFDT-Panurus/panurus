@@ -25,7 +25,7 @@ readonly RULESETS=("${RELEASE_RULESETS[@]}")
 readonly LABELS=("$RELEASE_LABEL" "$RELEASE_BREAKING_LABEL")
 readonly ENVIRONMENT="$RELEASE_ENVIRONMENT"
 # The release tooling that must be on main before the first release.
-readonly TOOLING=(ci/scripts/release.sh ci/scripts/changelog.sh ci/scripts/api-report.sh ci/scripts/check-gomod.sh
+readonly TOOLING=(ci/scripts/release.sh ci/scripts/changelog.sh ci/scripts/api-report.sh ci/scripts/gomod-requires-check.sh
     ci/scripts/lib/release-common.sh .github/workflows/release.yml .github/workflows/apidiff.yml .goreleaser.yaml)
 
 if [[ $# -gt 0 ]]; then
@@ -123,10 +123,10 @@ manual "a second maintainer is available to approve the release PR"
 echo
 echo "First-release setup:"
 
-if out=$("$scripts/check-gomod.sh" 2>&1); then
-    ok "make check-gomod passes"
+if "$scripts/gomod-requires-check.sh" >/dev/null 2>&1; then
+    ok "make gomod-requires-check passes"
 else
-    notok "make check-gomod" "it reports problems; run make check-gomod"
+    notok "make gomod-requires-check" "it reports problems; run make gomod-requires-check"
 fi
 
 if git rev-parse --verify -q origin/main >/dev/null; then
@@ -143,10 +143,10 @@ if git rev-parse --verify -q origin/main >/dev/null; then
     if wf=$(git show origin/main:.github/workflows/tests.yml 2>/dev/null); then
         lacking=()
         grep -q 'release-\*' <<<"$wf" || lacking+=("a release-* trigger")
-        grep -q 'check-gomod' <<<"$wf" || lacking+=("make check-gomod")
-        grep -q -- '-mod=readonly' <<<"$wf" || lacking+=("GOFLAGS=-mod=readonly")
+        grep -q '^  tests-ok:' <<<"$wf" || lacking+=("a tests-ok job")
+        grep -q 'make checks-fast' <<<"$wf" || lacking+=("make checks-fast")
         if [[ ${#lacking[@]} -eq 0 ]]; then
-            ok "CI workflows: tests.yml on origin/main runs on release-*, runs make check-gomod and sets -mod=readonly"
+            ok "CI workflows: tests.yml on origin/main runs on release-*, has a tests-ok job and runs make checks-fast"
         else
             notok "CI workflows" "tests.yml on origin/main lacks: $(IFS=,; echo "${lacking[*]}") (release-process.md, section 12.3)"
         fi
@@ -158,10 +158,11 @@ else
 fi
 
 # make -n prints the recipes of checks and its prerequisites without running them.
-if make -n checks 2>/dev/null | grep -q 'check-gomod'; then
-    ok "make checks runs check-gomod"
+# Capture first: grep -q in a pipe can stop make with SIGPIPE, and pipefail reports a failure.
+if recipes=$(make -n checks 2>/dev/null) && grep -q 'gomod-requires-check' <<<"$recipes"; then
+    ok "make checks runs gomod-requires-check"
 else
-    notok "make checks" "it does not run check-gomod"
+    notok "make checks" "it does not run gomod-requires-check"
 fi
 
 if [[ $have_gh == 1 ]]; then
@@ -253,7 +254,7 @@ fi
 
 manual "immutable releases are enabled (repository settings)"
 manual "the retract blocks of release-process.md, section 8.5, are on main"
-manual "CodeQL runs on release-*, and nightly-fsc.yml runs on main only (release-process.md, section 12.3)"
+manual "$RELEASE_CODEQL_WORKFLOW runs on release-*, and the ruleset '${RULESETS[0]}' requires its Analyze check (release-process.md, section 12.3)"
 manual "make release VERSION=<first version> DRY=1 reaches \"Phases 0 and 1 passed\""
 
 echo

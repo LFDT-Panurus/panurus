@@ -132,3 +132,26 @@ func TestEmptySections(t *testing.T) {
 		"### " + scripttest.RootPath,
 	}, headers(res.Stdout), res.Stdout)
 }
+
+// TestAPIFailedModule checks that a module apidiff cannot compare gets a note in its section and
+// a warning on stderr, and that the other modules are still reported.
+func TestAPIFailedModule(t *testing.T) {
+	t.Parallel()
+	r := scripttest.New(t)
+	r.WriteFiles(map[string]string{scripttest.LibDir + "/bad.go": "package lib\n\n// Bad does not build.\nfunc Bad() { undefinedFunc() }\n"})
+	r.Commit("chore: base API")
+	r.TagAll("v0.28.0", "HEAD")
+	r.GH.On("[]", "api")
+
+	r.Git("rm", "-q", scripttest.LibDir+"/bad.go")
+	r.WriteFiles(map[string]string{"added.go": "package panurus\n\n// Added is new.\nfunc Added() {}\n"})
+	squash(t, r, 51, "feat: add Added", "alice")
+	r.ReleaseBranch("0.29")
+
+	res := r.Run(script, []string{"VERSION=v0.29.0", "DRY=1"})
+	require.Equal(t, 0, res.Code, "stdout: %s\nstderr: %s", res.Stdout, res.Stderr)
+	lib := scripttest.RootPath + "/" + scripttest.LibDir
+	assert.Contains(t, apiSection(res.Stdout, lib), "**apidiff failed**: the API changes of this module are unknown.", res.Stdout)
+	assert.Contains(t, apiSection(res.Stdout, scripttest.RootPath), "Added", res.Stdout)
+	assert.Contains(t, res.Stderr, "changelog.sh: WARNING: apidiff failed for "+lib+"; its API changes are not in the notes")
+}

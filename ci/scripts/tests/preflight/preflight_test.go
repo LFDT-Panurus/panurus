@@ -10,6 +10,8 @@ package preflight
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,7 +28,7 @@ const (
 
 // tooling is the release tooling that release-preflight.sh looks for on origin/main.
 var tooling = []string{
-	"ci/scripts/release.sh", "ci/scripts/changelog.sh", "ci/scripts/api-report.sh", "ci/scripts/check-gomod.sh",
+	"ci/scripts/release.sh", "ci/scripts/changelog.sh", "ci/scripts/api-report.sh", "ci/scripts/gomod-requires-check.sh",
 	"ci/scripts/lib/release-common.sh", ".github/workflows/release.yml", ".github/workflows/apidiff.yml", ".goreleaser.yaml",
 }
 
@@ -35,7 +37,10 @@ const (
 	maintainers = "# Maintainers\n\n## Active Maintainers\n\n| Name | GitHub ID | Scope |\n|---|---|---|\n" +
 		"| Alice | [alice][alice] | Maintainer |\n| Bob | [bob][bob] | Maintainer |\n\n" +
 		"## Emeritus Maintainers\n\n| Name | GitHub ID | Scope |\n|---|---|---|\n| Carol | [carol][carol] | Maintainer |\n"
-	testsYML  = "on:\n  push:\n    branches: [main, 'release-*']\nenv:\n  GOFLAGS: -mod=readonly\njobs:\n  t:\n    steps:\n      - run: make check-gomod\n"
+	// testsYML has the shape of tests.yml on main.
+	testsYML = "name: Tests\n\non:\n  push:\n    branches: [ main, 'release-*' ]\n  pull_request:\n    branches: [ main, 'release-*' ]\n\n" +
+		"env:\n  GOFLAGS: -mod=mod\n\njobs:\n\n  checks:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Run checks\n        run: make checks-fast\n\n" +
+		"  tests-ok:\n    needs: [ checks ]\n    if: always()\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
 	mainRules = `[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash"]}},` +
 		`{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"tests-ok"},{"context":"apidiff"}]}}]`
 )
@@ -50,10 +55,18 @@ func ready(t *testing.T) (*scripttest.Repo, []string) {
 	r := scripttest.New(t)
 	mk, err := os.ReadFile(filepath.Join(r.Dir, "Makefile"))
 	require.NoError(t, err)
+	// gomod-requires-check.sh rejects the synthetic requires: v0.1.0 is below the first LFDT release, and lib has no release.
+	goLine := strings.TrimPrefix(runtime.Version(), "go")
+	gomod := func(dir, rel string) string {
+		return "module " + scripttest.RootPath + "/" + dir + "\n\ngo " + goLine + "\n\nrequire " + scripttest.RootPath + " v0.14.1\n\n" +
+			"replace " + scripttest.RootPath + " => " + rel + "\n"
+	}
 	files := map[string]string{
-		"Makefile":                    string(mk) + "\n.PHONY: checks\nchecks:\n\t@./ci/scripts/check-gomod.sh\n",
-		"MAINTAINERS.md":              maintainers,
-		".github/workflows/tests.yml": testsYML,
+		"Makefile":                     string(mk) + "\n.PHONY: checks\nchecks:\n\t@./ci/scripts/gomod-requires-check.sh\n",
+		"MAINTAINERS.md":               maintainers,
+		".github/workflows/tests.yml":  testsYML,
+		scripttest.LibDir + "/go.mod":  gomod(scripttest.LibDir, "../"),
+		scripttest.ToolDir + "/go.mod": gomod(scripttest.ToolDir, "../../"),
 	}
 	for _, f := range tooling {
 		files[f] = "# stub\n"
@@ -72,7 +85,7 @@ func ready(t *testing.T) (*scripttest.Repo, []string) {
 			path = p
 		}
 	}
-	// check-gomod.sh runs from the real ci/scripts, next to release-preflight.sh.
+	// gomod-requires-check.sh runs from the real ci/scripts, next to release-preflight.sh.
 	env := []string{"PATH=" + stubs + string(os.PathListSeparator) + path}
 
 	r.GH.On(scopes, "auth", "status", "--hostname", "github.com")
@@ -106,8 +119,8 @@ func TestAllOK(t *testing.T) {
 		"OK      repository role: Maintain",
 		"OK      origin is LFDT-Panurus/panurus",
 		"OK      go env:",
-		"OK      make check-gomod passes",
-		"OK      make checks runs check-gomod",
+		"OK      make gomod-requires-check passes",
+		"OK      make checks runs gomod-requires-check",
 		"OK      ruleset 'Tag immutability' is active",
 		"OK      label 'breaking-change' exists",
 		"OK      environment 'release' allows only the main branch",
@@ -190,13 +203,13 @@ func TestNotOK(t *testing.T) {
 
 			return env
 		}, want: "NOT OK  head branch deletion"},
-		{name: "checks without check-gomod", setup: func(r *scripttest.Repo, env []string) []string {
+		{name: "checks without gomod-requires-check", setup: func(r *scripttest.Repo, env []string) []string {
 			mk, err := os.ReadFile(filepath.Join(r.Dir, "Makefile"))
 			require.NoError(t, err)
-			r.WriteFiles(map[string]string{"Makefile": strings.Replace(string(mk), "@./ci/scripts/check-gomod.sh", "@true", 1)})
+			r.WriteFiles(map[string]string{"Makefile": strings.Replace(string(mk), "@./ci/scripts/gomod-requires-check.sh", "@true", 1)})
 
 			return env
-		}, want: "NOT OK  make checks: it does not run check-gomod"},
+		}, want: "NOT OK  make checks: it does not run gomod-requires-check"},
 		{name: "tooling not on main", setup: func(r *scripttest.Repo, env []string) []string {
 			r.Git("rm", "-q", ".goreleaser.yaml")
 			r.Commit("chore: drop goreleaser")
@@ -215,7 +228,7 @@ func TestNotOK(t *testing.T) {
 			r.Push("main")
 
 			return env
-		}, want: "NOT OK  CI workflows: tests.yml on origin/main lacks: a release-* trigger,make check-gomod,GOFLAGS=-mod=readonly"},
+		}, want: "NOT OK  CI workflows: tests.yml on origin/main lacks: a release-* trigger,a tests-ok job,make checks-fast"},
 		{name: "environment allows any branch", setup: func(r *scripttest.Repo, env []string) []string {
 			r.GH.On(`{"name":"release","deployment_branch_policy":null}`, "api", repo+"/environments/release")
 
@@ -247,11 +260,11 @@ func TestNotOK(t *testing.T) {
 
 			return env
 		}, want: "NOT OK  MAINTAINERS.md members: no MAINTAINERS.md"},
-		{name: "check-gomod fails", setup: func(r *scripttest.Repo, env []string) []string {
+		{name: "gomod-requires-check fails", setup: func(r *scripttest.Repo, env []string) []string {
 			r.WriteFiles(map[string]string{filepath.Join(scripttest.ToolDir, "go.mod"): "module example.com/tool\n\ngo 1.22\n\ntoolchain go1.22.0\n"})
 
 			return env
-		}, want: "NOT OK  make check-gomod: it reports problems"},
+		}, want: "NOT OK  make gomod-requires-check: it reports problems"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -288,6 +301,26 @@ func flatten(calls [][]string) []string {
 	}
 
 	return out
+}
+
+// TestChecksRecipesLarge checks that a long make -n checks output after the
+// gomod-requires-check line does not turn the item into NOT OK (SIGPIPE under pipefail).
+func TestChecksRecipesLarge(t *testing.T) {
+	t.Parallel()
+	r, env := ready(t)
+	mk, err := os.ReadFile(filepath.Join(r.Dir, "Makefile"))
+	require.NoError(t, err)
+	// make -n prints the recipes in prerequisite order, so about 260 KB follow the match.
+	var b strings.Builder
+	b.WriteString("checks: gomod big\ngomod:\n\t@./ci/scripts/gomod-requires-check.sh\nbig:\n")
+	for i := range 4000 {
+		b.WriteString("\t@echo " + strings.Repeat("x", 60) + strconv.Itoa(i) + "\n")
+	}
+	recipe := "checks:\n\t@./ci/scripts/gomod-requires-check.sh\n"
+	require.Contains(t, string(mk), recipe)
+	r.WriteFiles(map[string]string{"Makefile": strings.Replace(string(mk), recipe, b.String(), 1)})
+	res := r.Run(script, env)
+	assert.Contains(t, res.Stdout, "OK      make checks runs gomod-requires-check", "stdout:\n%s", res.Stdout)
 }
 
 func TestUsage(t *testing.T) {

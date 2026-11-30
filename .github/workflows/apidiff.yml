@@ -109,14 +109,19 @@ jobs:
           report="$RUNNER_TEMP/apidiff/report.json"
           {
             if jq -e 'any(.[]; .filtered | not)' "$report" > /dev/null; then
-              jq -r '.[] | select(.filtered | not) | "- \(.kind) `\(.package)`: \(.message)"' "$report"
+              # An apidiff-failed message is a first line and the error, shown as a code block.
+              jq -r '.[] | select(.filtered | not) | (.message | split("\n")) as $l
+                | "- \(.kind) `\(.package)`: \($l[0])"
+                  + (if ($l | length) > 1 then "\n\n  ```text\n" + ($l[1:] | map("  " + .) | join("\n")) + "\n  ```" else "" end)' "$report"
             else
               echo 'No API changes.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Gate
-        # Into main the job only reports. Into release-*, a maintainer may apply breaking-change.
+        # Into main the job only reports: it fails only on a setup error of the steps above.
+        # Into release-*, incompatible changes (module removed included) block unless the PR has
+        # breaking-change; apidiff-failed blocks with or without the label.
         if: github.base_ref != 'main'
         run: |
           set -euo pipefail
@@ -124,11 +129,20 @@ jobs:
           report="$RUNNER_TEMP/apidiff/report.json"
           # The report-only modules, with or without a /vM suffix, do not block.
           exempt="$(printf '%s\n' "${RELEASE_REPORT_ONLY_MODULES[@]}" | jq -R --arg r "$RELEASE_ROOT" '$r + "/" + .' | jq -s .)"
-          bad="$(jq -r --argjson x "$exempt" '
-            def exempt: . as $m | any($x[]; . as $p | $m == $p
-              or (($m | startswith($p + "/v")) and ($m | ltrimstr($p + "/v") | test("^[0-9]+$"))));
-            .[] | select(.kind == "incompatible" and (.filtered | not) and (.module | exempt | not))
-            | "\(.module) \(.package): \(.message)"' "$report")"
+          select_kind() {
+            jq -r --argjson x "$exempt" --arg k "$1" '
+              def exempt: . as $m | any($x[]; . as $p | $m == $p
+                or (($m | startswith($p + "/v")) and ($m | ltrimstr($p + "/v") | test("^[0-9]+$"))));
+              .[] | select(.kind == $k and (.filtered | not) and (.module | exempt | not))
+              | "\(.module) \(.package): \(.message)"' "$report"
+          }
+          failed="$(select_kind apidiff-failed)"
+          if [ -n "$failed" ]; then
+            echo "::error::apidiff failed on a release branch; the breaking-change label does not exempt it"
+            printf '%s\n' "$failed"
+            exit 1
+          fi
+          bad="$(select_kind incompatible)"
           if [ -n "$bad" ] && ! jq -e --arg l "$RELEASE_BREAKING_LABEL" 'any(.[]; . == $l)' <<< "$LABELS" > /dev/null; then
             echo "::error::incompatible change on a release branch without the breaking-change label"
             printf '%s\n' "$bad"

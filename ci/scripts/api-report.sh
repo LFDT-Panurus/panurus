@@ -14,6 +14,9 @@
 # The script is read-only: it works on `git archive` copies in a temporary
 # directory, so DRY=1 changes nothing.
 #
+# The report never fails on API changes. A module that apidiff cannot compare gets an
+# apidiff-failed record, and a ::warning:: when GITHUB_ACTIONS is set; the other modules are
+# still reported.
 # Exit codes: 0, or 2 on a tool or input error.
 
 set -euo pipefail
@@ -78,14 +81,20 @@ cd "${TOP}"
 
 HEAD_SHA="$(git rev-parse -q --verify "${HEAD}^{commit}")" || die 2 "HEAD '${HEAD}' is not a commit"
 
+# parse_go_modules <rev> <makefile> sets RELEASE_MODULES from the Makefile text at <rev>.
+parse_go_modules() {
+    if ! release_parse_go_modules "$2"; then
+        case "${RELEASE_ERR}" in
+            invalid*) die 2 "invalid GO_MODULES entry '${RELEASE_ERR#invalid }' at $1" ;;
+            duplicate*) die 2 "duplicate GO_MODULES entry '${RELEASE_ERR#duplicate }' at $1" ;;
+            *) die 2 "the Makefile at $1 must have exactly one non-empty 'GO_MODULES :=' line" ;;
+        esac
+    fi
+}
+
 # GO_MODULES from the Makefile at HEAD.
 makefile="$(git show "${HEAD_SHA}:Makefile" 2>/dev/null)" || die 2 "no Makefile at ${HEAD}"
-if ! release_parse_go_modules "${makefile}"; then
-    case "${RELEASE_ERR}" in
-        invalid*) die 2 "invalid GO_MODULES entry '${RELEASE_ERR#invalid }'" ;;
-        *) die 2 "the Makefile at ${HEAD} must have exactly one non-empty 'GO_MODULES :=' line" ;;
-    esac
-fi
+parse_go_modules "${HEAD}" "${makefile}"
 GO_MODULES=("${RELEASE_MODULES[@]}")
 
 in_go_modules() {
@@ -122,6 +131,16 @@ if [[ -z "${BASE}" ]]; then
     fi
 fi
 BASE_SHA="$(git rev-parse -q --verify "${BASE}^{commit}")" || die 2 "BASE '${BASE}' is not a commit"
+# GO_MODULES from the Makefile at BASE. A BASE without a Makefile or a GO_MODULES line
+# lists no module.
+BASE_MODULES=()
+if makefile="$(git show "${BASE_SHA}:Makefile" 2>/dev/null)"; then
+    if release_parse_go_modules "${makefile}"; then
+        BASE_MODULES=("${RELEASE_MODULES[@]}")
+    elif [[ "${RELEASE_ERR}" != none ]]; then
+        parse_go_modules "${BASE}" "${makefile}"
+    fi
+fi
 BASE_IS_ROOT_TAG=""
 if [[ "${BASE}" =~ ${ROOT_TAG_RE} ]] && git rev-parse -q --verify "refs/tags/${BASE}" >/dev/null; then
     BASE_IS_ROOT_TAG=1
@@ -175,13 +194,28 @@ base_of() {
     fi
 }
 
-# run_tool <log> <dir> <cmd...> runs cmd in dir, logging its stderr; dies with the log on failure.
+# run_tool <log> <dir> <cmd...> runs cmd in dir, logging its stderr.
 run_tool() {
     local log="$1" dir="$2"
     shift 2
-    if ! (cd "${dir}" && "$@") 2>"${log}"; then
-        die 2 "$* failed in ${dir#"${WORK}"/src/}: $(tail -n 20 "${log}")"
-    fi
+    (cd "${dir}" && "$@") 2>"${log}"
+}
+
+# record <module> <dir> <kind> <package> <message> appends a record.
+record() {
+    jq -cn --arg m "$1" --arg d "$2" --arg k "$3" --arg p "$4" --arg msg "$5" \
+        '{module: $m, dir: $d, kind: $k, package: $p, message: $msg}' >>"${RECORDS}" ||
+        die 2 "cannot write a record"
+}
+
+# removed <dir> records the removal of the module in <dir>, if it has a base.
+removed() {
+    local dir="$1" base_sha base_mod
+    base_sha="$(base_of "${dir}")"
+    [[ -n "${base_sha}" ]] || return 1
+    base_mod="$(module_line "${base_sha}" "${dir}")"
+    jq -cn --arg m "${base_mod}" --arg d "${dir}" '{module: $m, dir: $d}' >>"${MODLIST}"
+    record "${base_mod}" "${dir}" incompatible "${base_mod}" "module removed"
 }
 
 # pass_env <tags> <cgo> prints the env assignments of an apidiff pass.
@@ -193,26 +227,31 @@ pass_env() {
     printf '%s\n' "GOOS=linux" "CGO_ENABLED=${cgo}" "GOWORK=off" "GOFLAGS=${flags}"
 }
 
-RECORDS="${WORK}/records.tsv"
+RECORDS="${WORK}/records.jsonl"
 : >"${RECORDS}"
 MODLIST="${WORK}/modules.jsonl"
 : >"${MODLIST}"
 
+# Modules of GO_MODULES at BASE that are not in GO_MODULES at HEAD, whatever MODULES selects.
+for dir in ${BASE_MODULES[@]+"${BASE_MODULES[@]}"}; do
+    in_go_modules "${dir}" || removed "${dir}" || true
+done
 
 for dir in "${SELECTED[@]}"; do
     head_mod="$(module_line "${HEAD_SHA}" "${dir}")"
     if [[ -z "${head_mod}" ]]; then
-        die 2 "${dir}: no go.mod with a module line at ${HEAD}"
+        removed "${dir}" || die 2 "${dir}: no go.mod with a module line at ${HEAD} or at ${BASE}"
+        continue
     fi
     jq -cn --arg m "${head_mod}" --arg d "${dir}" '{module: $m, dir: $d}' >>"${MODLIST}"
     base_sha="$(base_of "${dir}")"
     if [[ -z "${base_sha}" ]]; then
-        printf '%s\t%s\t%s\t%s\t%s\n' "${head_mod}" "${dir}" "new-module" "${head_mod}" "new module: no base at ${BASE}" >>"${RECORDS}"
+        record "${head_mod}" "${dir}" new-module "${head_mod}" "new module: no base at ${BASE}"
         continue
     fi
     base_mod="$(module_line "${base_sha}" "${dir}")"
     if [[ "${base_mod}" != "${head_mod}" ]]; then
-        printf '%s\t%s\t%s\t%s\t%s\n' "${head_mod}" "${dir}" "path-changed" "${head_mod}" "MODULE PATH CHANGED: ${base_mod} -> ${head_mod}" >>"${RECORDS}"
+        record "${head_mod}" "${dir}" path-changed "${head_mod}" "MODULE PATH CHANGED: ${base_mod} -> ${head_mod}"
     fi
     base_dir="$(src_dir "${base_sha}")/${dir}"
     head_dir="$(src_dir "${HEAD_SHA}")/${dir}"
@@ -225,14 +264,29 @@ for dir in "${SELECTED[@]}"; do
         while IFS= read -r e; do envs+=("${e}"); done < <(pass_env "${tags}" "${pass##*:}")
         name="${pass%%:*}"
         out="${WORK}/${key}.${name:-default}"
-        run_tool "${out}.base.log" "${base_dir}" env "${envs[@]}" apidiff -m -w "${out}.base" .
-        run_tool "${out}.head.log" "${head_dir}" env "${envs[@]}" apidiff -m -w "${out}.head" .
-        run_tool "${out}.diff.log" "${WORK}" apidiff -m "${out}.base" "${out}.head" >"${out}.diff"
+        step=""
+        if ! run_tool "${out}.base.log" "${base_dir}" env "${envs[@]}" apidiff -m -w "${out}.base" .; then
+            step=base
+        elif ! run_tool "${out}.head.log" "${head_dir}" env "${envs[@]}" apidiff -m -w "${out}.head" .; then
+            step=head
+        elif ! run_tool "${out}.diff.log" "${WORK}" apidiff -m "${out}.base" "${out}.head" >"${out}.diff"; then
+            step=diff
+        fi
+        if [[ -n "${step}" ]]; then
+            # The module cannot be compared: record the error and go on with the next module.
+            record "${head_mod}" "${dir}" apidiff-failed "${head_mod}" \
+                "apidiff failed on the ${step} of the ${name:-default} pass:"$'\n'"$(tail -n 20 "${out}.${step}.log")"
+            if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+                echo "::warning::${PROG}: apidiff failed for ${dir}; see the report" >&2
+            fi
+            break
+        fi
         awk -v mod="${head_mod}" -v dir="${dir}" '
             /^Incompatible changes:$/ { kind = "incompatible"; next }
             /^Compatible changes:$/ { kind = "compatible"; next }
             kind != "" && /^- / { printf "%s\t%s\t%s\t\t%s\n", mod, dir, kind, substr($0, 3) }
-        ' "${out}.diff" >>"${RECORDS}"
+        ' "${out}.diff" | jq -R -c 'split("\t") | {module: .[0], dir: .[1], kind: .[2], package: .[3], message: .[4]}' >>"${RECORDS}" ||
+            die 2 "cannot parse the apidiff output of ${dir}"
     done
 done
 
@@ -240,7 +294,8 @@ done
 
 REPORT="${WORK}/report.json"
 # Records: module, dir, kind, package (empty: derived from the message), message.
-jq -R -s \
+# Kinds: incompatible, compatible, new-module, path-changed, apidiff-failed.
+jq -s \
     --arg filter "${FILTER_RE}" \
     --arg reportonly " ${RELEASE_REPORT_ONLY_MODULES[*]} " '
     def object: (index(": ")) as $i | if $i then .[:$i] else . end;
@@ -253,8 +308,7 @@ jq -R -s \
           elif ($o | contains("/")) then
             ($o | capture("^(?<p>(?:[^/]*/)+[^./]*)\\.(?<id>.*)$")) as $c | [$c.p, $c.id]
           else [$mod, $o] end;
-    [ split("\n")[] | select(length > 0) | split("\t")
-      | {module: .[0], dir: .[1], kind: .[2], package: .[3], message: .[4]}
+    [ .[]
       | (.module as $mm | if .package == "" then (.message | locate($mm)) else [.package, ""] end) as $loc
       | .package = $loc[0]
       | .filtered = (
@@ -281,8 +335,10 @@ else
             | "## \($m)\n",
               ([$rs[] | select(.kind == "path-changed")][] | "**\(.message)**\n"),
               ([$rs[] | select(.kind == "new-module")][] | "New module: no base at `\($base)`.\n"),
-              (if ([$rs[] | select(.kind == "incompatible" or .kind == "compatible")] | length) == 0
-                    and ([$rs[] | select(.kind == "new-module")] | length) == 0
+              ([$rs[] | select(.kind == "apidiff-failed")][]
+                | (.message | index("\n")) as $i
+                | "**apidiff failed**: \(.message[:$i])\n\n```text\n\(.message[$i + 1:])\n```\n"),
+              (if ([$rs[] | select(.kind != "path-changed")] | length) == 0
                then "No API changes.\n" else empty end),
               ([$rs[] | select(.kind == "incompatible" and (.filtered | not))] as $x
                 | if ($x | length) > 0 then "### Incompatible changes\n", items($x) else empty end),

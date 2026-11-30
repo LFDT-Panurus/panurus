@@ -281,3 +281,72 @@ func TestRootTagBaseUsesSubmoduleTags(t *testing.T) {
 	assert.Equal(t, []change{{Module: lib, Package: lib, Kind: "incompatible", Message: "Extra: removed"}},
 		report(t, r, "BASE=v0.2.0", "MODULES=. "+scripttest.LibDir))
 }
+
+// TestApidiffFailedReported checks that a module whose base does not build gets an
+// apidiff-failed record, that the report exits 0, and that the other modules are reported.
+func TestApidiffFailedReported(t *testing.T) {
+	t.Parallel()
+	r := setup(t, map[string]string{scripttest.LibDir + "/bad.go": "package lib\n\n// Bad does not build.\nfunc Bad() { undefinedFunc() }\n"})
+	removeFiles(t, r, scripttest.LibDir+"/bad.go")
+	r.WriteFiles(map[string]string{"added.go": "package panurus\n\n// Added is new.\nfunc Added() {}\n"})
+	r.Commit("feat: add Added, fix lib")
+
+	changes := report(t, r, "BASE=v0.1.0", "MODULES=. "+scripttest.LibDir)
+	require.Len(t, changes, 2)
+	assert.Equal(t, change{Module: root, Package: root, Kind: "compatible", Message: "Added: added"}, changes[0])
+	failed := changes[1]
+	assert.Equal(t, change{Module: lib, Package: lib, Kind: "apidiff-failed"}, change{Module: failed.Module, Package: failed.Package, Kind: failed.Kind})
+	assert.True(t, strings.HasPrefix(failed.Message, "apidiff failed on the base of the default pass:\n"), failed.Message)
+	assert.Contains(t, failed.Message, "undefinedFunc")
+
+	res := r.Run("api-report.sh", []string{"BASE=v0.1.0", "MODULES=. " + scripttest.LibDir, "GITHUB_ACTIONS="})
+	require.Equal(t, 0, res.Code, res.Stderr)
+	assert.Contains(t, res.Stdout, "## "+lib+"\n\n**apidiff failed**: apidiff failed on the base of the default pass:\n\n```text\n")
+	assert.NotContains(t, res.Stdout, "## "+lib+"\n\nNo API changes.")
+	assert.Contains(t, res.Stdout, "- Added: added\n")
+	assert.NotContains(t, res.Stderr, "::warning::")
+
+	res = r.Run("api-report.sh", []string{"BASE=v0.1.0", "MODULES=. " + scripttest.LibDir, "GITHUB_ACTIONS=true"})
+	require.Equal(t, 0, res.Code, res.Stderr)
+	assert.Contains(t, res.Stderr, "::warning::api-report.sh: apidiff failed for "+scripttest.LibDir+"; see the report\n")
+}
+
+// TestModuleRemovedReported checks the incompatible "module removed" record of a module that
+// leaves GO_MODULES, or that keeps its entry but loses its go.mod.
+func TestModuleRemovedReported(t *testing.T) {
+	t.Parallel()
+	removedRec := change{Module: lib, Package: lib, Kind: "incompatible", Message: "module removed"}
+
+	t.Run("left GO_MODULES", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t, nil)
+		r.WriteFiles(map[string]string{"Makefile": "GO_MODULES := . " + scripttest.ToolDir + "\n"})
+		r.Commit("chore: drop lib from GO_MODULES")
+
+		// Reported whatever MODULES selects.
+		assert.Equal(t, []change{removedRec}, report(t, r, "BASE=v0.1.0", "MODULES=."))
+		res := r.Run("api-report.sh", []string{"BASE=v0.1.0", "MODULES=."})
+		require.Equal(t, 0, res.Code, res.Stderr)
+		assert.Contains(t, res.Stdout, "## "+lib+"\n\n### Incompatible changes\n\n#### `"+lib+"`\n\n- module removed\n")
+	})
+
+	t.Run("no go.mod at HEAD", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t, nil)
+		removeFiles(t, r, scripttest.LibDir+"/go.mod")
+		r.Commit("chore: lib joins the root module")
+
+		assert.Equal(t, []change{removedRec}, report(t, r, "BASE=v0.1.0", "MODULES="+scripttest.LibDir))
+	})
+
+	t.Run("no go.mod at HEAD or BASE", func(t *testing.T) {
+		t.Parallel()
+		r := setup(t, nil)
+		r.WriteFiles(map[string]string{"Makefile": "GO_MODULES := . " + scripttest.LibDir + " " + scripttest.ToolDir + " nomod\n", "nomod/x.txt": "x\n"})
+		r.Commit("chore: add nomod")
+
+		res := r.Run("api-report.sh", []string{"BASE=v0.1.0", "MODULES=nomod"})
+		assert.Equal(t, 2, res.Code, res.Stderr)
+		assert.Contains(t, res.Stderr, "nomod: no go.mod with a module line at HEAD or at v0.1.0")
+	})
+}

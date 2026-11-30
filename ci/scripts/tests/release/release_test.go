@@ -159,6 +159,11 @@ func TestPhase0Refusals(t *testing.T) {
 			edit(t, r, "Makefile", "GO_MODULES := . lib cmd/tool", "GO_MODULES := . lib cmd/tool ../x")
 			commitPush(r, "chore: bad entry")
 		}, want: "invalid GO_MODULES entry '../x'"},
+		{name: "duplicate GO_MODULES entry", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			edit(t, r, "Makefile", "GO_MODULES := . lib cmd/tool", "GO_MODULES := . lib cmd/tool lib")
+			commitPush(r, "chore: duplicate entry")
+		}, want: "duplicate GO_MODULES entry 'lib' in the Makefile at HEAD"},
 		{name: "go line with two parts", setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
 			goLine := r.Cmd("", nil, "go", "mod", "edit", "-json")
@@ -768,6 +773,7 @@ func e2eResume(t *testing.T, r *scripttest.Repo, refs map[string]string) {
 	rerun("state: the tag set is on origin, no Release", "the proxy serves every module at "+rc1+" with the hashes of C",
 		"smoke test: go install", "release.sh: phase 4: gh workflow run release.yml failed")
 	assert.Contains(t, writeCall(t, r, "workflow", "run"), "release.yml\x00--ref\x00main\x00-f\x00version="+rc1)
+	// writeCall found one dispatch: a failed release.yml dispatch does not dispatch bom.yml.
 
 	// A pending run is active: Phase 4 watches it and reports its failure.
 	dispatches := len(r.GH.WriteCalls())
@@ -785,7 +791,8 @@ func e2eResume(t *testing.T, r *scripttest.Repo, refs map[string]string) {
 	extra = []string{shimPath(r, clockShim(t, r)), "DISPATCH_TIMEOUT=7"}
 	rerun("release.sh: phase 4: the dispatched release.yml run did not appear within 7 seconds")
 	extra = nil
-	assert.Len(t, r.GH.WriteCalls(), dispatches+1, "one dispatch")
+	assert.Len(t, r.GH.WriteCalls(), dispatches+2, "one release.yml and one bom.yml dispatch")
+	assert.Equal(t, "workflow\x00run\x00bom.yml\x00--ref\x00"+rc1, writeCall(t, r, "workflow", "run", "bom.yml"))
 
 	// The proxy serves other content for lib: vX is burned.
 	src := t.TempDir()
