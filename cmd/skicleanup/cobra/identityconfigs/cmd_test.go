@@ -11,6 +11,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/x509"
+	"database/sql"
 	"encoding/hex"
 	"encoding/pem"
 	"os"
@@ -22,7 +23,10 @@ import (
 	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
+	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -336,4 +340,32 @@ func TestCmd_OutputSymlinkReplaced(t *testing.T) {
 	content, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, "old\n", string(content), "symlink target untouched")
+}
+
+// The id_cfgs table name override in the config selects the table that is read.
+func TestCmd_TableNameOverride(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "data.db")
+	configPath := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte("driver: sqlite\ndataSource: "+path+"\ntableNames:\n  id_cfgs: custom_cfgs\n"), 0o600))
+
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	tables, err := sqlcommon.GetTableNamesWithConfig("", sqlcommon.StorageConfig{TableNames: map[string]string{"id_cfgs": "custom_cfgs"}})
+	require.NoError(t, err)
+	require.Contains(t, tables.IdentityConfigurations, "custom_cfgs")
+	store, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{})
+	require.NoError(t, err)
+	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.AddConfiguration(t.Context(), storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a"}))
+
+	stdout, _, err := execCmd(t, "--config", configPath)
+	require.NoError(t, err)
+	assert.Equal(t, "[alice][owner][/a]: []\n", stdout)
+
+	// Without the override the default table is read: it does not exist.
+	require.NoError(t, os.WriteFile(configPath, []byte("driver: sqlite\ndataSource: "+path+"\n"), 0o600))
+	_, _, err = execCmd(t, "--config", configPath)
+	require.Error(t, err)
 }

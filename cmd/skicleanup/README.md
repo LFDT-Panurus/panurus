@@ -106,6 +106,13 @@ skicleanup identity-configs --config <path-to-config.yaml> [--skis-only] [--outp
 | `--skis-only` | No | `false` | Print only the sorted, de-duplicated SKIs, one per line |
 | `--output` | No | — | Also write the output to this file (mode `0600`). The file is replaced atomically by a rename. A symlink at this path is replaced by a regular file; its target is not changed. `-` is rejected. |
 
+**Table name:** the table is `id_cfgs`. Rename it with `tableNames` in the configuration if the node uses a non-default name:
+
+```yaml
+tableNames:
+  id_cfgs: my_identity_configs
+```
+
 **Output format:** by default, one line per row, ordered by id, type, url, on stdout:
 
 ```
