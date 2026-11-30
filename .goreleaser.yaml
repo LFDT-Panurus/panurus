@@ -1,0 +1,70 @@
+# Release build for .github/workflows/release.yml.
+# See: docs/development/release-scripts.md#5-releaseyml
+version: 2
+
+project_name: panurus
+
+env:
+  - CGO_ENABLED=0
+
+# One build per main package of the cmd/* modules in GO_MODULES.
+# ldflags drop -X: the tools report the version that Go records in the binary.
+builds:
+  - id: tokengen
+    dir: cmd/tokengen
+    main: .
+    binary: tokengen
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+  - id: tokendiag
+    dir: cmd/tokendiag
+    main: .
+    binary: tokendiag
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+  - id: skicleanup
+    dir: cmd/skicleanup
+    main: .
+    binary: skicleanup
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+  - id: artifactgen
+    dir: cmd/artifactgen
+    main: .
+    binary: artifactgen
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+  - id: node
+    dir: cmd/node
+    main: .
+    binary: node
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+  - id: token_validation_service-server
+    dir: cmd/token_validation_service
+    main: ./server
+    binary: server
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+  - id: token_validation_service-client
+    dir: cmd/token_validation_service
+    main: ./client
+    binary: client
+    ldflags: ["-s -w"]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+archives:
+  - formats: [tar.gz]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true

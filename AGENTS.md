@@ -22,6 +22,13 @@
 - `make docker-images` - Prepare Docker images
 - `make testing-docker-images` - Prepare test Docker images
 
+### Release
+- `make release VERSION=vX.Y.Z DRY=1` - Dry-run the release ([docs/development/release-guide.md](docs/development/release-guide.md)). Agents run `make release` or `ci/scripts/release.sh` only with `DRY=1`.
+- `make api-report BASE=<ref>` - Report API changes per module.
+- `make release-preflight` - Check the release prerequisites (read-only).
+- `make changelog VERSION=vX.Y.Z DRY=1` - Print the release notes; without `DRY=1` it writes `docs/releases/vX.md`.
+- `make check-gomod` - Check local replaces and placeholder requires in `go.mod` files.
+
 ### Maintenance
 - `make clean` - Remove build artifacts
 - `make clean-all-containers` - Remove Docker containers

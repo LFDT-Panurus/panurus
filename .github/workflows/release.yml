@@ -1,0 +1,210 @@
+name: Release
+# release.sh (Phase 4) finds the runs of a version by this title; dry runs differ.
+run-name: release ${{ inputs.version }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+# Builds the release binaries and creates the draft GitHub Release of a version.
+# See: docs/development/release-scripts.md#5-releaseyml
+# Phase 4 of release.sh starts it: gh workflow run release.yml --ref main -f version=vX
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, for example v0.29.0 or v0.29.0-rc.1'
+        required: true
+        type: string
+      dry_run:
+        description: 'Run the build, but create no Release'
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+      GOFLAGS: -mod=readonly
+      GOPROXY: https://proxy.golang.org
+      GORELEASER_VERSION: v2.20.3
+      GORELEASER_SHA256: a36d5d7d07a5e538e052cef2a9f93f1cd4af493cf5a3712b9177c1ebe360f0e7
+    steps:
+      - name: Check the input
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::version '$VERSION' does not match vM.N.P or vM.N.P-rc.K without leading zeros"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::GITHUB_REF is '$GITHUB_REF', want refs/heads/main"
+            exit 1
+          fi
+
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that HEAD is the tag commit
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          head="$(git rev-parse HEAD)"
+          tag="$(git rev-parse "refs/tags/$VERSION^{commit}")"
+          if [ "$head" != "$tag" ]; then
+            echo "::error::HEAD is $head, but tag $VERSION points at $tag"
+            exit 1
+          fi
+
+      - name: Read the Go minor
+        id: go
+        run: |
+          set -euo pipefail
+          minor="$(sed -n 's/^go \([0-9][0-9]*\.[0-9][0-9]*\)\(\.[0-9][0-9]*\)\{0,1\}$/\1/p' go.mod)"
+          if [ -z "$minor" ]; then
+            echo "::error::no go directive in the root go.mod"
+            exit 1
+          fi
+          echo "version=${minor}.x" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          check-latest: true
+          cache: false
+
+      - name: Install goreleaser
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/release-bin"
+          dl="$RUNNER_TEMP/release-dl"
+          mkdir -p "$bin" "$dl"
+          curl -sSfL -o "$dl/goreleaser.tar.gz" \
+            "https://github.com/goreleaser/goreleaser/releases/download/${GORELEASER_VERSION}/goreleaser_Linux_x86_64.tar.gz"
+          echo "${GORELEASER_SHA256}  $dl/goreleaser.tar.gz" | sha256sum --check --strict
+          tar -xzf "$dl/goreleaser.tar.gz" -C "$bin" goreleaser
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Build with goreleaser
+        env:
+          GORELEASER_CURRENT_TAG: ${{ inputs.version }}
+        run: goreleaser release --clean --skip=publish,sign
+
+      - name: Upload dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: |
+            dist/*.tar.gz
+            dist/checksums.txt
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Check the input
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::version '$VERSION' does not match vM.N.P or vM.N.P-rc.K without leading zeros"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::GITHUB_REF is '$GITHUB_REF', want refs/heads/main"
+            exit 1
+          fi
+
+      - name: Check that no Release exists
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if out="$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName 2>&1)"; then
+            echo "::error::a Release for $VERSION already exists"
+            exit 1
+          fi
+          if [[ "$out" != *"release not found"* ]]; then
+            echo "::error::gh release view $VERSION failed: $out"
+            exit 1
+          fi
+
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download dist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Compute the Release flags
+        id: flags
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          if [ ! -f "docs/releases/$VERSION.md" ]; then
+            echo "::error::docs/releases/$VERSION.md is missing"
+            exit 1
+          fi
+          shopt -s nullglob
+          archives=(dist/*.tar.gz)
+          if [ "${#archives[@]}" -eq 0 ] || [ ! -f dist/checksums.txt ]; then
+            echo "::error::dist/ lacks archives or checksums.txt"
+            exit 1
+          fi
+          highest="$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)" || highest=""
+          final=false
+          latest=false
+          if [[ "$VERSION" != *-rc.* ]]; then
+            final=true
+            if [ "$VERSION" = "$highest" ]; then latest=true; fi
+          fi
+          echo "final=$final latest=$latest"
+          {
+            echo "final=$final"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create the draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINAL: ${{ steps.flags.outputs.final }}
+          LATEST: ${{ steps.flags.outputs.latest }}
+        run: |
+          set -euo pipefail
+          args=(release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft --verify-tag
+            --notes-file "docs/releases/$VERSION.md")
+          if [ "$FINAL" != "true" ]; then args+=(--prerelease); fi
+          if [ "$LATEST" = "true" ]; then args+=(--latest); else args+=(--latest=false); fi
+          args+=(dist/*.tar.gz dist/checksums.txt)
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "dry run: gh ${args[*]}"
+            exit 0
+          fi
+          gh "${args[@]}"
