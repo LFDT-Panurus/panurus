@@ -116,6 +116,8 @@ make check-gomod [DRY=1]
 make release-preflight
 ```
 
+Through `make`, any script failure exits 2, and `make` prints `make: *** [<target>] Error 1`. Run the script directly to get its own exit code.
+
 `release-preflight` runs `ci/scripts/release-preflight.sh`. It checks [Before you start](release-guide.md#1-before-you-start) and prints `OK`, `NOT OK` with the fix, or `CHECK` for an item it cannot verify. It is read-only. It exits 1 when an item is NOT OK. It checks that the rulesets are active by name, not their rules.
 
 ## 3. api-report.sh

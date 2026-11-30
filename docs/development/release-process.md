@@ -193,7 +193,7 @@ A backport copies a fix from `main` to a release branch. Backporters do it by ha
 
 **Not backported:** features and incompatible API changes. They wait for the next minor.
 
-An older line takes security fixes only ([Support window and end of life](#66-support-window-and-end-of-life)).
+An older line usually takes security fixes only. Maintainers may backport another fix to it as an exception ([Support window and end of life](#66-support-window-and-end-of-life)).
 
 ### 5.2 Rules
 
@@ -276,6 +276,8 @@ A patch release is the same run with `VERSION=vM.N.P`. It adds these rules:
 - Raise the `go` directive or bump a dependency minor only for a security or FSC fix, and say why in the notes.
 - Get FSC fixes through FSC's backport [workflow](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/dev/workflow.md), then bump with a `[release-M.N] chore(deps): …` PR ([Rules](#52-rules)).
 - A patch on an older line is never marked latest.
+
+A burned `vM.N.0` is replaced by `vM.N.1` with the same content. The patch rules do not apply to that `vM.N.1`. Its `PREV` is the `PREV` of the burned `vM.N.0`.
 
 ### 6.5 Security releases
 
