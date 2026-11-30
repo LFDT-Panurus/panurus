@@ -158,6 +158,7 @@ nav:
       - Release Scripts and Workflows: development/release-scripts.md
       - Release Examples:
           - "v0.29.0 Without an RC": development/release-examples/v0.29.0.md
+          - "v0.30.0 Through rc.1": development/release-examples/v0.30.0-rc.1.md
           - "v1.0.0 Without an RC": development/release-examples/v1.0.0.md
       - Versioning towards v1.0: development/v1-roadmap.md
       - Dependency License Dispositions: development/license-dispositions.md

@@ -12,6 +12,11 @@ This page is the contract of the scripts and workflows that run a Panurus releas
     - [1.5 Release commits](#15-release-commits)
     - [1.6 Resuming](#16-resuming)
 - [2. Make targets](#2-make-targets)
+    - [2.1 release-status.sh](#21-release-statussh)
+    - [2.2 backport-status.sh](#22-backport-statussh)
+    - [2.3 release-revert.sh](#23-release-revertsh)
+    - [2.4 release-preflight.sh](#24-release-preflightsh)
+    - [2.5 Exit codes](#25-exit-codes)
 - [3. api-report.sh](#3-api-reportsh)
     - [3.1 Behaviour](#31-behaviour)
     - [3.2 Filters and blind spots](#32-filters-and-blind-spots)
@@ -20,6 +25,7 @@ This page is the contract of the scripts and workflows that run a Panurus releas
 - [5. release.yml](#5-releaseyml)
 - [6. check-gomod.sh](#6-check-gomodsh)
 - [7. Script tests](#7-script-tests)
+- [8. The shared lib](#8-the-shared-lib)
 
 ## 1. release.sh
 
@@ -29,8 +35,9 @@ This page is the contract of the scripts and workflows that run a Panurus releas
 
 - `VERSION` (required) matches `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$`. An RC must be `vM.N.0-rc.K`.
 - `DRY=1` writes nothing to origin and creates no tag, PR or dispatch. It fetches from origin. From a fresh start it runs Phases 0 and 1 and prints the diff of each commit. Otherwise it prints the next action.
+- `POLL_INTERVAL` (default 30), `POLL_TIMEOUT` (default 2100) and `DISPATCH_TIMEOUT` (default 120) are in seconds. They set the interval and the limit of the Phase 3 proxy poll, and the wait for the dispatched `release.yml` run to appear. A value that is not a positive integer is a usage error.
 - `YES`, `RELEASE_PROXY` and `RELEASE_SUMDB` are test-only.
-- It exits 0 on success or at a planned stop, 1 on a failed check or a declined prompt, 2 on a usage error, and 130 on a signal. Each error line starts with `release.sh: phase <n>:`.
+- Each error line of `release.sh` starts with `release.sh: phase <n>:`. The stderr of a failing `git` or `gh` call is printed as it is, before that line. [Exit codes](#25-exit-codes) gives the exit codes.
 - Panurus modules resolve from a throwaway local clone in the steps that need unpublished versions. Nothing touches the user's git config or module cache.
 
 ### 1.2 Prompts
@@ -49,8 +56,8 @@ Any answer but `y` or `yes` stops it with exit 1.
 | Phase | Invariants |
 |---|---|
 | 0 | The [Phase 0 checks](#14-phase-0-checks) pass, in order. |
-| 1 | In a temporary worktree, it builds N (the notes), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. |
-| 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`. It exits. |
+| 1 | In a temporary worktree, it builds D (the docs commit), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. |
+| 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`. The PR body has one line `D: <sha>`, `L: <sha>` (if present), `C: <sha>` and `R: <sha>` per commit. It exits. |
 | 3 | The merged trees of C and R equal the reviewed trees. No tag of the tag set exists. It pushes the tag set atomically. The proxy hashes equal a clone of C. Every tool installs with `go install`. |
 | 4 | It dispatches `release.yml` from `main`, watches the run and prints the draft Release URL. |
 
@@ -62,28 +69,29 @@ Every run:
 - origin is `LFDT-Panurus/panurus`;
 - `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset;
 - `origin/release-M.N` exists;
-- `GOTOOLCHAIN` is pinned to the `go` line of the root `go.mod`.
+- `GOTOOLCHAIN` is pinned to the `go` line of the root `go.mod`, which needs three parts, such as `1.27.3`.
 
 Fresh start only:
 
 - the checkout is on `release-M.N`;
 - the tree is clean, except an uncommitted `docs/releases/vX.md`;
 - HEAD equals `origin/release-M.N`;
-- every `go.mod` is in `GO_MODULES` (except `tools/go.mod` and `cmd/profiler/go.mod`), with the right `module` line;
+- every `go.mod` is in `GO_MODULES`, except the unreleased modules ([The shared lib](#8-the-shared-lib)), and declares its module path; from major 2 the path ends in `/vM`;
 - `VERSION` is the next version of the line;
-- after an RC, no Go change since that RC (`tools/` excluded);
+- after an RC, no Go change since that RC, outside the unreleased modules;
 - no open release PR for another version;
 - no `export-ignore` or `export-subst` in `.gitattributes`;
+- the `version:` of `.goreleaser.yaml` equals `GORELEASER_CONFIG_VERSION` of `release.yml` on `origin/main`;
 - the milestone `vM.N.P` (an RC uses `vM.N.0`) is open;
 - last, `docs/releases/vX.md` exists.
 
 ### 1.5 Release commits
 
-The subjects are exact. `release.sh` and `changelog.sh` find the commits by them.
+The subjects are exact. `release.sh`, `release-revert.sh` and `changelog.sh` find the commits by them.
 
 | Commit | Subject |
 |---|---|
-| N | `docs(release): vX notes` |
+| D | `docs(release): vX notes` |
 | L | `chore(release): vX: bump library requires` |
 | C | `chore(release): vX` |
 | R | `chore(release): vX: restore replaces` |
@@ -114,48 +122,118 @@ make changelog  VERSION=vX [PREV=…] [DRY=1]
 make release    VERSION=vX [DRY=1]
 make check-gomod [DRY=1]
 make release-preflight
+make release-status VERSION=vX
+make backport-status LINE=M.N
+make release-revert VERSION=vX [DRY=1]
 ```
 
-Through `make`, any script failure exits 2, and `make` prints `make: *** [<target>] Error 1`. Run the script directly to get its own exit code.
+Each target runs the script of the same name in `ci/scripts/`. `release-preflight`, `release-status` and `backport-status` are read-only.
 
-`release-preflight` runs `ci/scripts/release-preflight.sh`. It checks [Before you start](release-guide.md#1-before-you-start) and prints `OK`, `NOT OK` with the fix, or `CHECK` for an item it cannot verify. It is read-only. It exits 1 when an item is NOT OK. It checks that the rulesets are active by name, not their rules.
+### 2.1 release-status.sh
+
+`make release-status VERSION=vX` runs `ci/scripts/release-status.sh`. It reports where the release of `vX` is, and the next action. It needs no checkout of `release-M.N`, accepts a dirty tree and builds nothing.
+
+- It prints one line per item: `OK`, `NOT OK` with the fix, `INFO` for a fact, or `ERROR` for a failed query. The items are:
+    - the line: origin, `origin/release-M.N`, its `go` line (three parts), and the next versions;
+    - "Checks on main": the latest `nightly-fuzz.yml` and `codeql-analysis.yml` runs on `main`, `OK` on success, `NOT OK` on another conclusion, `INFO` when no run exists or it still runs;
+    - the release PR and its checks;
+    - each tag of the tag set, local and on origin;
+    - the proxy hashes;
+    - the GitHub Release: the pre-release flag and `checksums.txt`;
+    - the latest `release.yml` run;
+    - for the next step: the next version, no open release PR for another version, the milestone, the checkout and the notes.
+- It ends with `STATE`, a row of [Resuming](#16-resuming), and `NEXT`, the next command.
+- It queries the proxy only when origin has the whole tag set, and compares the hashes with a clone of the tagged commit. It does not check the asset hashes or the latest flag.
+- It changes nothing on origin or GitHub, and no local branch, tag or file. It fetches `release-M.N` into `origin/release-M.N`, and the tag and PR refs into `FETCH_HEAD`.
+- It repeats the state detection of `release.sh`. `TestDocStates` in `ci/scripts/tests/status` checks that each state it prints is a row of [Resuming](#16-resuming), and that each row has a test case.
+
+### 2.2 backport-status.sh
+
+`make backport-status LINE=M.N` runs `ci/scripts/backport-status.sh`. `LINE` matches `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`.
+
+- It reads the merged `main` PRs with the label `backport/release-M.N`, and the open PRs into `release-M.N`.
+- A labelled PR is backported when a `(cherry picked from commit <sha>)` line on `origin/release-M.N` names its squash commit, or when that commit is an ancestor of the branch, because the PR merged before the cut.
+- It prints `OK` for a backported PR. It prints `NOT OK` for a PR that is not backported, a PR with no squash commit, and each open PR into `release-M.N`. It prints `ERROR` for a failed query.
+- When origin has no `release-M.N`, it prints `NOT OK  origin has no release-M.N` and stops.
+- It changes nothing on origin or GitHub, and no local branch, tag or file. It fetches `release-M.N` into `origin/release-M.N`.
+
+### 2.3 release-revert.sh
+
+`make release-revert VERSION=vX [DRY=1]` runs `ci/scripts/release-revert.sh`. It prepares the revert PR of a merged release PR ([If something fails](release-guide.md#7-if-something-fails)). It never pushes.
+
+- It finds D, L (if present), C and R of `vX` on `origin/release-M.N` by the subjects of [Release commits](#15-release-commits). For each, it takes the newest commit that no later commit reverts, and checks the order D, L, C, R.
+- It creates the local branch `revert-vX` from `origin/release-M.N` and runs `git revert -s --no-edit` on R, C, L and D, in that order.
+- It prints the next commands: `git push -u origin revert-vX`, and `gh pr create` with the title `[release-M.N] revert: chore(release): vX`, the label `release`, the milestone and the project `Panurus`.
+- `DRY=1` runs the same checks, prints the commits and changes nothing.
+- It refuses when origin is not `LFDT-Panurus/panurus`, the working tree is not clean, `revert-vX` exists, origin has no `release-M.N`, origin has a tag of `vX`, or D, C or R is missing or already reverted. A tagged version is never reverted: release a next version.
+- On a conflict, it stops and prints how to continue or abort the revert.
+
+### 2.4 release-preflight.sh
+
+`make release-preflight` runs `ci/scripts/release-preflight.sh`. It checks [Before you start](release-guide.md#1-before-you-start) and [One-time setup](release-process.md#124-one-time-setup), and prints `OK`, `NOT OK` with the fix, or `CHECK` for an item it cannot verify. It is read-only.
+
+- It checks that the four release rulesets are active by name, not their rules.
+- It checks the rules that apply to `main` (squash only, `tests-ok` and `apidiff` required), the branch policy of the `release` environment, and the role of each Active Maintainer in `MAINTAINERS.md`.
+- It checks the labels `release` and `breaking-change`, and `backport/release-M.N` for each `release-M.N` branch on origin.
+- It checks that the release tooling, the lib included, and `tests.yml` are on `origin/main`. The `tests.yml` check is a text match. It reads `origin/main` as fetched; run `git fetch origin` first.
+- 2FA is a CHECK item unless the caller is an organization owner.
+
+### 2.5 Exit codes
+
+The script tests check these codes. Run a script directly to get its code: through `make`, a failing script makes `make` exit 2.
+
+| Script | 0 | 1 | 2 |
+|---|---|---|---|
+| `release.sh` | success or a planned stop | a failed check or a declined prompt | a usage error |
+| `changelog.sh` | success | a failed check | a usage error |
+| `api-report.sh` | success | | a tool or input error |
+| `check-gomod.sh` | no problem | a problem, one `file:line` each | a usage or tool error |
+| `release-preflight.sh` | no item is NOT OK | an item is NOT OK | a usage error |
+| `release-status.sh` | the report is complete | a query failed (`STATE unknown`) | a usage error |
+| `backport-status.sh` | every labelled PR is backported, and no PR into the line is open | an item is NOT OK, or a query failed | a usage error |
+| `release-revert.sh` | success | a refusal or a failed command | a usage error |
+
+`release.sh` exits 130 on a signal.
 
 ## 3. api-report.sh
 
 ### 3.1 Behaviour
 
 - It compares `git archive` copies of `BASE` and `HEAD`, so uncommitted changes take no part.
-- On `release-M.N`, `BASE` defaults to `PREV` ([Version numbers](release-process.md#32-version-numbers)). Elsewhere `BASE` is required.
-- It runs two passes on `GOOS=linux`: the default one with `CGO_ENABLED=0`, and one with `-tags=pkcs11`. `TAGS` adds tags to both.
+- On `release-M.N`, `BASE` defaults to `PREV` ([Version numbers](release-process.md#32-version-numbers)): the latest final tag of the line, else the highest final root tag below `vM.N.0`. Elsewhere `BASE` is required.
+- It runs one pass per entry of `RELEASE_API_PASSES` ([The shared lib](#8-the-shared-lib)), on `GOOS=linux`. Today these are the default pass with `CGO_ENABLED=0`, and `-tags=pkcs11` with `CGO_ENABLED=1`. `TAGS` adds tags to every pass.
 - `FORMAT=json` emits `[{module, package, kind, message, filtered}]`.
-- It exits 0, or 2 on a tool or input error.
 
 ### 3.2 Filters and blind spots
 
 | Problem | Handling |
 |---|---|
-| Mocks, fakes, `testutils` and `integration` `Test*` helpers | The script filters them and collapses them in a `<details>` block. |
+| Mocks, fakes, `testutils`, and the `Test*` helpers of the modules in `RELEASE_REPORT_ONLY_MODULES` | The script filters them and collapses them in a `<details>` block. |
 | A module path rename shows no changes | The script prints **MODULE PATH CHANGED**. |
 | A false positive on a release branch | The `breaking-change` label ([Gates](release-process.md#92-gates)). |
 | Tightened generic constraints are not reported | Review them by hand. |
 
 ### 3.3 The apidiff PR job
 
-`apidiff.yml` runs on PRs into `main` and `release-*`, label changes included. It implements [Gates](release-process.md#92-gates).
+`apidiff.yml` runs on PRs into `main` and `release-*`, label changes included. It implements [Gates](release-process.md#92-gates). It sources the lib from `$GITHUB_WORKSPACE`.
 
 - A changed module is a `GO_MODULES` directory with a changed file since the merge-base. A file belongs to the deepest such directory.
 - The job writes the report to the job summary.
 - **Into `main`:** it never fails.
-- **Into `release-*`:** it fails on any incompatible change outside `integration`, against the latest tag of the line, or the cut commit before the first tag, while the PR lacks `breaking-change`.
+- **Into `release-*`:** it fails on any incompatible change against the latest tag of the line, or the cut commit before the first tag, while the PR lacks `breaking-change`. The modules of `RELEASE_REPORT_ONLY_MODULES`, with or without a `/vM` suffix, do not block.
 
 ## 4. changelog.sh
 
-`ci/scripts/changelog.sh` takes `VERSION` (required), `PREV` and `DRY`. `PREV` defaults as in [Version numbers](release-process.md#32-version-numbers).
+`ci/scripts/changelog.sh` takes `VERSION` (required), `PREV` and `DRY`.
 
+- `PREV` defaults as in [Version numbers](release-process.md#32-version-numbers): for `vM.N.P` with `P > 0`, the latest final tag of the line reachable from HEAD; otherwise the highest final root tag below `vM.N.0`.
+- When it picks `PREV` itself and `PREV` has no published GitHub Release, it prints `changelog.sh: WARNING: PREV vY has no published GitHub Release; if vY is burned, set PREV to the last published version`. An explicit `PREV` skips this check.
 - It writes one file, `docs/releases/vX.md`. `DRY=1` prints it instead.
 - It refuses to overwrite that file. Delete it to regenerate.
 - HEAD must equal `origin/release-M.N`.
 - It maps each commit since `PREV` to its PR and skips the release commits and their reverts.
+
+The `SECTIONS` table at the top of `changelog.sh` maps PR titles to sections, in output order. Today it holds:
 
 | Section | PRs |
 |---|---|
@@ -199,15 +277,45 @@ It guarantees:
 - `version` matches the `VERSION` expression;
 - `GITHUB_REF` is `refs/heads/main`;
 - the checked-out commit is the commit of the tag `vX`;
+- the `version:` of the tag's `.goreleaser.yaml` equals `GORELEASER_CONFIG_VERSION`; otherwise the step "Check the goreleaser config version" fails before the build;
 - it creates a draft only;
 - outside a dry run, it refuses when a Release for `vX` exists.
 
-The `build` job has `contents: read`. The `publish` job has `contents: write` and the environment `release`.
+The step "Compute the Release flags" sets the flags: an RC is a pre-release; a final version is latest only when it is the highest final root tag. The `build` job has `contents: read`. The `publish` job has `contents: write` and the environment `release`.
+
+The goreleaser pin is the top-level `env` of `release.yml`: `GORELEASER_VERSION`, `GORELEASER_SHA256` (of `goreleaser_Linux_x86_64.tar.gz`) and `GORELEASER_CONFIG_VERSION`. No job overrides them. The comment above the block gives the bump procedure. A new goreleaser major needs the `.goreleaser.yaml` change on every supported line first ([How a change reaches a line](release-process.md#133-how-a-change-reaches-a-line)).
 
 ## 6. check-gomod.sh
 
-`make check-gomod` checks that each `GO_MODULES` module has a local `replace` for every Panurus module it requires, that no Panurus require is `v0.0.0` or `v0.0.0-*`, and that no `go.mod` has a `toolchain` line.
+`make check-gomod` checks that each `GO_MODULES` module has a local `replace` for every Panurus module it requires, that no Panurus require is `v0.0.0` or `v0.0.0-*`, and that no `go.mod` in the repository has a `toolchain` line.
 
 ## 7. Script tests
 
-Go tests under `ci/scripts/tests/` run the scripts against a synthetic origin, with a fake `gh` and a `file://` proxy. Each Phase 0 refusal has a case. One case runs Phases 0 to 4 and checks the `cmd/*/go.sum` hashes against origin; it runs only with `RELEASE_E2E=1`. `TestCheckGomod` in `ci/scripts/tests/apireport` covers `check-gomod`.
+Go tests under `ci/scripts/tests/` run the scripts against a synthetic origin, with a fake `gh` and a `file://` proxy. Run them with `go test ./ci/scripts/... -timeout 30m`.
+
+- Each Phase 0 refusal has a case.
+- One case runs Phases 0 to 4 and checks the `cmd/*/go.sum` hashes against origin. It runs only with `RELEASE_E2E=1`.
+- `TestCheckGomod` in `ci/scripts/tests/apireport` covers `check-gomod`.
+- `ci/scripts/tests/status` runs `release-status.sh` in each state of [Resuming](#16-resuming), with an HTTP proxy that counts its requests.
+- `ci/scripts/tests/backport` and `ci/scripts/tests/revert` cover `backport-status.sh` and `release-revert.sh`.
+- `ci/scripts/tests/packaging` checks `.goreleaser.yaml` and `release.yml`. The builds must equal the main packages of the `cmd/*` modules in `GO_MODULES`, and no two builds share an id or a binary name. It also checks the goreleaser pin and the Release flags.
+- A subtest name must not contain a comma: the proxy URL sits under `t.TempDir()`, and `GOPROXY` splits on commas.
+
+## 8. The shared lib
+
+Every release script, and the gate of `apidiff.yml`, sources `ci/scripts/lib/release-common.sh`. Sourcing it only defines variables and functions. It is the one source of truth for:
+
+- the repository: `RELEASE_REPO`, `RELEASE_ROOT` and `RELEASE_ORIGIN_RE`;
+- the version and subject expressions: `RELEASE_VERSION_RE`, `RELEASE_FINAL_RE`, `RELEASE_V_RE` and `RELEASE_SUBJECT_RE`;
+- the modules: `RELEASE_UNRELEASED_MODULES` (outside `GO_MODULES`, never released), `RELEASE_REPORT_ONLY_MODULES` (in `GO_MODULES`, report-only in the API gates) and `RELEASE_API_PASSES` (the passes of `api-report.sh`, as `<build tags>:<CGO_ENABLED>`);
+- the GitHub names: `RELEASE_LABEL`, `RELEASE_BREAKING_LABEL`, `RELEASE_BACKPORT_LABEL_PREFIX`, `RELEASE_PROJECT`, `RELEASE_CHANNEL`, `RELEASE_ENVIRONMENT`, `RELEASE_RULESETS`, `RELEASE_FUZZ_WORKFLOW` and `RELEASE_CODEQL_WORKFLOW`.
+
+Its functions:
+
+- `release_parse_go_modules` reads `GO_MODULES` from the `Makefile`. It joins lines that end in a backslash, drops comments, and applies one `GO_MODULES :=` line and any `GO_MODULES +=` lines. It refuses no `:=` line, two `:=` lines, an empty list and an invalid entry.
+- `release_modpath` gives the module path of an entry; from major 2 it ends in `/vM`.
+- `release_is_unreleased`, `release_is_tool` (a `cmd/*` entry) and `release_is_library` classify an entry.
+- `release_current_commit` finds the current release commit with a subject, as [Release commits](#15-release-commits) defines it.
+- `release_prev` computes `PREV`.
+
+`release.yml` has copies of the version expression. `TestReleaseWorkflowVersionRegex` checks that they agree with the lib.
