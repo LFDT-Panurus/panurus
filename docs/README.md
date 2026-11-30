@@ -42,7 +42,11 @@ If you are developing *using* Panurus or contributing *to* Panurus, check out th
 *   [Idiomatic Go](development/idiomatic.md)
 *   [Dependency License Dispositions](development/license-dispositions.md)
 *   [Testing](development/testing.md)
+*   [Releasing a Version: Step by Step](development/release-guide.md)
 *   [Release Process](development/release-process.md)
+*   [Release Scripts and Workflows](development/release-scripts.md)
+*   Release examples: [v0.29.0 without an RC](development/release-examples/v0.29.0.md) and [v1.0.0 without an RC](development/release-examples/v1.0.0.md)
+*   [Versioning towards v1.0](development/v1-roadmap.md)
 *   [Monitoring](development/monitoring.md), the [Metrics Reference](development/metrics.md) and the
     [Grafana dashboards](monitoring/grafana/README.md)
 *   [Test & Benchmark Profiler](../cmd/profiler/README.md)

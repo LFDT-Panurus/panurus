@@ -38,6 +38,10 @@ The security team accepts the following responsibilities:
 8. Disclose publicly **within 48 hours after the release**, via a GitHub Security Advisory.
 9. Credit the reporter in the advisory, unless they ask to remain anonymous.
 
+## Supported versions
+
+Panurus supports the newest release line (the highest `vM.N.x`); maintainers may also patch an older line, for example for a security fix.
+
 ## Discussion Forums
 
 Vulnerability discussion happens in the private GitHub Security Advisory opened for the report.
