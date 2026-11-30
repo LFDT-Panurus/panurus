@@ -212,7 +212,7 @@ func TestModulePathChanged(t *testing.T) {
 	edit := filepath.Join(r.Dir, scripttest.LibDir, "go.mod")
 	data, err := os.ReadFile(edit)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(edit, []byte(strings.Replace(string(data), "module "+lib+"\n", "module "+lib+"2\n", 1)), 0o600))
+	require.NoError(t, os.WriteFile(edit, []byte(strings.Replace(string(data), "module "+lib+"\n", "module "+lib+"2\n", 1)), 0o600)) //nolint:gosec // edit is a file under the test temp dir
 	r.Commit("refactor: rename lib")
 
 	changes := report(t, r, "BASE=v0.1.0", "MODULES="+scripttest.LibDir)
