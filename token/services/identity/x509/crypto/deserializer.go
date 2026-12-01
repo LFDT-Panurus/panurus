@@ -8,6 +8,7 @@ package crypto
 
 import (
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -19,12 +20,14 @@ func DeserializeVerifier(id driver.Identity) (driver.Verifier, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed parsing received public key")
 	}
-	publicKey, ok := genericPublicKey.(*ecdsa.PublicKey)
-	if !ok {
-		return nil, errors.New("expected *ecdsa.PublicKey")
+	switch publicKey := genericPublicKey.(type) {
+	case *ecdsa.PublicKey:
+		return NewECDSAVerifier(publicKey), nil
+	case *mldsa.PublicKey:
+		return NewMLDSAVerifier(publicKey), nil
+	default:
+		return nil, errors.Errorf("expected *ecdsa.PublicKey or *mldsa.PublicKey, got [%T]", genericPublicKey)
 	}
-
-	return NewECDSAVerifier(publicKey), nil
 }
 
 func Info(raw []byte) (string, error) {

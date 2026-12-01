@@ -69,6 +69,22 @@ func (ks *KVSStore) GetKey(ski []byte) (bccsp.Key, error) {
 		}
 
 		return publicKey, nil
+	case "mldsaPrivateKey":
+		privateKey := &mldsaPrivateKey{}
+		err = privateKey.unmarshall(value.Raw)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "could not unmarshall ML-DSA private key")
+		}
+
+		return privateKey, nil
+	case "mldsaPublicKey":
+		publicKey := &mldsaPublicKey{}
+		err = publicKey.unmarshall(value.Raw)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "could not unmarshall ML-DSA public key")
+		}
+
+		return publicKey, nil
 	default:
 		return nil, errors.Errorf("key not found for [%s]", id)
 	}
@@ -95,6 +111,16 @@ func (ks *KVSStore) StoreKey(k bccsp.Key) error {
 		id = hex.EncodeToString(pk.SKI())
 	case *ecdsaPublicKey:
 		value.KeyType = "ecdsaPublicKey"
+		id = hex.EncodeToString(k.SKI())
+	case *mldsaPrivateKey:
+		value.KeyType = "mldsaPrivateKey"
+		pk, err := k.PublicKey()
+		if err != nil {
+			return errors.Errorf("could not get public version for key [%s]", k.SKI())
+		}
+		id = hex.EncodeToString(pk.SKI())
+	case *mldsaPublicKey:
+		value.KeyType = "mldsaPublicKey"
 		id = hex.EncodeToString(k.SKI())
 	default:
 		return errors.Errorf("unknown type [%T] for the supplied key", key)

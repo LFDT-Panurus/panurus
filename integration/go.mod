@@ -13,7 +13,7 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/hyperledger-labs/fabric-smart-client v0.29.2
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.29.2
-	github.com/hyperledger/fabric-lib-go v1.1.5
+	github.com/hyperledger/fabric-lib-go v1.1.6
 	github.com/moby/moby/api v1.56.1
 	github.com/moby/moby/client v0.6.2
 	github.com/onsi/ginkgo/v2 v2.34.0

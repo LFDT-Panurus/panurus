@@ -8,6 +8,7 @@ package crypto
 
 import (
 	"crypto"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
@@ -34,18 +35,31 @@ func (f *verifyingIdentity) Serialize() ([]byte, error) {
 	return pemBytes, nil
 }
 
-func (f *verifyingIdentity) Verify(message, sigma []byte) error {
+// signedData returns the bytes that the signature scheme of the certificate key signs:
+// the message itself for ML-DSA (pure mode), its digest otherwise.
+func (f *verifyingIdentity) signedData(msg []byte) ([]byte, error) {
+	if _, ok := f.cert.PublicKey.(*mldsa.PublicKey); ok {
+		return msg, nil
+	}
 	hashOpt, err := getHashOpt(f.SignatureHashFamily)
 	if err != nil {
-		return errors.WithMessagef(err, "failed getting hash function options")
+		return nil, errors.WithMessagef(err, "failed getting hash function options")
 	}
-
-	digest, err := f.bccsp.Hash(message, hashOpt)
+	digest, err := f.bccsp.Hash(msg, hashOpt)
 	if err != nil {
-		return errors.WithMessagef(err, "failed computing digest")
+		return nil, errors.WithMessagef(err, "failed computing digest")
 	}
 
-	valid, err := f.bccsp.Verify(f.pk, sigma, digest, nil)
+	return digest, nil
+}
+
+func (f *verifyingIdentity) Verify(message, sigma []byte) error {
+	toVerify, err := f.signedData(message)
+	if err != nil {
+		return err
+	}
+
+	valid, err := f.bccsp.Verify(f.pk, sigma, toVerify, nil)
 	if err != nil {
 		return errors.WithMessagef(err, "could not determine the validity of the signature")
 	} else if !valid {
@@ -61,19 +75,12 @@ type fullIdentity struct {
 }
 
 func (f *fullIdentity) Sign(msg []byte) ([]byte, error) {
-	// Compute Hash
-	hashOpt, err := getHashOpt(f.SignatureHashFamily)
+	toSign, err := f.signedData(msg)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed getting hash function options")
+		return nil, err
 	}
 
-	digest, err := f.bccsp.Hash(msg, hashOpt)
-	if err != nil {
-		return nil, errors.WithMessagef(err, "failed computing digest")
-	}
-
-	// Sign
-	return f.signer.Sign(rand.Reader, digest, nil)
+	return f.signer.Sign(rand.Reader, toSign, nil)
 }
 
 func (f *fullIdentity) Serialize() ([]byte, error) {
@@ -87,17 +94,12 @@ func (f *fullIdentity) Serialize() ([]byte, error) {
 }
 
 func (f *fullIdentity) Verify(message, sigma []byte) error {
-	hashOpt, err := getHashOpt(f.SignatureHashFamily)
+	toVerify, err := f.signedData(message)
 	if err != nil {
-		return errors.WithMessagef(err, "failed getting hash function options")
+		return err
 	}
 
-	digest, err := f.bccsp.Hash(message, hashOpt)
-	if err != nil {
-		return errors.WithMessagef(err, "failed computing digest")
-	}
-
-	valid, err := f.bccsp.Verify(f.pk, sigma, digest, nil)
+	valid, err := f.bccsp.Verify(f.pk, sigma, toVerify, nil)
 	if err != nil {
 		return errors.WithMessagef(err, "could not determine the validity of the signature")
 	} else if !valid {
@@ -138,9 +140,13 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 		if pemKey == nil {
 			return nil, errors.Errorf("%s: wrong PEM encoding", sidInfo.PrivateSigner.KeyIdentifier)
 		}
-		_, err = f.bccsp.KeyImport(pemKey.Bytes, &bccsp.ECDSAPrivateKeyImportOpts{})
+		var importOpts bccsp.KeyImportOpts = &bccsp.ECDSAPrivateKeyImportOpts{}
+		if _, ok := cryptoPK.(*mldsa.PublicKey); ok {
+			importOpts = &bccsp.MLDSAPrivateKeyImportOpts{}
+		}
+		_, err = f.bccsp.KeyImport(pemKey.Bytes, importOpts)
 		if err != nil {
-			return nil, errors.WithMessagef(err, "failed to import EC private key")
+			return nil, errors.WithMessagef(err, "failed to import private key")
 		}
 	}
 

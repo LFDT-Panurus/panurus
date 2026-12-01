@@ -9,6 +9,7 @@ package crypto
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
@@ -94,13 +95,13 @@ func (o *OwnerCAs) VerifyOwner(cert *x509.Certificate) error {
 }
 
 // ParseOwnerCertificate parses an x509 owner certificate strictly:
-// exactly one PEM CERTIFICATE block with no headers and no bytes around it, and an ECDSA public key.
+// exactly one PEM CERTIFICATE block with no headers and no bytes around it, and an ECDSA or ML-DSA public key.
 func ParseOwnerCertificate(raw []byte) (*x509.Certificate, error) {
 	c, err := parseStrictPEMCertificate(raw)
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := c.PublicKey.(*ecdsa.PublicKey); !ok {
+	if !IsSupportedPublicKey(c.PublicKey) {
 		return nil, errors.Errorf("unsupported x509 owner public key type [%T]", c.PublicKey)
 	}
 
@@ -239,4 +240,14 @@ func isIssuedBy(cert, parent *x509.Certificate, caBelow int) bool {
 	}
 
 	return cert.CheckSignatureFrom(parent) == nil
+}
+
+// IsSupportedPublicKey returns true if pub is an ECDSA or an ML-DSA public key.
+func IsSupportedPublicKey(pub any) bool {
+	switch pub.(type) {
+	case *ecdsa.PublicKey, *mldsa.PublicKey:
+		return true
+	default:
+		return false
+	}
 }

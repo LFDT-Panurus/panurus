@@ -8,6 +8,7 @@ package crypto
 
 import (
 	"bytes"
+	"crypto/mldsa"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -23,7 +24,12 @@ func FuzzOwnerCertificatesNoPanic(f *testing.F) {
 	cas, err := NewOwnerCAs([][]byte{root.PEM}, [][]byte{intermediate.PEM})
 	require.NoError(f, err)
 
+	pqRoot := NewTestMLDSACertificate(f, mldsa.MLDSA65(), NewTestCATemplate("pq-root"), nil)
+	pqLeaf := NewTestMLDSACertificate(f, mldsa.MLDSA44(), NewTestLeafTemplate("pq"), pqRoot)
+
 	f.Add(root.PEM, intermediate.PEM, leaf.PEM)
+	f.Add(pqRoot.PEM, intermediate.PEM, pqLeaf.PEM)
+	f.Add(root.PEM, pqRoot.PEM, pqLeaf.PEM[:len(pqLeaf.PEM)/2])
 	f.Add(root.PEM, intermediate.PEM, forged.PEM)
 	f.Add([]byte{}, []byte{}, []byte{})
 	f.Add(root.PEM[:len(root.PEM)/2], intermediate.PEM[:10], leaf.PEM[:len(leaf.PEM)-5])
@@ -44,6 +50,29 @@ func FuzzOwnerCertificatesNoPanic(f *testing.F) {
 			_ = cas.VerifyOwner(cert)
 			_ = EnrollmentIDFromCert(cert)
 			_, _ = RevocationHandleFromCert(cert)
+		})
+	})
+}
+
+// FuzzDeserializeVerifierNoPanic fuzzes the verifier deserializer, which takes peer-supplied identities,
+// and the verification of arbitrary signatures with the verifiers it returns.
+func FuzzDeserializeVerifierNoPanic(f *testing.F) {
+	ec := NewTestCertificate(f, NewTestLeafTemplate("ec"), nil)
+	pq := NewTestMLDSACertificate(f, mldsa.MLDSA65(), NewTestLeafTemplate("pq"), nil)
+
+	f.Add(ec.PEM, []byte("sig"))
+	f.Add(pq.PEM, []byte("sig"))
+	f.Add(pq.PEM[:len(pq.PEM)/2], []byte{})
+	f.Add([]byte{}, []byte{})
+	f.Add([]byte("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"), []byte{0})
+
+	f.Fuzz(func(t *testing.T, id, sig []byte) {
+		require.NotPanics(t, func() {
+			v, err := DeserializeVerifier(id)
+			if err != nil {
+				return
+			}
+			_ = v.Verify([]byte("message"), sig)
 		})
 	})
 }

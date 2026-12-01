@@ -8,6 +8,7 @@ package csp
 
 import (
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/x509"
 	"reflect"
 
@@ -94,7 +95,11 @@ func (ki *x509PublicKeyImportOptsKeyImporter) KeyImport(raw any, opts bccsp.KeyI
 		return ki.csp.KeyImporters[reflect.TypeFor[*bccsp.ECDSAGoPublicKeyImportOpts]()].KeyImport(
 			pk,
 			&bccsp.ECDSAGoPublicKeyImportOpts{Temporary: opts.Ephemeral()})
+	case *mldsa.PublicKey:
+		return ki.csp.KeyImporters[reflect.TypeFor[*bccsp.MLDSAGoPublicKeyImportOpts]()].KeyImport(
+			pk,
+			&bccsp.MLDSAGoPublicKeyImportOpts{Temporary: opts.Ephemeral()})
 	default:
-		return nil, errors.New("certificate's public key type not recognized, supported keys: [ECDSA]")
+		return nil, errors.New("certificate's public key type not recognized, supported keys: [ECDSA, ML-DSA]")
 	}
 }

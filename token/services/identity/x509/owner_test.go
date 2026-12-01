@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package x509
 
 import (
+	"crypto/mldsa"
 	"crypto/x509"
 	"sync"
 	"testing"
@@ -268,4 +269,28 @@ func (l *certLRU) len() int {
 	defer l.mu.Unlock()
 
 	return l.order.Len()
+}
+
+func TestOwnerChainChecker_MLDSA(t *testing.T) {
+	pqRoot := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA65(), crypto.NewTestCATemplate("pq-root"), nil)
+	pqLeaf := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA44(), crypto.NewTestLeafTemplate("victim"), pqRoot)
+	pqForged := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA44(), crypto.NewTestLeafTemplate("victim"), nil)
+	pqExempt := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA87(), crypto.NewTestLeafTemplate("issuer"), nil)
+	typedExempt, err := identity.WrapWithType(IdentityType, pqExempt.PEM)
+	require.NoError(t, err)
+
+	checker, err := NewOwnerChainChecker([][]byte{pqRoot.PEM}, nil, []driver.Identity{typedExempt})
+	require.NoError(t, err)
+
+	rh, err := crypto.RevocationHandleFromCert(pqLeaf.Cert)
+	require.NoError(t, err)
+	require.NoError(t, checker.bind(pqLeaf.PEM, "victim", rh))
+
+	forgedRH, err := crypto.RevocationHandleFromCert(pqForged.Cert)
+	require.NoError(t, err)
+	require.ErrorIs(t, checker.bind(pqForged.PEM, "victim", forgedRH), identity.ErrUntrustedIdentity)
+
+	exemptRH, err := crypto.RevocationHandleFromCert(pqExempt.Cert)
+	require.NoError(t, err)
+	require.NoError(t, checker.bind(pqExempt.PEM, "issuer", exemptRH))
 }

@@ -153,6 +153,9 @@ jobs:
           - name: x509-owner-certificates
             pkg: ./token/services/identity/x509/crypto
             func: FuzzOwnerCertificatesNoPanic
+          - name: x509-deserialize-verifier
+            pkg: ./token/services/identity/x509/crypto
+            func: FuzzDeserializeVerifierNoPanic
           - name: x509-audit-info-deserializer-with-roots
             pkg: ./token/services/identity/x509
             func: FuzzAuditInfoDeserializerWithRootsNoPanic

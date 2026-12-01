@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package x509
 
 import (
+	"crypto/mldsa"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
@@ -33,7 +34,9 @@ func FuzzAuditInfoDeserializerWithRootsNoPanic(f *testing.F) {
 
 		return raw
 	}
+	pqLegit := crypto.NewTestMLDSACertificate(f, mldsa.MLDSA65(), crypto.NewTestLeafTemplate("victim"), root)
 	f.Add(legit.PEM, auditInfo(legit))
+	f.Add(pqLegit.PEM, auditInfo(pqLegit))
 	f.Add(forged.PEM, auditInfo(forged))
 	f.Add([]byte{}, []byte{})
 	f.Add(legit.PEM[:len(legit.PEM)/2], []byte(`{"EID":"victim"}`))

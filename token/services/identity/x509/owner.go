@@ -9,7 +9,6 @@ package x509
 import (
 	"bytes"
 	"container/list"
-	"crypto/ecdsa"
 	"crypto/x509"
 	"sync"
 
@@ -81,7 +80,7 @@ func (c *OwnerChainChecker) verify(raw []byte) (*x509.Certificate, error) {
 		if err != nil {
 			return nil, errors.WithMessage(errors.Join(identity.ErrUntrustedIdentity, err), "invalid exempt x509 certificate")
 		}
-		if _, ok := cert.PublicKey.(*ecdsa.PublicKey); !ok {
+		if !crypto.IsSupportedPublicKey(cert.PublicKey) {
 			return nil, errors.Wrapf(identity.ErrUntrustedIdentity, "unsupported x509 public key type [%T]", cert.PublicKey)
 		}
 
