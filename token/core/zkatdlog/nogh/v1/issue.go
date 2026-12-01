@@ -18,25 +18,20 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	token2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// OwnerEnrollmentIDResolver extracts an enrollment ID directly from an owner
-// identity when no local audit info is stored (e.g. legacy X.509 FabToken owners).
-type OwnerEnrollmentIDResolver interface {
-	ResolveOwnerEnrollmentID(owner driver.Identity) (string, error)
-}
-
 type IssueService struct {
-	Logger                    logging.Logger
-	PublicParametersManager   PublicParametersManager
-	WalletService             driver.WalletService
-	Deserializer              driver.Deserializer
-	TokensService             *token2.TokensService
-	TokensUpgradeService      *upgrade.Service
-	OwnerEnrollmentIDResolver OwnerEnrollmentIDResolver
+	Logger                  logging.Logger
+	PublicParametersManager PublicParametersManager
+	WalletService           driver.WalletService
+	Deserializer            driver.Deserializer
+	TokensService           *token2.TokensService
+	TokensUpgradeService    *upgrade.Service
 }
 
 func NewIssueService(
@@ -55,14 +50,6 @@ func NewIssueService(
 		TokensService:           tokensService,
 		TokensUpgradeService:    tokensUpgradeService,
 	}
-}
-
-// WithOwnerEnrollmentIDResolver configures the fallback resolver used when
-// local audit info is unavailable for upgraded tokens.
-func (s *IssueService) WithOwnerEnrollmentIDResolver(resolver OwnerEnrollmentIDResolver) *IssueService {
-	s.OwnerEnrollmentIDResolver = resolver
-
-	return s
 }
 
 // resolveUpgradeIssueParams handles the special case where the issue also contains a redemption:
@@ -112,59 +99,56 @@ func (s *IssueService) resolveUpgradeIssueParams(ctx context.Context, opts *driv
 }
 
 // checkSingleUpgradeInputEID ensures upgraded tokens resolve to at most one enrollment ID.
-// Plaintext IDs are omitted from errors since upgrade errors propagate to remote callers.
 func (s *IssueService) checkSingleUpgradeInputEID(ctx context.Context, tokens []token.Token) error {
 	if len(tokens) <= 1 {
 		return nil
 	}
-	var checker driver.SingleEIDChecker
-	for i, t := range tokens {
-		if len(t.Owner) == 0 {
-			s.debugf(ctx, "skipping upgrade token [%d] in single-EID check: empty owner", i)
+	err := driver.CheckSingleSenderEID(ctx, len(tokens), func(i int) (string, error) {
+		return s.upgradeOwnerEID(ctx, tokens[i].Owner)
+	})
 
-			continue
-		}
-		eID, err := s.resolveUpgradeOwnerEID(ctx, t.Owner)
-		if _, _, checkErr := checker.Observe(ctx, eID, err); checkErr != nil {
-			if errors.Is(checkErr, driver.ErrMultipleSenderEIDs) {
-				return errors.Wrap(checkErr, "tokens to upgrade belong to multiple enrollment IDs")
-			}
-
-			return errors.Wrapf(checkErr, "failed resolving enrollment id for upgrade token [%d] owner", i)
-		}
-		if err != nil {
-			s.debugf(ctx, "skipping upgrade token [%d] in single-EID check: unresolvable owner (%v)", i, err)
-		} else if eID == "" {
-			s.debugf(ctx, "skipping upgrade token [%d] in single-EID check: empty enrollment ID", i)
-		}
-	}
-
-	return nil
+	return errors.WithMessage(err, "invalid tokens to upgrade")
 }
 
-func (s *IssueService) resolveUpgradeOwnerEID(ctx context.Context, owner driver.Identity) (string, error) {
-	if s.WalletService != nil {
-		auditInfo, err := s.WalletService.GetAuditInfo(ctx, owner)
-		if err != nil {
-			return "", errors.Wrap(err, "failed getting audit info")
-		}
-		if len(auditInfo) > 0 {
-			eID, _, err := s.WalletService.GetEIDAndRH(ctx, owner, auditInfo)
-
+// upgradeOwnerEID returns the enrollment ID of a token to upgrade. It uses the
+// local audit info when present. Otherwise, or when the owner fails the trust
+// check (legacy owners need not chain to the current owner roots), it reads the
+// enrollment ID from the X.509 owner certificate.
+func (s *IssueService) upgradeOwnerEID(ctx context.Context, owner driver.Identity) (string, error) {
+	if len(owner) == 0 {
+		return "", nil
+	}
+	auditInfo, err := s.WalletService.GetAuditInfo(ctx, owner)
+	if err != nil {
+		return "", errors.WithMessage(err, "failed getting audit info")
+	}
+	if len(auditInfo) > 0 {
+		eID, _, err := s.WalletService.GetEIDAndRH(ctx, owner, auditInfo)
+		if !errors.Is(err, identity.ErrUntrustedIdentity) {
 			return eID, err
 		}
 	}
-	if s.OwnerEnrollmentIDResolver != nil {
-		return s.OwnerEnrollmentIDResolver.ResolveOwnerEnrollmentID(owner)
-	}
 
-	return "", nil
+	return x509OwnerEID(owner)
 }
 
-func (s *IssueService) debugf(ctx context.Context, format string, args ...any) {
-	if s.Logger != nil {
-		s.Logger.DebugfContext(ctx, format, args...)
+// x509OwnerEID reads the enrollment ID from a typed or raw X.509 owner
+// certificate. Other owners, and certificates that do not decode, give an
+// error carrying driver.ErrUnresolvableIdentity.
+func x509OwnerEID(owner driver.Identity) (string, error) {
+	raw := []byte(owner)
+	if ti, err := identity.UnmarshalTypedIdentity(owner); err == nil {
+		if ti.Type != driver.X509IdentityType {
+			return "", errors.Wrapf(driver.ErrUnresolvableIdentity, "owner of type [%v] is not X.509", ti.Type)
+		}
+		raw = ti.Identity
 	}
+	eID, err := x509crypto.GetEnrollmentID(raw)
+	if err != nil {
+		return "", errors.WithMessage(errors.Join(driver.ErrUnresolvableIdentity, err), "failed reading enrollment ID from X.509 owner")
+	}
+
+	return eID, nil
 }
 
 // buildIssueInputsMetadata builds the upgrade-request inputs metadata and, if this issue also

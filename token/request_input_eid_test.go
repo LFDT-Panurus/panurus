@@ -55,69 +55,63 @@ func newTestRequestForInputEID(t *testing.T, inputTokens []*token.Token, ws *moc
 	return NewRequest(ms, "test-anchor")
 }
 
-func TestParseInputIDs_SingleSenderEID(t *testing.T) {
-	ctx := t.Context()
-	ids := []*token.ID{
-		{TxId: "tx1", Index: 0},
-		{TxId: "tx2", Index: 0},
+func senderMetadata(senders ...*driver.AuditableIdentity) *driver.TransferMetadata {
+	meta := &driver.TransferMetadata{}
+	for i, s := range senders {
+		meta.Inputs = append(meta.Inputs, &driver.TransferInputMetadata{
+			TokenID: &token.ID{TxId: "tx", Index: uint64(i)},
+			Senders: []*driver.AuditableIdentity{s},
+		})
 	}
 
-	t.Run("rejects tokens belonging to different enrollment IDs", func(t *testing.T) {
+	return meta
+}
+
+func sender(id string) *driver.AuditableIdentity {
+	return &driver.AuditableIdentity{Identity: driver.Identity(id)}
+}
+
+func TestCheckSingleTransferMetadataEID(t *testing.T) {
+	ctx := t.Context()
+
+	auditInfoPerID := func(_ context.Context, id driver.Identity) ([]byte, error) {
+		return []byte("audit-" + string(id)), nil
+	}
+
+	t.Run("rejects senders belonging to different enrollment IDs without leaking them", func(t *testing.T) {
 		ws := &mock.WalletService{}
-		ws.GetAuditInfoStub = func(_ context.Context, id driver.Identity) ([]byte, error) {
-			return []byte("audit-" + string(id)), nil
-		}
+		ws.GetAuditInfoStub = auditInfoPerID
 		ws.GetEIDAndRHStub = func(_ context.Context, id driver.Identity, _ []byte) (string, string, error) {
 			return string(id), "", nil
 		}
+		req := newTestRequestForInputEID(t, nil, ws)
 
-		req := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
-			{Owner: []byte("bob"), Type: "USD", Quantity: "0x14"},
-		}, ws)
-
-		_, _, _, err := req.parseInputIDs(ctx, ids)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "multiple enrollment IDs")
-		assert.Contains(t, err.Error(), "alice")
-		assert.Contains(t, err.Error(), "bob")
+		err := req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("alice"), sender("bob")))
+		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		assert.NotContains(t, err.Error(), "alice")
+		assert.NotContains(t, err.Error(), "bob")
 	})
 
-	t.Run("accepts tokens belonging to the same enrollment ID", func(t *testing.T) {
+	t.Run("accepts senders belonging to the same enrollment ID", func(t *testing.T) {
 		ws := &mock.WalletService{}
-		ws.GetAuditInfoStub = func(_ context.Context, id driver.Identity) ([]byte, error) {
-			return []byte("audit-" + string(id)), nil
-		}
+		ws.GetAuditInfoStub = auditInfoPerID
 		ws.GetEIDAndRHReturns("alice", "rh", nil)
+		req := newTestRequestForInputEID(t, nil, ws)
 
-		req := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("alice-1"), Type: "USD", Quantity: "0x0a"},
-			{Owner: []byte("alice-2"), Type: "USD", Quantity: "0x14"},
-		}, ws)
-
-		gotIDs, sum, typ, err := req.parseInputIDs(ctx, ids)
-		require.NoError(t, err)
-		assert.Equal(t, ids, gotIDs)
-		assert.Equal(t, token.Type("USD"), typ)
-		assert.Equal(t, "30", sum.Decimal())
+		require.NoError(t, req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("alice-1"), sender("alice-2"))))
+		assert.Equal(t, 2, ws.GetEIDAndRHCallCount())
 	})
 
-	t.Run("accepts single token without resolving enrollment ID", func(t *testing.T) {
+	t.Run("accepts a single sender without resolving its enrollment ID", func(t *testing.T) {
 		ws := &mock.WalletService{}
-		req := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("composite-or-htlc"), Type: "USD", Quantity: "0x0a"},
-		}, ws)
+		req := newTestRequestForInputEID(t, nil, ws)
 
-		gotIDs, sum, typ, err := req.parseInputIDs(ctx, ids[:1])
-		require.NoError(t, err)
-		assert.Equal(t, ids[:1], gotIDs)
-		assert.Equal(t, token.Type("USD"), typ)
-		assert.Equal(t, "10", sum.Decimal())
+		require.NoError(t, req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("composite-or-htlc"))))
 		assert.Zero(t, ws.GetAuditInfoCallCount())
 		assert.Zero(t, ws.GetEIDAndRHCallCount())
 	})
 
-	t.Run("skips tokens with empty enrollment ID or missing local audit info", func(t *testing.T) {
+	t.Run("skips senders with empty enrollment ID or missing local audit info", func(t *testing.T) {
 		ws := &mock.WalletService{}
 		ws.GetAuditInfoStub = func(_ context.Context, id driver.Identity) ([]byte, error) {
 			if string(id) == "no-audit" {
@@ -131,31 +125,16 @@ func TestParseInputIDs_SingleSenderEID(t *testing.T) {
 				return "", "", nil
 			}
 
-			return "alice", "", nil
+			return string(id), "", nil
 		}
+		req := newTestRequestForInputEID(t, nil, ws)
 
-		req := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("no-audit"), Type: "USD", Quantity: "0x05"},
-			{Owner: []byte("composite-cross-eid"), Type: "USD", Quantity: "0x05"},
-			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
-		}, ws)
-
-		threeIDs := []*token.ID{
-			{TxId: "tx1", Index: 0},
-			{TxId: "tx2", Index: 0},
-			{TxId: "tx3", Index: 0},
-		}
-		_, sum, typ, err := req.parseInputIDs(ctx, threeIDs)
-		require.NoError(t, err)
-		assert.Equal(t, token.Type("USD"), typ)
-		assert.Equal(t, "20", sum.Decimal())
+		require.NoError(t, req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("no-audit"), sender("composite-cross-eid"), sender("alice"))))
 	})
 
 	t.Run("skips unresolvable identity when context is live and propagates when canceled", func(t *testing.T) {
 		ws := &mock.WalletService{}
-		ws.GetAuditInfoStub = func(_ context.Context, id driver.Identity) ([]byte, error) {
-			return []byte("audit-" + string(id)), nil
-		}
+		ws.GetAuditInfoStub = auditInfoPerID
 		ws.GetEIDAndRHStub = func(_ context.Context, id driver.Identity, _ []byte) (string, string, error) {
 			if string(id) == "legacy" {
 				return "", "", errors.Join(driver.ErrUnresolvableIdentity, errors.New("no deserializer"))
@@ -163,82 +142,27 @@ func TestParseInputIDs_SingleSenderEID(t *testing.T) {
 
 			return "alice", "", nil
 		}
-
-		req := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("legacy"), Type: "USD", Quantity: "0x0a"},
-			{Owner: []byte("alice"), Type: "USD", Quantity: "0x14"},
-		}, ws)
-
-		_, sum, typ, err := req.parseInputIDs(ctx, ids)
-		require.NoError(t, err)
-		assert.Equal(t, token.Type("USD"), typ)
-		assert.Equal(t, "30", sum.Decimal())
+		req := newTestRequestForInputEID(t, nil, ws)
+		require.NoError(t, req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("legacy"), sender("alice"))))
 
 		canceledCtx, cancel := context.WithCancel(ctx)
 		cancel()
 		wsCanceled := &mock.WalletService{}
 		wsCanceled.GetAuditInfoReturns([]byte("audit"), nil)
 		wsCanceled.GetEIDAndRHReturns("", "", errors.Join(driver.ErrUnresolvableIdentity, context.Canceled))
+		reqCanceled := newTestRequestForInputEID(t, nil, wsCanceled)
 
-		reqCanceled := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
-			{Owner: []byte("bob"), Type: "USD", Quantity: "0x14"},
-		}, wsCanceled)
-
-		_, _, _, err = reqCanceled.parseInputIDs(canceledCtx, ids)
-		require.Error(t, err)
-		assert.ErrorIs(t, err, context.Canceled)
+		err := reqCanceled.checkSingleTransferMetadataEID(canceledCtx, senderMetadata(sender("alice"), sender("bob")))
+		require.ErrorIs(t, err, context.Canceled)
 	})
 
 	t.Run("propagates wallet service errors", func(t *testing.T) {
 		ws := &mock.WalletService{}
 		ws.GetAuditInfoReturns(nil, errors.New("db unavailable"))
+		req := newTestRequestForInputEID(t, nil, ws)
 
-		req := newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
-			{Owner: []byte("bob"), Type: "USD", Quantity: "0x14"},
-		}, ws)
-
-		_, _, _, err := req.parseInputIDs(ctx, ids)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "db unavailable")
-	})
-}
-
-func TestRequest_TransferAndRedeem_RejectMultiEIDWithTokenIDs(t *testing.T) {
-	ctx := t.Context()
-	ids := []*token.ID{
-		{TxId: "tx1", Index: 0},
-		{TxId: "tx2", Index: 0},
-	}
-
-	newMultiEIDReq := func() *Request {
-		ws := &mock.WalletService{}
-		ws.GetAuditInfoStub = func(_ context.Context, id driver.Identity) ([]byte, error) {
-			return []byte("audit-" + string(id)), nil
-		}
-		ws.GetEIDAndRHStub = func(_ context.Context, id driver.Identity, _ []byte) (string, string, error) {
-			return string(id), "", nil
-		}
-
-		return newTestRequestForInputEID(t, []*token.Token{
-			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
-			{Owner: []byte("bob"), Type: "USD", Quantity: "0x14"},
-		}, ws)
-	}
-
-	t.Run("Transfer fails fast", func(t *testing.T) {
-		req := newMultiEIDReq()
-		_, err := req.Transfer(ctx, &OwnerWallet{}, "USD", []uint64{30}, []Identity{Identity("carol")}, WithTokenIDs(ids...))
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "multiple enrollment IDs")
-	})
-
-	t.Run("Redeem fails fast", func(t *testing.T) {
-		req := newMultiEIDReq()
-		_, err := req.Redeem(ctx, &OwnerWallet{}, "USD", 30, WithTokenIDs(ids...))
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "multiple enrollment IDs")
+		err := req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("alice"), sender("bob")))
+		require.ErrorContains(t, err, "db unavailable")
 	})
 }
 

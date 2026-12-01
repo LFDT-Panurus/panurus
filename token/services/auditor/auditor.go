@@ -15,6 +15,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -571,7 +572,11 @@ func rejectMultiOwnerActions(record *token.AuditRecord) error {
 			continue
 		}
 		if eID != in.EnrollmentID {
-			return errors.Errorf("action [%d] of request [%s] spends tokens of multiple enrollment IDs ([%s] and [%s]): a transaction record keeps a single sender per action", in.ActionIndex, record.Anchor, eID, in.EnrollmentID)
+			return errors.Wrapf(
+				tdriver.ErrMultipleSenderEIDs,
+				"action [%d] of request [%s] spends tokens of multiple enrollment IDs ([%s] and [%s]): a transaction record keeps a single sender per action",
+				in.ActionIndex, record.Anchor, eID, in.EnrollmentID,
+			)
 		}
 	}
 

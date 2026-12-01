@@ -16,42 +16,36 @@ import (
 // to more than one enrollment ID.
 var ErrMultipleSenderEIDs = errors.New("an action can spend tokens of at most one enrollment ID")
 
-// SingleEIDChecker verifies that all inputs of an action resolve to at most one
-// distinct non-empty enrollment ID.
-type SingleEIDChecker struct {
-	firstEID string
-}
-
-// Observe records the resolved enrollment ID (or resolution error) for an input.
-// A canceled context fails immediately. Empty enrollment IDs and
-// ErrUnresolvableIdentity errors while ctx is live are skipped. On a conflict
-// it returns the two distinct enrollment IDs and ErrMultipleSenderEIDs.
-func (c *SingleEIDChecker) Observe(ctx context.Context, eID string, err error) (string, string, error) {
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		if err != nil {
-			return "", "", err
+// CheckSingleSenderEID resolves the enrollment ID of each of n inputs with resolve.
+// It fails with ErrMultipleSenderEIDs when two inputs resolve to different
+// enrollment IDs. Inputs that resolve to an empty enrollment ID, or to an error
+// carrying ErrUnresolvableIdentity, are skipped. Any other error, or a canceled
+// ctx, fails the check. Errors do not carry the enrollment IDs.
+func CheckSingleSenderEID(ctx context.Context, n int, resolve func(i int) (string, error)) error {
+	first := ""
+	for i := range n {
+		eID, err := resolve(i)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return errors.Join(ctxErr, err)
 		}
-
-		return "", "", ctxErr
-	}
-	if err != nil {
 		if errors.Is(err, ErrUnresolvableIdentity) {
-			return "", "", nil
+			continue
 		}
+		if err != nil {
+			return errors.WithMessagef(err, "failed resolving enrollment ID of input [%d]", i)
+		}
+		if eID == "" {
+			continue
+		}
+		if first == "" {
+			first = eID
 
-		return "", "", err
-	}
-	if eID == "" {
-		return "", "", nil
-	}
-	if c.firstEID == "" {
-		c.firstEID = eID
-
-		return "", "", nil
-	}
-	if c.firstEID != eID {
-		return c.firstEID, eID, ErrMultipleSenderEIDs
+			continue
+		}
+		if first != eID {
+			return errors.Wrapf(ErrMultipleSenderEIDs, "input [%d] belongs to another enrollment ID", i)
+		}
 	}
 
-	return "", "", nil
+	return nil
 }

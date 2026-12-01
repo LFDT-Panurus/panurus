@@ -8,7 +8,15 @@ package v1
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"testing"
+	"time"
 
 	fabtokenv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1"
 	fabactions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
@@ -16,6 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -23,10 +32,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type stubOwnerEIDResolver func(owner driver.Identity) (string, error)
+func makeTestX509PEM(tb testing.TB, cn string) []byte {
+	tb.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(tb, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: cn},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	require.NoError(tb, err)
 
-func (f stubOwnerEIDResolver) ResolveOwnerEnrollmentID(owner driver.Identity) (string, error) {
-	return f(owner)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+func typedX509Owner(tb testing.TB, cn string) []byte {
+	tb.Helper()
+	owner, err := identity.WrapWithType(driver.X509IdentityType, makeTestX509PEM(tb, cn))
+	require.NoError(tb, err)
+
+	return owner
 }
 
 func TestCheckSingleUpgradeInputEID(t *testing.T) {
@@ -41,16 +68,12 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			return string(id), "", nil
 		}
 
-		s := &IssueService{
-			Logger:        logging.MustGetLogger(),
-			WalletService: ws,
-		}
+		s := &IssueService{WalletService: ws}
 		err := s.checkSingleUpgradeInputEID(ctx, []token.Token{
 			{Owner: []byte("alice"), Type: "USD", Quantity: "10"},
 			{Owner: []byte("bob"), Type: "USD", Quantity: "20"},
 		})
 		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
-		assert.Contains(t, err.Error(), "multiple enrollment IDs")
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 	})
@@ -62,10 +85,7 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 		}
 		ws.GetEIDAndRHReturns("alice", "", nil)
 
-		s := &IssueService{
-			Logger:        logging.MustGetLogger(),
-			WalletService: ws,
-		}
+		s := &IssueService{WalletService: ws}
 		err := s.checkSingleUpgradeInputEID(ctx, []token.Token{
 			{Owner: []byte("alice-1"), Type: "USD", Quantity: "10"},
 			{Owner: []byte("alice-2"), Type: "USD", Quantity: "20"},
@@ -73,42 +93,45 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	t.Run("falls back to injected OwnerEnrollmentIDResolver when local audit info is absent", func(t *testing.T) {
+	t.Run("reads the X.509 certificate when local audit info is absent", func(t *testing.T) {
 		ws := &mock.WalletService{}
 		ws.GetAuditInfoReturns(nil, nil)
+		s := &IssueService{WalletService: ws}
 
-		resolver := stubOwnerEIDResolver(func(owner driver.Identity) (string, error) {
-			switch string(owner) {
-			case "x509-alice":
-				return "alice", nil
-			case "x509-bob":
-				return "bob", nil
-			default:
-				return "", errors.Wrap(driver.ErrUnresolvableIdentity, "unsupported type")
-			}
-		})
-
-		s := &IssueService{
-			Logger:                    logging.MustGetLogger(),
-			WalletService:             ws,
-			OwnerEnrollmentIDResolver: resolver,
-		}
-
-		// Distinct EIDs via resolver must be rejected without leaking EIDs.
 		err := s.checkSingleUpgradeInputEID(ctx, []token.Token{
-			{Owner: []byte("x509-alice"), Type: "USD", Quantity: "10"},
-			{Owner: []byte("x509-bob"), Type: "USD", Quantity: "20"},
+			{Owner: typedX509Owner(t, "alice@org1"), Type: "USD", Quantity: "10"},
+			{Owner: makeTestX509PEM(t, "bob"), Type: "USD", Quantity: "20"},
 		})
 		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 
-		// Unresolvable non-X.509 owner mixed with one resolved owner is skipped.
+		idemixOwner, err := identity.WrapWithType(driver.IdemixIdentityType, []byte("nym"))
+		require.NoError(t, err)
 		err = s.checkSingleUpgradeInputEID(ctx, []token.Token{
-			{Owner: []byte("idemix-unknown"), Type: "USD", Quantity: "10"},
-			{Owner: []byte("x509-alice"), Type: "USD", Quantity: "20"},
+			{Owner: idemixOwner, Type: "USD", Quantity: "10"},
+			{Owner: typedX509Owner(t, "alice"), Type: "USD", Quantity: "20"},
 		})
 		require.NoError(t, err)
+	})
+
+	t.Run("reads the X.509 certificate when the owner fails the trust check", func(t *testing.T) {
+		ws := &mock.WalletService{}
+		ws.GetAuditInfoReturns([]byte("audit"), nil)
+		ws.GetEIDAndRHReturns("", "", errors.Wrap(identity.ErrUntrustedIdentity, "not chained to owner roots"))
+		s := &IssueService{WalletService: ws}
+
+		err := s.checkSingleUpgradeInputEID(ctx, []token.Token{
+			{Owner: typedX509Owner(t, "alice@org1"), Type: "USD", Quantity: "10"},
+			{Owner: typedX509Owner(t, "alice@org2"), Type: "USD", Quantity: "20"},
+		})
+		require.NoError(t, err)
+
+		err = s.checkSingleUpgradeInputEID(ctx, []token.Token{
+			{Owner: typedX509Owner(t, "alice"), Type: "USD", Quantity: "10"},
+			{Owner: typedX509Owner(t, "bob"), Type: "USD", Quantity: "20"},
+		})
+		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
 	})
 
 	t.Run("skips pre-upgrade tokens without local audit info or with unresolvable identity", func(t *testing.T) {
@@ -128,10 +151,7 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			return "alice", "", nil
 		}
 
-		s := &IssueService{
-			Logger:        logging.MustGetLogger(),
-			WalletService: ws,
-		}
+		s := &IssueService{WalletService: ws}
 		err := s.checkSingleUpgradeInputEID(ctx, []token.Token{
 			{Owner: []byte("no-audit"), Type: "USD", Quantity: "5"},
 			{Owner: []byte("legacy"), Type: "USD", Quantity: "5"},
@@ -149,8 +169,7 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			{Owner: []byte("alice"), Type: "USD", Quantity: "10"},
 			{Owner: []byte("bob"), Type: "USD", Quantity: "20"},
 		})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "storage down")
+		require.ErrorContains(t, err, "storage down")
 
 		canceledCtx, cancel := context.WithCancel(ctx)
 		cancel()
@@ -163,8 +182,45 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			{Owner: []byte("alice"), Type: "USD", Quantity: "10"},
 			{Owner: []byte("bob"), Type: "USD", Quantity: "20"},
 		})
-		require.Error(t, err)
-		assert.ErrorIs(t, err, context.Canceled)
+		require.ErrorIs(t, err, context.Canceled)
+	})
+}
+
+func TestX509OwnerEID(t *testing.T) {
+	eID, err := x509OwnerEID(typedX509Owner(t, "alice@org1"))
+	require.NoError(t, err)
+	assert.Equal(t, "alice", eID)
+
+	eID, err = x509OwnerEID(makeTestX509PEM(t, "bob"))
+	require.NoError(t, err)
+	assert.Equal(t, "bob", eID)
+
+	idemixOwner, err := identity.WrapWithType(driver.IdemixIdentityType, []byte("nym"))
+	require.NoError(t, err)
+	_, err = x509OwnerEID(idemixOwner)
+	require.ErrorIs(t, err, driver.ErrUnresolvableIdentity)
+
+	_, err = x509OwnerEID([]byte("not-a-certificate"))
+	require.ErrorIs(t, err, driver.ErrUnresolvableIdentity)
+}
+
+func FuzzX509OwnerEID(f *testing.F) {
+	certPEM := makeTestX509PEM(f, "alice@org1")
+	idemixOwner, err := identity.WrapWithType(driver.IdemixIdentityType, []byte("nym"))
+	require.NoError(f, err)
+
+	f.Add([]byte(nil))
+	f.Add([]byte{})
+	f.Add([]byte("not-a-valid-identity"))
+	f.Add([]byte("-----BEGIN CERTIFICATE-----\ntruncated\n-----END CERTIFICATE-----"))
+	f.Add(certPEM)
+	f.Add(typedX509Owner(f, "alice@org1"))
+	f.Add([]byte(idemixOwner))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if _, err := x509OwnerEID(data); err != nil {
+			require.ErrorIs(t, err, driver.ErrUnresolvableIdentity)
+		}
 	})
 }
 
@@ -253,8 +309,8 @@ func TestResolveUpgradeIssueParams_SingleSenderEID(t *testing.T) {
 		assert.NotContains(t, err.Error(), "bob")
 	})
 
-	t.Run("rejects multi-EID upgrade via injected OwnerEnrollmentIDResolver when local audit info is absent", func(t *testing.T) {
-		upgradeSvc, opts := makeUpgradeOpts([]byte("alice"), []byte("bob"))
+	t.Run("rejects multi-EID upgrade of X.509 owners without local audit info", func(t *testing.T) {
+		upgradeSvc, opts := makeUpgradeOpts(typedX509Owner(t, "alice"), typedX509Owner(t, "bob"))
 		ws := &mock.WalletService{}
 		ws.GetAuditInfoReturns(nil, nil)
 
@@ -262,9 +318,6 @@ func TestResolveUpgradeIssueParams_SingleSenderEID(t *testing.T) {
 			Logger:               logging.MustGetLogger(),
 			WalletService:        ws,
 			TokensUpgradeService: upgradeSvc,
-			OwnerEnrollmentIDResolver: stubOwnerEIDResolver(func(owner driver.Identity) (string, error) {
-				return string(owner), nil
-			}),
 		}
 		_, _, _, err := s.resolveUpgradeIssueParams(ctx, opts, pp)
 		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
