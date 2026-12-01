@@ -1372,7 +1372,16 @@ func (r *Request) SetTokenService(service *ManagementService) {
 // BindTo binds all external identities (senders/receivers not owned by caller) to the specified identity.
 // Used for privacy-preserving transactions to link ephemeral identities.
 func (r *Request) BindTo(ctx context.Context, binder Binder, identity Identity) error {
-	for _, action := range r.Metadata.Actions {
+	return r.BindActionsFrom(ctx, binder, identity, 0, len(r.Metadata.Actions))
+}
+
+// BindActionsFrom is like BindTo but only considers the actions in the range [from, to).
+// Use it to bind the actions contributed by one counterparty, leaving the others untouched.
+func (r *Request) BindActionsFrom(ctx context.Context, binder Binder, identity Identity, from, to int) error {
+	if from < 0 || from > to || to > len(r.Metadata.Actions) {
+		return errors.Errorf("invalid action range [%d, %d) for [%d] actions", from, to, len(r.Metadata.Actions))
+	}
+	for _, action := range r.Metadata.Actions[from:to] {
 		if action.TransferMetadata == nil {
 			continue
 		}

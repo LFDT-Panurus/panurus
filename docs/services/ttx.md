@@ -501,6 +501,8 @@ A violation is treated as an error rather than silently accepted.
 Transient entries from the response are merged in; if a key is already set
 locally with a different value, the merge fails rather than silently picking one side.
 
+**Identity binding.** After each collection, `bindNewActions` binds the external identities (senders, extra signers, receivers not in a local wallet) of the actions that collection added to that party's long-term identity (`Request.BindActionsFrom`). Actions already in the request keep their bindings. The initiator's own recipients are bound by the recipient exchange flow, not here.
+
 ## Token Operations
 
 The TTX service supports three primary operations through the `TokenRequest` API:

@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	"context"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
@@ -74,22 +76,19 @@ func (c *collectActionsView) collectLocal(context view.Context, actionTransfer *
 	party := actionTransfer.From
 	logger.DebugfContext(context.Context(), "collect local from [%s]", party)
 
-	err := c.tx.Transfer(context.Context(), w, actionTransfer.Type, []uint64{actionTransfer.Amount}, []view.Identity{actionTransfer.Recipient})
-	if err != nil {
-		return errors.Wrap(err, "failed creating transfer for action")
-	}
-
-	// Binds identities
 	es := endpoint.GetService(context)
 	longTermIdentity, _, _, err := es.Resolve(context.Context(), party)
 	if err != nil {
 		return errors.Wrapf(err, "cannot resolve long term network identity for [%s]", party)
 	}
-	if err := c.tx.TokenRequest.BindTo(context.Context(), es, longTermIdentity); err != nil {
-		return errors.Wrapf(err, "failed binding to [%s]", party.String())
-	}
 
-	return nil
+	return bindNewActions(context.Context(), c.tx, es, longTermIdentity, func() error {
+		if err := c.tx.Transfer(context.Context(), w, actionTransfer.Type, []uint64{actionTransfer.Amount}, []view.Identity{actionTransfer.Recipient}); err != nil {
+			return errors.Wrap(err, "failed creating transfer for action")
+		}
+
+		return nil
+	})
 }
 
 func (c *collectActionsView) collectRemote(context view.Context, actionTransfer *ActionTransfer) error {
@@ -138,19 +137,32 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 		return errors.Wrap(err, "failed verifying response")
 	}
 
-	// Append
-	if err = c.tx.appendPayload(txPayload); err != nil {
-		return errors.Wrap(err, "failed appending payload")
-	}
-
-	// Bind to party
+	// Append and bind to party
 	es := endpoint.GetService(context)
 	longTermIdentity, _, _, err := es.Resolve(context.Context(), party)
 	if err != nil {
 		return errors.Wrapf(err, "cannot resolve long term network identity for [%s]", party)
 	}
-	if err := txPayload.TokenRequest.BindTo(context.Context(), es, longTermIdentity); err != nil {
-		return errors.Wrapf(err, "failed binding to [%s]", party.String())
+
+	return bindNewActions(context.Context(), c.tx, es, longTermIdentity, func() error {
+		if err := c.tx.appendPayload(txPayload); err != nil {
+			return errors.Wrap(err, "failed appending payload")
+		}
+
+		return nil
+	})
+}
+
+// bindNewActions runs add, then binds the external identities of the actions that add
+// appended to tx's request to longTerm. Actions already in the request are left untouched.
+func bindNewActions(ctx context.Context, tx *Transaction, binder token.Binder, longTerm view.Identity, add func() error) error {
+	from := len(tx.TokenRequest.Metadata.Actions)
+	if err := add(); err != nil {
+		return err
+	}
+	// add may replace tx.TokenRequest, so read it back
+	if err := tx.TokenRequest.BindActionsFrom(ctx, binder, longTerm, from, len(tx.TokenRequest.Metadata.Actions)); err != nil {
+		return errors.Wrapf(err, "failed binding to [%s]", longTerm)
 	}
 
 	return nil
