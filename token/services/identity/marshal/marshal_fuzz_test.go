@@ -34,6 +34,7 @@ const maxFuzzDecodeIdentityBytes = 64 << 10
 func FuzzDecodeIdentityNoPanic(f *testing.F) {
 	f.Add(marshal.EncodeIdentity(1, []byte("payload")))
 	f.Add(marshal.Encode(marshal.Result{Str: "hello", Data: []byte("data")}))
+	f.Add(marshal.Encode(marshal.Result{Str: "policy", Data: []byte("data")}))
 	f.Add([]byte{})
 	f.Add([]byte("not asn1"))
 	f.Add([]byte{0x30, 0x81})
