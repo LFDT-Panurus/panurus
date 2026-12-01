@@ -51,3 +51,11 @@ func TestDecodeIdentity_PolicyIntegerEncoding(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, driver.PolicyIdentityType, ti.Type)
 }
+
+func TestDecodeIdentity_NearMissPolicyStringNotFolded(t *testing.T) {
+	for _, s := range []string{"Policy", "policy2", "polic", ""} {
+		res, err := marshal.DecodeIdentity(marshal.Encode(marshal.Result{Str: s, Data: []byte("x")}))
+		require.NoError(t, err)
+		assert.False(t, res.IsInt, s)
+	}
+}
