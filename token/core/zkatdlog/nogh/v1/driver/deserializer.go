@@ -17,6 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
+	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	htlc2 "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -73,6 +74,19 @@ func NewEIDRHDeserializer() *EIDRHDeserializer {
 	d.AddDeserializer(boolpolicy.Policy, boolpolicy.NewAuditInfoDeserializer(d))
 
 	return d
+}
+
+// NewOwnerEIDResolver returns a registry-backed OwnerEIDResolver configured for
+// X.509-only direct enrollment ID extraction (both typed X.509 identities and
+// raw X.509 certificates) when local audit info is unavailable during upgrade.
+// Non-X.509 identities are intentionally unregistered and skipped.
+func NewOwnerEIDResolver() *deserializer.OwnerEIDResolver {
+	r := deserializer.NewOwnerEIDResolver()
+	x509Ext := deserializer.OwnerEIDExtractorFunc(x509crypto.GetEnrollmentID)
+	r.AddExtractor(x509.IdentityType, x509Ext)
+	r.SetRawFallback(x509Ext)
+
+	return r
 }
 
 // PublicParametersDeserializer contains the logic to deserialize public parameters

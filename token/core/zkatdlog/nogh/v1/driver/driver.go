@@ -195,7 +195,11 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 		ip,
 		deserializer,
 		tmsConfig,
-		metrics.NewIssueService(v1.NewIssueService(logger, ppm, decoratedWS, deserializer, tokensService, tokensUpgradeService), metricsProvider),
+		metrics.NewIssueService(
+			v1.NewIssueService(logger, ppm, decoratedWS, deserializer, tokensService, tokensUpgradeService).
+				WithOwnerEnrollmentIDResolver(NewOwnerEIDResolver()),
+			metricsProvider,
+		),
 		metrics.NewTransferService(v1.NewTransferService(
 			logger,
 			ppm,

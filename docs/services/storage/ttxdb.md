@@ -133,6 +133,7 @@ enrollment IDs are credited and debited nothing. A single-row output whose
 `Owner` differs from `Token.Owner`, such as an HTLC script recipient, is
 credited as before.
 
-The rule applies to `Movements` only. `TransactionRecords` still keeps one
-record per member recipient (see #2242), and the audit record itself is not
-altered.
+The rule applies to `Movements` only. `TransactionRecords` still keeps a single
+sender enrollment ID per action (multi-sender transactions use separate actions
+within the same request) and one record per member recipient, and the audit
+record itself is not altered.

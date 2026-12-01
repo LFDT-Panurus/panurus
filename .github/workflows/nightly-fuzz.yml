@@ -75,6 +75,9 @@ jobs:
           - name: identity-multisig-audit-info-deserializer
             pkg: ./token/services/identity/multisig
             func: FuzzAuditInfoDeserializer_DeserializeAuditInfo
+          - name: identity-deserializer-owner-eid-resolver
+            pkg: ./token/services/identity/deserializer
+            func: FuzzOwnerEIDResolver_ResolveOwnerEnrollmentID
           - name: common-request-limits
             pkg: ./token/core/common
             func: FuzzRequestResourceLimits
