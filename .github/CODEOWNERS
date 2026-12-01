@@ -1,0 +1,38 @@
+# Code owners for LFDT-Panurus/panurus.
+#
+# The `main` ruleset requires an approving review from a code owner of every
+# file a pull request touches. Each line is a path pattern followed by one or
+# more owners; the LAST matching line wins, so put general rules first and
+# specific ones after them.
+#
+# An owner is a GitHub user (@login) or a team (@LFDT-Panurus/team-slug). It
+# must have write access to this repository, or GitHub ignores the line.
+# Membership of the teams is managed in LFDT-Panurus/governance config.yaml.
+#
+# Syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default: the maintainers own everything not matched below.
+*                       @LFDT-Panurus/panurus-maintainers
+
+# Examples of narrower ownership. Uncomment and edit, or delete.
+# Individuals named here must still be able to get a second approval from
+# someone else: the ruleset requires two approvals and does not count the
+# author's own.
+
+# Core token API and drivers
+# /token/               @adecaro @KElkhiyaoui
+# /token/core/          @adecaro @KElkhiyaoui
+# /token/services/      @adecaro @arner @alexandrosfilios
+
+# Integration tests and CI
+# /integration/         @arner @AkramBitar
+# /ci/                  @arner
+# /.github/             @LFDT-Panurus/panurus-maintainers
+
+# Documentation
+# /docs/                @LFDT-Panurus/panurus-maintainers
+# *.md                  @LFDT-Panurus/panurus-maintainers
+
+# Governance files: who may change the maintainers list and this file.
+# /MAINTAINERS.md       @LFDT-Panurus/panurus-maintainers
+# /.github/CODEOWNERS   @LFDT-Panurus/panurus-maintainers
