@@ -32,6 +32,13 @@ func hasTokens(colTxID, colIdx common.Field, ids ...*token.ID) cond.Condition {
 	return cond.InTuple([]common.Serializable{colTxID, colIdx}, vals)
 }
 
+// unspentOwnershipCond emits a literal `spent = false` predicate rather than a
+// bound parameter so PostgreSQL generic plans on prepared statements can prove
+// the `WHERE spent = false` partial index applies.
+func unspentOwnershipCond() cond.Condition {
+	return cond.Cmp(common.FieldName("spent"), "=", common.FieldName("false"))
+}
+
 func HasTokenDetails(params driver2.QueryTokenDetailsParams, tokenTable common.Table) cond.Condition {
 	conds := []cond.Condition{cond.Eq("owner", true)}
 
@@ -52,8 +59,12 @@ func HasTokenDetails(params driver2.QueryTokenDetailsParams, tokenTable common.T
 		// Match both wallet_id and owner_wallet_id — some tokens are stored
 		// only under the Ownership join, some only under owner_wallet_id.
 		if len(effectiveWallets) > 0 {
+			walletCond := cond.In("wallet_id", effectiveWallets...)
+			if !params.IncludeDeleted {
+				walletCond = cond.And(walletCond, unspentOwnershipCond())
+			}
 			conds = append(conds, cond.Or(
-				cond.In("wallet_id", effectiveWallets...),
+				walletCond,
 				cond.In("owner_wallet_id", effectiveWallets...),
 			))
 		}
