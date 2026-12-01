@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package crypto
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/mldsa"
@@ -39,14 +40,14 @@ func (f *verifyingIdentity) Serialize() ([]byte, error) {
 // signedData returns the bytes that the signature scheme of the certificate key signs:
 // the message itself for ML-DSA (pure mode), its digest otherwise.
 func (f *verifyingIdentity) signedData(msg []byte) ([]byte, error) {
+	hashOpt, err := getHashOpt(f.SignatureHashFamily)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed getting hash function options")
+	}
 	if f.cert != nil {
 		if _, ok := f.cert.PublicKey.(*mldsa.PublicKey); ok {
 			return msg, nil
 		}
-	}
-	hashOpt, err := getHashOpt(f.SignatureHashFamily)
-	if err != nil {
-		return nil, errors.WithMessagef(err, "failed getting hash function options")
 	}
 	digest, err := f.bccsp.Hash(msg, hashOpt)
 	if err != nil {
@@ -152,9 +153,12 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 		default:
 			return nil, errors.Errorf("unsupported public key type [%T]", cryptoPK)
 		}
-		_, err = f.bccsp.KeyImport(pemKey.Bytes, importOpts)
+		imported, err := f.bccsp.KeyImport(pemKey.Bytes, importOpts)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed to import private key")
+		}
+		if !bytes.Equal(imported.SKI(), pubKey.SKI()) {
+			return nil, errors.New("private key does not match the certificate public key")
 		}
 	}
 

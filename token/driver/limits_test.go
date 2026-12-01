@@ -7,9 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"crypto/mldsa"
+	"crypto/rand"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestResourceLimits_WithDefaults_AllUnset(t *testing.T) {
@@ -66,4 +69,14 @@ func TestResourceLimits_WithDefaults_NegativeValuesFallBackToDefault(t *testing.
 		MaxIdentityComponents: -1,
 	}
 	assert.Equal(t, DefaultResourceLimits(), l.WithDefaults())
+}
+
+func TestDefaultResourceLimits_FitMLDSASignatures(t *testing.T) {
+	for name, params := range map[string]mldsa.Parameters{"44": mldsa.MLDSA44(), "65": mldsa.MLDSA65(), "87": mldsa.MLDSA87()} {
+		sk, err := mldsa.GenerateKey(params)
+		require.NoError(t, err)
+		sig, err := sk.Sign(rand.Reader, []byte("msg"), nil)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, len(sig), DefaultResourceLimits().MaxSignatureBytes, name)
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	idx509 "github.com/LFDT-Panurus/panurus/token/services/identity/x509"
@@ -61,9 +62,19 @@ type ownerCA struct {
 // The CA is written to a temporary directory and renamed, so concurrent callers agree on one CA.
 func setupOwnerCA(dir, cn string, gen keyGen) error {
 	if _, err := os.Stat(filepath.Join(dir, OwnerCACertFileName)); err == nil {
-		_, err := loadOwnerCA(dir)
+		ca, err := loadOwnerCA(dir)
+		if err != nil {
+			return err
+		}
+		probe, err := gen()
+		if err != nil {
+			return errors.Wrap(err, "failed to generate probe key")
+		}
+		if reflect.TypeOf(ca.key.Public()) != reflect.TypeOf(probe.Public()) {
+			return errors.Errorf("owner CA in [%s] has a key of type [%T], expected [%T]", dir, ca.key.Public(), probe.Public())
+		}
 
-		return err
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0750); err != nil {
 		return errors.Wrapf(err, "failed to create [%s]", filepath.Dir(dir))

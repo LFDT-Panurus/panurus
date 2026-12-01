@@ -177,7 +177,7 @@ token:
       maxRequestBytes: 262144
       maxActions: 256
       maxSignatures: 4096
-      maxSignatureBytes: 4096
+      maxSignatureBytes: 8192
       maxActionBytes: 262144
       maxInputs: 256
       maxOutputs: 256
@@ -697,7 +697,7 @@ token:
       maxRequestBytes: 262144
       maxActions: 256
       maxSignatures: 4096
-      maxSignatureBytes: 4096
+      maxSignatureBytes: 8192
       maxActionBytes: 262144
       maxInputs: 256
       maxOutputs: 256
@@ -714,7 +714,7 @@ Default values:
 - maxRequestBytes: 262144 (256 KiB)
 - maxActions: 256
 - maxSignatures: 4096
-- maxSignatureBytes: 4096 (4 KiB)
+- maxSignatureBytes: 8192 (4 KiB)
 - maxActionBytes: 262144 (256 KiB)
 - maxInputs: 256
 - maxOutputs: 256

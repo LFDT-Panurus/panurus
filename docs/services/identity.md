@@ -546,6 +546,7 @@ The algorithm follows the certificate public key. Go 1.27 `crypto/x509` parses a
 *   ECDSA signs the SHA-256 digest of the message and encodes `{R,S}` in ASN.1 with low-S.
 *   ML-DSA is pure: it signs the full message, with no pre-hash and no context. The signature is the raw FIPS 204 encoding, so any standard verifier accepts it.
 *   The signing key is loaded from the PKCS#8 PEM in the identity config. The key must be a seed-only PKCS#8 key, which is the only form `crypto/x509` reads.
+*   An ML-DSA-87 signature is 4627 bytes. The default `maxSignatureBytes` validation limit is 8 KiB so that it fits. Every validating peer must use the same value (see [configuration](../configuration.md)).
 *   The BCCSP (`x509/crypto/csp`) keeps its own ML-DSA key types so that the KVS key store can persist them. The SKI is the SHA-256 of the raw public key, as in `fabric-lib-go`.
 
 **Owner certificate (leaf) rules.** The certificate must:

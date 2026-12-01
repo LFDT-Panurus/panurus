@@ -194,8 +194,15 @@ func TestLeafKeyGenIsStable(t *testing.T) {
 		k2, err := leafKeyGen(tms, cn)()
 		require.NoError(t, err)
 		s1 := len(k1.Public().(*mldsa.PublicKey).Bytes())
-		require.Equal(t, s1, len(k2.Public().(*mldsa.PublicKey).Bytes()), cn)
+		require.Len(t, k2.Public().(*mldsa.PublicKey).Bytes(), s1, cn)
 		sizes[s1] = true
 	}
 	require.Len(t, sizes, 3)
+}
+
+func TestSetupOwnerCAKeyTypeMismatch(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ownerCADirName)
+	require.NoError(t, setupOwnerCA(dir, "ca", ecdsaKeyGen))
+	require.NoError(t, setupOwnerCA(dir, "ca", ecdsaKeyGen))
+	require.ErrorContains(t, setupOwnerCA(dir, "ca", mldsaKeyGen(mldsa.MLDSA65())), "expected")
 }

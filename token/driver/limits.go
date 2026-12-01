@@ -66,7 +66,7 @@ func DefaultResourceLimits() ResourceLimits {
 		MaxRequestBytes:   256 << 10, // 256 KiB
 		MaxActions:        256,
 		MaxSignatures:     4096,
-		MaxSignatureBytes: 4 << 10,   // 4 KiB
+		MaxSignatureBytes: 8 << 10,   // 8 KiB, fits ML-DSA-87 (4627 bytes)
 		MaxActionBytes:    256 << 10, // 256 KiB
 
 		MaxInputs:             256,

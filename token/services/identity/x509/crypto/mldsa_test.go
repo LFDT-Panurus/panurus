@@ -111,3 +111,31 @@ func TestMLDSAVerifier_InvalidKey(t *testing.T) {
 	require.Error(t, NewMLDSAVerifier(nil).Verify([]byte("m"), []byte("s")))
 	require.Error(t, NewMLDSAVerifier(&mldsa.PublicKey{}).Verify([]byte("m"), []byte("s")))
 }
+
+func TestMLDSAPrivateKeyMustMatchCertificate(t *testing.T) {
+	ca := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestCATemplate("ca"), nil)
+	leaf := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("alice"), ca)
+	other := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("bob"), ca)
+
+	cspInstance, err := GetDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
+	require.NoError(t, err)
+	_, err = NewIdentityFactory(cspInstance, bccsp.SHA2).GetFullIdentity(&SigningIdentityInfo{
+		PublicSigner:  leaf.PEM,
+		PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, other)},
+	})
+	require.ErrorContains(t, err, "does not match")
+}
+
+func TestMLDSAInvalidHashFamilyRejected(t *testing.T) {
+	ca := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestCATemplate("ca"), nil)
+	leaf := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("alice"), ca)
+	cspInstance, err := GetDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
+	require.NoError(t, err)
+	id, err := NewIdentityFactory(cspInstance, "INVALID").GetFullIdentity(&SigningIdentityInfo{
+		PublicSigner:  leaf.PEM,
+		PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
+	})
+	require.NoError(t, err)
+	_, err = id.Sign([]byte("m"))
+	require.Error(t, err)
+}
