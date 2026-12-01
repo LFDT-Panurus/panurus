@@ -8,6 +8,7 @@ package crypto
 
 import (
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -140,9 +141,14 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 		if pemKey == nil {
 			return nil, errors.Errorf("%s: wrong PEM encoding", sidInfo.PrivateSigner.KeyIdentifier)
 		}
-		var importOpts bccsp.KeyImportOpts = &bccsp.ECDSAPrivateKeyImportOpts{}
-		if _, ok := cryptoPK.(*mldsa.PublicKey); ok {
+		var importOpts bccsp.KeyImportOpts
+		switch cryptoPK.(type) {
+		case *ecdsa.PublicKey:
+			importOpts = &bccsp.ECDSAPrivateKeyImportOpts{}
+		case *mldsa.PublicKey:
 			importOpts = &bccsp.MLDSAPrivateKeyImportOpts{}
+		default:
+			return nil, errors.Errorf("unsupported public key type [%T]", cryptoPK)
 		}
 		_, err = f.bccsp.KeyImport(pemKey.Bytes, importOpts)
 		if err != nil {
