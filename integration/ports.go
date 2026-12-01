@@ -106,4 +106,7 @@ const (
 	EVMFungibleFabToken
 	EVMFungibleGateway
 	EVMFungibleGatewayFabToken
+
+	// FabTokenFungibleMLDSA is appended: the ranges are positional.
+	FabTokenFungibleMLDSA
 )

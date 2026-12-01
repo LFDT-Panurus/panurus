@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package fabtokenv1
 
 import (
+	"crypto/mldsa"
 	"fmt"
 	"io"
 	"os"
@@ -113,6 +114,21 @@ type CryptoMaterialGenerator struct {
 
 	// ownersMu serializes the owner CA setup and the owner MSP issuance.
 	ownersMu sync.Mutex
+	// leafCount is the number of leaf keys issued so far, used to rotate the ML-DSA parameters.
+	leafCount int
+}
+
+// WithMLDSA notifies the backend to issue the issuer, auditor and owner identities of tms
+// as x509 certificates with ML-DSA keys.
+func WithMLDSA(tms *topology.TMS) {
+	tms.BackendParams["x509.mldsa"] = true
+}
+
+// IsMLDSA returns true if the identities of tms use ML-DSA keys.
+func IsMLDSA(tms *topology.TMS) bool {
+	enabled, ok := tms.BackendParams["x509.mldsa"].(bool)
+
+	return ok && enabled
 }
 
 func NewCryptoMaterialGenerator(tokenPlatform generators.TokenPlatform, builder api.Builder) *CryptoMaterialGenerator {
@@ -130,7 +146,11 @@ func (d *CryptoMaterialGenerator) Setup(tms *topology.TMS) (string, error) {
 	defer d.ownersMu.Unlock()
 
 	dir := d.ownerCADir(tms)
-	if err := setupOwnerCA(dir, "owner-ca."+tms.ID()); err != nil {
+	gen := ecdsaKeyGen
+	if IsMLDSA(tms) {
+		gen = mldsaKeyGen(mldsa.MLDSA65())
+	}
+	if err := setupOwnerCA(dir, "owner-ca."+tms.ID(), gen); err != nil {
 		return "", err
 	}
 
@@ -196,9 +216,10 @@ func (d *CryptoMaterialGenerator) Generate(tms *topology.TMS, n *node.Node, wall
 			{Name: orgName, Organization: orgName},
 		},
 	}
-	if wallet == "owners" {
-		// owners are issued by the owner CA of the TMS, so they chain to the owner roots of the public parameters
-		gomega.Expect(d.issueOwners(tms, output, domain, names)).NotTo(gomega.HaveOccurred())
+	if wallet == "owners" || (IsMLDSA(tms) && (wallet == "issuers" || wallet == "auditors")) {
+		// owners are issued by the owner CA of the TMS, so they chain to the owner roots of the public parameters.
+		// With ML-DSA, issuers and auditors are issued in-process too, as cryptogen only supports ECDSA.
+		gomega.Expect(d.issueIdentities(tms, output, domain, names)).NotTo(gomega.HaveOccurred())
 	} else {
 		d.GenerateCryptoConfig(output, l)
 		d.GenerateArtifacts(output)
@@ -260,16 +281,31 @@ func (d *CryptoMaterialGenerator) Generate(tms *topology.TMS, n *node.Node, wall
 	return identities
 }
 
-// issueOwners writes, for each name, an owner MSP issued by the owner CA of tms.
-func (d *CryptoMaterialGenerator) issueOwners(tms *topology.TMS, output, domain string, names []string) error {
+// mldsaLeafParams are the ML-DSA parameter sets used in turn for the leaf keys of an ML-DSA TMS.
+var mldsaLeafParams = []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()}
+
+// leafKeyGen returns the key generator of the next identity of tms.
+// The caller must hold d.ownersMu.
+func (d *CryptoMaterialGenerator) leafKeyGen(tms *topology.TMS) keyGen {
+	if !IsMLDSA(tms) {
+		return ecdsaKeyGen
+	}
+	params := mldsaLeafParams[d.leafCount%len(mldsaLeafParams)]
+	d.leafCount++
+
+	return mldsaKeyGen(params)
+}
+
+// issueIdentities writes, for each name, an MSP issued by the owner CA of tms.
+func (d *CryptoMaterialGenerator) issueIdentities(tms *topology.TMS, output, domain string, names []string) error {
 	d.ownersMu.Lock()
 	defer d.ownersMu.Unlock()
 
 	for _, name := range names {
 		cn := fmt.Sprintf("%s@%s", name, domain)
 		mspDir := filepath.Join(output, "peerOrganizations", domain, "users", cn, "msp")
-		if err := issueOwnerMSP(d.ownerCADir(tms), mspDir, cn, "ca."+domain+"-cert.pem"); err != nil {
-			return errors.WithMessagef(err, "failed generating owner identity [%s]", name)
+		if err := issueOwnerMSP(d.ownerCADir(tms), mspDir, cn, "ca."+domain+"-cert.pem", d.leafKeyGen(tms)); err != nil {
+			return errors.WithMessagef(err, "failed generating identity [%s]", name)
 		}
 	}
 

@@ -244,6 +244,11 @@ integration-tests-fabtoken-fabric-t5:
 integration-tests-fabtoken-fabric-t17:
 	make integration-tests-fabtoken-fabric TEST_FILTER="T17"
 
+.PHONY: integration-tests-fabtoken-mldsa-fabric-t1
+# run the fabtoken fungible integration tests with ML-DSA x509 identities
+integration-tests-fabtoken-mldsa-fabric-t1:
+	cd ./integration/token/fungible/fabtokenmldsa; export FAB_BINS=$(FAB_BINS); ginkgo $(GINKGO_TEST_OPTS) --label-filter="T1" .
+
 # T1, T17, T4, T5, T3 and T2 share one network per infrastructure type (see the "Fungible"
 # container in integration/token/fungible/fabtoken), so CI runs them as one job per
 # infrastructure type.
