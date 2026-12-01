@@ -314,6 +314,25 @@ func (db *IdentityStore) IteratorConfigurations(ctx context.Context, configurati
 	}), nil
 }
 
+// IteratorAllConfigurations returns an iterator to all configurations of every type,
+// ordered by id, type, and url.
+func (db *IdentityStore) IteratorAllConfigurations(ctx context.Context) (idriver.IdentityConfigurationIterator, error) {
+	query, args := q.Select().
+		FieldsByName("id", "type", "url", "conf", "raw").
+		From(q.Table(db.table.IdentityConfigurations)).
+		OrderBy(q.Asc(common3.FieldName("id")), q.Asc(common3.FieldName("type")), q.Asc(common3.FieldName("url"))).
+		Format(db.ci)
+	logging.Debug(logger, query, args)
+	rows, err := db.readDB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+
+	return common.NewIterator(rows, func(c *driver.IdentityConfiguration) error {
+		return rows.Scan(&c.ID, &c.Type, &c.URL, &c.Config, &c.Raw)
+	}), nil
+}
+
 func (db *IdentityStore) ConfigurationExists(ctx context.Context, id, typ, url string) (bool, error) {
 	query, args := q.Select().
 		FieldsByName("id").

@@ -66,9 +66,10 @@ skipPrefix: false
 #   eid_leases       -> fsc_eid_leases_<prefix>_<params>
 #   tkn_ski_cleanups -> fsc_tkn_ski_cleanups_<prefix>_<params>
 #
-# Example — rename the signers table and token table:
+# Example — rename the signers, identity configurations and token tables:
 # tableNames:
 #   id_signers: identity_signers
+#   id_cfgs: my_identity_configs
 #   tokens: my_tokens
 tableNames: {}
 `

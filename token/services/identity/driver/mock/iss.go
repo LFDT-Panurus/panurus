@@ -168,6 +168,19 @@ type IdentityStoreService struct {
 		result1 []driver.SignerEntry
 		result2 error
 	}
+	IteratorAllConfigurationsStub        func(context.Context) (driver.IdentityConfigurationIterator, error)
+	iteratorAllConfigurationsMutex       sync.RWMutex
+	iteratorAllConfigurationsArgsForCall []struct {
+		arg1 context.Context
+	}
+	iteratorAllConfigurationsReturns struct {
+		result1 driver.IdentityConfigurationIterator
+		result2 error
+	}
+	iteratorAllConfigurationsReturnsOnCall map[int]struct {
+		result1 driver.IdentityConfigurationIterator
+		result2 error
+	}
 	IteratorConfigurationsStub        func(context.Context, string) (driver.IdentityConfigurationIterator, error)
 	iteratorConfigurationsMutex       sync.RWMutex
 	iteratorConfigurationsArgsForCall []struct {
@@ -975,6 +988,70 @@ func (fake *IdentityStoreService) IterateSignersReturnsOnCall(i int, result1 []d
 	}
 	fake.iterateSignersReturnsOnCall[i] = struct {
 		result1 []driver.SignerEntry
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *IdentityStoreService) IteratorAllConfigurations(arg1 context.Context) (driver.IdentityConfigurationIterator, error) {
+	fake.iteratorAllConfigurationsMutex.Lock()
+	ret, specificReturn := fake.iteratorAllConfigurationsReturnsOnCall[len(fake.iteratorAllConfigurationsArgsForCall)]
+	fake.iteratorAllConfigurationsArgsForCall = append(fake.iteratorAllConfigurationsArgsForCall, struct {
+		arg1 context.Context
+	}{arg1})
+	stub := fake.IteratorAllConfigurationsStub
+	fakeReturns := fake.iteratorAllConfigurationsReturns
+	fake.recordInvocation("IteratorAllConfigurations", []interface{}{arg1})
+	fake.iteratorAllConfigurationsMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *IdentityStoreService) IteratorAllConfigurationsCallCount() int {
+	fake.iteratorAllConfigurationsMutex.RLock()
+	defer fake.iteratorAllConfigurationsMutex.RUnlock()
+	return len(fake.iteratorAllConfigurationsArgsForCall)
+}
+
+func (fake *IdentityStoreService) IteratorAllConfigurationsCalls(stub func(context.Context) (driver.IdentityConfigurationIterator, error)) {
+	fake.iteratorAllConfigurationsMutex.Lock()
+	defer fake.iteratorAllConfigurationsMutex.Unlock()
+	fake.IteratorAllConfigurationsStub = stub
+}
+
+func (fake *IdentityStoreService) IteratorAllConfigurationsArgsForCall(i int) context.Context {
+	fake.iteratorAllConfigurationsMutex.RLock()
+	defer fake.iteratorAllConfigurationsMutex.RUnlock()
+	argsForCall := fake.iteratorAllConfigurationsArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *IdentityStoreService) IteratorAllConfigurationsReturns(result1 driver.IdentityConfigurationIterator, result2 error) {
+	fake.iteratorAllConfigurationsMutex.Lock()
+	defer fake.iteratorAllConfigurationsMutex.Unlock()
+	fake.IteratorAllConfigurationsStub = nil
+	fake.iteratorAllConfigurationsReturns = struct {
+		result1 driver.IdentityConfigurationIterator
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *IdentityStoreService) IteratorAllConfigurationsReturnsOnCall(i int, result1 driver.IdentityConfigurationIterator, result2 error) {
+	fake.iteratorAllConfigurationsMutex.Lock()
+	defer fake.iteratorAllConfigurationsMutex.Unlock()
+	fake.IteratorAllConfigurationsStub = nil
+	if fake.iteratorAllConfigurationsReturnsOnCall == nil {
+		fake.iteratorAllConfigurationsReturnsOnCall = make(map[int]struct {
+			result1 driver.IdentityConfigurationIterator
+			result2 error
+		})
+	}
+	fake.iteratorAllConfigurationsReturnsOnCall[i] = struct {
+		result1 driver.IdentityConfigurationIterator
 		result2 error
 	}{result1, result2}
 }
