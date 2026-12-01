@@ -46,6 +46,10 @@ This store serves as the authoritative registry for all tokens (UTXOs) known to 
     *   **Flags**: Each row carries boolean flags marking the token's relationship to this node: `owner` (mine), `auditor` (I audited it), `issuer` (I issued it), and `redeemed` (an empty-owner output attributed to one of my issuer identities). The `issuer`+`redeemed` combination backs the `IssuedBalance`/`RedeemedBalance` queries exposed by `IssuerWallet`; issued rows are never filtered by `is_deleted` since they are a permanent historical record.
         > [!WARNING]
         > **Breaking schema change**: `redeemed` is a new `NOT NULL` column on the `Tokens` table. It is created automatically by `CREATE TABLE IF NOT EXISTS` on fresh installs, but existing databases require a manual `ALTER TABLE ... ADD COLUMN IF NOT EXISTS redeemed BOOL NOT NULL DEFAULT false` migration before upgrading — see [Storage DB Schema Upgradability](../upgradability.md#storage-db-schema-upgradability).
+    *   **Legacy policy owner type (#2856)**: policy-owned rows stored before #2836 have `owner_type = 'Type (6)'`. New rows use `'policy'`. Lookups match `owner_type` exactly, so the old rows are missed until you rewrite them. Run once per database, replacing `<tokens>` with your Tokens table name:
+        ```sql
+        UPDATE <tokens> SET owner_type = 'policy' WHERE owner_type = 'Type (6)';
+        ```
 *   **TokenOwners**: A mapping table linking specific tokens to wallet identifiers for fast lookups.
 *   **PublicParameters**: A cache for the network's cryptographic public parameters and their hashes.
 *   **TokenCertifications**: Stores third-party certifications for tokens, often required by privacy-preserving drivers.
