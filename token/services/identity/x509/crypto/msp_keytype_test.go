@@ -90,3 +90,14 @@ func TestMLDSAWithBCCSPWithoutMLDSASupport(t *testing.T) {
 	_, err = factory.DeserializeFullIdentity(leaf.PEM)
 	require.Error(t, err)
 }
+
+func TestSignedDataWithoutCertificate(t *testing.T) {
+	base, err := GetDefaultBCCSP(nil)
+	require.NoError(t, err)
+	id := &verifyingIdentity{bccsp: base, SignatureHashFamily: bccsp.SHA2}
+	require.NotPanics(t, func() {
+		d, err := id.signedData([]byte("msg"))
+		require.NoError(t, err)
+		require.Len(t, d, 32) // digest: the ECDSA mode
+	})
+}

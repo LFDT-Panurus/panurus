@@ -183,3 +183,19 @@ func TestMLDSAIdentities(t *testing.T) {
 	// all three parameter sets are used
 	require.Len(t, sizes, 3)
 }
+
+func TestLeafKeyGenIsStable(t *testing.T) {
+	tms := &topology.TMS{BackendParams: map[string]any{}}
+	WithMLDSA(tms)
+	sizes := map[int]bool{}
+	for _, cn := range []string{"a@x", "b@x", "c@x", "d@x", "e@x", "f@x", "g@x", "h@x"} {
+		k1, err := leafKeyGen(tms, cn)()
+		require.NoError(t, err)
+		k2, err := leafKeyGen(tms, cn)()
+		require.NoError(t, err)
+		s1 := len(k1.Public().(*mldsa.PublicKey).Bytes())
+		require.Equal(t, s1, len(k2.Public().(*mldsa.PublicKey).Bytes()), cn)
+		sizes[s1] = true
+	}
+	require.Len(t, sizes, 3)
+}

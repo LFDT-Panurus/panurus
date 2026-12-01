@@ -58,6 +58,9 @@ func (k *mldsaPrivateKey) PublicKey() (bccsp.Key, error) {
 
 // marshall returns the PKCS#8 PEM encoding of the private key.
 func (k *mldsaPrivateKey) marshall() ([]byte, error) {
+	if k.privKey == nil {
+		return nil, errors.New("invalid ML-DSA private key, it must not be nil")
+	}
 	der, err := x509.MarshalPKCS8PrivateKey(k.privKey)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to marshal ML-DSA private key")

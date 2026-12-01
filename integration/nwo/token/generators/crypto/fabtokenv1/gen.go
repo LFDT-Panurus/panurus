@@ -8,6 +8,7 @@ package fabtokenv1
 
 import (
 	"crypto/mldsa"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -114,8 +115,6 @@ type CryptoMaterialGenerator struct {
 
 	// ownersMu serializes the owner CA setup and the owner MSP issuance.
 	ownersMu sync.Mutex
-	// leafCount is the number of leaf keys issued so far, used to rotate the ML-DSA parameters.
-	leafCount int
 }
 
 // WithMLDSA notifies the backend to issue the issuer, auditor and owner identities of tms
@@ -281,19 +280,18 @@ func (d *CryptoMaterialGenerator) Generate(tms *topology.TMS, n *node.Node, wall
 	return identities
 }
 
-// mldsaLeafParams are the ML-DSA parameter sets used in turn for the leaf keys of an ML-DSA TMS.
+// mldsaLeafParams are the ML-DSA parameter sets of the leaf keys of an ML-DSA TMS.
 var mldsaLeafParams = []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()}
 
-// leafKeyGen returns the key generator of the next identity of tms.
-// The caller must hold d.ownersMu.
-func (d *CryptoMaterialGenerator) leafKeyGen(tms *topology.TMS) keyGen {
+// leafKeyGen returns the key generator of the identity cn of tms.
+// For ML-DSA the parameter set is a function of cn, so it is the same in every run.
+func leafKeyGen(tms *topology.TMS, cn string) keyGen {
 	if !IsMLDSA(tms) {
 		return ecdsaKeyGen
 	}
-	params := mldsaLeafParams[d.leafCount%len(mldsaLeafParams)]
-	d.leafCount++
+	h := sha256.Sum256([]byte(cn))
 
-	return mldsaKeyGen(params)
+	return mldsaKeyGen(mldsaLeafParams[int(h[0])%len(mldsaLeafParams)])
 }
 
 // issueIdentities writes, for each name, an MSP issued by the owner CA of tms.
@@ -304,7 +302,7 @@ func (d *CryptoMaterialGenerator) issueIdentities(tms *topology.TMS, output, dom
 	for _, name := range names {
 		cn := fmt.Sprintf("%s@%s", name, domain)
 		mspDir := filepath.Join(output, "peerOrganizations", domain, "users", cn, "msp")
-		if err := issueOwnerMSP(d.ownerCADir(tms), mspDir, cn, "ca."+domain+"-cert.pem", d.leafKeyGen(tms)); err != nil {
+		if err := issueOwnerMSP(d.ownerCADir(tms), mspDir, cn, "ca."+domain+"-cert.pem", leafKeyGen(tms, cn)); err != nil {
 			return errors.WithMessagef(err, "failed generating identity [%s]", name)
 		}
 	}

@@ -168,3 +168,10 @@ func TestMLDSA_WrongKeyTypes(t *testing.T) {
 	require.Error(t, (&mldsaPrivateKey{}).unmarshall([]byte("junk")))
 	require.Error(t, (&mldsaPublicKey{}).unmarshall([]byte("junk")))
 }
+
+func TestMLDSA_NilPrivateKey(t *testing.T) {
+	k := &mldsaPrivateKey{}
+	_, err := k.marshall()
+	require.Error(t, err)
+	require.Error(t, NewKVSStore(kvs.NewTrackedMemory()).StoreKey(k))
+}

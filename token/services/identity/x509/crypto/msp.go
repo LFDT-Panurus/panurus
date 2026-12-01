@@ -39,8 +39,10 @@ func (f *verifyingIdentity) Serialize() ([]byte, error) {
 // signedData returns the bytes that the signature scheme of the certificate key signs:
 // the message itself for ML-DSA (pure mode), its digest otherwise.
 func (f *verifyingIdentity) signedData(msg []byte) ([]byte, error) {
-	if _, ok := f.cert.PublicKey.(*mldsa.PublicKey); ok {
-		return msg, nil
+	if f.cert != nil {
+		if _, ok := f.cert.PublicKey.(*mldsa.PublicKey); ok {
+			return msg, nil
+		}
 	}
 	hashOpt, err := getHashOpt(f.SignatureHashFamily)
 	if err != nil {
