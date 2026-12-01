@@ -1,0 +1,150 @@
+name: apidiff
+
+# See: docs/development/release-scripts.md
+
+on:
+  pull_request:
+    branches: [ main, 'release-*' ]
+    types: [ opened, reopened, synchronize, edited, labeled, unlabeled ]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  apidiff:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      GOWORK: 'off'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: "go.mod"
+          cache-dependency-path: "**/*.sum"
+
+      - name: Install apidiff
+        run: cd tools && go install golang.org/x/exp/cmd/apidiff
+
+      - name: Compute the base and the changed modules
+        id: scope
+        run: |
+          set -euo pipefail
+          mb="$(git merge-base "$BASE_SHA" HEAD)"
+          if [ "$BASE_REF" = "main" ]; then
+            base="$mb"
+          elif [[ "$BASE_REF" =~ ^release-([0-9]+)\.([0-9]+)$ ]]; then
+            line="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            if [ -n "$(git tag -l "${line}.*" --merged "$BASE_SHA")" ]; then
+              # The latest vM.N.* tag reachable from the PR base, RCs included.
+              base="$(git describe --tags --abbrev=0 --match "${line}.*" "$BASE_SHA")"
+            else
+              # Before the line's first tag: the cut commit.
+              base="$(git merge-base origin/main "$BASE_SHA")"
+            fi
+          else
+            echo "::error::unsupported base branch '$BASE_REF'"
+            exit 1
+          fi
+          source "$GITHUB_WORKSPACE/ci/scripts/lib/release-common.sh"
+          if ! release_parse_go_modules "$(cat Makefile)"; then
+            echo "::error::bad GO_MODULES in the Makefile: $RELEASE_ERR"
+            exit 1
+          fi
+          mods=("${RELEASE_MODULES[@]}")
+          # A file belongs to the deepest GO_MODULES directory that contains it.
+          changed=""
+          while IFS= read -r f; do
+            best=""
+            bestlen=-1
+            for m in "${mods[@]}"; do
+              if [ "$m" = "." ]; then len=0
+              elif [[ "$f" == "$m/"* ]]; then len="${#m}"
+              else continue
+              fi
+              if [ "$len" -gt "$bestlen" ]; then best="$m"; bestlen="$len"; fi
+            done
+            if [ -n "$best" ] && [[ " $changed " != *" $best "* ]]; then
+              changed="${changed:+$changed }$best"
+            fi
+          done < <(git diff --name-only "$mb" HEAD)
+          echo "base=$base modules=$changed"
+          {
+            echo "base=$base"
+            echo "modules=$changed"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run the API report
+        env:
+          BASE: ${{ steps.scope.outputs.base }}
+          MODULES: ${{ steps.scope.outputs.modules }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apidiff"
+          out="$RUNNER_TEMP/apidiff/report.json"
+          if [ -z "$MODULES" ]; then
+            echo '[]' > "$out"
+          else
+            make -s --no-print-directory api-report FORMAT=json BASE="$BASE" MODULES="$MODULES" > "$out"
+          fi
+          jq -e 'type == "array"' "$out" > /dev/null
+
+      - name: Write the job summary
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/apidiff/report.json"
+          {
+            if jq -e 'any(.[]; .filtered | not)' "$report" > /dev/null; then
+              # An apidiff-failed message is a first line and the error, shown as a code block.
+              jq -r '.[] | select(.filtered | not) | (.message | split("\n")) as $l
+                | "- \(.kind) `\(.package)`: \($l[0])"
+                  + (if ($l | length) > 1 then "\n\n  ```text\n" + ($l[1:] | map("  " + .) | join("\n")) + "\n  ```" else "" end)' "$report"
+            else
+              echo 'No API changes.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate
+        # Into main the job only reports: it fails only on a setup error of the steps above.
+        # Into release-*, incompatible changes (module removed included) block unless the PR has
+        # breaking-change; apidiff-failed blocks with or without the label.
+        if: github.base_ref != 'main'
+        run: |
+          set -euo pipefail
+          source "$GITHUB_WORKSPACE/ci/scripts/lib/release-common.sh"
+          report="$RUNNER_TEMP/apidiff/report.json"
+          # The report-only modules, with or without a /vM suffix, do not block.
+          exempt="$(printf '%s\n' "${RELEASE_REPORT_ONLY_MODULES[@]}" | jq -R --arg r "$RELEASE_ROOT" '$r + "/" + .' | jq -s .)"
+          select_kind() {
+            jq -r --argjson x "$exempt" --arg k "$1" '
+              def exempt: . as $m | any($x[]; . as $p | $m == $p
+                or (($m | startswith($p + "/v")) and ($m | ltrimstr($p + "/v") | test("^[0-9]+$"))));
+              .[] | select(.kind == $k and (.filtered | not) and (.module | exempt | not))
+              | "\(.module) \(.package): \(.message)"' "$report"
+          }
+          failed="$(select_kind apidiff-failed)"
+          if [ -n "$failed" ]; then
+            echo "::error::apidiff failed on a release branch; the breaking-change label does not exempt it"
+            printf '%s\n' "$failed"
+            exit 1
+          fi
+          bad="$(select_kind incompatible)"
+          if [ -n "$bad" ] && ! jq -e --arg l "$RELEASE_BREAKING_LABEL" 'any(.[]; . == $l)' <<< "$LABELS" > /dev/null; then
+            echo "::error::incompatible change on a release branch without the breaking-change label"
+            printf '%s\n' "$bad"
+            exit 1
+          fi

@@ -152,12 +152,6 @@ tidy:
 		(cd $$dir && go mod tidy); \
 	done
 
-.PHONY: api-report
-# print an advisory API compatibility report (apidiff) of the modules changed
-# since BASE (default: the merge-base with origin/main); never fails on API changes
-api-report:
-	@GO_MODULES="$(GO_MODULES)" ./ci/scripts/api-report.sh $(if $(BASE),--base $(BASE))
-
 .PHONY: clean
 # clean up docker artifacts and generated files
 clean:
@@ -351,14 +345,37 @@ list-dep-modules:
 # Release
 #########################
 
-.PHONY: tag-release
-tag-release: ## Create annotated git tags for all GO_MODULES at HEAD. Usage: make tag-release VERSION=v0.13.0 [DRY=1] [SIGN=1]
-ifndef VERSION
-	$(error VERSION is required. Usage: make tag-release VERSION=v0.13.0)
-endif
-	./ci/scripts/tag-release.sh $(if $(DRY),--dry) $(if $(SIGN),--sign) $(VERSION)
+.PHONY: release
+# run the release state machine (ci/scripts/release.sh). Usage: make release VERSION=v0.29.0 [DRY=1]
+release:
+	@VERSION="$(VERSION)" DRY="$(DRY)" ./ci/scripts/release.sh
 
-.PHONY: tag-release-test
-# test ci/scripts/tag-release.sh offline, in a throwaway repository
-tag-release-test:
-	./ci/scripts/tag-release-test.sh
+.PHONY: api-report
+# report API changes per module. Usage: make api-report [BASE=v0.28.0] [HEAD=HEAD] [MODULES=...] [TAGS=pkcs11] [FORMAT=md|json]
+api-report:
+	@BASE="$(BASE)" HEAD="$(HEAD)" MODULES="$(MODULES)" TAGS="$(TAGS)" FORMAT="$(FORMAT)" DRY="$(DRY)" ./ci/scripts/api-report.sh
+
+.PHONY: changelog
+# write docs/releases/VERSION.md. Usage: make changelog VERSION=v0.29.0 [PREV=v0.28.0] [DRY=1]
+changelog:
+	@VERSION="$(VERSION)" PREV="$(PREV)" DRY="$(DRY)" ./ci/scripts/changelog.sh
+
+.PHONY: release-preflight
+# check the prerequisites of docs/development/release-guide.md, section 1 (read-only)
+release-preflight:
+	@./ci/scripts/release-preflight.sh
+
+.PHONY: release-status
+# report the state of a release and the next action (read-only). Usage: make release-status VERSION=v0.29.0
+release-status:
+	@VERSION="$(VERSION)" ./ci/scripts/release-status.sh
+
+.PHONY: backport-status
+# report the backports of a release line (read-only). Usage: make backport-status LINE=0.29
+backport-status:
+	@LINE="$(LINE)" ./ci/scripts/backport-status.sh
+
+.PHONY: release-revert
+# create the local branch revert-VERSION that reverts the merged release commits; never pushes. Usage: make release-revert VERSION=v0.29.0 [DRY=1]
+release-revert:
+	@VERSION="$(VERSION)" DRY="$(DRY)" ./ci/scripts/release-revert.sh

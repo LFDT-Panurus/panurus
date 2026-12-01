@@ -74,15 +74,21 @@ These targets help keep your project clean and tidy.
 | `make clean-fabric-peer-images` | Removes Docker images related to Fabric peers. |
 | `make lint` | Runs `golangci-lint` to check code quality. |
 | `make lint-auto-fix` | Runs `golangci-lint` and automatically fixes issues where possible. |
-| `make api-report` | Prints an advisory API compatibility report (apidiff) of the modules changed since `BASE` (default: the merge-base with `origin/main`). Never fails on API changes. See [API Compatibility Report](./api-compatibility.md). |
+| `make api-report [BASE=...] [FORMAT=md\|json]` | Reports the API changes of each module since `BASE`, with apidiff. See [API Compatibility Report](./api-compatibility.md). |
 | `make govulncheck` | Scans dependencies for known, reachable vulnerabilities with `govulncheck`. Findings listed in `ci/govulncheck-allowlist.txt` don't fail the build. |
 
 ## Release
 
 | Target | Description |
 | :--- | :--- |
-| `make tag-release VERSION=vX.Y.Z [DRY=1] [SIGN=1]` | Creates an annotated tag for every module in `GO_MODULES` at `HEAD`, and prints the `git push --atomic` command that publishes them. It never pushes. See [Tagging a Panurus release](versioning.md#tagging-a-panurus-release). |
-| `make tag-release-test` | Tests `ci/scripts/tag-release.sh` offline, in a throwaway repository (`ci/scripts/tag-release-test.sh`). Part of `make checks-fast`. |
+| `make release VERSION=vX [DRY=1]` | Runs a release: notes, release PR, tags, proxy check and the draft Release. See [Releasing a Version](release-guide.md). |
+| `make release-preflight` | Checks the release prerequisites. Read-only. |
+| `make release-status VERSION=vX` | Reports the state of a release and the next command. Read-only. |
+| `make backport-status LINE=M.N` | Lists labelled `main` PRs that are not backported to `release-M.N`. Read-only. |
+| `make release-revert VERSION=vX [DRY=1]` | Builds a local branch that reverts the release commits of `vX`. It never pushes. |
+| `make changelog VERSION=vX [PREV=...] [DRY=1]` | Writes `docs/releases/vX.md`. |
+
+[Release Scripts and Workflows](release-scripts.md#2-make-targets) specifies each target.
 
 ## Tools Generation
 

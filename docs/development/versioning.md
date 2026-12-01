@@ -129,21 +129,13 @@ Panurus has several modules. When one requires another:
 
 `make gomod-requires-check` (part of `make checks-fast`) enforces these rules. It also fails if a Panurus require has no unversioned local `replace`. The first valid release of each module is in `min_version` in `ci/scripts/gomod-requires-check.sh`; add new modules there.
 
+The checker reads only the `go.mod` files. It enforces the placeholders, the `min_version` floor, the replaces and the `toolchain` lines. It does not check that a required tag exists. `release.sh` ensures publication: Phase 3 checks the proxy hashes of every module and runs `go install` on every tool.
+
+The tagged release commit C drops the replaces of `cmd/*`, so that `go install …@vX` works, and the next commit R restores them ([The release commits](release-process.md#34-the-release-commits)). C fails the checker by design. CI checks the release PR at its head, R.
+
 ### Tagging a Panurus release
 
-Panurus tags every module in lockstep with `make tag-release` (`ci/scripts/tag-release.sh`):
-
-```bash
-make tag-release VERSION=v0.29.0 DRY=1   # run every check, print the tags, create nothing
-make tag-release VERSION=v0.29.0 SIGN=1  # create signed, annotated tags at HEAD
-git push --atomic origin v0.29.0 integration/v0.29.0 ...   # the exact command the script prints
-```
-
--   **Module list:** the script tags the modules in `GO_MODULES` (`Makefile`), which must be on one line without comments. The root module gets `vX.Y.Z`; every other module gets `<dir>/vX.Y.Z`. It fails if a `go.mod` tracked by git is not in `GO_MODULES`, if a module in `GO_MODULES` has no tracked `go.mod` or is listed twice, or if a module path is not `<root module path>/<dir>`. Untracked `go.mod` files, for example in nested worktrees, are ignored.
--   **Untagged modules:** `tools` is never tagged. `cmd/profiler` is not tagged until it is added to `GO_MODULES`. Both are listed in `UNTAGGED_MODULES` in the script.
--   **Checks:** the version must match `vMAJOR.MINOR.PATCH` or `vMAJOR.MINOR.PATCH-rc.N`, without leading zeros, with `MAJOR` 0 or 1 (`v2` and later need `/vN` module paths). Tracked files must have no uncommitted changes. `HEAD` must be on a branch of `origin`, after `git fetch origin`. No tag may exist locally or on `origin` (`git ls-remote --tags`). Every check runs with `DRY=1` too. The script creates no tag if a check fails. If it stops while tagging, on an error or a signal, it deletes the tags it created.
--   **Tags:** every tag is annotated, with the message `<module path> <version>`. `SIGN=1` (`--sign`) signs them with `git tag -s` and your git signing configuration (`user.signingkey`, `gpg.format`). Without it, and without `tag.gpgSign=true`, the script warns that the tags are unsigned.
--   **Publishing:** the script never pushes. Push the exact list it prints with `git push --atomic`, never `git push --tags`: `--tags` pushes every local tag, and GitHub sends no push event when more than 3 tags are pushed at once.
+`make release VERSION=vX` tags every module in lockstep, in Phase 3 of `ci/scripts/release.sh`. It pushes the tag set atomically and checks the proxy hashes. See [Releasing a Version: Step by Step](release-guide.md) and [Release Scripts and Workflows](release-scripts.md#13-phases).
 
 ## 8. General Git Best Practices
 

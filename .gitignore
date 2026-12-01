@@ -36,3 +36,5 @@ integration/token/fungible/evmgwfabtoken/evmgwfabtoken.test
 integration/token/fungible/*/coverprofile.out
 # External public parameters for the zkatdlog regression generator; kept local, not committed.
 token/core/zkatdlog/nogh/v1/regression/testdata/external/
+# goreleaser output (release.yml).
+/dist/

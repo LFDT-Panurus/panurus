@@ -109,6 +109,8 @@ Once the review process is finished, finalize the PR through the [merge queue](#
 - Delete the branch
 - Close the PR
 
+PRs into `release-*` branches are the exception: they merge by **rebase only**. A squash merge drops the `-x` line and the sign-off of a backport ([Backports](release-process.md#5-backports)).
+
 To maintain clarity and traceability across contributions, all pull requests must adhere to the following:
 
 - **Description**: Every pull request must include a meaningful description outlining the purpose and scope of the change: what the problem was, and how it was addressed.

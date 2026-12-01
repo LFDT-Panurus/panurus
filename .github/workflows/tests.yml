@@ -138,6 +138,8 @@ jobs:
             coverage: true
             # The selector and storage tests start Postgres and Vault containers.
             docker: true
+            # Runs the release.sh end-to-end case of ci/scripts/tests/release.
+            release_e2e: true
           - tests: unit-tests-hashicorp
             # The Vault tests start a Vault container.
             docker: true
@@ -183,6 +185,8 @@ jobs:
         run: make testing-docker-images
 
       - name: Run ${{ matrix.tests }}
+        env:
+          RELEASE_E2E: ${{ matrix.release_e2e && '1' || '' }}
         run: |
           make ${{ matrix.tests }} ${{ matrix.coverage && 'COVERAGE=1' || '' }}
           if [ -n "${{ matrix.coverage }}" ]; then

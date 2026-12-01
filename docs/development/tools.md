@@ -95,13 +95,6 @@ Reference: https://pkg.go.dev/golang.org/x/exp/cmd/apidiff
 go install golang.org/x/exp/cmd/apidiff
 ```
 
-### gorelease
-Checks a module's API changes against a published version and suggests the next version.
-Reference: https://pkg.go.dev/golang.org/x/exp/cmd/gorelease
-```bash
-go install golang.org/x/exp/cmd/gorelease
-```
-
 ## Testing & Mocking
 
 ### Ginkgo
