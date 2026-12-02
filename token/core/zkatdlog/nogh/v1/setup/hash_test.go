@@ -100,6 +100,20 @@ func TestHashOfInMemoryParamsIsHashOfSerialization(t *testing.T) {
 	assert.Equal(t, h1, h3, "prover with in-memory pp and verifier with published pp must agree")
 }
 
+func TestHashDoesNotRequireValidParams(t *testing.T) {
+	// No idemix issuer key: Validate, and so Serialize, reject these parameters.
+	pp, err := Setup(32, nil, math3.BN254)
+	require.NoError(t, err)
+	_, err = pp.Serialize()
+	require.Error(t, err)
+
+	h, err := pp.Hash()
+	require.NoError(t, err)
+	raw, err := pp.serialize()
+	require.NoError(t, err)
+	assert.Equal(t, sha(raw), h)
+}
+
 func TestHashReturnsACopy(t *testing.T) {
 	pp := newHashTestPP(t)
 	h1, err := pp.Hash()

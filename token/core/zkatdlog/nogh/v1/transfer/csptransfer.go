@@ -66,6 +66,7 @@ func (p *CSPProof) Validate(curve math.CurveID) error {
 
 // CSPBasedProver produces a zero-knowledge proof that a Transfer Action is valid.
 type CSPBasedProver struct {
+	PP               *v1.PublicParams
 	TypeAndSum       *TypeAndSumProver
 	RangeCorrectness *csp.RangeCorrectnessProver
 }
@@ -76,8 +77,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 		return nil, errors.Wrap(ErrInvalidInputs, "cannot create CSP-based prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
-	suite := pp.HashSuite()
-	p := &CSPBasedProver{}
+	p := &CSPBasedProver{PP: pp}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
 	for i := range inputWitness {
@@ -155,7 +155,12 @@ func (p *CSPBasedProver) Prove() ([]byte, error) {
 		}
 	}
 
-	tsProof, err := p.TypeAndSum.Prove()
+	// TypeAndSum continues the root transcript of the transfer proof.
+	root, err := newTransferTranscript(p.PP, rp.CSPRangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to generate transfer proof")
+	}
+	tsProof, err = p.TypeAndSum.WithTranscript(root).Prove()
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to generate transfer proof")
 	}
@@ -211,8 +216,13 @@ func (v *CSPVerifier) Verify(proofRaw []byte) error {
 		return errors.Wrap(err, "invalid transfer proof")
 	}
 
-	// verify well-formedness of inputs and outputs (type and sum)
-	tspErr := v.TypeAndSum.Verify(proof.TypeAndSum)
+	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum continues the
+	// root transcript of the transfer proof
+	root, err := newTransferTranscript(v.PP, rp.CSPRangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
+	if err != nil {
+		return errors.Wrap(err, "invalid transfer proof")
+	}
+	tspErr := v.TypeAndSum.WithTranscript(root).Verify(proof.TypeAndSum)
 	if tspErr != nil {
 		return errors.Wrap(tspErr, "invalid transfer proof")
 	}

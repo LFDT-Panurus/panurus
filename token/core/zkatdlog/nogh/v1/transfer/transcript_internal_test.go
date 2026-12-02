@@ -1,0 +1,59 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package transfer
+
+import (
+	"testing"
+
+	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
+	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
+	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestNewTransferTranscriptBindsTheActionStatement checks that the root transcript of a transfer
+// proof depends on the public parameters, the range-proof type, the inputs and the outputs.
+func TestNewTransferTranscriptBindsTheActionStatement(t *testing.T) {
+	newPP := func(t *testing.T) *v1.PublicParams {
+		t.Helper()
+		pp, err := v1.Setup(32, nil, math.BN254)
+		require.NoError(t, err)
+
+		return pp
+	}
+	c := math.Curves[math.BN254]
+	g := c.GenG1
+	point := func(i int64) *math.G1 { return g.Mul(c.NewZrFromInt(i)) }
+	in := []*math.G1{point(1), point(2)}
+	out := []*math.G1{point(3)}
+
+	root := func(t *testing.T, pp *v1.PublicParams, proofType rp.ProofType, in, out []*math.G1) []byte {
+		t.Helper()
+		tr, err := newTransferTranscript(pp, proofType, in, out)
+		require.NoError(t, err)
+
+		return tr.State()
+	}
+
+	pp := newPP(t)
+	want := root(t, pp, rp.RangeProofType, in, out)
+	assert.Equal(t, want, root(t, newPP(t), rp.RangeProofType, in, out), "same statement, same root")
+
+	otherPP := newPP(t)
+	otherPP.AddIssuer(driver.Identity("issuer"))
+	for name, got := range map[string][]byte{
+		"other pp":                   root(t, otherPP, rp.RangeProofType, in, out),
+		"other proof type":           root(t, pp, rp.CSPRangeProofType, in, out),
+		"other inputs":               root(t, pp, rp.RangeProofType, []*math.G1{point(1), point(4)}, out),
+		"input moved to out":         root(t, pp, rp.RangeProofType, []*math.G1{point(1)}, []*math.G1{point(2), point(3)}),
+		"inputs and outputs swapped": root(t, pp, rp.RangeProofType, out, in),
+	} {
+		assert.NotEqual(t, want, got, name)
+	}
+}

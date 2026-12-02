@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package fiatshamir
 
 import (
+	"sync"
 	"testing"
 
 	math "github.com/IBM/mathlib"
@@ -225,4 +226,75 @@ func TestAbsorbLabeledIsDeterministicAndSequential(t *testing.T) {
 	require.NotEqual(t, tr1.State(), tr3.State())
 
 	require.Equal(t, squeezeBytes(t, tr1), squeezeBytes(t, tr2))
+}
+
+func TestCloneStartsFromTheSameState(t *testing.T) {
+	root, err := NewSystemTranscript(math.Curves[0], []byte("pp hash"))
+	require.NoError(t, err)
+	root.AbsorbLabeled("action", []byte("statement"))
+
+	clone := root.Clone()
+	require.Equal(t, root.State(), clone.State())
+	require.Same(t, root.Curve, clone.Curve)
+
+	// Same state, so the same challenge.
+	c1, err := root.Squeeze()
+	require.NoError(t, err)
+	c2, err := clone.Squeeze()
+	require.NoError(t, err)
+	require.True(t, c1.Equals(c2))
+}
+
+func TestCloneIsIndependent(t *testing.T) {
+	root := newTranscript(t)
+	root.AbsorbLabeled("root")
+	before := root.State()
+
+	clone := root.Clone()
+	clone.AbsorbLabeled("output", []byte{0, 0, 0, 1})
+	_, err := clone.Squeeze()
+	require.NoError(t, err)
+	require.Equal(t, before, root.State(), "changing the clone must not change the original")
+
+	clone2 := root.Clone()
+	root.AbsorbLabeled("later")
+	require.Equal(t, before, clone2.State(), "changing the original must not change a clone")
+}
+
+func TestClonesToldApartByIndexGiveDistinctChallenges(t *testing.T) {
+	root := newTranscript(t)
+	root.AbsorbLabeled("root")
+
+	seen := map[string]bool{}
+	for i := range byte(8) {
+		c := root.Clone()
+		c.AbsorbLabeled("output", []byte{0, 0, 0, i})
+		x, err := c.Squeeze()
+		require.NoError(t, err)
+		require.False(t, seen[string(x.Bytes())], "index %d", i)
+		seen[string(x.Bytes())] = true
+	}
+}
+
+func TestCloneIsSafeForConcurrentUse(t *testing.T) {
+	root := newTranscript(t)
+	root.AbsorbLabeled("root")
+	want := root.Clone()
+	want.AbsorbLabeled("child")
+	wantState := want.State()
+
+	const n = 16
+	states := make([][]byte, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() {
+			c := root.Clone()
+			c.AbsorbLabeled("child")
+			states[i] = c.State()
+		})
+	}
+	wg.Wait()
+	for i := range n {
+		require.Equal(t, wantState, states[i])
+	}
 }

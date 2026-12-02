@@ -108,8 +108,13 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 		return errors.Wrap(err, "invalid transfer proof")
 	}
 
-	// verify well-formedness of inputs and outputs (type and sum)
-	tspErr := v.TypeAndSum.Verify(proof.TypeAndSum)
+	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum continues the
+	// root transcript of the transfer proof
+	root, err := newTransferTranscript(v.PP, rp.RangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
+	if err != nil {
+		return errors.Wrap(err, "invalid transfer proof")
+	}
+	tspErr := v.TypeAndSum.WithTranscript(root).Verify(proof.TypeAndSum)
 	if tspErr != nil {
 		return errors.Wrap(tspErr, "invalid transfer proof")
 	}
@@ -136,6 +141,7 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 
 // BulletProofProver produces a zero-knowledge proof that a Transfer Action is valid.
 type BulletProofProver struct {
+	PP               *v1.PublicParams
 	TypeAndSum       *TypeAndSumProver
 	RangeCorrectness *bulletproof.RangeCorrectnessProver
 }
@@ -146,8 +152,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 		return nil, errors.Wrap(ErrInvalidInputs, "cannot create bulletproof prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
-	suite := pp.HashSuite()
-	p := &BulletProofProver{}
+	p := &BulletProofProver{PP: pp}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
 	for i := range inputWitness {
@@ -231,7 +236,12 @@ func (p *BulletProofProver) Prove() ([]byte, error) {
 		}
 	}
 
-	tsProof, err := p.TypeAndSum.Prove()
+	// TypeAndSum continues the root transcript of the transfer proof.
+	root, err := newTransferTranscript(p.PP, rp.RangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to generate transfer proof")
+	}
+	tsProof, err = p.TypeAndSum.WithTranscript(root).Prove()
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to generate transfer proof")
 	}

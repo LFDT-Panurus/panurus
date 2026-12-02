@@ -57,6 +57,9 @@ var (
 	ErrMissingSumAndTypeInputValue = errors.New("invalid sum and type proof: missing input value")
 	// ErrSumAndTypeChallengeMismatch is returned when there is a challenge mismatch in a sum and type proof
 	ErrSumAndTypeChallengeMismatch = errors.New("invalid sum and type proof: challenge mismatch")
+	// ErrMissingTranscript is returned when a sub-protocol prover or verifier is used without the
+	// Fiat-Shamir transcript inherited from its caller (see WithTranscript)
+	ErrMissingTranscript = errors.New("missing Fiat-Shamir transcript")
 	// ErrInvalidCommitmentToType is returned when a commitment to type is invalid
 	ErrInvalidCommitmentToType = errors.New("CommitmentToType is invalid")
 	// ErrInvalidInputBlindingFactors is returned when input blinding factors are invalid

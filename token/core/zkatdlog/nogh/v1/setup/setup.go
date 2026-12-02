@@ -447,10 +447,17 @@ func (p *PublicParams) Precision() uint64 {
 	return p.QuantityPrecision
 }
 
+// Serialize validates the public parameters and returns their published encoding.
 func (p *PublicParams) Serialize() ([]byte, error) {
 	if err := p.Validate(); err != nil {
 		return nil, errors.Wrapf(err, "failed to serialize public parameters")
 	}
+
+	return p.serialize()
+}
+
+// serialize returns the encoding of the public parameters without validating them.
+func (p *PublicParams) serialize() ([]byte, error) {
 	pg, err := utils2.ToProtoG1Slice(p.PedersenGenerators)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to serialize public parameters")
@@ -781,8 +788,10 @@ func (p *PublicParams) SetAuditors(ids []driver.Identity) error {
 // re-serializing is costly and need not reproduce the published bytes (for
 // example, ExtraData is a protobuf map, whose encoding order is not fixed).
 //
-// For parameters built in memory (Setup, NewWith), it is sha256 of Serialize,
-// computed on the first call and cached. AddAuditor, AddIssuer, SetIssuers,
+// For parameters built in memory (Setup, NewWith), it is sha256 of their
+// encoding, computed on the first call and cached. It is the encoding Serialize
+// returns, without the validation: the hash identifies the parameters' content,
+// and whether they are valid is checked where they are loaded or published. AddAuditor, AddIssuer, SetIssuers,
 // SetAuditors and the Generate*Parameters methods clear the cache. Assigning
 // fields directly does not, so do not change the parameters that way after Hash
 // is first called.
@@ -792,7 +801,7 @@ func (p *PublicParams) Hash() (driver.PPHash, error) {
 	if h := p.hash.Load(); h != nil {
 		return driver.PPHash(bytes.Clone(*h)), nil
 	}
-	raw, err := p.Serialize()
+	raw, err := p.serialize()
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to serialize public params")
 	}

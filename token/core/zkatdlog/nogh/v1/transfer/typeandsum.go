@@ -8,9 +8,8 @@ package transfer
 
 import (
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
-	crypto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -198,62 +197,57 @@ type TypeAndSumProver struct {
 	witness *TypeAndSumWitness
 	// Curve is the elliptic curve in which Pedersen commitments are computed.
 	Curve *math.Curve
+	// transcript is the Fiat-Shamir transcript inherited from the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (p *TypeAndSumProver) WithHashSuite(s hashsuite.Suite) *TypeAndSumProver {
-	p.suite = s
-
-	return p
-}
-
-func (p *TypeAndSumProver) hashToZr(data []byte) *math.Zr {
-	return hashsuite.OrDefault(p.suite).HashToZr(p.Curve, data)
-}
-
-// NewTypeAndSumProver returns a new TypeAndSumProver instance.
+// NewTypeAndSumProver returns a new TypeAndSumProver instance. Before Prove, the caller must hand
+// it its Fiat-Shamir transcript with WithTranscript.
 func NewTypeAndSumProver(witness *TypeAndSumWitness, pp []*math.G1, inputs []*math.G1, outputs []*math.G1, comType *math.G1, c *math.Curve) *TypeAndSumProver {
 	return &TypeAndSumProver{witness: witness, CommitmentToType: comType, Inputs: inputs, Outputs: outputs, Curve: c, PedParams: pp}
 }
 
-// Prove generates a TypeAndSumProof.
+// WithTranscript sets the Fiat-Shamir transcript that Prove continues, inherited from the caller
+// (the root transcript of the transfer proof). It returns the receiver.
+func (p *TypeAndSumProver) WithTranscript(tr *fiatshamir.Transcript) *TypeAndSumProver {
+	p.transcript = tr
+
+	return p
+}
+
+// Transcript returns the transcript set by WithTranscript, or nil.
+func (p *TypeAndSumProver) Transcript() *fiatshamir.Transcript {
+	return p.transcript
+}
+
+// Prove generates a TypeAndSumProof. Its challenge is drawn from the inherited transcript, so it
+// fails with ErrMissingTranscript if WithTranscript was not called.
 func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
+	if p.transcript == nil {
+		return nil, ErrMissingTranscript
+	}
 	// generate randomness for the proof and compute the corresponding commitments
 	commitments, randomness, err := p.computeCommitments()
 	if err != nil {
 		return nil, err
 	}
-	inputs := make([]*math.G1, len(p.Inputs))
-	outputs := make([]*math.G1, len(p.Outputs))
-	// sum = \prod (inputs[i]/commitmentToType)/ \prod (outputs[i]/commitmentToType)
-	// sum = G_2^r
-	sum := p.Curve.NewG1()
+	// the challenge serializes every input and output, so reject nil tokens first
 	for i := range len(p.Inputs) {
 		if p.Inputs[i] == nil {
 			return nil, ErrEmptyInputToken
 		}
-		// compute in = inputs[i]/commitmentToType
-		inputs[i] = p.Inputs[i].Copy()
-		inputs[i].Sub(p.CommitmentToType)
-		sum.Add(inputs[i])
 	}
 	for i := range len(p.Outputs) {
 		if p.Outputs[i] == nil {
 			return nil, ErrEmptyOutputToken
 		}
-		// compute out = outputs[i]/commitmentToType
-		outputs[i] = p.Outputs[i].Copy()
-		outputs[i].Sub(p.CommitmentToType)
-		sum.Sub(outputs[i])
 	}
 
-	// serialize public information for challenge computation
-	raw, err := crypto.GetG1Array(commitments.Inputs, []*math.G1{commitments.CommitmentToType, commitments.Sum}, inputs, outputs, []*math.G1{p.CommitmentToType, sum}).Bytes()
+	// compute challenge
+	chal, err := typeAndSumChallenge(p.transcript, p.Inputs, p.Outputs, p.CommitmentToType, commitments)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot compute sum and type proof")
 	}
-	// compute challenge
-	chal := p.hashToZr(raw)
 	// compute proofs
 	stp, err := p.computeProof(randomness, chal)
 	if err != nil {
@@ -347,26 +341,35 @@ type TypeAndSumVerifier struct {
 	Inputs []*math.G1
 	// Outputs are Pedersen commitments to (Type, Value) of the outputs created.
 	Outputs []*math.G1
+	// transcript is the Fiat-Shamir transcript inherited from the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (v *TypeAndSumVerifier) WithHashSuite(s hashsuite.Suite) *TypeAndSumVerifier {
-	v.suite = s
-
-	return v
-}
-
-func (v *TypeAndSumVerifier) hashToZr(data []byte) *math.Zr {
-	return hashsuite.OrDefault(v.suite).HashToZr(v.Curve, data)
-}
-
-// NewTypeAndSumVerifier returns a new TypeAndSumVerifier instance.
+// NewTypeAndSumVerifier returns a new TypeAndSumVerifier instance. Before Verify, the caller must
+// hand it its Fiat-Shamir transcript with WithTranscript.
 func NewTypeAndSumVerifier(pp []*math.G1, inputs []*math.G1, outputs []*math.G1, c *math.Curve) *TypeAndSumVerifier {
 	return &TypeAndSumVerifier{Inputs: inputs, Outputs: outputs, PedParams: pp, Curve: c}
 }
 
-// Verify checks the validity of a TypeAndSumProof.
+// WithTranscript sets the Fiat-Shamir transcript that Verify continues, inherited from the caller
+// (the root transcript of the transfer proof). It returns the receiver.
+func (v *TypeAndSumVerifier) WithTranscript(tr *fiatshamir.Transcript) *TypeAndSumVerifier {
+	v.transcript = tr
+
+	return v
+}
+
+// Transcript returns the transcript set by WithTranscript, or nil.
+func (v *TypeAndSumVerifier) Transcript() *fiatshamir.Transcript {
+	return v.transcript
+}
+
+// Verify checks the validity of a TypeAndSumProof against the inherited transcript. It fails with
+// ErrMissingTranscript if WithTranscript was not called.
 func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
+	if v.transcript == nil {
+		return ErrMissingTranscript
+	}
 	if stp == nil || stp.TypeBlindingFactor == nil || stp.Type == nil || stp.CommitmentToType == nil || stp.EqualityOfSum == nil || stp.Challenge == nil {
 		return ErrMissingSumAndTypeComponents
 	}
@@ -378,7 +381,6 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 	}
 
 	inputs := make([]*math.G1, len(v.Inputs))
-	outputs := make([]*math.G1, len(v.Outputs))
 	sum := v.Curve.NewG1()
 
 	inComs := make([]*math.G1, len(inputs))
@@ -414,9 +416,9 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 		if v.Outputs[i] == nil {
 			return ErrMissingSumAndTypeComponents
 		}
-		outputs[i] = v.Outputs[i].Copy()
-		outputs[i].Sub(stp.CommitmentToType)
-		sum.Sub(outputs[i])
+		out := v.Outputs[i].Copy()
+		out.Sub(stp.CommitmentToType)
+		sum.Sub(out)
 	}
 
 	// sumCom = PedParams[2]·EqualityOfSum - sum·Challenge
@@ -427,15 +429,39 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 	typeCom := v.PedParams[0].Mul2(stp.Type, v.PedParams[2], stp.TypeBlindingFactor)
 	typeCom.Mul2InPlace(one, stp.CommitmentToType, negChal)
 
-	raw, err := crypto.GetG1Array(inComs, []*math.G1{typeCom, sumCom}, inputs, outputs, []*math.G1{stp.CommitmentToType, sum}).Bytes()
+	// compute challenge and verify mismatch
+	chal, err := typeAndSumChallenge(v.transcript, v.Inputs, v.Outputs, stp.CommitmentToType, &TypeAndSumProofCommitments{
+		Inputs:           inComs,
+		Sum:              sumCom,
+		CommitmentToType: typeCom,
+	})
 	if err != nil {
 		return errors.Wrap(err, "cannot verify sum and type proof")
 	}
-	// compute challenge and verify mismatch
-	chal := v.hashToZr(raw)
 	if !chal.Equals(stp.Challenge) {
 		return ErrSumAndTypeChallengeMismatch
 	}
 
 	return nil
+}
+
+// typeAndSumChallenge absorbs the TypeAndSum statement and the prover's first message into tr,
+// which continues the caller's transcript, and squeezes the challenge. It is the one place that
+// defines the absorb order: the prover and the verifier both call it.
+func typeAndSumChallenge(tr *fiatshamir.Transcript, inputs, outputs []*math.G1, commitmentToType *math.G1, commitments *TypeAndSumProofCommitments) (*math.Zr, error) {
+	// Statement: the input and output commitments. AbsorbLabeled frames their counts.
+	// Inside a transfer the root already binds them too; they are absorbed again so that
+	// TypeAndSum binds its own statement whatever root it is given.
+	// The Pedersen generators (PedParams) are not absorbed: they come from the public
+	// parameters and are bound by the pp hash in the root transcript.
+	tr.AbsorbLabeled(typeAndSumDomain)
+	tr.AbsorbLabeled("inputs", g1Bytes(inputs)...)
+	tr.AbsorbLabeled("outputs", g1Bytes(outputs)...)
+	// First message: the commitment to the type, then the sigma-protocol commitments. The
+	// values derived from them (inputs and outputs over the commitment to type, and their sum)
+	// are fixed by the statement and CommitmentToType, so they are not absorbed.
+	tr.AbsorbLabeled("commitment-to-type", commitmentToType.Bytes())
+	tr.AbsorbLabeled("commitments", append(g1Bytes(commitments.Inputs), commitments.CommitmentToType.Bytes(), commitments.Sum.Bytes())...)
+
+	return tr.Squeeze()
 }

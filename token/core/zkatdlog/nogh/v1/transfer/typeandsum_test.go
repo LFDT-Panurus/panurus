@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
@@ -43,8 +44,8 @@ func NewTypeAndSumEnv(t *testing.T) *TypeAndSumEnv {
 	c = math.Curves[1]
 	pp = preparePedersenParameters(t, c)
 	iow, in, out, inBF, outBF, com = prepareIOCProver(t, pp, c)
-	prover = transfer.NewTypeAndSumProver(iow, pp, in, out, com, c)
-	verifier = transfer.NewTypeAndSumVerifier(pp, in, out, c)
+	prover = transfer.NewTypeAndSumProver(iow, pp, in, out, com, c).WithTranscript(newTestTranscript(t, c))
+	verifier = transfer.NewTypeAndSumVerifier(pp, in, out, c).WithTranscript(newTestTranscript(t, c))
 
 	return &TypeAndSumEnv{
 		c:        c,
@@ -219,6 +220,82 @@ func TestTypeAndSum(t *testing.T) {
 	})
 }
 
+// testPPHash stands in for the public-parameters hash in the sub-protocol tests.
+var testPPHash = []byte("typeandsum-test-pp")
+
+// newTestTranscript returns a fresh root transcript, as the transfer prover or verifier would
+// create it. Prover and verifier each need their own.
+func newTestTranscript(tb testing.TB, c *math.Curve) *fiatshamir.Transcript {
+	tb.Helper()
+	tr, err := fiatshamir.NewSystemTranscript(c, testPPHash)
+	require.NoError(tb, err)
+
+	return tr
+}
+
+func TestTypeAndSumRequiresTranscript(t *testing.T) {
+	env := NewTypeAndSumEnv(t)
+	proof, err := env.prover.Prove()
+	require.NoError(t, err)
+
+	_, err = env.prover.WithTranscript(nil).Prove()
+	require.ErrorIs(t, err, transfer.ErrMissingTranscript)
+	err = env.verifier.WithTranscript(nil).Verify(proof)
+	require.ErrorIs(t, err, transfer.ErrMissingTranscript)
+}
+
+func TestTypeAndSumIsBoundToTheInheritedTranscript(t *testing.T) {
+	tests := []struct {
+		name string
+		// verifierRoot returns the transcript the verifier continues.
+		verifierRoot func(t *testing.T, c *math.Curve) *fiatshamir.Transcript
+		ok           bool
+	}{
+		{"same caller state", func(t *testing.T, c *math.Curve) *fiatshamir.Transcript {
+			t.Helper()
+
+			return newTestTranscript(t, c)
+		}, true},
+		{"other pp hash", func(t *testing.T, c *math.Curve) *fiatshamir.Transcript {
+			t.Helper()
+			tr, err := fiatshamir.NewSystemTranscript(c, []byte("other-pp"))
+			require.NoError(t, err)
+
+			return tr
+		}, false},
+		{"other caller statement", func(t *testing.T, c *math.Curve) *fiatshamir.Transcript {
+			t.Helper()
+			tr := newTestTranscript(t, c)
+			tr.AbsorbLabeled("action", []byte("zkatdlog/issue"))
+
+			return tr
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := NewTypeAndSumEnv(t)
+			proof, err := env.prover.Prove()
+			require.NoError(t, err)
+
+			err = env.verifier.WithTranscript(tt.verifierRoot(t, env.c)).Verify(proof)
+			if tt.ok {
+				require.NoError(t, err)
+
+				return
+			}
+			require.ErrorIs(t, err, transfer.ErrSumAndTypeChallengeMismatch)
+		})
+	}
+}
+
+func TestTypeAndSumContinuesTheTranscript(t *testing.T) {
+	env := NewTypeAndSumEnv(t)
+	before := append([]byte(nil), env.prover.Transcript().State()...)
+	_, err := env.prover.Prove()
+	require.NoError(t, err)
+	assert.NotEqual(t, before, env.prover.Transcript().State(), "Prove must absorb into the inherited transcript")
+}
+
 func preparePedersenParameters(tb testing.TB, c *math.Curve) []*math.G1 {
 	tb.Helper()
 	rand, err := c.Rand()
@@ -344,7 +421,7 @@ func TestTypeAndSumVerify_ShortInputBlindingFactors(t *testing.T) {
 	}
 	out[0] = c.GenG1.Copy()
 
-	verifier := transfer.NewTypeAndSumVerifier(pp, in, out, c)
+	verifier := transfer.NewTypeAndSumVerifier(pp, in, out, c).WithTranscript(newTestTranscript(t, c))
 
 	// Proof has only 1 InputBlindingFactor; verifier expects 2.
 	require.NotPanics(t, func() {
@@ -376,7 +453,7 @@ func TestTypeAndSumVerify_ShortInputValues(t *testing.T) {
 	}
 	out[0] = c.GenG1.Copy()
 
-	verifier := transfer.NewTypeAndSumVerifier(pp, in, out, c)
+	verifier := transfer.NewTypeAndSumVerifier(pp, in, out, c).WithTranscript(newTestTranscript(t, c))
 
 	rand, err := c.Rand()
 	require.NoError(t, err)
