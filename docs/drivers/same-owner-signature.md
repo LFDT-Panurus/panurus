@@ -5,9 +5,10 @@ If all inputs have the same `idemixnym` owner, the owner can sign once for all o
 
 The feature is optional. By default each input owner signs.
 The owner signs once only if the transfer asks for it (`token.WithSameOwnerSignature()`) and the
-driver supports it. Today only `zkatdlognogh` supports it, and only if its public parameters enable it.
-New public parameters (`setup.NewWith`, `tokengen gen`) enable it by default. Public parameters
-generated before this change, and `tokengen update` of them, keep it disabled.
+driver supports it. Today only `zkatdlognogh` supports it. The public parameters do not gate it:
+validators accept it on every `zkatdlognogh` network.
+The contracts (`SignatureAttribute`, `SignerDeriver`, `OwnerSignersResolver`, `SignedAction`) live in
+package `token/driver/sameowner`.
 
 ## Idea
 
@@ -34,19 +35,18 @@ This holds also for a party that knows all the openings, such as an auditor.
 |---|---|---|
 | `same_owner_signature` (bool, field 7) | `TransferAction` proto | The action is signed once by the combined owner. |
 | `owner_signers` (field 5) | `TransferMetadata` proto | If not empty, replaces the input senders as the owner identities that sign. It carries $C$ (typed `idemixnym`) and the reference audit info the owner's key manager needs to sign for $C$. |
-| `panurus.nogh.v1.same-owner-signature` | `PublicParams.Metadata` | If the value is `true` (surrounding white space is ignored), validators accept actions with the flag. With any other value, or without the key, validators reject them. `setup.NewWith` sets it to `true`. To disable it, override it, for example with `tokengen gen ... -x panurus.nogh.v1.same-owner-signature=<file containing false>`. |
-| `driver.SameOwnerSignatureAttribute` (`panurus.same-owner-signature`) | `TransferOptions.Attributes` | The sender asks for a same-owner signature if the value is the bool `true`. Set it with `token.WithSameOwnerSignature()`. Drivers that do not support it ignore it. |
+| `sameowner.SignatureAttribute` (`panurus.same-owner-signature`) | `TransferOptions.Attributes` | The sender asks for a same-owner signature if the value is the bool `true`. Set it with `token.WithSameOwnerSignature()`. Drivers that do not support it ignore it. |
 
 ## Rules
 
-- Sender (`TransferService.addSameOwnerSignature`): it sets the flag only if the public parameters
-  enable it, the options ask for it, there are at least two inputs, and the owners can be combined.
+- Sender (`TransferService.addSameOwnerSignature`): it sets the flag only if the options ask for it,
+  there are at least two inputs, and the owners can be combined.
   Otherwise each input owner signs as before.
-- Validator (`verifyTransferSameOwnerSignature`): it requires the public parameters flag, at least
-  two inputs, and all inputs owned by `idemixnym` identities. It consumes exactly one signature.
+- Validator (`verifyTransferSameOwnerSignature`): it requires at least two inputs, and all inputs
+  owned by `idemixnym` identities. It consumes exactly one signature.
   The redeem issuer signature is still required.
 - Metadata (`TransferMetadata.Match`): `OwnerSigners` must be non-empty exactly when the action
-  carries the flag (`driver.SameOwnerSignedAction`). Filtered metadata (`Request.FilterMetadataBy`)
+  carries the flag (`sameowner.SignedAction`). Filtered metadata (`Request.FilterMetadataBy`)
   keeps `OwnerSigners`. Their audit info stays only for parties that also see the senders.
 - Multiple idemix issuer keys: the validator accepts the signature if one issuer key verifies it
   for $C$ computed on that key's curve.
@@ -59,7 +59,7 @@ The combined owner $C$ is a new identity: no wallet has a registered signer for 
 1. It tries the usual paths: multisig, policy, external wallet, local signer.
 2. If none applies, and the request metadata lists the signer in `OwnerSigners` with an audit
    info, `Request.OwnerSignerAuditInfo` checks the signer against the transfer action.
-   The transfer service (`driver.OwnerSignersResolver`) recomputes $C$ from the action alone, as
+   The transfer service (`sameowner.OwnerSignersResolver`) recomputes $C$ from the action alone, as
    the validator does. The metadata can come from another party, so `ttx` fails if the signer is
    not $C$. Then it calls `SignatureService.DeriveSigner(identity, auditInfo)`.
 3. The identity provider asks each local key manager of the identity type. The `idemixnym` key

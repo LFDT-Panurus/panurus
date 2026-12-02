@@ -13,6 +13,7 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/require"
 )
@@ -69,7 +70,7 @@ func TestAction_SameOwnerSignature_Match(t *testing.T) {
 		b := &transfer.Action{}
 		require.NoError(t, b.Deserialize(raw, math.BN254))
 		var action driver.TransferAction = b
-		so, ok := action.(driver.SameOwnerSignedAction)
+		so, ok := action.(sameowner.SignedAction)
 		require.True(t, ok)
 		require.Equal(t, flag, so.IsSameOwnerSigned())
 

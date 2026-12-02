@@ -74,7 +74,6 @@ func TestGenFullSuccess(t *testing.T) {
 		"./testdata/idemix/msp/IssuerPublicKey",
 		v1.ProtocolV1,
 		true,
-		true,
 	)
 }
 
@@ -119,7 +118,6 @@ func TestGenFullSuccessWithVersionOverrideAndNewExtras(t *testing.T) {
 		"./testdata/idemix/msp/IssuerPublicKey",
 		driver.TokenDriverVersion(2),
 		true,
-		true,
 	)
 }
 
@@ -163,7 +161,6 @@ func TestFullUpdate(t *testing.T) {
 		"./testdata/idemix/msp/IssuerPublicKey",
 		v1.ProtocolV1,
 		true,
-		false,
 	)
 }
 
@@ -202,7 +199,6 @@ func TestPartialUpdate(t *testing.T) {
 		"./testdata/idemix/msp/IssuerPublicKey",
 		v1.ProtocolV1,
 		true,
-		false,
 	)
 }
 
@@ -243,7 +239,6 @@ func TestPartialUpdateWithVersion(t *testing.T) {
 		"./testdata/idemix/msp/IssuerPublicKey",
 		driver.TokenDriverVersion(2),
 		true,
-		false,
 	)
 }
 
@@ -332,7 +327,6 @@ func validateOutputEquivalent(
 	tempOutput, auditorsMSPdir, issuersMSPdir, idemixMSPdir string,
 	version driver.TokenDriverVersion,
 	checkExtra bool,
-	generated bool,
 ) {
 	ppRaw, err := os.ReadFile(filepath.Join(
 		tempOutput,
@@ -359,18 +353,13 @@ func validateOutputEquivalent(
 	gt.Expect(idemixPK).To(BeEquivalentTo(slices.GetUnique(pp.IdemixIssuerPublicKeys).PublicKey))
 
 	extras := pp.Extras()
-	want := 0
-	if generated {
-		// gen enables the same-owner signature by default
-		gt.Expect(extras[v1.SameOwnerSignatureKey]).To(BeEquivalentTo("true"))
-		want++
-	}
 	if checkExtra {
+		gt.Expect(extras).To(HaveLen(2))
 		gt.Expect(extras["k1"]).To(BeEquivalentTo("f1"))
 		gt.Expect(extras["k2"]).To(BeEquivalentTo("f2"))
-		want += 2
+	} else {
+		gt.Expect(extras).To(BeEmpty())
 	}
-	gt.Expect(extras).To(HaveLen(want))
 }
 
 // testGenRunWithError runs the tokengen command and expects an error.

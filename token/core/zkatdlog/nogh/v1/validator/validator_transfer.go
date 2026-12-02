@@ -176,9 +176,6 @@ type CombinedOwnerVerifierProvider interface {
 // The combination commits to an enrollment ID only if all the input owners do, so a valid
 // signature shows that one owner owns all the inputs.
 func verifyTransferSameOwnerSignature(c context.Context, ctx *Context) error {
-	if !ctx.PP.SameOwnerSignatureEnabled() {
-		return ErrSameOwnerNotEnabled
-	}
 	inputs := ctx.TransferAction.Inputs
 	if len(inputs) < 2 {
 		return errors.Wrapf(transfer.ErrInvalidSameOwner, "got [%d] inputs, expected at least 2", len(inputs))

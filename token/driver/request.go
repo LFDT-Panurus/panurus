@@ -839,7 +839,7 @@ func (t *TransferMetadata) ToProtos() (*request.TransferMetadata, error) {
 	}
 	ownerSigners, err := ToProtoAuditableIdentitySliceFromAuditable(t.OwnerSigners)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling owner signers")
+		return nil, fmt.Errorf("failed marshalling owner signers: %w", err)
 	}
 
 	var issuer *request.AuditableIdentity
@@ -878,7 +878,7 @@ func (t *TransferMetadata) FromProtos(transferMetadata *request.TransferMetadata
 	if len(transferMetadata.OwnerSigners) != 0 {
 		t.OwnerSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.OwnerSigners)
 		if err != nil {
-			return errors.Wrap(err, "failed unmarshalling owner signers")
+			return fmt.Errorf("failed unmarshalling owner signers: %w", err)
 		}
 	}
 
@@ -970,15 +970,15 @@ func (t *TransferMetadata) Match(action TransferAction) error {
 
 	// Check that the metadata lists owner signers exactly when the action is same-owner signed.
 	sameOwner := false
-	if a, ok := action.(SameOwnerSignedAction); ok {
+	if a, ok := action.(sameOwnerSignedAction); ok {
 		sameOwner = a.IsSameOwnerSigned()
 	}
 	if sameOwner != (len(t.OwnerSigners) != 0) {
-		return errors.Errorf("expected same-owner signature [%v] but metadata lists [%d] owner signers", sameOwner, len(t.OwnerSigners))
+		return fmt.Errorf("expected same-owner signature [%v] but metadata lists [%d] owner signers", sameOwner, len(t.OwnerSigners))
 	}
 	for i, s := range t.OwnerSigners {
 		if s.Identity.IsNone() {
-			return errors.Errorf("owner signer [%d] is empty", i)
+			return fmt.Errorf("owner signer [%d] is empty", i)
 		}
 	}
 
@@ -1178,4 +1178,10 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 	}
 
 	return nil
+}
+
+// sameOwnerSignedAction is implemented by transfer actions that can carry one signature by the
+// owner of all their inputs (see sameowner.SignedAction).
+type sameOwnerSignedAction interface {
+	IsSameOwnerSigned() bool
 }

@@ -59,7 +59,7 @@ func newSameOwnerCtx() *sameOwnerCtx {
 	sigs.HasBeenSignedByReturns([]byte("sigma"), nil)
 
 	return &sameOwnerCtx{
-		pp:   &setup.PublicParams{ExtraData: map[string][]byte{setup.SameOwnerSignatureKey: []byte("true")}},
+		pp:   &setup.PublicParams{},
 		des:  des,
 		sigs: sigs,
 		action: &transfer.Action{
@@ -110,11 +110,6 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 				require.Same(t, c.action.Inputs[0].Token, ctx.InputTokens[0])
 				require.Same(t, c.action.Inputs[1].Token, ctx.InputTokens[1])
 			},
-		},
-		{
-			name:    "pp flag off",
-			setup:   func(c *sameOwnerCtx) { c.pp.ExtraData = nil },
-			wantErr: ErrSameOwnerNotEnabled,
 		},
 		{
 			name:    "single input",

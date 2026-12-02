@@ -10,11 +10,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -44,11 +44,8 @@ func (f *fakeCombiner) CombineOwners(_ context.Context, owners []driver.Identity
 }
 
 func TestAddSameOwnerSignature(t *testing.T) {
-	enabledPP := func() *setup.PublicParams {
-		return &setup.PublicParams{ExtraData: map[string][]byte{setup.SameOwnerSignatureKey: []byte("true")}}
-	}
 	optsOn := func() *driver.TransferOptions {
-		return &driver.TransferOptions{Attributes: map[string]any{driver.SameOwnerSignatureAttribute: true}}
+		return &driver.TransferOptions{Attributes: map[string]any{sameowner.SignatureAttribute: true}}
 	}
 	sender := func(a string) *driver.AuditableIdentity {
 		return &driver.AuditableIdentity{Identity: driver.Identity("s-" + a), AuditInfo: []byte(a)}
@@ -68,7 +65,6 @@ func TestAddSameOwnerSignature(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		pp         func() *setup.PublicParams
 		opts       func() *driver.TransferOptions
 		tokens     []*token.Token
 		meta       func() *driver.TransferMetadata
@@ -85,22 +81,21 @@ func TestAddSameOwnerSignature(t *testing.T) {
 		{
 			name: "nil attribute value",
 			opts: func() *driver.TransferOptions {
-				return &driver.TransferOptions{Attributes: map[string]any{driver.SameOwnerSignatureAttribute: nil}}
+				return &driver.TransferOptions{Attributes: map[string]any{sameowner.SignatureAttribute: nil}}
 			},
 		},
 		{
 			name: "false attribute value",
 			opts: func() *driver.TransferOptions {
-				return &driver.TransferOptions{Attributes: map[string]any{driver.SameOwnerSignatureAttribute: false}}
+				return &driver.TransferOptions{Attributes: map[string]any{sameowner.SignatureAttribute: false}}
 			},
 		},
 		{
 			name: "non-bool attribute value",
 			opts: func() *driver.TransferOptions {
-				return &driver.TransferOptions{Attributes: map[string]any{driver.SameOwnerSignatureAttribute: "true"}}
+				return &driver.TransferOptions{Attributes: map[string]any{sameowner.SignatureAttribute: "true"}}
 			},
 		},
-		{name: "pp flag off", pp: func() *setup.PublicParams { return &setup.PublicParams{} }},
 		{name: "single token", tokens: []*token.Token{{Owner: []byte("o1")}}},
 		{name: "deserializer not a combiner", plainDe: true},
 		{
@@ -153,10 +148,6 @@ func TestAddSameOwnerSignature(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pp := enabledPP()
-			if tt.pp != nil {
-				pp = tt.pp()
-			}
 			opts := optsOn()
 			if tt.opts != nil {
 				opts = tt.opts()
@@ -181,7 +172,7 @@ func TestAddSameOwnerSignature(t *testing.T) {
 			action := &transfer.Action{}
 			before := *meta
 
-			err := s.addSameOwnerSignature(t.Context(), pp, opts, action, ids, tokens, meta)
+			err := s.addSameOwnerSignature(t.Context(), opts, action, ids, tokens, meta)
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
 				require.False(t, action.SameOwnerSignature)

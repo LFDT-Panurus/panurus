@@ -13,6 +13,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -247,7 +248,7 @@ func TestTransferService_OwnerSigners(t *testing.T) {
 	t.Run("forwards to the inner resolver", func(t *testing.T) {
 		inner := &resolverTransferService{TransferService: &mock.TransferService{}, signers: []driver.Identity{driver.Identity("c")}}
 		var w driver.TransferService = NewTransferService(inner, newTestProvider())
-		r, ok := w.(driver.OwnerSignersResolver)
+		r, ok := w.(sameowner.OwnerSignersResolver)
 		require.True(t, ok)
 		signers, err := r.OwnerSigners(t.Context(), nil)
 		require.NoError(t, err)

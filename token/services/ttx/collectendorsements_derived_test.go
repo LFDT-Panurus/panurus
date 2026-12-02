@@ -89,7 +89,7 @@ func newDerivedView(t *testing.T, ip driver.IdentityProvider, signers []driver.A
 }
 
 func TestTryDerivedSignature(t *testing.T) {
-	id := view.Identity("owner")
+	id := driver.Identity("owner")
 	raw := []byte("raw")
 	listed := []driver.AuditableIdentity{{Identity: id, AuditInfo: []byte("ai")}}
 
@@ -106,7 +106,7 @@ func TestTryDerivedSignature(t *testing.T) {
 		s := &drivermock.Signer{}
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: s}
 		v, ctx := newDerivedView(t, ip, []driver.AuditableIdentity{{Identity: id}})
-		_, handled, err := v.tryDerivedSignature(ctx, id, raw)
+		_, handled, err := v.tryDerivedSignature(ctx, view.Identity(id), raw)
 		require.NoError(t, err)
 		assert.False(t, handled)
 		assert.Equal(t, 0, s.SignCallCount())
@@ -114,7 +114,7 @@ func TestTryDerivedSignature(t *testing.T) {
 
 	t.Run("derivation unsupported", func(t *testing.T) {
 		v, ctx := newDerivedView(t, &drivermock.IdentityProvider{}, listed)
-		_, handled, err := v.tryDerivedSignature(ctx, id, raw)
+		_, handled, err := v.tryDerivedSignature(ctx, view.Identity(id), raw)
 		require.NoError(t, err)
 		assert.False(t, handled)
 	})
@@ -122,7 +122,7 @@ func TestTryDerivedSignature(t *testing.T) {
 	t.Run("derivation error", func(t *testing.T) {
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no key")}
 		v, ctx := newDerivedView(t, ip, listed)
-		_, handled, err := v.tryDerivedSignature(ctx, id, raw)
+		_, handled, err := v.tryDerivedSignature(ctx, view.Identity(id), raw)
 		require.NoError(t, err)
 		assert.False(t, handled)
 	})
@@ -130,8 +130,8 @@ func TestTryDerivedSignature(t *testing.T) {
 	t.Run("owner signer not confirmed by the action", func(t *testing.T) {
 		s := &drivermock.Signer{}
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: s}
-		v, ctx := newDerivedView(t, ip, listed, view.Identity("other"))
-		sigma, handled, err := v.tryDerivedSignature(ctx, id, raw)
+		v, ctx := newDerivedView(t, ip, listed, driver.Identity("other"))
+		sigma, handled, err := v.tryDerivedSignature(ctx, view.Identity(id), raw)
 		require.ErrorContains(t, err, "does not sign for the inputs")
 		assert.True(t, handled)
 		assert.Nil(t, sigma)
@@ -143,7 +143,7 @@ func TestTryDerivedSignature(t *testing.T) {
 		s.SignReturns([]byte("sigma"), nil)
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: s}
 		v, ctx := newDerivedView(t, ip, listed)
-		sigma, handled, err := v.tryDerivedSignature(ctx, id, raw)
+		sigma, handled, err := v.tryDerivedSignature(ctx, view.Identity(id), raw)
 		require.NoError(t, err)
 		assert.True(t, handled)
 		assert.Equal(t, []byte("sigma"), sigma)
@@ -155,7 +155,7 @@ func TestTryDerivedSignature(t *testing.T) {
 		s.SignReturns(nil, errors.New("sign failed"))
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: s}
 		v, ctx := newDerivedView(t, ip, listed)
-		sigma, handled, err := v.tryDerivedSignature(ctx, id, raw)
+		sigma, handled, err := v.tryDerivedSignature(ctx, view.Identity(id), raw)
 		require.ErrorContains(t, err, "sign failed")
 		assert.True(t, handled)
 		assert.Nil(t, sigma)

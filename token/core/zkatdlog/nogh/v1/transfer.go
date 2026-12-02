@@ -17,6 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -310,8 +311,8 @@ func (s *TransferService) Transfer(
 		ExtraSigners: nil,
 	}
 
-	// 8. If enabled and requested, let the owner sign once for all inputs.
-	if err := s.addSameOwnerSignature(ctx, pp, opts, transfer, ids, tokens, transferMetadata); err != nil {
+	// 8. If requested, let the owner sign once for all inputs.
+	if err := s.addSameOwnerSignature(ctx, opts, transfer, ids, tokens, transferMetadata); err != nil {
 		return nil, nil, err
 	}
 
@@ -435,22 +436,21 @@ type OwnerCombiner interface {
 }
 
 // addSameOwnerSignature marks action as signed once by the combination of its input owners and sets
-// that combination as the only owner signer in the metadata, when the public parameters enable it,
-// opts ask for it, and the inputs have the same owner.
+// that combination as the only owner signer in the metadata, when opts ask for it and the inputs
+// have the same owner.
 // Otherwise it leaves action and metadata unchanged, so that each input owner signs.
 func (s *TransferService) addSameOwnerSignature(
 	ctx context.Context,
-	pp *setup.PublicParams,
 	opts *driver.TransferOptions,
 	action *transfer.Action,
 	ids []*token2.ID,
 	tokens []*token.Token,
 	metadata *driver.TransferMetadata,
 ) error {
-	if opts == nil || !pp.SameOwnerSignatureEnabled() || len(tokens) < 2 {
+	if opts == nil || len(tokens) < 2 {
 		return nil
 	}
-	if requested, ok := opts.Attributes[driver.SameOwnerSignatureAttribute].(bool); !ok || !requested {
+	if requested, ok := opts.Attributes[sameowner.SignatureAttribute].(bool); !ok || !requested {
 		return nil
 	}
 	combiner, ok := s.IdentityDeserializer.(OwnerCombiner)

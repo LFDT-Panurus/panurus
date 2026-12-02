@@ -20,6 +20,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"google.golang.org/protobuf/proto"
 )
@@ -160,7 +161,7 @@ func WithTokenIDs(ids ...*token.ID) TransferOption {
 // WithSameOwnerSignature asks the driver to let the owner of all the inputs of the transfer sign once
 // for them. If the driver does not support it, each input owner signs.
 func WithSameOwnerSignature() TransferOption {
-	return WithTransferAttribute(driver.SameOwnerSignatureAttribute, true)
+	return WithTransferAttribute(sameowner.SignatureAttribute, true)
 }
 
 // WithTransferAttribute adds a custom attribute to a transfer operation.
@@ -1297,7 +1298,7 @@ func (r *Request) OwnerSignerAuditInfo(ctx context.Context, id Identity) ([]byte
 	for i, raw := range r.Actions.GetTransfers() {
 		transferMeta, err := r.Metadata.GetTransferMetadata(i)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed getting transfer metadata [%d]", i)
+			return nil, fmt.Errorf("failed getting transfer metadata [%d]"+": %w", i, err)
 		}
 		idx := slices.IndexFunc(transferMeta.OwnerSigners, func(s driver.AuditableIdentity) bool { return s.Identity.Equal(id) })
 		if idx < 0 {
@@ -1320,20 +1321,20 @@ func (r *Request) checkOwnerSigner(ctx context.Context, i int, raw []byte, id Id
 		return errors.New("cannot check owner signers: invalid token service in request")
 	}
 	ts := r.TokenService.tms.TransferService()
-	resolver, ok := ts.(driver.OwnerSignersResolver)
+	resolver, ok := ts.(sameowner.OwnerSignersResolver)
 	if !ok {
-		return errors.Errorf("transfer [%d] lists owner signers, but its driver does not support them", i)
+		return fmt.Errorf("transfer [%d] lists owner signers, but its driver does not support them", i)
 	}
 	action, err := ts.DeserializeTransferAction(raw)
 	if err != nil {
-		return errors.Wrapf(err, "failed deserializing transfer action [%d]", i)
+		return fmt.Errorf("failed deserializing transfer action [%d]"+": %w", i, err)
 	}
 	expected, err := resolver.OwnerSigners(ctx, action)
 	if err != nil {
-		return errors.Wrapf(err, "failed resolving owner signers of transfer [%d]", i)
+		return fmt.Errorf("failed resolving owner signers of transfer [%d]"+": %w", i, err)
 	}
 	if !slices.ContainsFunc(expected, id.Equal) {
-		return errors.Errorf("owner signer [%s] does not sign for the inputs of transfer [%d]", id, i)
+		return fmt.Errorf("owner signer [%s] does not sign for the inputs of transfer [%d]", id, i)
 	}
 
 	return nil

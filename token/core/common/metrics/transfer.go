@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -98,9 +99,9 @@ func (w *TransferService) DeserializeTransferAction(raw []byte) (driver.Transfer
 	return action, err
 }
 
-// OwnerSigners forwards to the wrapped service, if it implements driver.OwnerSignersResolver.
+// OwnerSigners forwards to the wrapped service, if it implements sameowner.OwnerSignersResolver.
 func (w *TransferService) OwnerSigners(ctx context.Context, action driver.TransferAction) ([]driver.Identity, error) {
-	r, ok := w.inner.(driver.OwnerSignersResolver)
+	r, ok := w.inner.(sameowner.OwnerSignersResolver)
 	if !ok {
 		return nil, errors.Errorf("transfer service [%T] does not resolve owner signers", w.inner)
 	}

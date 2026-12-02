@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 )
 
 // Identity represents a generic identity
@@ -61,11 +62,11 @@ func (s *SignatureService) GetSigner(ctx context.Context, id Identity) (Signer, 
 
 // DeriveSigner returns a signer for id derived from auditInfo, if the identity provider supports it.
 // It is used for identities that have no registered signer, such as the combination of the
-// owners of the inputs of a transfer (see driver.SameOwnerSignatureAttribute).
+// owners of the inputs of a transfer (see sameowner.SignatureAttribute).
 func (s *SignatureService) DeriveSigner(ctx context.Context, id Identity, auditInfo []byte) (Signer, error) {
-	d, ok := s.identityProvider.(driver.SignerDeriver)
+	d, ok := s.identityProvider.(sameowner.SignerDeriver)
 	if !ok {
-		return nil, errors.Errorf("cannot derive a signer for [%s]: not supported", id)
+		return nil, fmt.Errorf("cannot derive a signer for [%s]: not supported", id)
 	}
 
 	return d.DeriveSigner(ctx, id, auditInfo)

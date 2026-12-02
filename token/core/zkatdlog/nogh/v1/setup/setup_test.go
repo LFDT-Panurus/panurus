@@ -1365,22 +1365,3 @@ func TestPublicParamsDeserializeRejectsGeneratorsOnOtherCurve(t *testing.T) {
 		})
 	}
 }
-
-func TestSameOwnerSignatureEnabled(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		extra map[string][]byte
-		want  bool
-	}{
-		{name: "absent", extra: nil, want: false},
-		{name: "empty", extra: map[string][]byte{SameOwnerSignatureKey: {}}, want: false},
-		{name: "false", extra: map[string][]byte{SameOwnerSignatureKey: []byte("false")}, want: false},
-		{name: "one byte", extra: map[string][]byte{SameOwnerSignatureKey: {1}}, want: false},
-		{name: "true", extra: map[string][]byte{SameOwnerSignatureKey: []byte("true")}, want: true},
-		{name: "true with newline", extra: map[string][]byte{SameOwnerSignatureKey: []byte("true\n")}, want: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, (&PublicParams{ExtraData: tc.extra}).SameOwnerSignatureEnabled())
-		})
-	}
-}

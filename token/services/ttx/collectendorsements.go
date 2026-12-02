@@ -384,14 +384,14 @@ func (c *CollectEndorsementsView) tryNonRemoteSignature(
 // when the metadata does not describe signerIdentity or no local key can sign for it; then the
 // signature is requested remotely.
 func (c *CollectEndorsementsView) tryDerivedSignature(context view.Context, signerIdentity view.Identity, requestRaw []byte) (sigma []byte, handled bool, err error) {
-	auditInfo, err := c.tx.TokenRequest.OwnerSignerAuditInfo(context.Context(), signerIdentity)
+	auditInfo, err := c.tx.TokenRequest.OwnerSignerAuditInfo(context.Context(), token.Identity(signerIdentity))
 	if err != nil {
 		return nil, true, errors.WithMessagef(err, "invalid owner signer [%s]", signerIdentity)
 	}
 	if len(auditInfo) == 0 {
 		return nil, false, nil
 	}
-	signer, err := c.tx.TokenService().SigService().DeriveSigner(context.Context(), signerIdentity, auditInfo)
+	signer, err := c.tx.TokenService().SigService().DeriveSigner(context.Context(), token.Identity(signerIdentity), auditInfo)
 	if err != nil {
 		logger.DebugfContext(context.Context(), "failed to derive a signer for party [%s]: [%s]", signerIdentity, err)
 

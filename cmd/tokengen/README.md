@@ -25,7 +25,6 @@ tokengen [command] --help
 ### Core Commands
 
 - **`gen`**: Generates public parameters for specific drivers (e.g., `fabtoken.v1`, `zkatdlognogh.v1`).
-  For `zkatdlognogh.v1`, the parameters enable the [same-owner signature](../../docs/drivers/same-owner-signature.md) by default. `--extra` entries override the defaults.
 - **`update`**: Updates certificates within existing public parameters.
 - **`pp print`**: Inspects and prints human-readable details of a public parameters file.
 - **`certifier-keygen`**: Generates key pairs for token certifiers.

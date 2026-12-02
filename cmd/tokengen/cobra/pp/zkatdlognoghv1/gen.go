@@ -8,7 +8,6 @@ package zkatdlognoghv1
 
 import (
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 
@@ -170,12 +169,11 @@ func Gen(args *GeneratorArgs) ([]byte, error) {
 		return nil, errors.Wrap(err, "failed to setup issuer and auditors")
 	}
 
-	// load extras; they override the defaults
-	extras, err := common.LoadExtras(Extras)
+	// load extras
+	pp.ExtraData, err = common.LoadExtras(Extras)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed loading extras")
 	}
-	maps.Copy(pp.ExtraData, extras)
 
 	// validate
 	if err := pp.Validate(); err != nil {

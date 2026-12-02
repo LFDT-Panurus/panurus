@@ -13,12 +13,13 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// derivingIdentityProvider is an identity provider that also implements driver.SignerDeriver.
+// derivingIdentityProvider is an identity provider that also implements sameowner.SignerDeriver.
 type derivingIdentityProvider struct {
 	*mock.IdentityProvider
 	signer    driver.Signer
@@ -72,10 +73,10 @@ func TestSignatureService_DeriveSigner(t *testing.T) {
 func TestWithSameOwnerSignature(t *testing.T) {
 	opts := &TransferOptions{}
 	require.NoError(t, WithSameOwnerSignature()(opts))
-	assert.Equal(t, true, opts.Attributes[driver.SameOwnerSignatureAttribute])
+	assert.Equal(t, true, opts.Attributes[sameowner.SignatureAttribute])
 }
 
-// resolvingTransferService is a transfer service that also implements driver.OwnerSignersResolver.
+// resolvingTransferService is a transfer service that also implements sameowner.OwnerSignersResolver.
 type resolvingTransferService struct {
 	*mock.TransferService
 	signers []driver.Identity
