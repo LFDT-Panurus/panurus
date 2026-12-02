@@ -8,6 +8,7 @@ package driver
 
 import (
 	"encoding/asn1"
+	"reflect"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
@@ -95,4 +96,10 @@ func BenchmarkMarshalToMessageToSignV1_Complete(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+// TestTypedActionIsDeclaredInDriver checks that TypedAction is a driver type, not an
+// alias of the internal asn1fast.Action, so that its fields show in this package's Godoc.
+func TestTypedActionIsDeclaredInDriver(t *testing.T) {
+	assert.Equal(t, "github.com/LFDT-Panurus/panurus/token/driver", reflect.TypeFor[TypedAction]().PkgPath())
 }

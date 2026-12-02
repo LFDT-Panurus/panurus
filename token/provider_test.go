@@ -436,3 +436,23 @@ func TestManagementServiceProvider_ConcurrentGetBuildsOnce(t *testing.T) {
 	assert.Same(t, first, second)
 	assert.Equal(t, int32(1), calls.Load())
 }
+
+// TestNewManagementServiceProvider_ReportsMissingDebugEnabler checks that the provider
+// says once, at setup, when its logger cannot report debug, since the debug-only
+// self-checks are then skipped silently.
+func TestNewManagementServiceProvider_ReportsMissingDebugEnabler(t *testing.T) {
+	const msg = "does not implement token.DebugEnabler"
+	newProvider := func(l Logger) {
+		NewManagementServiceProvider(func(string) Logger { return l },
+			&mockTokenManagerServiceProvider{}, &mockNormalizer{}, &mockVaultProvider{},
+			&mockCertificationClientProvider{}, &mockSelectorManagerProvider{})
+	}
+
+	l, rec := newTestLogger()
+	newProvider(struct{ Logger }{l}) // hides DebugEnabled
+	assert.Len(t, rec.MessagesContaining(msg), 1)
+
+	l, rec = newTestLogger()
+	newProvider(l)
+	assert.Empty(t, rec.MessagesContaining(msg))
+}

@@ -122,7 +122,8 @@ against, so they must carry no [Fabric Smart Client](https://github.com/hyperled
 API must not drag FSC into an application's `go.mod`. `token/services` and below are
 built on FSC by design and keep it. The three packages import no `token/services` or
 `token/core` package: the helpers they need live in `token/token` (`ResourceLimits`), `token/driver`
-(`internal/util`, `ErrEmptyIdentity`) or `token` itself. Where the API needs behaviour a host supplies it
+(`ErrEmptyIdentity`), `token/internal/util` or `token` itself. `token/internal/util` imports only
+the standard library; `token/services/utils` delegates its `IsNil`, slice and proto helpers to it. Where the API needs behaviour a host supplies it
 declares its own interface — `token.Logger`, `driver.Iterator`, `token.Reducer` —
 shaped so an FSC value satisfies it as is.
 
@@ -137,6 +138,7 @@ and their own `protos-go` packages. They use the standard `errors` and `fmt` pac
 errors. A host logger can opt in to the debug-only self-checks by implementing
 `token.DebugEnabler`; `logging.DebugLogger` (package `token/services/logging`) does so
 for a zap-backed logger, and `logging.TokenAPILogger` returns one named from the `panurus` root.
+A provider whose logger does not implement it logs this once, at `Infof`, when it is built.
 
 Two consequences worth knowing:
 

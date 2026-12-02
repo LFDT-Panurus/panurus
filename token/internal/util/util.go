@@ -4,9 +4,9 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// Package util holds the small generic helpers token/driver needs, so that the
-// driver package does not depend on token/services. They copy token/services/utils
-// (IsNil), utils/protos and utils/slices; keep the copies in sync.
+// Package util holds the small generic helpers shared by the token API and
+// token/services. It lives under token so that every package below token can import
+// it, and imports only the standard library so that the token API stays self-contained.
 package util
 
 import (

@@ -805,7 +805,7 @@ the contract. What breaks downstream:
 | `driver.WithIdentityNestingLimits`, `EnterCompositeIdentity`, `MaxIdentityComponentsFrom`, `ErrIdentityNestingTooDeep`, `ErrTooManyIdentityComponents` | moved to `token/services/identity/driver` | change the import path; the names are unchanged |
 | `driver.CheckSingleSenderEID`, `driver.ErrMultipleSenderEIDs` | moved to `token` | change `driver.X` to `token.X` |
 | `ToProtoIdentitySlice`, `FromProtoIdentitySlice`, `ToProtoAuditableIdentitySlice`, `FromProtoAuditableIdentitySlice` in `token/driver` | removed | nothing — they had no caller. Convert with a loop over `driver.Identity` |
-| `driver.TypedAction` | alias of an internal type with the same fields (`Type`, `Raw`) | nothing — composite literals and field access still compile |
+| `driver.TypedAction` | its own struct with the same fields (`Type`, `Raw`) | nothing — composite literals and field access still compile |
 | `integrity.ErrEmptyIdentity` | same value as `driver.ErrEmptyIdentity` | nothing — `errors.Is` matches either |
 
 ## Fabric Smart Client Upgrades

@@ -25,18 +25,26 @@ func (l DebugLogger) DebugEnabled() bool {
 	return l.IsEnabledFor(zapcore.DebugLevel)
 }
 
+// tokenAPIRoot is the "panurus" logger every token API logger derives from. It is
+// resolved once, at package initialisation, so neither a caller's stack depth nor a
+// sub-component name can change or fail it later.
+var tokenAPIRoot = mustGetTokenAPILogger()
+
 // TokenAPILogger returns the logger the token API uses for the sub-component name,
-// named "panurus.<name>", or "panurus" when name is empty.
+// named "panurus.<name>", or "panurus" when name is empty. It never panics.
 func TokenAPILogger(name string) DebugLogger {
-	return DebugLogger{mustGetTokenAPILogger(name)}
+	if len(name) == 0 {
+		return DebugLogger{tokenAPIRoot}
+	}
+
+	return DebugLogger{tokenAPIRoot.Named(name)}
 }
 
 // mustGetTokenAPILogger and getTokenAPILogger mirror MustGetLogger and GetLogger.
 // FSC resolves the caller's package a fixed number of frames up, so this chain must
-// keep the same depth: the resolved package is then this one, not TokenAPILogger's
-// caller.
-func mustGetTokenAPILogger(name string) Logger {
-	l, err := getTokenAPILogger(name)
+// keep the same depth: the resolved package is then this one.
+func mustGetTokenAPILogger() Logger {
+	l, err := getTokenAPILogger()
 	if err != nil {
 		panic(err)
 	}
@@ -44,11 +52,6 @@ func mustGetTokenAPILogger(name string) Logger {
 	return l
 }
 
-func getTokenAPILogger(name string) (Logger, error) {
-	var params []string
-	if len(name) != 0 {
-		params = []string{name}
-	}
-
-	return logging.GetLoggerWithReplacements(tokenAPIReplacements, params)
+func getTokenAPILogger() (Logger, error) {
+	return logging.GetLoggerWithReplacements(tokenAPIReplacements, nil)
 }

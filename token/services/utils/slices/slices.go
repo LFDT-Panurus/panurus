@@ -8,6 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 // Includes functions for getting elements and creating slices of pointers.
 package slices
 
+import "github.com/LFDT-Panurus/panurus/token/internal/util"
+
 func GetUnique[V any](v []V) V {
 	return v[0]
 }
@@ -20,13 +22,7 @@ func GetFirst[V any](v []V) V {
 	return v[0]
 }
 
-// GenericSliceOfPointers is copied in token/driver/internal/util; keep the copies in sync.
+// GenericSliceOfPointers returns a slice of size pointers to zero values of T.
 func GenericSliceOfPointers[T any](size int) []*T {
-	slice := make([]*T, size)
-	for i := range slice {
-		var zero T
-		slice[i] = &zero
-	}
-
-	return slice
+	return util.GenericSliceOfPointers[T](size)
 }

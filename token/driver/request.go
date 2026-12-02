@@ -12,10 +12,10 @@ import (
 	slices0 "slices"
 
 	"github.com/LFDT-Panurus/panurus/token/driver/internal/asn1fast"
-	"github.com/LFDT-Panurus/panurus/token/driver/internal/util"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/utils"
 	protosv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/internal/util"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"google.golang.org/protobuf/proto"
 )
@@ -161,9 +161,11 @@ func (r *RequestSignature) FromProtos(tr *request.RequestSignature) error {
 	return errors.New("request signature type not recognized")
 }
 
-// TypedAction represents a single token action with its type and raw bytes
-// (Type is ACTION_TYPE_ISSUE or ACTION_TYPE_TRANSFER; Raw is the serialized action data).
-type TypedAction = asn1fast.Action
+// TypedAction represents a single token action with its type and raw bytes.
+type TypedAction struct {
+	Type request.ActionType // ACTION_TYPE_ISSUE or ACTION_TYPE_TRANSFER
+	Raw  []byte             // Serialized action data
+}
 
 // TokenRequest represents a collection of token actions (issuance and transfer).
 // Each action within the request is logically independent, though they are processed together.
@@ -469,7 +471,13 @@ func (r *TokenRequest) marshalToMessageToSignV1(anchor []byte) ([]byte, error) {
 	}
 
 	// Marshal the request data using fast marshaller with typed actions in order
-	requestBytes, err := asn1fast.MarshalTokenRequestForSigning(r.Actions)
+	// TypedAction and asn1fast.Action share their underlying type, so each pointer
+	// converts for free; only the slice is rebuilt.
+	actions := make([]*asn1fast.Action, len(r.Actions))
+	for i, a := range r.Actions {
+		actions[i] = (*asn1fast.Action)(a)
+	}
+	requestBytes, err := asn1fast.MarshalTokenRequestForSigning(actions)
 	if err != nil {
 		return nil, fmt.Errorf("audit of tx [%x] failed: error marshal token request for signature: %w", anchor, err)
 	}

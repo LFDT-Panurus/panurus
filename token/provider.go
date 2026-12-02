@@ -111,6 +111,9 @@ func NewManagementServiceProvider(
 	// Built once, and with the provider's own name rather than the empty one: the
 	// factory is only contracted to handle a sub-component name.
 	p.logger = p.newLogger(providerLoggerName)
+	if _, ok := p.logger.(DebugEnabler); !ok && loggerFactory != nil {
+		p.logger.Infof("logger [%T] does not implement token.DebugEnabler: debug-only self-checks are skipped", p.logger)
+	}
 
 	return p
 }

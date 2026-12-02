@@ -100,7 +100,7 @@ func ToQuantitySum(precision uint64) Reducer[*UnspentToken, Quantity] {
 // quantitySum is the Reducer returned by ToQuantitySum.
 type quantitySum struct{ precision uint64 }
 
-func (q quantitySum) Produce() Quantity { return NewZeroQuantity(q.precision) }
+func (qs quantitySum) Produce() Quantity { return NewZeroQuantity(qs.precision) }
 
 // Reduce recovers from a panic in Quantity.Add so that one malformed token cannot
 // take down the caller mid-reduction.
