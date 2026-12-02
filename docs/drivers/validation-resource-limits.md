@@ -108,7 +108,7 @@ Enforced by `(*Validator).CheckRawRequestSize` / `CheckRequestLimits`
 | `MaxActions` | 256 | Number of actions in the request | `CheckRequestLimits`, immediately after parsing |
 | `MaxSignatures` | 4096 | Number of request signatures | `CheckRequestLimits`, immediately after parsing |
 | `MaxActionBytes` | 256 KiB | Length of a single action's raw bytes | `CheckRequestLimits`, immediately after parsing |
-| `MaxSignatureBytes` | 4 KiB | Length of a single auditor or action signature | `CheckRequestLimits`, immediately after parsing |
+| `MaxSignatureBytes` | 8 KiB | Length of a single auditor or action signature | `CheckRequestLimits`, immediately after parsing |
 
 `CheckRawRequestSize` runs before the protobuf decode, so an oversized message never reaches an
 allocation proportional to its own claimed size. `CheckRequestLimits` runs on the parsed request,

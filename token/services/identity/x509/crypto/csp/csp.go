@@ -8,6 +8,7 @@ package csp
 
 import (
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/sha512"
 	errors2 "errors"
@@ -39,9 +40,12 @@ func NewCSP(keyStore bccsp.KeyStore) (*CSP, error) {
 	err = errors2.Join(
 		// Set the Signers
 		base.AddWrapper(reflect.TypeFor[*ecdsaPrivateKey](), &ecdsaSigner{}),
+		base.AddWrapper(reflect.TypeFor[*mldsaPrivateKey](), &mldsaSigner{}),
 		// Set the Verifiers
 		base.AddWrapper(reflect.TypeFor[*ecdsaPrivateKey](), &ecdsaPrivateKeyVerifier{}),
 		base.AddWrapper(reflect.TypeFor[*ecdsaPublicKey](), &ecdsaPublicKeyKeyVerifier{}),
+		base.AddWrapper(reflect.TypeFor[*mldsaPrivateKey](), &mldsaPrivateKeyVerifier{}),
+		base.AddWrapper(reflect.TypeFor[*mldsaPublicKey](), &mldsaPublicKeyKeyVerifier{}),
 
 		// Set the Hashers
 		base.AddWrapper(reflect.TypeFor[*bccsp.SHAOpts](), &hasher{hash: sha256.New}),
@@ -54,11 +58,16 @@ func NewCSP(keyStore bccsp.KeyStore) (*CSP, error) {
 		base.AddWrapper(reflect.TypeFor[*bccsp.ECDSAKeyGenOpts](), &ecdsaKeyGenerator{curve: elliptic.P256()}),
 		base.AddWrapper(reflect.TypeFor[*bccsp.ECDSAP256KeyGenOpts](), &ecdsaKeyGenerator{curve: elliptic.P256()}),
 		base.AddWrapper(reflect.TypeFor[*bccsp.ECDSAP384KeyGenOpts](), &ecdsaKeyGenerator{curve: elliptic.P384()}),
+		base.AddWrapper(reflect.TypeFor[*bccsp.MLDSA44KeyGenOpts](), &mldsaKeyGenerator{params: mldsa.MLDSA44()}),
+		base.AddWrapper(reflect.TypeFor[*bccsp.MLDSA65KeyGenOpts](), &mldsaKeyGenerator{params: mldsa.MLDSA65()}),
+		base.AddWrapper(reflect.TypeFor[*bccsp.MLDSA87KeyGenOpts](), &mldsaKeyGenerator{params: mldsa.MLDSA87()}),
 
 		// Set the key importers
 		base.AddWrapper(reflect.TypeFor[*bccsp.ECDSAPKIXPublicKeyImportOpts](), &ecdsaPKIXPublicKeyImportOptsKeyImporter{}),
 		base.AddWrapper(reflect.TypeFor[*bccsp.ECDSAPrivateKeyImportOpts](), &ecdsaPrivateKeyImportOptsKeyImporter{}),
 		base.AddWrapper(reflect.TypeFor[*bccsp.ECDSAGoPublicKeyImportOpts](), &ecdsaGoPublicKeyImportOptsKeyImporter{}),
+		base.AddWrapper(reflect.TypeFor[*bccsp.MLDSAPrivateKeyImportOpts](), &mldsaPrivateKeyImportOptsKeyImporter{}),
+		base.AddWrapper(reflect.TypeFor[*bccsp.MLDSAGoPublicKeyImportOpts](), &mldsaGoPublicKeyImportOptsKeyImporter{}),
 		base.AddWrapper(reflect.TypeFor[*bccsp.X509PublicKeyImportOpts](), &x509PublicKeyImportOptsKeyImporter{csp: base}),
 	)
 	if err != nil {

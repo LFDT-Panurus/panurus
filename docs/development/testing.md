@@ -218,6 +218,7 @@ Here are some common integration test targets (refer to `.github/workflows/tests
 
 -   `dlog-fabric-t1`
 -   `fabtoken-fabric-t1`
+-   `fabtoken-mldsa-fabric-t1`: fabtoken with ML-DSA x509 identities. An ML-DSA-65 CA signs the issuer, auditor and owner leaves, which use ML-DSA-44, 65 and 87 in turn. The identities are issued in-process (`common.TMSOpts.MLDSA`), not by `cryptogen`.
 -   `nft-dlog`
 -   `nft-fabtoken`
 -   `dvp-fabtoken`

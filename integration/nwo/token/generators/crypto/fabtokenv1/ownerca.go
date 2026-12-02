@@ -7,8 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 package fabtokenv1
 
 import (
+	stdcrypto "crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -16,6 +18,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	idx509 "github.com/LFDT-Panurus/panurus/token/services/identity/x509"
@@ -33,20 +36,45 @@ const (
 	certValidity       = 10 * 365 * 24 * time.Hour
 )
 
+// keyGen generates a fresh signing key.
+type keyGen func() (stdcrypto.Signer, error)
+
+// ecdsaKeyGen generates P-256 keys.
+func ecdsaKeyGen() (stdcrypto.Signer, error) {
+	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+}
+
+// mldsaKeyGen returns a generator of ML-DSA keys with the given parameters.
+func mldsaKeyGen(params mldsa.Parameters) keyGen {
+	return func() (stdcrypto.Signer, error) {
+		return mldsa.GenerateKey(params)
+	}
+}
+
 // ownerCA is an owner CA loaded from disk.
 type ownerCA struct {
 	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
+	key  stdcrypto.Signer
 	pem  []byte
 }
 
 // setupOwnerCA creates the owner CA in dir, or keeps the one already there.
 // The CA is written to a temporary directory and renamed, so concurrent callers agree on one CA.
-func setupOwnerCA(dir, cn string) error {
+func setupOwnerCA(dir, cn string, gen keyGen) error {
 	if _, err := os.Stat(filepath.Join(dir, OwnerCACertFileName)); err == nil {
-		_, err := loadOwnerCA(dir)
+		ca, err := loadOwnerCA(dir)
+		if err != nil {
+			return err
+		}
+		probe, err := gen()
+		if err != nil {
+			return errors.Wrap(err, "failed to generate probe key")
+		}
+		if reflect.TypeOf(ca.key.Public()) != reflect.TypeOf(probe.Public()) {
+			return errors.Errorf("owner CA in [%s] has a key of type [%T], expected [%T]", dir, ca.key.Public(), probe.Public())
+		}
 
-		return err
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0750); err != nil {
 		return errors.Wrapf(err, "failed to create [%s]", filepath.Dir(dir))
@@ -57,7 +85,7 @@ func setupOwnerCA(dir, cn string) error {
 	}
 	// after a successful rename tmp no longer exists; a leftover tmp dir is harmless
 	defer utils.IgnoreErrorWithOneArg(os.RemoveAll, tmp)
-	if err := writeOwnerCA(tmp, cn); err != nil {
+	if err := writeOwnerCA(tmp, cn, gen); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, dir); err != nil {
@@ -71,9 +99,9 @@ func setupOwnerCA(dir, cn string) error {
 	return err
 }
 
-// writeOwnerCA writes a new self-signed P-256 owner CA to dir.
-func writeOwnerCA(dir, cn string) error {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// writeOwnerCA writes a new self-signed owner CA to dir, with a key from gen.
+func writeOwnerCA(dir, cn string, gen keyGen) error {
+	key, err := gen()
 	if err != nil {
 		return errors.Wrap(err, "failed to generate owner CA key")
 	}
@@ -92,7 +120,7 @@ func writeOwnerCA(dir, cn string) error {
 		IsCA:                  true,
 		MaxPathLenZero:        true,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
 	if err != nil {
 		return errors.Wrap(err, "failed to create owner CA certificate")
 	}
@@ -129,23 +157,32 @@ func loadOwnerCA(dir string) (*ownerCA, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to parse owner CA key")
 	}
-	key, ok := parsed.(*ecdsa.PrivateKey)
-	if !ok || !key.PublicKey.Equal(cert.PublicKey) {
+	key, ok := parsed.(stdcrypto.Signer)
+	if !ok || !isPublicKeyEqual(key.Public(), cert.PublicKey) {
 		return nil, errors.Errorf("owner CA key in [%s] does not match its certificate", dir)
 	}
 
 	return &ownerCA{cert: cert, key: key, pem: certPEM}, nil
 }
 
-// issueOwnerMSP writes to mspDir an owner MSP with a fresh P-256 key and a certificate for cn signed by the
+// isPublicKeyEqual reports whether a and b are the same public key.
+func isPublicKeyEqual(a, b stdcrypto.PublicKey) bool {
+	eq, ok := a.(interface {
+		Equal(stdcrypto.PublicKey) bool
+	})
+
+	return ok && eq.Equal(b)
+}
+
+// issueOwnerMSP writes to mspDir an owner MSP with a fresh key from gen and a certificate for cn signed by the
 // owner CA in caDir. The layout matches cryptogen: signcerts/<cn>-cert.pem, keystore/priv_sk (PKCS8)
 // and cacerts/<caFileName>.
-func issueOwnerMSP(caDir, mspDir, cn, caFileName string) error {
+func issueOwnerMSP(caDir, mspDir, cn, caFileName string, gen keyGen) error {
 	ca, err := loadOwnerCA(caDir)
 	if err != nil {
 		return err
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := gen()
 	if err != nil {
 		return errors.Wrap(err, "failed to generate owner key")
 	}
@@ -162,7 +199,7 @@ func issueOwnerMSP(caDir, mspDir, cn, caFileName string) error {
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, ca.cert, &key.PublicKey, ca.key)
+	der, err := x509.CreateCertificate(rand.Reader, template, ca.cert, key.Public(), ca.key)
 	if err != nil {
 		return errors.Wrapf(err, "failed to create owner certificate [%s]", cn)
 	}
@@ -189,7 +226,7 @@ func issueOwnerMSP(caDir, mspDir, cn, caFileName string) error {
 }
 
 // writeCertAndKey writes der as a PEM certificate and key as a PKCS8 PEM private key.
-func writeCertAndKey(certFile, keyFile string, der []byte, key *ecdsa.PrivateKey) error {
+func writeCertAndKey(certFile, keyFile string, der []byte, key stdcrypto.Signer) error {
 	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		return errors.Wrap(err, "failed to marshal private key")

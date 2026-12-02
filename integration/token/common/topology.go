@@ -28,6 +28,9 @@ type TMSOpts struct {
 	// CSP, when true, generates DLog public parameters that use the Compressed
 	// Sigma Protocol (CSP) range-proof backend instead of the default BulletProof.
 	CSP bool
+	// MLDSA, when true, issues the issuer, auditor and owner identities of a fabtoken TMS
+	// as x509 certificates with ML-DSA keys.
+	MLDSA bool
 }
 
 type Opts struct {
@@ -77,7 +80,9 @@ func SetDefaultParams(tms *topology.TMS, opts TMSOpts) {
 			zkatdlognoghv1.WithCSP(tms)
 		}
 	case fabtokenv1.DriverIdentifier:
-		// no nothig
+		if opts.MLDSA {
+			fabtokenv1.WithMLDSA(tms)
+		}
 	default:
 		gomega.Expect(false).To(gomega.BeTrue(), "expected token driver in (dlog,fabtoken), got [%s]", opts.TokenSDKDriver)
 	}

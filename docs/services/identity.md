@@ -540,10 +540,19 @@ A forged owner can still receive and spend tokens on the ledger.
 The checks stop it from being attributed to an EID it does not own.
 Commit-time validation is the same on upgraded and old nodes.
 
+**Key algorithms.** x509 identities use ECDSA or ML-DSA (FIPS 204, parameter sets 44, 65 and 87). Both can coexist in one deployment, including an ML-DSA leaf under an ECDSA root and the reverse.
+The algorithm follows the certificate public key. Go 1.27 `crypto/x509` parses and verifies ML-DSA certificates.
+
+*   ECDSA signs the SHA-256 digest of the message and encodes `{R,S}` in ASN.1 with low-S.
+*   ML-DSA is pure: it signs the full message, with no pre-hash and no context. The signature is the raw FIPS 204 encoding, so any standard verifier accepts it.
+*   The signing key is loaded from the PKCS#8 PEM in the identity config. The key must be a seed-only PKCS#8 key, which is the only form `crypto/x509` reads.
+*   An ML-DSA-87 signature is 4627 bytes. The default `maxSignatureBytes` validation limit is 8 KiB so that it fits. Every validating peer must use the same value (see [configuration](../configuration.md)).
+*   The BCCSP (`x509/crypto/csp`) keeps its own ML-DSA key types so that the KVS key store can persist them. The SKI is the SHA-256 of the raw public key, as in `fabric-lib-go`.
+
 **Owner certificate (leaf) rules.** The certificate must:
 
 *   be exactly one PEM `CERTIFICATE` block, with no headers and no bytes before or after it;
-*   carry an ECDSA public key;
+*   carry an ECDSA or ML-DSA public key;
 *   not be a CA;
 *   have no unhandled critical extensions;
 *   chain to a root by signature, through at most 8 intermediates, honouring `MaxPathLen`. As in RFC 5280, self-issued CA certificates do not count towards `MaxPathLen`.

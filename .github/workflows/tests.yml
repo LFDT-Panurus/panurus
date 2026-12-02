@@ -304,6 +304,7 @@ jobs:
           fabtoken-fabric-all-websocket,
           fabtoken-fabric-all-libp2p,
           fabtoken-fabric-all-replicas,
+          fabtoken-mldsa-fabric-t1,
           update-t1,
           update-t2,
           update-t3,

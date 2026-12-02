@@ -8,6 +8,7 @@ package fabtokenv1
 
 import (
 	"context"
+	"crypto/mldsa"
 	"os"
 	"path/filepath"
 	"sync"
@@ -104,7 +105,7 @@ func TestOwnerCA(t *testing.T) {
 
 	// a CA not in the owner roots is rejected
 	otherCA := filepath.Join(t.TempDir(), ownerCADirName)
-	require.NoError(t, setupOwnerCA(otherCA, "other"))
+	require.NoError(t, setupOwnerCA(otherCA, "other", ecdsaKeyGen))
 	otherPEM, err := os.ReadFile(filepath.Join(otherCA, OwnerCACertFileName))
 	require.NoError(t, err)
 	otherChecker, err := x509.NewOwnerChainChecker([][]byte{otherPEM}, nil, nil)
@@ -120,13 +121,88 @@ func TestOwnerCA(t *testing.T) {
 func TestLoadOwnerCARejectsMismatchedKey(t *testing.T) {
 	a := filepath.Join(t.TempDir(), "a")
 	b := filepath.Join(t.TempDir(), "b")
-	require.NoError(t, setupOwnerCA(a, "a"))
-	require.NoError(t, setupOwnerCA(b, "b"))
+	require.NoError(t, setupOwnerCA(a, "a", ecdsaKeyGen))
+	require.NoError(t, setupOwnerCA(b, "b", ecdsaKeyGen))
 	key, err := os.ReadFile(filepath.Join(b, ownerCAKeyFileName))
 	require.NoError(t, err)
 	//nolint:gosec // test temp dir
 	require.NoError(t, os.WriteFile(filepath.Join(a, ownerCAKeyFileName), key, 0600))
 	_, err = loadOwnerCA(a)
 	require.ErrorContains(t, err, "does not match")
-	require.Error(t, setupOwnerCA(a, "a"))
+	require.Error(t, setupOwnerCA(a, "a", ecdsaKeyGen))
+}
+
+func TestMLDSAIdentities(t *testing.T) {
+	gomega.RegisterTestingT(t)
+	tp := &tokenDirPlatform{dir: t.TempDir()}
+	tms := &topology.TMS{Network: "fabric", Channel: "testchannel", Namespace: "token", BackendParams: map[string]any{}}
+	WithMLDSA(tms)
+	require.True(t, IsMLDSA(tms))
+	g := NewCryptoMaterialGenerator(tp, nil)
+
+	root, err := g.Setup(tms)
+	require.NoError(t, err)
+	caPEM, err := os.ReadFile(filepath.Join(root, OwnerCACertFileName))
+	require.NoError(t, err)
+	ca, err := crypto.ParseOwnerCertificate(caPEM)
+	require.NoError(t, err)
+	require.IsType(t, &mldsa.PublicKey{}, ca.PublicKey)
+
+	n := node.NewNode("alice")
+	sizes := map[int]bool{}
+	for wallet, generate := range map[string]func(*topology.TMS, *node.Node, ...string) []topology.Identity{
+		"issuers":  g.GenerateIssuerIdentities,
+		"auditors": g.GenerateAuditorIdentities,
+		"owners":   g.GenerateOwnerIdentities,
+	} {
+		ids := generate(tms, n, "id1", "id2", "id3")
+		require.Len(t, ids, 3)
+		for _, id := range ids {
+			cn := id.ID + "@Orgalice.example.com"
+			certPEM, err := os.ReadFile(filepath.Join(id.Path, crypto.SignCertsDirName, cn+"-cert.pem"))
+			require.NoError(t, err, wallet)
+			cert, err := crypto.ParseOwnerCertificate(certPEM)
+			require.NoError(t, err, wallet)
+			pk, ok := cert.PublicKey.(*mldsa.PublicKey)
+			require.True(t, ok, wallet)
+			sizes[len(pk.Bytes())] = true
+			require.NoError(t, cert.CheckSignatureFrom(ca), wallet)
+
+			km, _, err := x509.NewKeyManagerFromConf(nil, id.Path, "", nil, x509.NewKeyStore(kvs.NewTrackedMemory()))
+			require.NoError(t, err, wallet)
+			desc, err := km.Identity(context.Background(), nil)
+			require.NoError(t, err, wallet)
+			msg := []byte("hello")
+			sigma, err := km.SigningIdentity().Sign(msg)
+			require.NoError(t, err, wallet)
+			verifier, err := km.DeserializeVerifier(context.Background(), desc.Identity)
+			require.NoError(t, err, wallet)
+			require.NoError(t, verifier.Verify(msg, sigma), wallet)
+		}
+	}
+	// all three parameter sets are used
+	require.Len(t, sizes, 3)
+}
+
+func TestLeafKeyGenIsStable(t *testing.T) {
+	tms := &topology.TMS{BackendParams: map[string]any{}}
+	WithMLDSA(tms)
+	sizes := map[int]bool{}
+	for _, cn := range []string{"a@x", "b@x", "c@x", "d@x", "e@x", "f@x", "g@x", "h@x"} {
+		k1, err := leafKeyGen(tms, cn)()
+		require.NoError(t, err)
+		k2, err := leafKeyGen(tms, cn)()
+		require.NoError(t, err)
+		s1 := len(k1.Public().(*mldsa.PublicKey).Bytes())
+		require.Len(t, k2.Public().(*mldsa.PublicKey).Bytes(), s1, cn)
+		sizes[s1] = true
+	}
+	require.Len(t, sizes, 3)
+}
+
+func TestSetupOwnerCAKeyTypeMismatch(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ownerCADirName)
+	require.NoError(t, setupOwnerCA(dir, "ca", ecdsaKeyGen))
+	require.NoError(t, setupOwnerCA(dir, "ca", ecdsaKeyGen))
+	require.ErrorContains(t, setupOwnerCA(dir, "ca", mldsaKeyGen(mldsa.MLDSA65())), "expected")
 }

@@ -10,6 +10,7 @@ package configskis
 
 import (
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -27,7 +28,8 @@ import (
 // configuration whose Raw column is raw. An empty raw yields no SKIs and no error.
 //
 // The kind is detected by trial parsing, because the type column holds the role.
-//   - x509: the SKI is hex(sha256(ECDH bytes)) of the public key of the signing certificate.
+//   - x509: the SKI is hex(sha256(ECDH bytes)) of the ECDSA public key, or hex(sha256(raw public key))
+//     of the ML-DSA public key, of the signing certificate.
 //   - idemix: the SKI is the user-key Signer.Ski. It is an error when it is absent.
 //
 // An error means the row could not be interpreted; the caller decides how to report it.
@@ -72,15 +74,20 @@ func x509SKI(raw []byte) (string, error) {
 	if err != nil {
 		return "", errors.Wrap(err, "parse certificate")
 	}
-	pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
-	if !ok {
+	var pubBytes []byte
+	switch pub := cert.PublicKey.(type) {
+	case *ecdsa.PublicKey:
+		ecdhKey, err := pub.ECDH()
+		if err != nil {
+			return "", errors.Wrap(err, "convert public key")
+		}
+		pubBytes = ecdhKey.Bytes()
+	case *mldsa.PublicKey:
+		pubBytes = pub.Bytes()
+	default:
 		return "", errors.Errorf("unsupported public key type [%T]", cert.PublicKey)
 	}
-	ecdhKey, err := pub.ECDH()
-	if err != nil {
-		return "", errors.Wrap(err, "convert public key")
-	}
-	h := sha256.Sum256(ecdhKey.Bytes())
+	h := sha256.Sum256(pubBytes)
 
 	return hex.EncodeToString(h[:]), nil
 }

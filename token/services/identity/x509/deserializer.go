@@ -16,7 +16,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// IdentityDeserializer takes an identity and returns an ECDSA verifier
+// IdentityDeserializer takes an identity and returns an ECDSA or ML-DSA verifier
 type IdentityDeserializer struct{}
 
 func (d *IdentityDeserializer) DeserializeVerifier(ctx context.Context, id driver.Identity) (driver.Verifier, error) {

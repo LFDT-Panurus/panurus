@@ -8,6 +8,7 @@ package configskis
 
 import (
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -54,6 +55,24 @@ func idemixRaw(tb testing.TB, conf *idemixconfig.IdemixConfig) []byte {
 	require.NoError(tb, err)
 
 	return raw
+}
+
+func TestSKIsFromConfigurationMLDSA(t *testing.T) {
+	for name, params := range map[string]mldsa.Parameters{"44": mldsa.MLDSA44(), "65": mldsa.MLDSA65(), "87": mldsa.MLDSA87()} {
+		t.Run(name, func(t *testing.T) {
+			c := x509crypto.NewTestMLDSACertificate(t, params, x509crypto.NewTestLeafTemplate("pq"), nil)
+			raw, err := x509crypto.MarshalConfig(&x509crypto.Config{
+				Version:         1,
+				SigningIdentity: &x509crypto.SigningIdentityInfo{PublicSigner: c.PEM},
+			})
+			require.NoError(t, err)
+			h := sha256.Sum256(c.Signer.Public().(*mldsa.PublicKey).Bytes())
+
+			got, err := SKIsFromConfiguration(raw)
+			require.NoError(t, err)
+			require.Equal(t, []string{hex.EncodeToString(h[:])}, got)
+		})
+	}
 }
 
 func TestSKIsFromConfiguration(t *testing.T) {

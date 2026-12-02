@@ -66,7 +66,7 @@ require (
 	github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/state/cc/query v0.29.2 // indirect
 	github.com/hyperledger/fabric-amcl v0.0.0-20230602173724-9e02669dceb2 // indirect
 	github.com/hyperledger/fabric-chaincode-go/v2 v2.3.1-0.20260831054443-83a556592560 // indirect
-	github.com/hyperledger/fabric-lib-go v1.1.5 // indirect
+	github.com/hyperledger/fabric-lib-go v1.1.6 // indirect
 	github.com/hyperledger/fabric-protos-go-apiv2 v0.3.7 // indirect
 	github.com/hyperledger/fabric-x-common v0.2.12 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect

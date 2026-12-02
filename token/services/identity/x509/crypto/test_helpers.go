@@ -7,8 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 package crypto
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -67,8 +69,11 @@ func GenerateTestCert(t *testing.T) ([]byte, *ecdsa.PrivateKey) {
 // TestCertificate is a test certificate with its key and PEM encoding.
 type TestCertificate struct {
 	Cert *x509.Certificate
-	Key  *ecdsa.PrivateKey
-	PEM  []byte
+	// Key is the ECDSA private key, nil for an ML-DSA certificate.
+	Key *ecdsa.PrivateKey
+	// Signer is the private key, ECDSA or ML-DSA.
+	Signer crypto.Signer
+	PEM    []byte
 }
 
 // NewTestCATemplate returns a CA certificate template with the given CommonName.
@@ -115,8 +120,45 @@ func NewTestCertificate(tb testing.TB, template *x509.Certificate, parent *TestC
 	require.NoError(tb, err)
 
 	return &TestCertificate{
-		Cert: cert,
-		Key:  priv,
-		PEM:  pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		Cert:   cert,
+		Key:    priv,
+		Signer: priv,
+		PEM:    pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
 	}
+}
+
+// NewTestMLDSACertificate creates a certificate from template with a fresh ML-DSA key of the given parameters.
+// It is signed by parent, which can be an ECDSA or an ML-DSA certificate, or self-signed if parent is nil.
+func NewTestMLDSACertificate(tb testing.TB, params mldsa.Parameters, template *x509.Certificate, parent *TestCertificate) *TestCertificate {
+	tb.Helper()
+	priv, err := mldsa.GenerateKey(params)
+	require.NoError(tb, err)
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	require.NoError(tb, err)
+	tmpl := *template
+	tmpl.SerialNumber = serial
+
+	issuer, signer := &tmpl, crypto.Signer(priv)
+	if parent != nil {
+		issuer, signer = parent.Cert, parent.Signer
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, issuer, priv.PublicKey(), signer)
+	require.NoError(tb, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(tb, err)
+
+	return &TestCertificate{
+		Cert:   cert,
+		Signer: priv,
+		PEM:    pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+	}
+}
+
+// MLDSAKeyPEM returns the PKCS#8 PEM encoding of the ML-DSA private key of c.
+func MLDSAKeyPEM(tb testing.TB, c *TestCertificate) []byte {
+	tb.Helper()
+	der, err := x509.MarshalPKCS8PrivateKey(c.Signer)
+	require.NoError(tb, err)
+
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
