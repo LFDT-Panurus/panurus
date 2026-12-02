@@ -16,6 +16,7 @@ Welcome to Panurus documentation.
 ## Security
 
 *   [**OpenSSF Security Baseline**](openssf/README.md): Which OpenSSF Baseline level Panurus targets, what is already satisfied, and what is still pending.
+*   [**Cryptographic Inventory**](security/crypto_inventory.md): The primitives, curves, security assumptions and post-quantum status of the token drivers and identity services, and what the CBOM misses.
 *   [**GO-2026-5932: the `openpgp` unmaintained-package advisory**](security/openpgp_unmaintained_advisory.md): Why the advisory against `golang.org/x/crypto/openpgp` is not a Panurus vulnerability — Panurus imports no openpgp code, so the risk is on whoever chooses to use OpenPGP.
 *   [**HTLC Deadlines and Clock Synchronisation**](security/htlc_deadline_clock_assumptions.md): The clock-synchronisation assumption that the HTLC claim/reclaim deadline rests on, and the deadline margin it requires of a deployment.
 *   [**Selector Resource Limits**](security/selector_resource_limits.md): How to throttle token selection, either with the opt-in built-in per-wallet rate limiter or by supplying your own limiter or `Locker`.
