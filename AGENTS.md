@@ -152,6 +152,9 @@ Full guidance: [docs/development/general.md](docs/development/general.md). Summa
   current set), Milestone (`gh api repos/LFDT-Panurus/panurus/milestones --jq '.[].title'`),
   and Project (always `"Panurus"`). One `gh pr create`/`gh issue create` call can set
   all of these via `--assignee`, `--label`, `--milestone`, `--project`.
+- **PRs only** also get Reviewers set to the `panurus-maintainers` team
+  (`--reviewer LFDT-Panurus/panurus-maintainers`) and the Project's Status set to
+  `In Review`. `gh pr create` has no flag for Status; set it with `gh project item-edit`.
 - **Issues only** also get an Issue Type (Bug/Task/Feature) — this field does not exist
   on PRs. `gh` has no CLI flag for it; set it via `gh api graphql` with
   `updateIssueIssueType` (node IDs from `gh api orgs/LFDT-Panurus/issue-types`).
