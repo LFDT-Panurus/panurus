@@ -1197,6 +1197,8 @@ The `blinding_factor_mode` selects the role of `blinding_factor`:
 
 The reader rejects any other value. It also rejects metadata without `value` or `blinding_factor`. The ledger token does not carry the mode. Spending a `DIRECT` token needs no extra step: the outputs get `HASHED` metadata.
 
+In memory, `Metadata` keeps y in `BlindingFactor` and r in `Randomness`. In `HASHED` mode, `Serialize` writes only r. `Deserialize` derives y from r and sets both fields.
+
 #### 10.4.2 Serialization Example
 
 ```go
