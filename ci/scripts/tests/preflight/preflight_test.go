@@ -119,6 +119,7 @@ func TestAllOK(t *testing.T) {
 		"OK      repository role: Maintain",
 		"OK      origin is LFDT-Panurus/panurus",
 		"OK      tag signing key: user.signingkey set, gpg.format ssh",
+		"OK      tag signing probe: git tag -s signed a throwaway tag",
 		"CHECK   gpg.ssh.allowedSignersFile is unset",
 		"OK      go env:",
 		"OK      make gomod-requires-check passes",
@@ -187,6 +188,11 @@ func TestNotOK(t *testing.T) {
 
 			return env
 		}, want: "NOT OK  tag signing key: git config user.signingkey is unset"},
+		{name: "unusable signing key", setup: func(r *scripttest.Repo, env []string) []string {
+			r.Cmd("", nil, "git", "config", "--global", "user.signingkey", filepath.Join(os.TempDir(), "no-such-dir", "no-such-key.pub"))
+
+			return env
+		}, want: "NOT OK  tag signing probe: git tag -s failed with the configured key"},
 		{name: "go env set", setup: func(_ *scripttest.Repo, env []string) []string {
 			return append(env, "GONOSUMDB=example.com")
 		}, want: "NOT OK  go env: set: GONOSUMDB=example.com"},

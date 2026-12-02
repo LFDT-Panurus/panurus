@@ -67,8 +67,8 @@ VEX and threat-modeling work that has not started, and the first signed release.
 | Level | Controls | Met | Partially met | Not met | Unverified |
 |-------|---------:|----:|--------------:|--------:|-----------:|
 | [Level 1](baseline_level_1.md) | 24 | 20 | 2 | 0 | 2 |
-| [Level 2](baseline_level_2.md) | 19 | 13 | 3 | 2 | 1 |
-| [Level 3](baseline_level_3.md) | 21 | 4 | 5 | 12 | 0 |
+| [Level 2](baseline_level_2.md) | 19 | 13 | 4 | 1 | 1 |
+| [Level 3](baseline_level_3.md) | 21 | 4 | 7 | 10 | 0 |
 
 Status values used in the per-level tables:
 
@@ -91,8 +91,8 @@ The assessment converges on a small number of themes rather than 20 unrelated it
    with a build-provenance attestation, `release.sh` signs the tags, and
    [Verifying a Release](../development/verifying-releases.md) documents the checks. No release has
    run the new workflow yet, and the maintainers have not published their tag-signing keys, so these
-   controls stay Partially Met (`OSPS-BR-06.01`, `OSPS-DO-03.01`, `OSPS-DO-03.02`,
-   `OSPS-QA-02.02`).
+   controls stay Partially Met (`OSPS-BR-06.01`, `OSPS-DO-03.01`, `OSPS-QA-02.02`), and
+   `OSPS-DO-03.02` is Not Met until a maintainer key is committed and a signed tag verifies.
 2. **Support lifecycle.** No statement of how long a release is supported or when it stops receiving
    security fixes (`OSPS-DO-04.01`, `OSPS-DO-05.01`).
 3. **Security analysis artifacts.** No published security assessment or threat model, and the

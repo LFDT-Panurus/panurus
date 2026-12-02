@@ -23,6 +23,7 @@ import (
 // on .github/workflows/release.yml. They run the shell of its steps with a fake gh.
 
 type wfStep struct {
+	ID   string            `yaml:"id"`
 	Name string            `yaml:"name"`
 	If   string            `yaml:"if"`
 	Uses string            `yaml:"uses"`
@@ -33,6 +34,9 @@ type wfStep struct {
 
 type wfJob struct {
 	Uses        string            `yaml:"uses"`
+	Needs       any               `yaml:"needs"`
+	With        map[string]any    `yaml:"with"`
+	Outputs     map[string]string `yaml:"outputs"`
 	Permissions map[string]string `yaml:"permissions"`
 	Environment string            `yaml:"environment"`
 	Steps       []wfStep          `yaml:"steps"`
@@ -114,6 +118,35 @@ func TestWorkflowTriggerAndPermissions(t *testing.T) {
 	assert.Equal(t, "release", wf.Jobs["publish"].Environment)
 }
 
+// The SBOMs come from the commit that build checked, without the shared Actions cache, and
+// publish waits for them and downloads them.
+func TestWorkflowSBOM(t *testing.T) {
+	t.Parallel()
+	wf := loadWorkflow(t)
+	assert.Equal(t, "build", wf.Jobs["sbom"].Needs)
+	assert.ElementsMatch(t, []any{"build", "sbom"}, wf.Jobs["publish"].Needs)
+	assert.Equal(t, "${{ needs.build.outputs.sha }}", wf.Jobs["sbom"].With["ref"])
+	assert.Equal(t, false, wf.Jobs["sbom"].With["cache"])
+	assert.Equal(t, "${{ steps.commit.outputs.sha }}", wf.Jobs["build"].Outputs["sha"])
+	assert.Equal(t, "commit", wf.Jobs["build"].step(t, "Check that HEAD is the tag commit").ID)
+	assert.Equal(t, "sbom", wf.Jobs["publish"].step(t, "Download the SBOMs").With["name"])
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "sbom.yml"))
+	require.NoError(t, err)
+	var sbom struct {
+		On struct {
+			Call struct {
+				Inputs map[string]map[string]any `yaml:"inputs"`
+			} `yaml:"workflow_call"`
+		} `yaml:"on"`
+		Jobs map[string]wfJob `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &sbom))
+	assert.Equal(t, "boolean", sbom.On.Call.Inputs["cache"]["type"])
+	assert.Equal(t, true, sbom.On.Call.Inputs["cache"]["default"])
+	assert.Equal(t, "${{ inputs.cache }}", sbom.Jobs["sbom"].step(t, "Set up Go").With["cache"])
+}
+
 // R73: both jobs check the version against the VERSION expression and GITHUB_REF against refs/heads/main.
 func TestWorkflowInputCheck(t *testing.T) {
 	t.Parallel()
@@ -172,12 +205,18 @@ func TestWorkflowTagCommit(t *testing.T) {
 	git(work, "commit", "-q", "--allow-empty", "-m", "b")
 	git(work, "push", "-q", "origin", "HEAD:refs/heads/main", "v0.29.0")
 
-	code, out, _ := runStep(t, run, work, "VERSION=v0.29.0")
+	output := filepath.Join(dir, "output")
+	code, out, _ := runStep(t, run, work, "VERSION=v0.29.0", "GITHUB_OUTPUT="+output)
 	assert.Equal(t, 1, code, out)
 	assert.Contains(t, out, "but tag v0.29.0 points at")
 	git(work, "checkout", "-q", "v0.29.0")
-	code, out, _ = runStep(t, run, work, "VERSION=v0.29.0")
+	code, out, _ = runStep(t, run, work, "VERSION=v0.29.0", "GITHUB_OUTPUT="+output)
 	assert.Equal(t, 0, code, out)
+	sha, err := exec.Command("git", "-C", work, "rev-parse", "HEAD").Output()
+	require.NoError(t, err)
+	got, err := os.ReadFile(output)
+	require.NoError(t, err)
+	assert.Equal(t, "sha="+strings.TrimSpace(string(sha))+"\n", string(got))
 }
 
 // R75: outside a dry run, publish refuses when a Release exists; it creates a draft only,

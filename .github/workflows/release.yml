@@ -44,6 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      # The commit of the tag; the SBOMs are built from this commit.
+      sha: ${{ steps.commit.outputs.sha }}
     env:
       VERSION: ${{ inputs.version }}
       GOTOOLCHAIN: local
@@ -71,6 +74,7 @@ jobs:
           persist-credentials: false
 
       - name: Check that HEAD is the tag commit
+        id: commit
         run: |
           set -euo pipefail
           git fetch --force --tags origin
@@ -80,6 +84,7 @@ jobs:
             echo "::error::HEAD is $head, but tag $VERSION points at $tag"
             exit 1
           fi
+          echo "sha=$head" >> "$GITHUB_OUTPUT"
 
       - name: Check the goreleaser config version
         run: |
@@ -138,14 +143,16 @@ jobs:
             dist/checksums.txt
           if-no-files-found: error
 
-  # The SBOMs of the tag, one per Go module. sbom.yml runs from main and checks out the tag.
+  # The SBOMs of the tag commit that build checked, one per Go module. sbom.yml runs from main.
+  # It does not use the shared Actions cache.
   sbom:
     needs: build
     uses: ./.github/workflows/sbom.yml
     permissions:
       contents: read
     with:
-      ref: refs/tags/${{ inputs.version }}
+      ref: ${{ needs.build.outputs.sha }}
+      cache: false
 
   publish:
     needs: [build, sbom]

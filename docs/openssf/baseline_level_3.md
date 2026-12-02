@@ -33,7 +33,7 @@ authoritative text is the
 | Control | Requirement | Status | Evidence / notes |
 |---------|-------------|--------|------------------|
 | `OSPS-DO-03.01` | Instructions to verify the integrity and authenticity of release assets | **Partially Met** | [Verifying a Release](../development/verifying-releases.md) documents `sha256sum --check`, `cosign verify-blob` (identity `release.yml@refs/heads/main`) and `gh attestation verify`. Remaining: no release carries these assets yet. Module consumers also get `go.sum` verification. |
-| `OSPS-DO-03.02` | Instructions to verify the expected identity of the release author | **Partially Met** | [Verifying a Release](../development/verifying-releases.md) documents `git tag -v` with `docs/development/allowed_signers`, and `release.sh` signs tags. Remaining: the file lists no keys until the maintainers add theirs, and no signed tag exists yet. |
+| `OSPS-DO-03.02` | Instructions to verify the expected identity of the release author | **Not Met** | [Verifying a Release](../development/verifying-releases.md) documents `git tag -v` with `docs/development/allowed_signers`, and `release.sh` signs tags. `allowed_signers` lists no keys, so `git tag -v` cannot succeed for anyone. Remaining: a maintainer key committed there by PR, and a signed tag verified with it. |
 | `OSPS-DO-04.01` | A descriptive statement about the scope and duration of support for each release | **Not Met** | [versioning](../development/versioning.md) explains SemVer mechanics, but no page states how long any given minor release is supported. |
 | `OSPS-DO-05.01` | A descriptive statement of when releases stop receiving security updates | **Not Met** | No end-of-life or security-support window is documented. |
 
@@ -75,8 +75,8 @@ authoritative text is the
 | Status | Count |
 |--------|------:|
 | Met | 4 |
-| Partially Met | 8 |
-| Not Met | 9 |
+| Partially Met | 7 |
+| Not Met | 10 |
 | Unverified | 0 |
 | **Total** | **21** |
 

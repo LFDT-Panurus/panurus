@@ -23,10 +23,10 @@ cd panurus-v0.29.0
 ### 1.1 The checksums
 
 ```bash
-sha256sum --check --ignore-missing checksums.txt
+sha256sum --check checksums.txt
 ```
 
-On macOS, use `shasum -a 256 --check --ignore-missing checksums.txt`. This check is only as trustworthy as `checksums.txt`: verify its signature first.
+On macOS, use `shasum -a 256 -c checksums.txt`. Both commands need every file listed in `checksums.txt`, so download the whole release. This check is only as trustworthy as `checksums.txt`: verify its signature first.
 
 ### 1.2 The signature of checksums.txt
 
@@ -42,12 +42,15 @@ cosign verify-blob \
 
 Do not look for the tag in the identity. It is not there. The workflow checks that the commit it builds is the commit of the tag. A dry run of the workflow signs nothing.
 
+The signature binds the workflow identity of `main`, not a version. A valid signature does not tell you which version you hold. The version is in the archive names and in the release notes: check it too.
+
 ### 1.3 The build provenance
 
 The same job attests the build provenance of every file listed in `checksums.txt`:
 
 ```bash
-gh attestation verify <archive> --repo LFDT-Panurus/panurus
+gh attestation verify <archive> --repo LFDT-Panurus/panurus \
+  --signer-workflow LFDT-Panurus/panurus/.github/workflows/release.yml
 ```
 
 Run it on each archive or SBOM that you use.
@@ -71,7 +74,7 @@ git config --global gpg.format ssh
 git config --global user.signingkey ~/.ssh/id_ed25519.pub
 ```
 
-`make release-preflight` checks both. A maintainer adds the matching line to `docs/development/allowed_signers` by PR before the first signed release.
+`make release-preflight` checks both, and signs a throwaway tag in a temporary repository to prove that the key works. A maintainer adds the matching line to `docs/development/allowed_signers` by PR before the first signed release.
 
 ## 3. Go module consumers
 

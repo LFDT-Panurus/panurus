@@ -124,6 +124,29 @@ if [[ -z $(git config --get user.signingkey) ]]; then
 else
     fmt=$(git config --get gpg.format) || fmt=openpgp
     ok "tag signing key: user.signingkey set, gpg.format $fmt"
+    # Sign a throwaway tag in a temp repo with the same settings: a bad key, a missing key file or a
+    # passphrase without an agent fails here, not in Phase 3 of the release.
+    probe=$(mktemp -d)
+    trap 'rm -rf "$probe"' EXIT
+    key=$(git config --get user.signingkey)
+    allowed=$(git config --get gpg.ssh.allowedSignersFile) || allowed=""
+    tmo=()
+    if command -v timeout >/dev/null 2>&1; then
+        tmo=(timeout 30)
+    elif command -v gtimeout >/dev/null 2>&1; then
+        tmo=(gtimeout 30)
+    fi
+    probe_env=(GIT_TERMINAL_PROMPT=0 GIT_AUTHOR_NAME=probe GIT_AUTHOR_EMAIL=probe@example.com
+        GIT_COMMITTER_NAME=probe GIT_COMMITTER_EMAIL=probe@example.com)
+    probe_cfg=(-c "gpg.format=$fmt" -c "user.signingkey=$key" -c commit.gpgsign=false -c tag.gpgsign=false)
+    [[ -z $allowed ]] || probe_cfg+=(-c "gpg.ssh.allowedSignersFile=$allowed")
+    if err=$(cd "$probe" && git init -q . &&
+        env "${probe_env[@]}" git "${probe_cfg[@]}" commit -q --allow-empty -m probe &&
+        env "${probe_env[@]}" ${tmo[@]+"${tmo[@]}"} git "${probe_cfg[@]}" tag -s -m probe preflight-probe </dev/null 2>&1); then
+        ok "tag signing probe: git tag -s signed a throwaway tag"
+    else
+        notok "tag signing probe" "git tag -s failed with the configured key: ${err//$'\n'/ }"
+    fi
     if [[ $fmt == ssh ]]; then
         if [[ -n $(git config --get gpg.ssh.allowedSignersFile) ]]; then
             ok "gpg.ssh.allowedSignersFile is set"

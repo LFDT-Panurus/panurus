@@ -13,6 +13,11 @@ on:
         required: false
         type: string
         default: ''
+      cache:
+        description: 'Use the shared Actions cache for Go modules; release builds set it to false'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -35,6 +40,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: "go.mod"
+          cache: ${{ inputs.cache }}
           cache-dependency-path: "**/*.sum"
 
       - name: Install cyclonedx-gomod

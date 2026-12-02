@@ -10,6 +10,7 @@ package release_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -911,6 +912,10 @@ func TestE2E(t *testing.T) {
 		assert.Contains(t, r.Cmd("", nil, "git", "--git-dir", r.Origin, "cat-file", "-p", "refs/tags/"+tag), "BEGIN SSH SIGNATURE", "tag %s is unsigned", tag)
 		assert.Equal(t, mergedC, strings.TrimSpace(r.Cmd("", nil, "git", "--git-dir", r.Origin, "rev-parse", tag+"^{commit}")))
 	}
+	allowSigner(t, r)
+	for _, tag := range scripttest.TagSet(rc1) {
+		r.Cmd("", nil, "git", "--git-dir", r.Origin, "tag", "-v", tag) // fails the test when the signature is not allowed
+	}
 	assert.Len(t, r.GH.WriteCalls(), 3, "Phase 4 watched the queued run without a dispatch")
 	assert.Contains(t, res.Stdout, "watching release.yml run 55")
 	assertNoTemp(t, r)
@@ -993,4 +998,42 @@ func indexOf(s []string, v string) int {
 	}
 
 	return -1
+}
+
+// allowSigner writes an allowed_signers file with the test signing key, in the format of
+// docs/development/allowed_signers, and points gpg.ssh.allowedSignersFile at it.
+func allowSigner(t *testing.T, r *scripttest.Repo) {
+	t.Helper()
+	home := ""
+	for _, e := range r.Env {
+		if v, ok := strings.CutPrefix(e, "HOME="); ok {
+			home = v
+		}
+	}
+	require.NotEmpty(t, home)
+	pub, err := os.ReadFile(filepath.Join(home, "signing_key.pub"))
+	require.NoError(t, err)
+	fields := strings.Fields(string(pub))
+	require.GreaterOrEqual(t, len(fields), 2)
+	file := filepath.Join(t.TempDir(), "allowed_signers")
+	line := "scripttest@example.com namespaces=\"git\" " + fields[0] + " " + fields[1] + "\n"
+	require.NoError(t, os.WriteFile(file, []byte(line), 0o600))
+	r.Cmd("", nil, "git", "config", "--global", "gpg.ssh.allowedSignersFile", file)
+}
+
+// TestSignedTagVerifies checks that a tag signed as release.sh signs it passes git tag -v once
+// its key is in allowed_signers, and fails while the file has no key.
+func TestSignedTagVerifies(t *testing.T) {
+	t.Parallel()
+	r := fixture(t)
+	r.Git("tag", "-s", "-m", "v0.29.0-rc.1", "v0.29.0-rc.1", "HEAD")
+	empty := filepath.Join(t.TempDir(), "allowed_signers")
+	require.NoError(t, os.WriteFile(empty, []byte("# no keys\n"), 0o600))
+	r.Cmd("", nil, "git", "config", "--global", "gpg.ssh.allowedSignersFile", empty)
+	cmd := exec.Command("git", "tag", "-v", "v0.29.0-rc.1")
+	cmd.Dir, cmd.Env = r.Dir, r.Env
+	assert.Error(t, cmd.Run(), "no key in allowed_signers")
+
+	allowSigner(t, r)
+	r.Git("tag", "-v", "v0.29.0-rc.1")
 }
