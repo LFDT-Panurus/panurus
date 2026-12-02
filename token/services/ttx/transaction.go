@@ -11,12 +11,14 @@ import (
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -442,7 +444,7 @@ func (t *Transaction) appendPayload(payload *Payload) error {
 }
 
 // mergeTokenRequest adopts the incoming token request, provided it is a superset-extension
-// of the current one. If this transaction has no actions yet, the incoming request is
+// of the current one and leaves the metadata of the existing actions unchanged. If this transaction has no actions yet, the incoming request is
 // adopted unconditionally.
 func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 	if incoming == nil {
@@ -451,6 +453,9 @@ func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 
 	existingActions := t.TokenRequest.Actions.Actions
 	if len(existingActions) == 0 {
+		if err := checkActionsMetadataUnchanged(t.TokenRequest.Metadata, incoming.Metadata, 0, len(incoming.Actions.Actions)); err != nil {
+			return err
+		}
 		t.TokenRequest = incoming
 
 		return nil
@@ -467,9 +472,114 @@ func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 		}
 	}
 
+	if err := checkActionsMetadataUnchanged(t.TokenRequest.Metadata, incoming.Metadata, len(existingActions), len(incomingActions)); err != nil {
+		return err
+	}
+
 	t.TokenRequest = incoming
 
 	return nil
+}
+
+// checkActionsMetadataUnchanged returns an error if the metadata of any of the first n actions
+// differs between existing and incoming, or if incoming metadata refers to a non-existent action. A counterparty may only add metadata for its own actions.
+func checkActionsMetadataUnchanged(existing, incoming *driver.TokenRequestMetadata, n, total int) error {
+	if incoming != nil {
+		for _, e := range incoming.Actions {
+			if e != nil && int(e.ActionID) >= total {
+				return errors.Errorf("incoming metadata refers to action [%d] out of range [0:%d]", e.ActionID, total)
+			}
+		}
+	}
+	entries := func(m *driver.TokenRequestMetadata) (map[uint32]*driver.ActionMetadataEntry, error) {
+		res := map[uint32]*driver.ActionMetadataEntry{}
+		seen := map[uint32]struct{}{}
+		if m == nil {
+			return res, nil
+		}
+		for _, e := range m.Actions {
+			if e == nil {
+				return nil, errors.New("nil action metadata entry")
+			}
+			if _, dup := res[e.ActionID]; dup {
+				return nil, errors.Errorf("duplicate metadata for action [%d]", e.ActionID)
+			}
+			if int(e.ActionID) < n {
+				res[e.ActionID] = e
+			}
+			seen[e.ActionID] = struct{}{}
+		}
+
+		return res, nil
+	}
+	exs, err := entries(existing)
+	if err != nil {
+		return err
+	}
+	ins, err := entries(incoming)
+	if err != nil {
+		return err
+	}
+	if len(exs) != len(ins) {
+		return errors.New("incoming token request adds or drops metadata of existing actions")
+	}
+	if existing != nil {
+		for k, v := range existing.Application {
+			var got []byte
+			var ok bool
+			if incoming != nil {
+				got, ok = incoming.Application[k]
+			}
+			if !ok || !bytes.Equal(v, got) {
+				return errors.Errorf("incoming token request changes application metadata [%s]", k)
+			}
+		}
+	}
+	for id, ex := range exs {
+		in, ok := ins[id]
+		if !ok {
+			return errors.Errorf("incoming token request drops the metadata of action [%d]", id)
+		}
+		exRaw, err := marshalActionMetadata(ex)
+		if err != nil {
+			return errors.Wrapf(err, "failed marshalling existing metadata of action [%d]", id)
+		}
+		inRaw, err := marshalActionMetadata(in)
+		if err != nil {
+			return errors.Wrapf(err, "failed marshalling incoming metadata of action [%d]", id)
+		}
+		if !bytes.Equal(exRaw, inRaw) {
+			return errors.Errorf("incoming token request changes the metadata of action [%d]", id)
+		}
+	}
+
+	return nil
+}
+
+// marshalActionMetadata returns a type-tagged deterministic encoding of the entry.
+func marshalActionMetadata(e *driver.ActionMetadataEntry) ([]byte, error) {
+	var tag byte
+	var msg proto.Message
+	var err error
+	switch {
+	case e.IssueMetadata != nil:
+		tag = 'I'
+		msg, err = e.IssueMetadata.ToProtos()
+	case e.TransferMetadata != nil:
+		tag = 'T'
+		msg, err = e.TransferMetadata.ToProtos()
+	default:
+		return []byte{0}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(msg)
+	if err != nil {
+		return nil, err
+	}
+
+	return append([]byte{tag}, raw...), nil
 }
 
 // mergeTransient copies entries from incoming into this transaction's transient map.

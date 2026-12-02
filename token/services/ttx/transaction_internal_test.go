@@ -80,6 +80,52 @@ func TestTransaction_MergeTokenRequest_ViolationDivergentPrefix(t *testing.T) {
 	assert.Same(t, existing, tx.TokenRequest, "existing request must not be replaced on violation")
 }
 
+func withTransferMeta(r *token.Request, id uint32, out string) *token.Request {
+	r.Metadata = &driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{
+		ActionID: id,
+		TransferMetadata: &driver.TransferMetadata{
+			Outputs: []*driver.TransferOutputMetadata{{OutputMetadata: []byte(out)}},
+		},
+	}}}
+
+	return r
+}
+
+func TestTransaction_MergeTokenRequest_ViolationChangedMetadata(t *testing.T) {
+	actionA := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "A")
+	actionB := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "B")
+	existing := withTransferMeta(newRequestWithActions(actionA), 0, "m")
+	tx := &Transaction{Payload: &Payload{TokenRequest: existing}}
+	incoming := withTransferMeta(newRequestWithActions(actionA, actionB), 0, "evil")
+
+	err := tx.mergeTokenRequest(incoming)
+
+	require.Error(t, err)
+	assert.Same(t, existing, tx.TokenRequest)
+}
+
+func TestTransaction_MergeTokenRequest_ViolationDroppedMetadata(t *testing.T) {
+	actionA := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "A")
+	actionB := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "B")
+	tx := &Transaction{Payload: &Payload{TokenRequest: withTransferMeta(newRequestWithActions(actionA), 0, "m")}}
+
+	require.Error(t, tx.mergeTokenRequest(newRequestWithActions(actionA, actionB)))
+}
+
+func TestTransaction_MergeTokenRequest_SameMetadataAndNewActionMetadata(t *testing.T) {
+	actionA := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "A")
+	actionB := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "B")
+	tx := &Transaction{Payload: &Payload{TokenRequest: withTransferMeta(newRequestWithActions(actionA), 0, "m")}}
+	incoming := withTransferMeta(newRequestWithActions(actionA, actionB), 0, "m")
+	incoming.Metadata.Actions = append(incoming.Metadata.Actions, &driver.ActionMetadataEntry{
+		ActionID:         1,
+		TransferMetadata: &driver.TransferMetadata{},
+	})
+
+	require.NoError(t, tx.mergeTokenRequest(incoming))
+	assert.Same(t, incoming, tx.TokenRequest)
+}
+
 func TestTransaction_MergeTransient_NewKeys(t *testing.T) {
 	tx := &Transaction{Payload: &Payload{Transient: network.TransientMap{"k": []byte("v1")}}}
 	incoming := network.TransientMap{"k2": []byte("v3")}
@@ -156,4 +202,45 @@ func TestTransaction_AppendPayload_TransientConflictErrors(t *testing.T) {
 	err := tx.appendPayload(payload)
 
 	require.Error(t, err)
+}
+
+func TestTransaction_MergeTokenRequest_ViolationMetadataTricks(t *testing.T) {
+	actionA := typedAction(request.ActionType_ACTION_TYPE_TRANSFER, "A")
+	newTx := func() *Transaction {
+		r := newRequestWithActions(actionA)
+		r.Metadata = &driver.TokenRequestMetadata{
+			Application: map[string][]byte{"k": []byte("v")},
+			Actions:     []*driver.ActionMetadataEntry{{ActionID: 0, IssueMetadata: &driver.IssueMetadata{}}},
+		}
+
+		return &Transaction{Payload: &Payload{TokenRequest: r}}
+	}
+	mk := func(app map[string][]byte, entries ...*driver.ActionMetadataEntry) *token.Request {
+		r := newRequestWithActions(actionA)
+		r.Metadata = &driver.TokenRequestMetadata{Application: app, Actions: entries}
+
+		return r
+	}
+	issue := &driver.ActionMetadataEntry{ActionID: 0, IssueMetadata: &driver.IssueMetadata{}}
+	app := map[string][]byte{"k": []byte("v")}
+
+	t.Run("add application key", func(t *testing.T) {
+		require.NoError(t, newTx().mergeTokenRequest(mk(map[string][]byte{"k": []byte("v"), "n": []byte("x")}, issue)))
+	})
+	t.Run("application changed", func(t *testing.T) {
+		require.Error(t, newTx().mergeTokenRequest(mk(map[string][]byte{"k": []byte("evil")}, issue)))
+	})
+	t.Run("type swap", func(t *testing.T) {
+		require.Error(t, newTx().mergeTokenRequest(mk(app, &driver.ActionMetadataEntry{ActionID: 0, TransferMetadata: &driver.TransferMetadata{}})))
+	})
+	t.Run("duplicate id", func(t *testing.T) {
+		require.Error(t, newTx().mergeTokenRequest(mk(app, &driver.ActionMetadataEntry{ActionID: 0, IssueMetadata: &driver.IssueMetadata{}}, issue)))
+	})
+	t.Run("out of range id", func(t *testing.T) {
+		require.Error(t, newTx().mergeTokenRequest(mk(app, issue, &driver.ActionMetadataEntry{ActionID: 7, IssueMetadata: &driver.IssueMetadata{}})))
+	})
+	t.Run("empty existing, out of range id", func(t *testing.T) {
+		tx := &Transaction{Payload: &Payload{TokenRequest: newRequestWithActions()}}
+		require.Error(t, tx.mergeTokenRequest(mk(app, &driver.ActionMetadataEntry{ActionID: 9, IssueMetadata: &driver.IssueMetadata{}})))
+	})
 }

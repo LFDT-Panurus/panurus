@@ -495,8 +495,10 @@ sequenceDiagram
 On each response, the initiator merges the returned payload into its transaction. The
 returned token request must be a superset-extension of the current one (its actions must
 start with exactly the actions already present, in the same order, which is what this
-round-trip protocol produces); a violation is treated as an error rather than silently
-accepted. Transient entries from the response are merged in; if a key is already set
+round-trip protocol produces). The metadata of those actions, and any application
+metadata already set, must be unchanged; the response may only add new entries.
+A violation is treated as an error rather than silently accepted.
+Transient entries from the response are merged in; if a key is already set
 locally with a different value, the merge fails rather than silently picking one side.
 
 ## Token Operations
