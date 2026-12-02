@@ -574,8 +574,8 @@ func rejectMultiOwnerActions(record *token.AuditRecord) error {
 		if eID != in.EnrollmentID {
 			return errors.Wrapf(
 				tdriver.ErrMultipleSenderEIDs,
-				"action [%d] of request [%s] spends tokens of multiple enrollment IDs ([%s] and [%s]): a transaction record keeps a single sender per action",
-				in.ActionIndex, record.Anchor, eID, in.EnrollmentID,
+				"action [%d] of request [%s] spends tokens of multiple enrollment IDs: a transaction record keeps a single sender per action",
+				in.ActionIndex, record.Anchor,
 			)
 		}
 	}

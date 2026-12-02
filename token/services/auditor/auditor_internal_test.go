@@ -895,8 +895,8 @@ func TestRejectMultiOwnerActions(t *testing.T) {
 		err := rejectMultiOwnerActions(record)
 		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
 		assert.Contains(t, err.Error(), "spends tokens of multiple enrollment IDs")
-		assert.Contains(t, err.Error(), "alice")
-		assert.Contains(t, err.Error(), "bob")
+		assert.NotContains(t, err.Error(), "alice")
+		assert.NotContains(t, err.Error(), "bob")
 		assert.Contains(t, err.Error(), "action [0]")
 	})
 	t.Run("composite members sharing an enrollment ID pass", func(t *testing.T) {
