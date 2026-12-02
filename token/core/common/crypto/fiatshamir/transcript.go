@@ -8,9 +8,26 @@ package fiatshamir
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
+	"math"
 
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+)
+
+// SystemDomain is the domain separator that seeds every root transcript created
+// by NewSystemTranscript.
+const SystemDomain = "panurus-fs-v1"
+
+// labelPP is the label under which NewSystemTranscript absorbs the public-parameters hash.
+const labelPP = "pp"
+
+var (
+	// ErrNilCurve is returned by NewSystemTranscript when no curve is given.
+	ErrNilCurve = errors.New("fiatshamir: nil curve")
+	// ErrEmptyPPHash is returned by NewSystemTranscript when the public-parameters hash is empty.
+	ErrEmptyPPHash = errors.New("fiatshamir: empty public parameters hash")
 )
 
 // Transcript is a Fiat–Shamir transcript: a running SHA-256 state that
@@ -25,6 +42,35 @@ type Transcript struct {
 	// CSP/range-proof round.
 	scratch []byte
 	Curve   *mathlib.Curve
+}
+
+// NewSystemTranscript returns the root transcript of a top-level NIZK. It is
+// seeded with the fixed SystemDomain and then absorbs ppHash, the hash of the
+// published public parameters, under the label "pp".
+//
+// It is the only constructor that seeds a transcript. Each top-level NIZK creates
+// its own root with it and then absorbs its own label and statement. A top-level
+// NIZK is either an action's proof (issue, transfer) or an independent proof
+// carried in the same payload, such as the range proof of one token. Every
+// sub-protocol a top-level NIZK invokes continues that root and never creates
+// or seeds a transcript itself.
+//
+// Because the root binds ppHash, a protocol may leave out the parts of its
+// statement that come from the public parameters (e.g. generators). By
+// convention it must then name the omitted parts in a comment where it absorbs
+// its statement.
+func NewSystemTranscript(c *mathlib.Curve, ppHash []byte) (*Transcript, error) {
+	if c == nil {
+		return nil, ErrNilCurve
+	}
+	if len(ppHash) == 0 {
+		return nil, ErrEmptyPPHash
+	}
+	seed := sha256.Sum256([]byte(SystemDomain))
+	tr := &Transcript{fsState: seed[:], Curve: c}
+	tr.AbsorbLabeled(labelPP, ppHash)
+
+	return tr, nil
 }
 
 // InitHasher initializes the Fiat-Shamir transcript with proper domain separation.
@@ -58,6 +104,47 @@ func (tr *Transcript) Absorb(hashBytes []byte) {
 
 // State returns the current transcript state. The returned slice is never
 // mutated by later Absorb calls.
+// AbsorbLabeled absorbs label and parts as a single message:
+//
+//	be32(len(label)) || label || be32(len(parts)) || be32(len(p0)) || p0 || ...
+//
+// where be32 is a 4-byte big-endian length. Because every field is length
+// prefixed, different (label, parts) never encode to the same message. Use it
+// for domain labels, statements and any message made of several variable-length
+// fields; plain Absorb is enough for per-round messages at fixed positions.
+// Labels should be non-empty and versioned (e.g. "TypeAndSum-v1").
+//
+// It panics if label, the number of parts or any part is longer than 2^32-1,
+// which no proof can reach.
+func (tr *Transcript) AbsorbLabeled(label string, parts ...[]byte) {
+	tr.Absorb(encodeLabeled(label, parts))
+}
+
+func encodeLabeled(label string, parts [][]byte) []byte {
+	n := 4 + len(label) + 4
+	for _, p := range parts {
+		n += 4 + len(p)
+	}
+	buf := make([]byte, 0, n)
+	buf = appendLen(buf, len(label))
+	buf = append(buf, label...)
+	buf = appendLen(buf, len(parts))
+	for _, p := range parts {
+		buf = appendLen(buf, len(p))
+		buf = append(buf, p...)
+	}
+
+	return buf
+}
+
+func appendLen(dst []byte, n int) []byte {
+	if int64(n) > math.MaxUint32 {
+		panic("fiatshamir: message field longer than 2^32-1 bytes")
+	}
+
+	return binary.BigEndian.AppendUint32(dst, uint32(n)) // #nosec G115 -- bounded above
+}
+
 func (tr *Transcript) State() []byte {
 	return tr.fsState
 }

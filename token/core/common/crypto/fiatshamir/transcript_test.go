@@ -143,3 +143,86 @@ func TestTranscriptSqueezeDependsOnPriorAbsorb(t *testing.T) {
 
 	require.False(t, x1.Equals(x2), "challenges derived from different absorbed statements must differ")
 }
+
+var testPPHash = []byte("pp-hash-A")
+
+func newSystemTranscript(t *testing.T, ppHash []byte) *Transcript {
+	t.Helper()
+	require.NotEmpty(t, math.Curves)
+	tr, err := NewSystemTranscript(math.Curves[0], ppHash)
+	require.NoError(t, err)
+
+	return tr
+}
+
+func squeezeBytes(t *testing.T, tr *Transcript) []byte {
+	t.Helper()
+	x, err := tr.Squeeze()
+	require.NoError(t, err)
+
+	return x.Bytes()
+}
+
+func TestNewSystemTranscriptRejectsBadInput(t *testing.T) {
+	_, err := NewSystemTranscript(nil, testPPHash)
+	require.ErrorIs(t, err, ErrNilCurve)
+
+	_, err = NewSystemTranscript(math.Curves[0], nil)
+	require.ErrorIs(t, err, ErrEmptyPPHash)
+}
+
+func TestNewSystemTranscriptBindsPPHash(t *testing.T) {
+	a1 := squeezeBytes(t, newSystemTranscript(t, testPPHash))
+	a2 := squeezeBytes(t, newSystemTranscript(t, testPPHash))
+	b := squeezeBytes(t, newSystemTranscript(t, []byte("pp-hash-B")))
+
+	require.Equal(t, a1, a2, "same pp hash must give the same challenge")
+	require.NotEqual(t, a1, b, "different pp hash must give a different challenge")
+
+	plain := newTranscript(t)
+	plain.InitHasherWithDomain(SystemDomain)
+	plain.Absorb(testPPHash)
+	require.NotEqual(t, a1, squeezeBytes(t, plain), "pp hash must be absorbed labelled, not raw")
+}
+
+func TestAbsorbLabeledIsUnambiguous(t *testing.T) {
+	cases := []struct {
+		label string
+		parts [][]byte
+	}{
+		{"ab", [][]byte{[]byte("c")}},
+		{"a", [][]byte{[]byte("bc")}},
+		{"abc", nil},
+		{"a", [][]byte{[]byte("b"), []byte("c")}},
+		{"a", [][]byte{{}, []byte("bc")}},
+		{"a", [][]byte{[]byte("bc"), {}}},
+		{"", [][]byte{[]byte("abc")}},
+	}
+	seen := map[string]int{}
+	for i, c := range cases {
+		tr := newSystemTranscript(t, testPPHash)
+		tr.AbsorbLabeled(c.label, c.parts...)
+		key := string(tr.State())
+		if j, ok := seen[key]; ok {
+			t.Fatalf("cases %d and %d absorb to the same state", j, i)
+		}
+		seen[key] = i
+	}
+}
+
+func TestAbsorbLabeledIsDeterministicAndSequential(t *testing.T) {
+	tr1 := newSystemTranscript(t, testPPHash)
+	tr2 := newSystemTranscript(t, testPPHash)
+	for _, tr := range []*Transcript{tr1, tr2} {
+		tr.AbsorbLabeled("action", []byte("zkatdlog/transfer"))
+		tr.AbsorbLabeled("TypeAndSum-v1", []byte("g"), []byte("h"))
+	}
+
+	// Swapping two labelled messages changes the state: the transcript is sequential.
+	tr3 := newSystemTranscript(t, testPPHash)
+	tr3.AbsorbLabeled("TypeAndSum-v1", []byte("g"), []byte("h"))
+	tr3.AbsorbLabeled("action", []byte("zkatdlog/transfer"))
+	require.NotEqual(t, tr1.State(), tr3.State())
+
+	require.Equal(t, squeezeBytes(t, tr1), squeezeBytes(t, tr2))
+}
