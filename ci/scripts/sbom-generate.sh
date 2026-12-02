@@ -9,7 +9,7 @@
 # Usage: ci/scripts/sbom-generate.sh [OUTDIR]   (default: sbom)
 # Needs cyclonedx-gomod on PATH and the network. Used by bom.yml and license-policy-check.
 # A module that does not resolve on its own gets its go.mod and go.sum edited for the run;
-# the script restores both on exit.
+# the script restores both on exit. A go.sum that did not exist is removed again on exit.
 
 set -euo pipefail
 
@@ -26,7 +26,8 @@ restore() {
     [ -d "$d" ] || continue
     rel=$(cat "$d/dir")
     cp "$d/go.mod" "$top/$rel/go.mod"
-    [ ! -f "$d/go.sum" ] || cp "$d/go.sum" "$top/$rel/go.sum"
+    if [ -f "$d/go.sum" ]; then cp "$d/go.sum" "$top/$rel/go.sum"; else rm -f "$top/$rel/go.sum"; fi
+    rm -f "$top/$rel/list.err"
   done
   rm -rf "$backup"
 }

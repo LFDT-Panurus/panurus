@@ -27,9 +27,9 @@ cat >"$tmp/policy.json" <<'JSON'
   "ignoreModulePrefixes": ["example.com/self"],
   "warnOnlySbomModules": ["example.com/self/integration"],
   "dispositions": [
-    {"module": "example.com/undetected", "reason": "LICENSE is MIT."},
-    {"module": "example.com/pinned", "version": "v1.0.0", "reason": "LICENSE is MIT."},
-    {"module": "example.com/docs-license", "reason": "Code is Apache-2.0; docs are CC-BY-SA-4.0."}
+    {"module": "example.com/undetected", "licenses": ["UNDETECTED", "MPL-2.0"], "reason": "LICENSE is MIT."},
+    {"module": "example.com/pinned", "version": "v1.0.0", "licenses": ["UNDETECTED"], "reviewed": "2026-01-31", "reason": "LICENSE is MIT."},
+    {"module": "example.com/docs-license", "licenses": ["CC-BY-SA-4.0"], "reason": "Code is Apache-2.0; docs are CC-BY-SA-4.0."}
   ]
 }
 JSON
@@ -82,6 +82,28 @@ expect pass "go-digest has a disposition" $S github.com/opencontainers/go-digest
 expect fail "go-digest without the disposition" $S github.com/opencontainers/go-digest v1.0.0 "$(id CC-BY-SA-4.0)"
 expect warn "integration module only warns" example.com/self/integration example.com/a v1.0.0 "$(id GPL-3.0-only)"
 
+# Fail-open parser cases: free text or a broken expression is an unknown license, not a pass.
+expect fail "name: two licenses in free text (Apache first)" $S example.com/a v1.0.0 '[{"license":{"name":"Apache-2.0 GPL-3.0-only"}}]'
+expect fail "name: two licenses in free text (MIT first)" $S example.com/a v1.0.0 '[{"license":{"name":"MIT GPL-3.0-only"}}]'
+expect fail "expression: missing closing parenthesis" $S example.com/a v1.0.0 "$(expr '(MIT OR GPL-3.0-only')"
+expect fail "expression: trailing operator" $S example.com/a v1.0.0 "$(expr 'MIT OR')"
+expect fail "expression: trailing token" $S example.com/a v1.0.0 "$(expr 'MIT) GPL-3.0-only')"
+expect fail "expression: WITH without exception" $S example.com/a v1.0.0 "$(expr 'MIT WITH')"
+expect pass "expression: valid WITH on an allowed id" $S example.com/a v1.0.0 "$(expr 'Apache-2.0 WITH LLVM-exception')"
+expect pass "expression: nested parentheses" $S example.com/a v1.0.0 "$(expr '((MIT))')"
+
+# Path boundary of ignoreModulePrefixes.
+expect pass "ignored prefix itself" $S example.com/self v0.0.0 "$(id GPL-3.0-only)"
+expect fail "prefix without a path boundary is not ignored" $S example.com/self-evil v1.0.0 "$(id GPL-3.0-only)"
+expect fail "prefix sibling with a suffix is not ignored" $S example.com/selfish/x v1.0.0 "$(id GPL-3.0-only)"
+
+# A disposition covers only the licenses it lists.
+expect fail "disposition does not cover a denied license" $S example.com/docs-license v1.0.0 "$(id GPL-3.0-only)"
+expect pass "disposition covers its listed license" $S example.com/docs-license v1.0.0 "$(id CC-BY-SA-4.0)"
+expect fail "disposition: listed plus unlisted denied license" $S example.com/docs-license v1.0.0 '[{"license":{"id":"CC-BY-SA-4.0"}},{"license":{"id":"GPL-3.0-only"}}]'
+expect fail "disposition for UNDETECTED does not cover a denied license" $S example.com/pinned v1.0.0 "$(id GPL-3.0-only)"
+expect fail "disposition without UNDETECTED does not cover no license" $S example.com/docs-license v1.0.0 null
+
 # A license recorded as evidence (cyclonedx-gomod's usual form) counts like a declared one.
 rm -rf "$tmp/s" && mkdir "$tmp/s"
 sbom "$tmp/s/a.cdx.json" $S example.com/a v1.0.0 null
@@ -98,6 +120,34 @@ rc=0; "$check" -p "$tmp/bad.json" "$tmp/s" >/dev/null 2>&1 || rc=$?
 jq '.denied += ["MIT"]' "$tmp/policy.json" >"$tmp/bad.json"
 rc=0; "$check" -p "$tmp/bad.json" "$tmp/s" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] && pass "an id in two lists exits 2" || fail "duplicate id: rc=$rc"
+
+# Policy schema errors exit 2 with a message and no jq noise.
+bad() { # NAME JQ-FILTER MESSAGE-PATTERN
+  jq "$2" "$tmp/policy.json" >"$tmp/bad.json"
+  local out rc=0
+  out=$("$check" -p "$tmp/bad.json" "$tmp/s" 2>&1) || rc=$?
+  if [ "$rc" -eq 2 ] && grep -q -- "$3" <<<"$out" && ! grep -q 'jq: error' <<<"$out"; then pass "$1"; else fail "$1: rc=$rc out=$out"; fi
+}
+sbom "$tmp/s/a.cdx.json" $S example.com/a v1.0.0 "$(id MIT)"
+bad "disposition without licenses" '.dispositions += [{"module":"example.com/x","reason":"r"}]' 'licenses must be'
+bad "disposition with empty licenses" '.dispositions += [{"module":"example.com/x","licenses":[],"reason":"r"}]' 'licenses must be'
+bad "disposition with non-string version" '.dispositions += [{"module":"example.com/x","version":1,"licenses":["MIT"],"reason":"r"}]' 'version must be'
+bad "disposition with a bad reviewed date" '.dispositions += [{"module":"example.com/x","licenses":["MIT"],"reviewed":"2026-02-31","reason":"r"}]' 'reviewed must be'
+bad "disposition with a malformed reviewed date" '.dispositions += [{"module":"example.com/x","licenses":["MIT"],"reviewed":"yesterday","reason":"r"}]' 'reviewed must be'
+bad "duplicate dispositions" '.dispositions += [.dispositions[0]]' 'duplicate disposition'
+bad "list that is not an array" '.allowed = "MIT"' 'allowed must be'
+bad "missing list" 'del(.warnOnlySbomModules)' 'warnOnlySbomModules must be'
+bad "dispositions not an array" '.dispositions = {}' 'dispositions must be an array'
+echo '{' >"$tmp/bad.json"
+rc=0; out=$("$check" -p "$tmp/bad.json" "$tmp/s" 2>&1) || rc=$?
+[ "$rc" -eq 2 ] && grep -q 'not valid JSON' <<<"$out" && pass "malformed policy JSON exits 2" || fail "malformed JSON: rc=$rc out=$out"
+
+# warnOnlySbomModules must name real modules: a rename would silently make a shipped module fail-hard or a
+# warn-only one disappear. sbom-generate.sh records each module's path from its go.mod.
+paths="$(git ls-files '*go.mod' | while read -r f; do awk '$1 == "module" { print $2; exit }' "$f"; done)"
+for w in $(jq -r '.warnOnlySbomModules[]' "$real_policy"); do
+  grep -qxF "$w" <<<"$paths" && pass "warnOnlySbomModules entry $w is a module" || fail "warnOnlySbomModules entry $w is not a go.mod module path"
+done
 
 # The committed policy must be valid.
 rm -rf "$tmp/s" && mkdir "$tmp/s" && sbom "$tmp/s/a.cdx.json" x y v1 "$(id MIT)"

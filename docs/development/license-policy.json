@@ -49,122 +49,212 @@
   "dispositions": [
     {
       "module": "github.com/opencontainers/go-digest",
+      "licenses": [
+        "CC-BY-SA-4.0"
+      ],
       "reason": "Code license is Apache-2.0 (LICENSE). The scanner reports CC-BY-SA-4.0 from LICENSE.docs, which covers the documentation only. Verified v1.0.0."
     },
     {
       "module": "github.com/DATA-DOG/go-sqlmock",
+      "licenses": [
+        "UNDETECTED"
+      ],
       "reason": "No license detected. LICENSE is BSD-3-Clause. Verified v1.5.2."
     },
     {
       "module": "github.com/flynn/noise",
+      "licenses": [
+        "UNDETECTED"
+      ],
       "reason": "No license detected. LICENSE is BSD-3-Clause. Verified v1.1.0."
     },
     {
       "module": "github.com/tidwall/btree",
+      "licenses": [
+        "UNDETECTED"
+      ],
       "reason": "No license detected. LICENSE is MIT. Verified v1.8.1."
     },
     {
       "module": "golang.org/x/arch",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/crypto",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/exp",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/exp/typeparams",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/mod",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/net",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/perf",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/sync",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/sys",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/telemetry",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/term",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/text",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/time",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/tools",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "golang.org/x/vuln",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
       "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "github.com/hashicorp/errwrap",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-cleanhttp",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-multierror",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-retryablehttp",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-rootcerts",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-secure-stdlib/parseutil",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-secure-stdlib/strutil",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/go-sockaddr",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/hcl",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/hashicorp/vault/api",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     },
     {
       "module": "github.com/libp2p/go-yamux/v5",
+      "licenses": [
+        "MPL-2.0"
+      ],
       "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
     }
   ]
