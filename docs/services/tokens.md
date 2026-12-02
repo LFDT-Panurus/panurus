@@ -116,6 +116,26 @@ Panurus supports multiple cryptographic representations simultaneously using Typ
 | **Fabtoken** | [core/fabtoken](../../token/services/tokens/core/fabtoken/token.go) | `1` | **Cleartext**: Tokens where type, value, and owner are directly visible. |
 | **Comm** | [core/comm](../../token/services/tokens/core/comm/token.go) | `2` | **Commitment**: Uses Pedersen commitments (`math.G1`) to hide details while maintaining provability. |
 
+### Blinding Factor Modes of Commitment Tokens
+
+A `Comm` token is a Pedersen commitment `C = P0^type · P1^value · Q^y`. The ledger stores only `C` and the owner.
+The private metadata tells the openers of the commitment (the owner, the auditor, and the issuer when redeeming) how to open it.
+Its `blinding_factor_mode` field gives the role of the `blinding_factor` field:
+
+| Mode | `blinding_factor` | Blinding factor `y` of the commitment |
+| :--- | :--- | :--- |
+| `DIRECT` | `y` | `y`, free. This is the legacy mode, and the value when the field is absent. |
+| `HASHED` | `r` | `y = H(type, value, r)`, derived by the reader. This is the default for new tokens. |
+
+In `HASHED` mode, a discrete-log-capable adversary can no longer open `C` to other attributes by shifting `y`.
+It must find a relation on `H` instead, which succeeds with probability `O(t²/q)` for `t` random oracle queries, where `q` is the order of `Zr` (ROM, not QROM).
+`H` is domain-separated SHA-256 expanded to 512 bits and reduced into `Zr`.
+
+The mode is not part of the ledger token, the token format, or the actions.
+See [Upgrading `DIRECT` tokens to `HASHED`](../upgradability.md#upgrading-direct-tokens-to-hashed).
+The binding has two limits. Openers still accept `DIRECT` metadata, so a malicious sender can send a forged free `y` in `DIRECT` mode.
+No proof shows that `y = H(type, value, r)` inside a transaction, so the validator does not enforce it.
+
 ## De-obfuscation and High-Level API
 
 While the internal service *manages* de-obfuscated state, the actual cryptographic "unscrambling" is handled by the [TokensService](../../token/tokens.go) interface (which wraps the underlying driver).

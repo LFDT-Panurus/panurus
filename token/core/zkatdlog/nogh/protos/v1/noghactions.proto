@@ -23,6 +23,21 @@ message Token {
   G1 data = 2;
 }
 
+// BlindingFactorMode says how a commitment must be opened, that is, the role of
+// TokenMetadata.blinding_factor. Only the openers of the commitment (the owner, the auditor,
+// and the issuer when redeeming) need it. The ledger token does not carry it.
+enum BlindingFactorMode {
+  // BLINDING_FACTOR_MODE_DIRECT: blinding_factor is the randomness y used as is in the Pedersen commitment.
+  // y is free, so a discrete-log-capable adversary can open the commitment to other values.
+  // It is the value when the field is absent, so existing metadata keep their meaning.
+  // buf:lint:ignore ENUM_ZERO_VALUE_SUFFIX
+  BLINDING_FACTOR_MODE_DIRECT = 0;
+  // BLINDING_FACTOR_MODE_HASHED: blinding_factor is the randomness r, not y.
+  // The commitment uses y = H(type, value, r), which the reader derives.
+  // This binds y to type and value.
+  BLINDING_FACTOR_MODE_HASHED = 1;
+}
+
 // TokenMetadata contains the private information about a token that only
 // the owner knows. This is never transmitted on-chain.
 message TokenMetadata {
@@ -30,10 +45,12 @@ message TokenMetadata {
   string type = 1;
   // value is the quantity of the token as a field element
   Zr value = 2;
-  // blinding_factor is the randomness used in the Pedersen commitment
+  // blinding_factor is y or r, depending on blinding_factor_mode
   Zr blinding_factor = 3;
   // issuer is the identity of the token issuer, if applicable
   panurus.token.driver.v1.Identity issuer = 4;
+  // blinding_factor_mode says how to open the commitment and what blinding_factor means
+  BlindingFactorMode blinding_factor_mode = 5;
 }
 
 // TransferActionInput represents an input token being spent in a privacy-preserving transfer.

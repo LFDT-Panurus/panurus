@@ -128,7 +128,10 @@ func computeTokens(tw []*Metadata, pp []*math.G1, c *math.Curve) ([]*math.G1, er
 }
 
 // GetTokensWithWitness generates commitments and metadata for a given set of values and token type.
-// It uses a cryptographically secure random number generator for blinding factors.
+// For each token, it draws fresh randomness r from a cryptographically secure generator
+// and commits with the blinding factor y = H(type, value, r).
+// The metadata is always in HASHED mode, and no setting turns this off.
+// Nodes without HASHED support cannot open these commitments; see docs/upgradability.md for the rollout order.
 func GetTokensWithWitness(values []uint64, tokenType token.Type, pp []*math.G1, c *math.Curve) ([]*math.G1, []*Metadata, error) {
 	if c == nil {
 		return nil, nil, errors.New("cannot get tokens with witness: please initialize curve")
@@ -137,12 +140,24 @@ func GetTokensWithWitness(values []uint64, tokenType token.Type, pp []*math.G1, 
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "cannot get tokens with witness")
 	}
+	rs := make([]*math.Zr, len(values))
 	bfs := make([]*math.Zr, len(values))
-	for i := range values {
-		bfs[i] = c.NewRandomZr(rand)
+	for i, v := range values {
+		rs[i] = c.NewRandomZr(rand)
+		bfs[i], err = deriveBlindingFactor(c, tokenType, math2.NewCachedZrFromInt(c, v), rs[i])
+		if err != nil {
+			return nil, nil, errors.Wrap(err, "cannot get tokens with witness")
+		}
+	}
+	coms, tw, err := GetTokensWithWitnessAndBF(values, bfs, tokenType, pp, c)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range tw {
+		tw[i].Randomness = rs[i]
 	}
 
-	return GetTokensWithWitnessAndBF(values, bfs, tokenType, pp, c)
+	return coms, tw, nil
 }
 
 // GetTokensWithWitnessAndBF returns token commitments and metadata for the passed values, blinding factors, and type.
@@ -188,7 +203,9 @@ func NewMetadata(curve math.CurveID, tokenType token.Type, values []uint64, bfs 
 }
 
 // Deserialize unmarshals Metadata from bytes and validates its structure.
-// It rejects scalars that are not on curve.
+// It rejects scalars that are not on the passed curve, and it derives y on that curve.
+// It rejects metadata without a value or a blinding factor; Serialize always writes both.
+// On error, m is left unchanged.
 func (m *Metadata) Deserialize(b []byte, curve math.CurveID) error {
 	typed, err := comm.UnmarshalTypedToken(b)
 	if err != nil {
@@ -198,15 +215,48 @@ func (m *Metadata) Deserialize(b []byte, curve math.CurveID) error {
 	if err := proto.Unmarshal(typed.Token, metadata); err != nil {
 		return errors.Wrapf(err, "failed unmarshalling metadata")
 	}
-	m.Type = token.Type(metadata.Type)
-	m.Value, err = utils.FromZrProto(metadata.Value, curve)
+	tokenType := token.Type(metadata.Type)
+	value, err := utils.FromZrProto(metadata.Value, curve)
 	if err != nil {
 		return errors.Wrapf(err, "failed to deserialize metadata")
 	}
-	m.BlindingFactor, err = utils.FromZrProto(metadata.BlindingFactor, curve)
+	bf, err := utils.FromZrProto(metadata.BlindingFactor, curve)
 	if err != nil {
 		return errors.Wrapf(err, "failed to deserialize metadata")
 	}
+	if bf == nil {
+		return errors.Wrap(ErrEmptyBlindingFactor, "failed to deserialize metadata")
+	}
+	if err := math2.CheckBaseElement(bf, curve); err != nil {
+		return errors.Wrapf(err, "failed to deserialize metadata: invalid blinding factor")
+	}
+	// Serialize always writes the value, so a missing value is malformed input
+	if value == nil {
+		return errors.Wrap(ErrEmptyValue, "failed to deserialize metadata")
+	}
+	if err := math2.CheckBaseElement(value, curve); err != nil {
+		return errors.Wrapf(err, "failed to deserialize metadata: invalid value")
+	}
+	// the mode says what the wire field carries
+	var randomness, blindingFactor *math.Zr
+	switch metadata.BlindingFactorMode {
+	case actions.BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT:
+		blindingFactor = bf
+	case actions.BlindingFactorMode_BLINDING_FACTOR_MODE_HASHED:
+		// the wire field carries r, and y is derived on the passed curve
+		randomness = bf
+		blindingFactor, err = deriveBlindingFactor(math.Curves[curve], tokenType, value, bf)
+		if err != nil {
+			return errors.Wrapf(err, "failed to derive blinding factor")
+		}
+	default:
+		return errors.Errorf("invalid blinding factor mode [%d]", metadata.BlindingFactorMode)
+	}
+	m.Type = tokenType
+	m.Value = value
+	m.BlindingFactor = blindingFactor
+	m.Randomness = randomness
+	m.Issuer = nil
 	if metadata.Issuer != nil {
 		m.Issuer = metadata.Issuer.Raw
 	}
@@ -220,7 +270,26 @@ func (m *Metadata) Serialize() ([]byte, error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to serialize metadata")
 	}
-	blindingFactor, err := utils.ToProtoZr(m.BlindingFactor)
+	// in hashed mode, the wire field carries r, and y is derived
+	wireBF := m.BlindingFactor
+	mode := actions.BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT
+	if m.Randomness != nil {
+		// the reader derives y from r on the curve of the value, so r must be on that curve, and y must match
+		if m.Value == nil || m.BlindingFactor == nil ||
+			m.Value.CurveID() != m.Randomness.CurveID() || m.Value.CurveID() != m.BlindingFactor.CurveID() {
+			return nil, errors.New("failed to serialize metadata: value, blinding factor and randomness must be on the same curve")
+		}
+		y, err := deriveBlindingFactor(math.Curves[m.Value.CurveID()], m.Type, m.Value, m.Randomness)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to serialize metadata")
+		}
+		if !y.Equals(m.BlindingFactor) {
+			return nil, errors.New("failed to serialize metadata: blinding factor does not match H(type, value, randomness)")
+		}
+		wireBF = m.Randomness
+		mode = actions.BlindingFactorMode_BLINDING_FACTOR_MODE_HASHED
+	}
+	blindingFactor, err := utils.ToProtoZr(wireBF)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to serialize metadata")
 	}
@@ -229,6 +298,8 @@ func (m *Metadata) Serialize() ([]byte, error) {
 		Value:          value,
 		BlindingFactor: blindingFactor,
 		Issuer:         &protosv1.Identity{Raw: m.Issuer},
+
+		BlindingFactorMode: mode,
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed serializing token")
@@ -242,6 +313,7 @@ func (m *Metadata) Clone() *Metadata {
 	return &Metadata{
 		Type:           m.Type,
 		BlindingFactor: m.BlindingFactor,
+		Randomness:     m.Randomness,
 		Issuer:         m.Issuer,
 		Value:          m.Value,
 	}

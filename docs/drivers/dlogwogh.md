@@ -477,6 +477,14 @@ func commit(vector []*math.Zr, generators []*math.G1, c *math.Curve) (*math.G1, 
 }
 ```
 
+#### Hashed blinding factor
+
+In `HASHED` mode, which is the default for new tokens, the blinding factor is $y = H(\text{type}, \text{value}, r)$ instead of a free value, where $r$ is fresh randomness. $H$ is domain-separated SHA-256, expanded to 512 bits and reduced into $\mathbb{Z}_r$.
+A discrete-log-capable adversary can then no longer shift the blinding factor of a `HASHED` opening to open the commitment to another value.
+This binding has two limits. Openers still accept `DIRECT` metadata, so a malicious sender can send a forged free blinding factor in `DIRECT` mode. No proof shows $y = H(\text{type}, \text{value}, r)$, so the validator does not enforce it.
+The ledger and the proofs are unchanged: only the openers of the commitment (the owner, the auditor, the issuer when redeeming) use $r$.
+The `blinding_factor_mode` of the metadata selects the role of its `blinding_factor` field. See [Metadata Structure](#1041-metadata-structure) and [Upgrading `DIRECT` tokens to `HASHED`](../upgradability.md#upgrading-direct-tokens-to-hashed).
+
 ### 6.2 Commitment to Type
 
 To prove type consistency in transfers without revealing the type:
@@ -498,7 +506,8 @@ type Token struct {
 type Metadata struct {
     Type           token.Type  // Token type (e.g., "USD")
     Value          *math.Zr    // Token value
-    BlindingFactor *math.Zr    // Blinding factor r
+    BlindingFactor *math.Zr    // Blinding factor y used in the commitment
+    Randomness     *math.Zr    // r with y = H(type, value, r); nil in DIRECT mode
     Issuer         []byte      // Issuer identity (for issue actions)
 }
 ```
@@ -1173,10 +1182,22 @@ func UnmarshalTypedToken(bytes []byte) (*TypedToken, error) {
 message TokenMetadata {
     string type = 1;           // Token type (e.g., "USD")
     Zr value = 2;              // Token value
-    Zr blinding_factor = 3;    // Blinding factor r
+    Zr blinding_factor = 3;    // y in DIRECT mode, r in HASHED mode
     Identity issuer = 4;       // Issuer identity (for issue)
+    BlindingFactorMode blinding_factor_mode = 5;  // DIRECT (0, default) or HASHED (1)
 }
 ```
+
+The `blinding_factor_mode` selects the role of `blinding_factor`:
+
+| Mode | `blinding_factor` | Commitment blinding factor |
+| :--- | :--- | :--- |
+| `DIRECT` (0, or absent) | $y$ | $y$ (free) |
+| `HASHED` (1) | $r$ | $H(\text{type}, \text{value}, r)$, derived by the reader |
+
+The reader rejects any other value. It also rejects metadata without `value` or `blinding_factor`. The ledger token does not carry the mode. Spending a `DIRECT` token needs no extra step: the outputs get `HASHED` metadata.
+
+In memory, `Metadata` keeps y in `BlindingFactor` and r in `Randomness`. In `HASHED` mode, `Serialize` writes only r. `Deserialize` derives y from r and sets both fields.
 
 #### 10.4.2 Serialization Example
 
@@ -1186,7 +1207,26 @@ func (m *Metadata) Serialize() ([]byte, error) {
     if err != nil {
         return nil, errors.Wrapf(err, "failed to serialize metadata")
     }
-    blindingFactor, err := utils.ToProtoZr(m.BlindingFactor)
+    // in HASHED mode, the wire field carries r, and y is derived
+    wireBF := m.BlindingFactor
+    mode := actions.BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT
+    if m.Randomness != nil {
+        // the reader derives y from r on the curve of the value, so r must be on that curve, and y must match
+        if m.Value == nil || m.BlindingFactor == nil ||
+            m.Value.CurveID() != m.Randomness.CurveID() || m.Value.CurveID() != m.BlindingFactor.CurveID() {
+            return nil, errors.New("failed to serialize metadata: value, blinding factor and randomness must be on the same curve")
+        }
+        y, err := deriveBlindingFactor(math.Curves[m.Value.CurveID()], m.Type, m.Value, m.Randomness)
+        if err != nil {
+            return nil, errors.Wrapf(err, "failed to serialize metadata")
+        }
+        if !y.Equals(m.BlindingFactor) {
+            return nil, errors.New("failed to serialize metadata: blinding factor does not match H(type, value, randomness)")
+        }
+        wireBF = m.Randomness
+        mode = actions.BlindingFactorMode_BLINDING_FACTOR_MODE_HASHED
+    }
+    blindingFactor, err := utils.ToProtoZr(wireBF)
     if err != nil {
         return nil, errors.Wrapf(err, "failed to serialize metadata")
     }
@@ -1195,11 +1235,12 @@ func (m *Metadata) Serialize() ([]byte, error) {
         Value:          value,
         BlindingFactor: blindingFactor,
         Issuer:         &pp.Identity{Raw: m.Issuer},
+        BlindingFactorMode: mode,
     })
     if err != nil {
         return nil, errors.Wrapf(err, "failed serializing token")
     }
-    
+
     return comm.WrapMetadataWithType(raw)
 }
 ```
@@ -1285,7 +1326,8 @@ The ZKAT-DLOG (NOGH) driver uses Protocol Buffers for all serialized data struct
 **TokenMetadata**: Cleartext token information (sent via transient data, not stored on ledger).
 - `type` (string): Token type (e.g., "USD", "EUR")
 - `value` (Zr): Token quantity as a scalar field element
-- `blinding_factor` (Zr): Random blinding factor used in the commitment
+- `blinding_factor` (Zr): The blinding factor $y$ in `DIRECT` mode, and the randomness $r$ in `HASHED` mode, where $y = H(\text{type}, \text{value}, r)$
+- `blinding_factor_mode` (BlindingFactorMode): How to open the commitment: `DIRECT` (default, also when absent) or `HASHED`
 - `issuer` (Identity): Identity of the token issuer
 
 **IssueAction**: Creates new tokens on the ledger.

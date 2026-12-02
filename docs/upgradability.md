@@ -23,6 +23,43 @@ The current driver determines compatibility based on several criteria:
 2.  **Precision Compatibility**: For Fabtoken to DLog upgrades, the original token's precision must be less than or equal to the current driver's maximum supported precision (e.g., 64-bit).
 3.  **Automatic Commitment**: When the driver encounters a compatible legacy token (like Fabtoken), it automatically generates a Pedersen commitment and an **Upgrade Witness**. This witness allows the new driver to prove the validity of the original token while treating it as a zero-knowledge commitment in the new transaction.
 
+#### Upgrading `DIRECT` tokens to `HASHED`
+
+ZKAT-DLOG opens new commitments in `HASHED` mode by default: the blinding factor is `y = H(type, value, r)`, so it is bound to the type and value of the token.
+Tokens created before have metadata in `DIRECT` mode, where `y` is free. See [Blinding Factor Modes](services/tokens.md#blinding-factor-modes-of-commitment-tokens).
+The mode is a property of the metadata, so only the openers of a commitment care about it: the owner, the auditor, and the issuer when redeeming.
+The ledger does not know it.
+
+**Upgrade flow**
+1. Alice owns a token whose metadata is in `DIRECT` mode. Nothing changes on the ledger.
+2. Alice spends it in a normal transfer. The input is opened with `y` from the metadata, as before.
+3. The transfer creates its outputs with fresh randomness `r` and `y = H(type, value, r)`. The output metadata is in `HASHED` mode.
+4. The recipient and the auditor read the mode and derive `y` from `r`. The value is now bound to the commitment.
+
+There is no upgrade transaction, no issuer involvement, and no new token format. A token is upgraded when it is spent, and not before.
+The old token in `DIRECT` mode stays as binding as it was: an adversary that breaks the discrete logarithm can still open it to other values until it is spent.
+To shorten that window, owners can spend their tokens to themselves.
+
+**Compatibility**
+*   **Ledger**: token bytes, token formats, and action wire format are unchanged. `DIRECT` and `HASHED` tokens are indistinguishable on the ledger.
+*   **Existing metadata**: it has no mode field, so it reads as `DIRECT`. Stored data and test vectors stay valid.
+*   **Unknown modes**: a reader rejects a mode it does not know. It never falls back to `DIRECT`.
+*   **Mixed versions**: a node without this change ignores the mode and reads `r` as `y`. The opening check then fails. It fails safe, but the error is not specific: `output does not match provided opening` (`ErrTokenMismatch`).
+    An upgraded node always writes `HASHED` metadata when it issues or transfers, and no setting turns this off.
+
+    **Rollout order**:
+    1. Upgrade every node that opens commitments: owners (recipients) and auditors.
+    2. Then upgrade the nodes that issue or transfer.
+
+    If you upgrade an issuer or sender first, the recipients and auditors without this change reject its issues, transfers and audits.
+    An owner node usually also sends. So in practice, upgrade all owner and auditor nodes before any upgraded node issues or transfers.
+*   **Fabtoken upgrade**: the commitment made when a fabtoken input is upgraded is transient and is not stored. The upgrade witness carries its blinding factor `y` directly, and the validator recomputes the commitment from it.
+
+**Enforcement**
+Only openers can enforce the binding, by checking the mode of the metadata they receive. The validator cannot, because the mode is not on the ledger.
+The current code does not reject `DIRECT` metadata. A policy that does so is future work.
+The zero-knowledge proofs are unchanged: they do not prove `y = H(type, value, r)`.
+
 ### The "Burn and Re-issue" Mechanism
 
 When in-place upgrade is not possible (e.g., moving to a completely incompatible cryptographic curve or increasing precision beyond limits), Panurus implements an atomic "Burn and Re-issue" protocol.

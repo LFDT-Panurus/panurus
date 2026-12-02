@@ -201,6 +201,9 @@ jobs:
           - name: storage-integrity-token-request-actions
             pkg: ./token/services/storage/integrity
             func: FuzzCheckTokenRequestActions
+          - name: zkatdlog-token-metadata-deserialize
+            pkg: ./token/core/zkatdlog/nogh/v1/token
+            func: FuzzMetadataDeserialize
           - name: storage-pagination-keyset-from-raw
             pkg: ./token/services/storage/db/sql/query/pagination
             func: FuzzKeysetFromRawNoPanic

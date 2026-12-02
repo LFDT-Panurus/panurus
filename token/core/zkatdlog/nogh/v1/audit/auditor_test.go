@@ -62,25 +62,27 @@ func TestAuditor(t *testing.T) {
 	})
 
 	// token info does not match output tests that the audit fails when the token metadata (e.g., value)
-	// does not match the commitment in the transfer output.
-	t.Run("token info does not match output", func(t *testing.T) {
-		fakeSigningIdentity, pp, auditor := setupAuditorTest(t)
-		transfer, metadata, inputs := createTransferWithBogusOutput(t, pp)
-		raw, err := transfer.Serialize()
-		require.NoError(t, err)
+	// does not match the commitment in the transfer output, for a DIRECT and for a HASHED opening.
+	for _, hashed := range []bool{false, true} {
+		t.Run("token info does not match output/hashed="+strconv.FormatBool(hashed), func(t *testing.T) {
+			fakeSigningIdentity, pp, auditor := setupAuditorTest(t)
+			transfer, metadata, inputs := createTransferWithBogusOutput(t, pp, hashed)
+			raw, err := transfer.Serialize()
+			require.NoError(t, err)
 
-		// Build auditTokens map from inputs
-		auditTokens := buildAuditTokensFromInputs(t, metadata, inputs)
+			// Build auditTokens map from inputs
+			auditTokens := buildAuditTokensFromInputs(t, metadata, inputs)
 
-		err = auditor.Check(
-			t.Context(),
-			&driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: raw}}},
-			&driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{ActionID: 0, TransferMetadata: metadata}}},
-			"1", auditTokens,
-		)
-		require.Error(t, err)
-		require.Equal(t, 0, fakeSigningIdentity.SignCallCount())
-	})
+			err = auditor.Check(
+				t.Context(),
+				&driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: raw}}},
+				&driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{ActionID: 0, TransferMetadata: metadata}}},
+				"1", auditTokens,
+			)
+			require.Error(t, err)
+			require.Equal(t, 0, fakeSigningIdentity.SignCallCount())
+		})
+	}
 
 	// sender audit info does not match input tests that the audit fails when the sender's audit information
 	// does not match the input token's owner identity.
@@ -795,7 +797,7 @@ func TestValidateIssueOutputs_RejectsNilValueMetadata(t *testing.T) {
 		)
 	}, "T-GAP-C9: Check must not panic on issue output metadata with a nil Value")
 	require.Error(t, checkErr, "T-GAP-C9: Check must reject issue output metadata with a nil Value")
-	require.Contains(t, checkErr.Error(), "invalid token metadata")
+	require.ErrorIs(t, checkErr, token.ErrEmptyValue)
 }
 
 // TestValidateTransferOutputs_RejectsNilValueMetadata is T-GAP-C9: the transfer-output
@@ -829,7 +831,7 @@ func TestValidateTransferOutputs_RejectsNilValueMetadata(t *testing.T) {
 		)
 	}, "T-GAP-C9: Check must not panic on transfer output metadata with a nil Value")
 	require.Error(t, checkErr, "T-GAP-C9: Check must reject transfer output metadata with a nil Value")
-	require.Contains(t, checkErr.Error(), "invalid token metadata")
+	require.ErrorIs(t, checkErr, token.ErrEmptyValue)
 }
 
 func setupAuditorTest(t *testing.T, issuers ...driver.Identity) (*mock.SigningIdentity, *v1.PublicParams, *audit.AuditorWrapper) {
@@ -1001,13 +1003,25 @@ func createRedeemTransfer(t *testing.T, pp *v1.PublicParams, issuerID driver.Ide
 	return transferAction, metadata, tokns
 }
 
-func createTransferWithBogusOutput(t *testing.T, pp *v1.PublicParams) (*transfer.Action, *driver.TransferMetadata, [][]*token.Token) {
+// createTransferWithBogusOutput returns a transfer whose first output metadata opens to the value 15
+// instead of the committed value. If hashed is true, the forged opening is a consistent HASHED one,
+// with y = H(type, 15, r) for a fresh r; otherwise, it is a DIRECT one.
+func createTransferWithBogusOutput(t *testing.T, pp *v1.PublicParams, hashed bool) (*transfer.Action, *driver.TransferMetadata, [][]*token.Token) {
 	t.Helper()
 	id, auditInfoRaw := getIdemixInfo(t, "./testdata/bls12_381_bbs/idemix")
 	transfer, inf, inputs := prepareTransfer(t, pp, id)
 
 	c := math.Curves[pp.Curve]
-	inf[0].Value = c.NewZrFromInt(15)
+	if hashed {
+		_, forged, err := token.GetTokensWithWitness([]uint64{15}, inf[0].Type, pp.PedersenGenerators, c)
+		require.NoError(t, err)
+		require.NotNil(t, forged[0].Randomness)
+		inf[0] = forged[0]
+	} else {
+		inf[0].Value = c.NewZrFromInt(15)
+		// Serialize rejects HASHED metadata that does not match, so drop r to send DIRECT
+		inf[0].Randomness = nil
+	}
 
 	// TokenIDs used in prepareTransfer
 	tokenIDs := []*token3.ID{{TxId: "0"}, {TxId: "1"}}
