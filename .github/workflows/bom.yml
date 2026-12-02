@@ -81,7 +81,7 @@ jobs:
 
             # 'make module-graph-check' keeps every module graph resolvable;
             # fail here too rather than build an SBOM from a broken graph.
-            (cd "$dir" && go list -mod=readonly -m all >/dev/null)
+            ./ci/scripts/module-graph-check.sh "$dir"
 
             # License detection reads each dependency's source from the module
             # cache, so fetch it first; a download failure is then reported by

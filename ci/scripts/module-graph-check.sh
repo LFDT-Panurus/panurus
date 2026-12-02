@@ -15,8 +15,10 @@ set -uo pipefail
 if [ "$#" -gt 0 ]; then
   dirs=("$@")
 else
+  cd "$(git rev-parse --show-toplevel)" || exit 1
   dirs=()
-  while IFS= read -r d; do dirs+=("$d"); done < <(git ls-files '*go.mod' | xargs -n1 dirname | sort)
+  while IFS= read -r -d '' f; do dirs+=("$(dirname "$f")"); done \
+    < <(git ls-files -z ':(glob)**/go.mod')
   if [ "${#dirs[@]}" -eq 0 ]; then
     echo "no tracked go.mod found" >&2
     exit 1
@@ -26,7 +28,14 @@ fi
 failed=0
 for dir in "${dirs[@]}"; do
   echo "  Checking module: $dir"
-  if ! err="$(cd "$dir" && go list -mod=readonly -m all 2>&1 >/dev/null)" || [ -n "$err" ]; then
+  # Download progress goes to stderr and is not an error.
+  if ! err="$(cd "$dir" && go list -mod=readonly -m all 2>&1 >/dev/null)"; then
+    rc=1
+  else
+    rc=0
+  fi
+  err="$(grep -v '^go: downloading ' <<<"$err")"
+  if [ "$rc" -ne 0 ] || [ -n "$err" ]; then
     echo "module graph of $dir does not resolve:" >&2
     echo "$err" >&2
     failed=1

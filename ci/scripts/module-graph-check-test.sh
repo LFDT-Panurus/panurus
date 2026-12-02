@@ -18,7 +18,7 @@ fail() { echo "FAIL: $1" >&2; failures=$((failures + 1)); }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # No network and an empty cache: a require that is not in the cache cannot resolve.
-export GOPROXY=off GOFLAGS=-mod=mod GOMODCACHE="$tmp/cache"
+export GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=mod GOMODCACHE="$tmp/cache"
 
 mkdir "$tmp/ok" "$tmp/bad"
 printf 'module example.com/ok\n\ngo 1.21\n' >"$tmp/ok/go.mod"
@@ -33,5 +33,21 @@ else
   fail "bad: no message: $out"
 fi
 if out="$("$check" "$tmp/ok" "$tmp/bad" 2>&1)"; then fail "mixed list accepted"; else pass "fails when any module fails"; fi
+
+# go exits 0 but prints an error on stderr: the script must still fail.
+mkdir "$tmp/fakebin"
+printf '#!/bin/sh\necho "go: example.com/x@v0.0.0: invalid version" >&2\n' >"$tmp/fakebin/go"
+chmod +x "$tmp/fakebin/go"
+if out="$(PATH="$tmp/fakebin:$PATH" "$check" "$tmp/ok" 2>&1)"; then
+  fail "exit 0 with stderr accepted: $out"
+else
+  pass "fails on stderr output with exit 0"
+fi
+printf '#!/bin/sh\necho "go: downloading example.com/x v1.0.0" >&2\n' >"$tmp/fakebin/go"
+if out="$(PATH="$tmp/fakebin:$PATH" "$check" "$tmp/ok" 2>&1)"; then
+  pass "ignores download progress"
+else
+  fail "download progress rejected: $out"
+fi
 
 [ "$failures" -eq 0 ]
