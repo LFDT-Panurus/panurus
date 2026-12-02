@@ -7,160 +7,198 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
+	"bytes"
 	"crypto/sha256"
-	"crypto/sha3"
-	"os"
+	"sync"
 	"testing"
 
 	math3 "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
-	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func newWithHash(t *testing.T, id ppproto.HashID) (*PublicParams, error) {
-	t.Helper()
-	issuerPK, err := os.ReadFile("testdata/idemix/msp/IssuerPublicKey")
-	require.NoError(t, err)
+func sha(raw []byte) driver.PPHash {
+	h := sha256.Sum256(raw)
 
-	return NewWith(SetupParams{
-		DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1, BitLength: 32,
-		IdemixIssuerPK: issuerPK, CurveID: math3.BN254, ProofType: rp.RangeProofType, HashID: id,
-	})
+	return h[:]
 }
 
-func TestHashIDRoundTrip(t *testing.T) {
-	for _, id := range []ppproto.HashID{ppproto.HashID_HASH_ID_UNSPECIFIED, ppproto.HashID_HASH_ID_SHA2_256, ppproto.HashID_HASH_ID_SHA3_256} {
-		p, err := newWithHash(t, id)
-		require.NoError(t, err)
-		raw, err := p.Serialize()
-		require.NoError(t, err)
-		q := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1}
-		require.NoError(t, q.Deserialize(raw))
-		assert.Equal(t, hashsuite.Canonical(id), q.HashID)
-		require.NoError(t, q.Validate())
-		require.NotNil(t, q.HashSuite())
+func newHashTestPP(t *testing.T) *PublicParams {
+	t.Helper()
+	pp, err := Setup(32, testingHelper(t), math3.BN254)
+	require.NoError(t, err)
+
+	return pp
+}
+
+// ppDeserializer adapts NewPublicParamsFromBytes to common.PublicParamsDeserializer.
+type ppDeserializer struct{}
+
+func (ppDeserializer) DeserializePublicParams(raw []byte, name driver.TokenDriverName, version driver.TokenDriverVersion) (*PublicParams, error) {
+	return NewPublicParamsFromBytes(raw, name, version)
+}
+
+func TestHashOfDeserializedParamsIsHashOfRawBytes(t *testing.T) {
+	raw, err := newHashTestPP(t).Serialize()
+	require.NoError(t, err)
+
+	pp, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
+	require.NoError(t, err)
+	h, err := pp.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, sha(raw), h)
+
+	// It is the same value the public parameters manager uses to identify them.
+	ppm, err := common.NewPublicParamsManager[*PublicParams](ppDeserializer{}, DLogNoGHDriverName, ProtocolV1, raw)
+	require.NoError(t, err)
+	assert.Equal(t, ppm.PublicParamsHash(), h)
+	h2, err := ppm.PublicParams().Hash()
+	require.NoError(t, err)
+	assert.Equal(t, h, h2)
+}
+
+func TestHashUsesPublishedBytesNotReserialization(t *testing.T) {
+	raw, err := newHashTestPP(t).Serialize()
+	require.NoError(t, err)
+
+	// The same parameters, published with a different (but valid) encoding:
+	// the container is JSON, so surrounding whitespace does not change its content.
+	published := append(append([]byte(" \n"), raw...), '\n')
+	require.NotEqual(t, raw, published)
+
+	pp, err := NewPublicParamsFromBytes(published, DLogNoGHDriverName, ProtocolV1)
+	require.NoError(t, err)
+	h, err := pp.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, sha(published), h, "Hash must bind the published bytes")
+
+	recomputed, err := pp.ComputeHash()
+	require.NoError(t, err)
+	assert.NotEqual(t, recomputed, []byte(h), "Hash must not re-serialize deserialized parameters")
+}
+
+func TestHashOfInMemoryParamsIsHashOfSerialization(t *testing.T) {
+	pp := newHashTestPP(t)
+	raw, err := pp.Serialize()
+	require.NoError(t, err)
+
+	h1, err := pp.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, sha(raw), h1)
+
+	// Cached and stable, and the published bytes give the same hash.
+	h2, err := pp.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, h1, h2)
+	loaded, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
+	require.NoError(t, err)
+	h3, err := loaded.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, h1, h3, "prover with in-memory pp and verifier with published pp must agree")
+}
+
+func TestHashReturnsACopy(t *testing.T) {
+	pp := newHashTestPP(t)
+	h1, err := pp.Hash()
+	require.NoError(t, err)
+	want := bytes.Clone(h1)
+	h1[0] ^= 0xff
+
+	h2, err := pp.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, want, []byte(h2))
+}
+
+func TestSettersResetHash(t *testing.T) {
+	tests := []struct {
+		name string
+		// changes reports whether the setter changes the serialized parameters. The
+		// Generate*Parameters methods re-derive the same generators, so they only
+		// clear the cache.
+		changes bool
+		mutate  func(*testing.T, *PublicParams)
+	}{
+		{"AddIssuer", true, func(_ *testing.T, pp *PublicParams) { pp.AddIssuer(driver.Identity("issuer")) }},
+		{"SetIssuers", true, func(_ *testing.T, pp *PublicParams) { pp.SetIssuers([]driver.Identity{driver.Identity("issuer")}) }},
+		{"AddAuditor", true, func(_ *testing.T, pp *PublicParams) { pp.AddAuditor(driver.Identity("auditor")) }},
+		{"SetAuditors", true, func(t *testing.T, pp *PublicParams) {
+			t.Helper()
+			require.NoError(t, pp.SetAuditors([]driver.Identity{driver.Identity("auditor")}))
+		}},
+		{"GeneratePedersenParameters", false, func(t *testing.T, pp *PublicParams) {
+			t.Helper()
+			require.NoError(t, pp.GeneratePedersenParameters())
+		}},
+		{"GenerateRangeProofParameters", false, func(t *testing.T, pp *PublicParams) {
+			t.Helper()
+			require.NoError(t, pp.GenerateRangeProofParameters(pp.RangeProofParams.BitLength))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Covers both sources of the cached value: in memory and deserialized.
+			inMemory := newHashTestPP(t)
+			raw, err := inMemory.Serialize()
+			require.NoError(t, err)
+			deserialized, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
+			require.NoError(t, err)
+
+			for _, pp := range []*PublicParams{inMemory, deserialized} {
+				before, err := pp.Hash()
+				require.NoError(t, err)
+
+				tt.mutate(t, pp)
+				assert.Nil(t, pp.hash.Load(), "the cached hash must be cleared")
+
+				after, err := pp.Hash()
+				require.NoError(t, err)
+				raw, err := pp.Serialize()
+				require.NoError(t, err)
+				assert.Equal(t, sha(raw), after)
+				if tt.changes {
+					assert.NotEqual(t, before, after)
+				}
+			}
+		})
 	}
 }
 
-func TestHashSuitePanicsOnUnvalidatedUnknownID(t *testing.T) {
-	p := &PublicParams{HashID: ppproto.HashID(99)}
-	require.Panics(t, func() { p.HashSuite() })
-}
-
-func TestHashIDUnknownRejected(t *testing.T) {
-	_, err := newWithHash(t, ppproto.HashID(99))
-	require.Error(t, err)
-
-	p, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
+func TestDeserializeContainerResetsHash(t *testing.T) {
+	pp := newHashTestPP(t)
+	raw, err := pp.Serialize()
 	require.NoError(t, err)
-	p.HashID = ppproto.HashID(99)
-	require.Error(t, p.Validate())
-}
-
-// An unset hash ID must not change the serialization: the digest of existing parameters stays stable.
-func TestHashIDUnsetKeepsEncoding(t *testing.T) {
-	p, err := newWithHash(t, ppproto.HashID_HASH_ID_UNSPECIFIED)
-	require.NoError(t, err)
-	raw, err := p.Bytes()
-	require.NoError(t, err)
-	q, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
-	require.NoError(t, err)
-	rawQ, err := q.Bytes()
-	require.NoError(t, err)
-	assert.NotEqual(t, raw, rawQ)
-	h1, err := p.ComputeHash()
-	require.NoError(t, err)
-	want := sha256.Sum256(raw)
-	assert.Equal(t, want[:], h1)
-}
-
-// ComputeHash follows the hash selected by the parameters.
-func TestComputeHashFollowsHashID(t *testing.T) {
-	p, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
-	require.NoError(t, err)
-	raw, err := p.Bytes()
-	require.NoError(t, err)
-	h, err := p.ComputeHash()
-	require.NoError(t, err)
-	want := sha3.Sum256(raw)
-	assert.Equal(t, want[:], h)
-
-	p.HashID = ppproto.HashID(99)
-	_, err = p.ComputeHash()
-	require.Error(t, err)
-}
-
-// A serialized PP carrying an unknown hash ID must not deserialize.
-func TestHashIDUnknownRejectedAfterDeserialize(t *testing.T) {
-	p, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
-	require.NoError(t, err)
-	raw, err := p.Serialize()
-	require.NoError(t, err)
-
-	// Patch the hash ID in the wire encoding, bypassing the check in Serialize.
 	container, err := pp3.Unmarshal(raw)
 	require.NoError(t, err)
-	inner := &ppproto.PublicParameters{}
-	require.NoError(t, proto.Unmarshal(container.Raw, inner))
-	inner.HashId = ppproto.HashID(99)
-	container.Raw, err = proto.Marshal(inner)
+
+	// Load other parameters first, so a hash is cached.
+	other, err := WithVersion(16, testingHelper(t), math3.BN254, ProtocolV1)
 	require.NoError(t, err)
-	patched, err := pp3.Marshal(container)
+	otherRaw, err := other.Serialize()
+	require.NoError(t, err)
+	target, err := NewPublicParamsFromBytes(otherRaw, DLogNoGHDriverName, ProtocolV1)
 	require.NoError(t, err)
 
-	q := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1}
-	require.ErrorContains(t, q.Deserialize(patched), "hash id [99]")
+	require.NoError(t, target.DeserializeContainer(container))
+	h, err := target.Hash()
+	require.NoError(t, err)
+	assert.Equal(t, sha(raw), h, "the hash of the previous parameters must not survive")
 }
 
-func TestHashIDSHA2ExplicitEqualsUnset(t *testing.T) {
-	a, err := newWithHash(t, ppproto.HashID_HASH_ID_UNSPECIFIED)
-	require.NoError(t, err)
-	b, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA2_256)
-	require.NoError(t, err)
-	b.PedersenGenerators, b.RangeProofParams = a.PedersenGenerators, a.RangeProofParams
-	b.MaxToken = a.MaxToken
-	ra, err := a.Serialize()
-	require.NoError(t, err)
-	rb, err := b.Serialize()
-	require.NoError(t, err)
-	assert.Equal(t, ra, rb)
-}
-
-func newCSPWithHash(t *testing.T, id ppproto.HashID) *PublicParams {
-	t.Helper()
-	issuerPK, err := os.ReadFile("testdata/idemix/msp/IssuerPublicKey")
-	require.NoError(t, err)
-	p, err := NewWith(SetupParams{
-		DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1, BitLength: 32,
-		IdemixIssuerPK: issuerPK, CurveID: math3.BN254, ProofType: rp.CSPRangeProofType, HashID: id,
-	})
-	require.NoError(t, err)
-
-	return p
-}
-
-func TestInitCSPTranscriptHeaderUnknownHash(t *testing.T) {
-	p := newCSPWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
-	p.HashID = ppproto.HashID(99)
-	require.Error(t, p.GenerateCSPRangeProofParameters(32))
-	require.Error(t, p.Validate())
-}
-
-func TestValidateRebuildsCSPTranscriptHeader(t *testing.T) {
-	p := newCSPWithHash(t, ppproto.HashID_HASH_ID_SHA2_256)
-	before := append([]byte(nil), p.CSPRangeProofParams.RPTranscriptHeader...)
-	require.NotEmpty(t, before)
-
-	p.HashID = ppproto.HashID_HASH_ID_SHA3_256
-	require.NoError(t, p.Validate())
-	assert.NotEqual(t, before, p.CSPRangeProofParams.RPTranscriptHeader)
-
-	p.HashID = ppproto.HashID_HASH_ID_SHA2_256
-	require.NoError(t, p.Validate())
-	assert.Equal(t, before, p.CSPRangeProofParams.RPTranscriptHeader)
+func TestHashIsSafeForConcurrentUse(t *testing.T) {
+	pp := newHashTestPP(t)
+	const n = 16
+	hashes := make([]driver.PPHash, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { hashes[i], errs[i] = pp.Hash() })
+	}
+	wg.Wait()
+	for i := range n {
+		require.NoError(t, errs[i])
+		assert.Equal(t, hashes[0], hashes[i])
+	}
 }

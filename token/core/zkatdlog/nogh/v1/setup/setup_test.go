@@ -68,6 +68,7 @@ func TestSerialization(t *testing.T) {
 
 			pp2, err := NewPublicParamsFromBytes(ser, DLogNoGHDriverName, ProtocolV1)
 			require.NoError(t, err)
+			pp2.resetHash() // runtime-only cache, set by Deserialize; not part of the parameters
 			assert.Equal(t, pp, pp2)
 			assert.NotNil(t, pp2.Extras())
 			require.NoError(t, pp.Validate())
@@ -110,6 +111,7 @@ func TestSerialization(t *testing.T) {
 			pp2, err := NewPublicParamsFromBytes(ser, DLogNoGHDriverName, ProtocolV1)
 			require.NoError(t, err)
 			require.NoError(t, pp2.Validate())
+			pp2.resetHash() // runtime-only cache, set by Deserialize; not part of the parameters
 			assert.Equal(t, pp, pp2)
 			assert.NotNil(t, pp2.Extras())
 			header2 := pp2.CSPRangeProofParams.RPTranscriptHeader

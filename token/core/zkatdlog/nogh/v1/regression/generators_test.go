@@ -405,7 +405,10 @@ func checkGeneratorProperty(t *testing.T, set generatedSet, pp *setup.PublicPara
 
 	if set.mode == "domain" {
 		assert.Equal(t, testGeneratorDomain, pp.GeneratorDomain)
-		wrong := *pp
+		raw, err := pp.Serialize()
+		require.NoError(t, err)
+		wrong, err := setup.NewPublicParamsFromBytes(raw, pp.DriverName, pp.DriverVersion)
+		require.NoError(t, err)
 		wrong.GeneratorDomain = "other"
 		require.Error(t, wrong.Validate())
 
