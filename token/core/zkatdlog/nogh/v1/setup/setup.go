@@ -375,7 +375,8 @@ func NewWith(params SetupParams) (*PublicParams, error) {
 			},
 		},
 		QuantityPrecision: params.BitLength,
-		ExtraData:         driver.Extras{},
+		// the same-owner signature is enabled by default
+		ExtraData: driver.Extras{SameOwnerSignatureKey: []byte("true")},
 	}
 	if err := pp.GeneratePedersenParameters(); err != nil {
 		return nil, errors.Wrapf(err, "failed to generated pedersen parameters")

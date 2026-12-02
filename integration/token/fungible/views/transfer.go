@@ -12,6 +12,8 @@ import (
 	"time"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -70,6 +72,10 @@ type Transfer struct {
 	NotAnonymous bool
 	// ApplicationMetadata contains application metadata to append to the transaction
 	ApplicationMetadata map[string][]byte
+	// SameOwnerSignature asks that the owner of all the inputs of the main transfer signs once for them.
+	// With the zkatdlognogh driver, the view fails if the transfer spends two or more inputs and does not
+	// carry the same-owner signature.
+	SameOwnerSignature bool
 }
 
 type TransferView struct {
@@ -141,16 +147,25 @@ func (t *TransferView) Call(context view.Context) (txID any, err error) {
 	// It is also possible to pass a custom token selector to the Transfer function by using the relative opt:
 	// token2.WithTokenSelector(selector).
 	logger.DebugfContext(context.Context(), "Append transfer")
+	transferOpts := []token2.TransferOption{
+		token2.WithTokenIDs(t.TokenIDs...),
+		token2.WithRestRecipientIdentity(t.SenderChangeRecipientData),
+	}
+	if t.SameOwnerSignature {
+		transferOpts = append(transferOpts, token2.WithSameOwnerSignature())
+	}
 	err = tx.Transfer(
 		context.Context(),
 		senderWallet,
 		t.Type,
 		[]uint64{t.Amount},
 		[]view.Identity{view.Identity(recipient)},
-		token2.WithTokenIDs(t.TokenIDs...),
-		token2.WithRestRecipientIdentity(t.SenderChangeRecipientData),
+		transferOpts...,
 	)
 	assert.NoError(err, "failed adding transfer action [%d:%s]", t.Amount, t.Recipient)
+	if t.SameOwnerSignature && tms.PublicParametersManager().PublicParameters().TokenDriverName() == setup.DLogNoGHDriverName {
+		checkSameOwnerSignature(tx)
+	}
 
 	// add additional transfers
 	logger.DebugfContext(context.Context(), "Append additional actions")
@@ -715,4 +730,20 @@ func (p *MaliciousTransferViewFactory) NewView(in []byte) (view.View, error) {
 	assert.NoError(err, "failed unmarshalling input")
 
 	return f, nil
+}
+
+// checkSameOwnerSignature asserts that the last transfer of tx lists one owner signer, if it spends
+// two or more inputs.
+func checkSameOwnerSignature(tx *ttx.Transaction) {
+	var last *driver.TransferMetadata
+	for _, entry := range tx.Request().Metadata.Actions {
+		if entry.TransferMetadata != nil {
+			last = entry.TransferMetadata
+		}
+	}
+	assert.NotNil(last, "no transfer metadata found")
+	if len(last.Inputs) < 2 {
+		return
+	}
+	assert.Equal(1, len(last.OwnerSigners), "expected one owner signer for [%d] inputs", len(last.Inputs))
 }

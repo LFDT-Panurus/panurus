@@ -6,6 +6,8 @@ If all inputs have the same `idemixnym` owner, the owner can sign once for all o
 The feature is optional. By default each input owner signs.
 The owner signs once only if the transfer asks for it (`token.WithSameOwnerSignature()`) and the
 driver supports it. Today only `zkatdlognogh` supports it, and only if its public parameters enable it.
+New public parameters (`setup.NewWith`, `tokengen gen`) enable it by default. Public parameters
+generated before this change, and `tokengen update` of them, keep it disabled.
 
 ## Idea
 
@@ -32,7 +34,7 @@ This holds also for a party that knows all the openings, such as an auditor.
 |---|---|---|
 | `same_owner_signature` (bool, field 7) | `TransferAction` proto | The action is signed once by the combined owner. |
 | `owner_signers` (field 5) | `TransferMetadata` proto | If not empty, replaces the input senders as the owner identities that sign. It carries $C$ (typed `idemixnym`) and the reference audit info the owner's key manager needs to sign for $C$. |
-| `panurus.nogh.v1.same-owner-signature` | `PublicParams.Metadata` | If the value is `true` (surrounding white space is ignored), validators accept actions with the flag. With any other value, or without the key, validators reject them. |
+| `panurus.nogh.v1.same-owner-signature` | `PublicParams.Metadata` | If the value is `true` (surrounding white space is ignored), validators accept actions with the flag. With any other value, or without the key, validators reject them. `setup.NewWith` sets it to `true`. To disable it, override it, for example with `tokengen gen ... -x panurus.nogh.v1.same-owner-signature=<file containing false>`. |
 | `driver.SameOwnerSignatureAttribute` (`panurus.same-owner-signature`) | `TransferOptions.Attributes` | The sender asks for a same-owner signature if the value is the bool `true`. Set it with `token.WithSameOwnerSignature()`. Drivers that do not support it ignore it. |
 
 ## Rules
@@ -87,3 +89,9 @@ n nym signature checks. Each saved idemix signature is about 1.4–1.8 KB.
 `BenchmarkCombinedVerify` (`token/services/identity/idemixnym`) measures the validator cost.
 With 32 inputs, it goes from about 125 ms to about 8 ms (BLS12-381 BBS) and from about 74 ms
 to about 4 ms (BN254), on one local machine.
+
+## Tests
+
+The integration test `TestAll` (`integration/token/fungible/tests.go`) issues two tokens to one
+owner and spends both in one transfer with the option set. The transfer view (`Transfer.SameOwnerSignature`)
+checks, for `zkatdlognogh`, that the action lists one owner signer.

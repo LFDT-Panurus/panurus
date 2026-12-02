@@ -824,6 +824,14 @@ func TestAll(network *integration.Infrastructure, auditorId string, onRestart On
 	CheckBalanceAndHolding(network, alice, "", "Spendable", 1, auditor)
 	CheckBalanceAndHolding(network, bob, "", "Spendable", 2, auditor)
 	CheckAuditorStore(network, auditor, "", nil)
+
+	// test the same-owner signature: alice spends two tokens in one action and signs once
+	IssueCash(network, "", "SameOwner", 3, alice, auditor, true, issuer)
+	IssueCash(network, "", "SameOwner", 4, alice, auditor, true, issuer)
+	TransferCashWithSameOwnerSignature(network, alice, "", "SameOwner", 6, bob, auditor)
+	CheckBalanceAndHolding(network, alice, "", "SameOwner", 1, auditor)
+	CheckBalanceAndHolding(network, bob, "", "SameOwner", 6, auditor)
+	CheckAuditorStore(network, auditor, "", nil)
 }
 
 // concurrentEURTransfers runs five concurrent transferWithSelector calls, with retry, of a random
