@@ -43,7 +43,7 @@ include $(TOP)/checks.mk
 
 # Define all Go module directories
 GO_MODULES := . integration token/services/storage/db/kvs/hashicorp cmd/artifactgen cmd/tokengen cmd/token_validation_service cmd/skicleanup cmd/tokendiag cmd/node x/token/services/network/evm
-TIDY_GO_MODULES := $(GO_MODULES) tools
+TIDY_GO_MODULES := $(GO_MODULES) tools cmd/profiler
 
 # include chaguar target
 include $(TOP)/chaguar.mk

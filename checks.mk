@@ -4,7 +4,7 @@ checks: checks-fast checks-heavy
 .PHONY: checks-fast
 # fast, purely textual checks (no compilation) — cheap enough to gate the
 # integration-test matrix on. Run in CI's 'checks' job.
-checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test pr-issue-check-test
+checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check pr-issue-check-test
 
 .PHONY: pr-issue-check-test
 # offline test of ci/scripts/pr-issue-check.sh (PR metadata workflow)
@@ -201,6 +201,17 @@ gomod-requires-check:
 # test ci/scripts/gomod-requires-check.sh
 gomod-requires-check-test:
 	@./ci/scripts/gomod-requires-check-test.sh
+
+.PHONY: module-graph-check
+# check that the module graph resolves in every module ('go list -m all' exits 0
+# even when it cannot resolve a module, so fail on its error output)
+module-graph-check:
+	@echo "Checking module graphs resolve..."
+	@for dir in $(TIDY_GO_MODULES); do \
+		echo "  Checking module: $$dir"; \
+		err=$$(cd $$dir && go list -mod=readonly -m all 2>&1 >/dev/null) || { echo "$$err"; exit 1; }; \
+		if [ -n "$$err" ]; then echo "$$err"; exit 1; fi; \
+	done
 
 .PHONY: tidy-check
 # check that go modules are tidy (run 'make tidy' to fix)
