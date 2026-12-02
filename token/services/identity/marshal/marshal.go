@@ -246,6 +246,9 @@ func DecodeIdentity(b []byte) (Result, error) {
 		case driver.HTLCScriptIdentityTypeString:
 			r.Int32 = driver.HTLCScriptIdentityType
 			r.IsInt = true
+		case driver.PolicyIdentityTypeString:
+			r.Int32 = driver.PolicyIdentityType
+			r.IsInt = true
 		}
 	}
 
