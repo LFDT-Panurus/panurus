@@ -38,7 +38,9 @@ jobs:
           cache-dependency-path: "**/*.sum"
 
       - name: Install apidiff
-        run: cd tools && go install golang.org/x/exp/cmd/apidiff
+        # Same commit as golang.org/x/exp in tools/go.mod
+        # keep the two in sync!
+        run: go install golang.org/x/exp/cmd/apidiff@f0251eb4aa3edefb2e1c158e57af104ae2de221a
 
       - name: Compute the base and the changed modules
         id: scope
