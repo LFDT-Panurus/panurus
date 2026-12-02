@@ -35,7 +35,7 @@ func DistributionLongTerms(c *CollectEndorsementsView, ctx view.Context, parties
 	var entries []distributionListEntry
 	var err error
 	for _, p := range parties {
-		entries, err = c.addPartyToDistributionList(ctx, p, collections.NewSet[string](), entries)
+		entries, err = c.addPartyToDistributionList(ctx, p, collections.NewSet[string](), nil, entries)
 		if err != nil {
 			return nil, err
 		}

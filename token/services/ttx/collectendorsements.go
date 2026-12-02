@@ -958,9 +958,9 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 			return distributionListCompressed, nil
 		}
 		eID, err := c.partyEnrollmentID(context.Context(), party, auditInfos)
-		if err != nil {
+		if err != nil || len(eID) == 0 {
 			// The node is already in the list, as before #2713.
-			logger.DebugfContext(context.Context(), "skip adding [%s] to distribution list, already added, no enrollment ID: %s", party, err)
+			logger.DebugfContext(context.Context(), "skip adding [%s] to distribution list, already added, no enrollment ID: %v", party, err)
 
 			return distributionListCompressed, nil
 		}
@@ -977,6 +977,9 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 		eID, err := c.partyEnrollmentID(context.Context(), party, auditInfos)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed getting enrollment ID for [%s]", party.UniqueID())
+		}
+		if len(eID) == 0 {
+			return nil, errors.Errorf("empty enrollment ID for [%s]", party.UniqueID())
 		}
 		eIDs = []string{eID}
 	}
@@ -1083,7 +1086,7 @@ func indexAuditInfo(ctx context.Context, index map[string][][]byte, party *drive
 	if party == nil || party.Identity.IsNone() || len(party.AuditInfo) == 0 {
 		return
 	}
-	members, unwrapAuditInfo := unwrapComposite(party.Identity)
+	members, unwrapAuditInfo := unwrapCompositeAuditInfo(party.Identity)
 	if members == nil {
 		appendAuditInfo(index, party.Identity, party.AuditInfo)
 
@@ -1103,9 +1106,9 @@ func indexAuditInfo(ctx context.Context, index map[string][][]byte, party *drive
 	}
 }
 
-// unwrapComposite returns the members of a multisig or policy identity and the function that
+// unwrapCompositeAuditInfo returns the members of a multisig or policy identity and the function that
 // unwraps its audit info. It returns nil members for any other identity.
-func unwrapComposite(id view.Identity) ([]view.Identity, func([]byte) (bool, [][]byte, error)) {
+func unwrapCompositeAuditInfo(id view.Identity) ([]view.Identity, func([]byte) (bool, [][]byte, error)) {
 	if members, ok, err := multisig.Unwrap(id); err == nil && ok {
 		return members, multisig.UnwrapAuditInfo
 	}
