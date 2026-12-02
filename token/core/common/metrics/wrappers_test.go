@@ -233,6 +233,34 @@ func TestTransferService_DeserializeTransferAction(t *testing.T) {
 	})
 }
 
+// resolverTransferService is a transfer service that resolves owner signers.
+type resolverTransferService struct {
+	*mock.TransferService
+	signers []driver.Identity
+}
+
+func (r *resolverTransferService) OwnerSigners(context.Context, driver.TransferAction) ([]driver.Identity, error) {
+	return r.signers, nil
+}
+
+func TestTransferService_OwnerSigners(t *testing.T) {
+	t.Run("forwards to the inner resolver", func(t *testing.T) {
+		inner := &resolverTransferService{TransferService: &mock.TransferService{}, signers: []driver.Identity{driver.Identity("c")}}
+		var w driver.TransferService = NewTransferService(inner, newTestProvider())
+		r, ok := w.(driver.OwnerSignersResolver)
+		require.True(t, ok)
+		signers, err := r.OwnerSigners(t.Context(), nil)
+		require.NoError(t, err)
+		assert.Equal(t, inner.signers, signers)
+	})
+
+	t.Run("inner is not a resolver", func(t *testing.T) {
+		w := NewTransferService(&mock.TransferService{}, newTestProvider())
+		_, err := w.OwnerSigners(t.Context(), nil)
+		require.ErrorContains(t, err, "does not resolve owner signers")
+	})
+}
+
 // =============================================================================
 // AuditorService Tests
 // =============================================================================

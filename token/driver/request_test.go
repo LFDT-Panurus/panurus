@@ -2545,3 +2545,34 @@ func TestTokenRequest_FromProtos_CallsValidate(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "validation failed")
 }
+
+// TestTransferMetadata_OwnerSigners_RoundTrip tests ToProtos/FromProtos with owner signers
+func TestTransferMetadata_OwnerSigners_RoundTrip(t *testing.T) {
+	tm := &TransferMetadata{
+		OwnerSigners: []AuditableIdentity{
+			{Identity: Identity("owner1"), AuditInfo: []byte("owner1_audit")},
+		},
+	}
+
+	proto, err := tm.ToProtos()
+	require.NoError(t, err)
+	require.Len(t, proto.OwnerSigners, 1)
+	assert.Equal(t, []byte("owner1"), proto.OwnerSigners[0].Identity.Raw)
+
+	got := &TransferMetadata{}
+	require.NoError(t, got.FromProtos(proto))
+	require.Len(t, got.OwnerSigners, 1)
+	assert.Equal(t, Identity("owner1"), got.OwnerSigners[0].Identity)
+	assert.Equal(t, []byte("owner1_audit"), got.OwnerSigners[0].AuditInfo)
+	assert.Empty(t, got.ExtraSigners)
+}
+
+// TestTransferMetadata_FromProtos_NilOwnerSigner tests that a nil owner signer does not panic
+func TestTransferMetadata_FromProtos_NilOwnerSigner(t *testing.T) {
+	tm := &TransferMetadata{}
+	require.NoError(t, tm.FromProtos(&request.TransferMetadata{
+		OwnerSigners: []*request.AuditableIdentity{nil},
+	}))
+	require.Len(t, tm.OwnerSigners, 1)
+	assert.Nil(t, tm.OwnerSigners[0].Identity)
+}

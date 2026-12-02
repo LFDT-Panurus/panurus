@@ -750,3 +750,67 @@ func (discardLogger) Debugf(string, ...any)                         {}
 func (discardLogger) DebugfContext(context.Context, string, ...any) {}
 func (discardLogger) Infof(string, ...any)                          {}
 func (discardLogger) Warnf(string, ...any)                          {}
+
+// TestRequest_FilterMetadataBy_KeepsOwnerSigners verifies that filtering keeps the owner signers,
+// with their audit info only for the parties that also see the senders.
+func TestRequest_FilterMetadataBy_KeepsOwnerSigners(t *testing.T) {
+	req, transfer := newFilterMetadataByRequest(t)
+	transfer.OwnerSigners = []driver.AuditableIdentity{{Identity: token.Identity("C"), AuditInfo: []byte("C audit")}}
+
+	filtered, err := req.FilterMetadataBy(t.Context(), "Bob")
+	require.NoError(t, err)
+	assert.Equal(t, transfer.OwnerSigners, filtered.Metadata.Actions[0].TransferMetadata.OwnerSigners)
+
+	filtered, err = req.FilterMetadataBy(t.Context(), "Dave")
+	require.NoError(t, err)
+	assert.Equal(t, []driver.AuditableIdentity{{Identity: token.Identity("C")}}, filtered.Metadata.Actions[0].TransferMetadata.OwnerSigners)
+}
+
+// sameOwnerTransferAction is a transfer action that can be same-owner signed.
+type sameOwnerTransferAction struct {
+	*mock.TransferAction
+	sameOwner bool
+}
+
+func (a *sameOwnerTransferAction) IsSameOwnerSigned() bool { return a.sameOwner }
+
+// TestTransferMetadata_Match_OwnerSigners verifies that Match requires owner signers exactly when
+// the action is same-owner signed.
+func TestTransferMetadata_Match_OwnerSigners(t *testing.T) {
+	newAction := func() *mock.TransferAction {
+		a := &mock.TransferAction{}
+		a.NumInputsReturns(2)
+		a.NumOutputsReturns(1)
+
+		return a
+	}
+	signers := []driver.AuditableIdentity{{Identity: token.Identity("C")}}
+	for _, tc := range []struct {
+		name    string
+		action  driver.TransferAction
+		signers []driver.AuditableIdentity
+		wantErr string
+	}{
+		{name: "plain action, no owner signers", action: newAction()},
+		{name: "plain action with owner signers", action: newAction(), signers: signers, wantErr: "expected same-owner signature [false]"},
+		{name: "unflagged action with owner signers", action: &sameOwnerTransferAction{TransferAction: newAction()}, signers: signers, wantErr: "expected same-owner signature [false]"},
+		{name: "flagged action with owner signers", action: &sameOwnerTransferAction{TransferAction: newAction(), sameOwner: true}, signers: signers},
+		{name: "flagged action without owner signers", action: &sameOwnerTransferAction{TransferAction: newAction(), sameOwner: true}, wantErr: "expected same-owner signature [true]"},
+		{name: "flagged action with an empty owner signer", action: &sameOwnerTransferAction{TransferAction: newAction(), sameOwner: true}, signers: []driver.AuditableIdentity{{}}, wantErr: "owner signer [0] is empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			meta := &driver.TransferMetadata{
+				Inputs:       []*driver.TransferInputMetadata{{}, {}},
+				Outputs:      []*driver.TransferOutputMetadata{{}},
+				OwnerSigners: tc.signers,
+			}
+			err := meta.Match(tc.action)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}

@@ -59,6 +59,18 @@ func (s *SignatureService) GetSigner(ctx context.Context, id Identity) (Signer, 
 	return s.identityProvider.GetSigner(ctx, id)
 }
 
+// DeriveSigner returns a signer for id derived from auditInfo, if the identity provider supports it.
+// It is used for identities that have no registered signer, such as the combination of the
+// owners of the inputs of a transfer (see driver.SameOwnerSignatureAttribute).
+func (s *SignatureService) DeriveSigner(ctx context.Context, id Identity, auditInfo []byte) (Signer, error) {
+	d, ok := s.identityProvider.(driver.SignerDeriver)
+	if !ok {
+		return nil, errors.Errorf("cannot derive a signer for [%s]: not supported", id)
+	}
+
+	return d.DeriveSigner(ctx, id, auditInfo)
+}
+
 // RegisterSigner registers the pair (signer, verifier) bound to the given identity
 //
 // Verification: see checkSignerIdentity. The identity must be non-empty and must

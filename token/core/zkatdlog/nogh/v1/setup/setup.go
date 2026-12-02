@@ -11,6 +11,7 @@ import (
 	math3 "math"
 	"math/bits"
 	"strconv"
+	"strings"
 
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core"
@@ -36,7 +37,11 @@ import (
 
 const (
 	DLogNoGHDriverName = "zkatdlognogh"
-	ProtocolV1         = driver.TokenDriverVersion(1)
+	// SameOwnerSignatureKey is the public parameters metadata key that enables the same-owner signature,
+	// if its value is "true" (surrounding white space is ignored).
+	// Senders use it only when the transfer options carry driver.SameOwnerSignatureAttribute.
+	SameOwnerSignatureKey = "panurus.nogh.v1.same-owner-signature"
+	ProtocolV1            = driver.TokenDriverVersion(1)
 )
 
 var SupportedPrecisions = []uint64{16, 32, 64}
@@ -1036,6 +1041,14 @@ func (p *PublicParams) ValidateForDeployment() error {
 
 func (p *PublicParams) Extras() driver.Extras {
 	return p.ExtraData
+}
+
+// SameOwnerSignatureEnabled returns true if validators accept transfer actions whose inputs have the
+// same owner and carry one signature by the combination of the input owners.
+func (p *PublicParams) SameOwnerSignatureEnabled() bool {
+	v, ok := p.ExtraData[SameOwnerSignatureKey]
+
+	return ok && strings.TrimSpace(string(v)) == "true"
 }
 
 func (p *PublicParams) BitLength() uint64 {

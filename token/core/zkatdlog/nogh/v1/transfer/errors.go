@@ -24,6 +24,8 @@ var (
 	ErrMismatchedInputsTokens = errors.New("number of inputs does not match number of input tokens")
 	// ErrInvalidInputs is returned when the number of token inputs is invalid
 	ErrInvalidInputs = errors.New("invalid number of token inputs, expected at least 1")
+	// ErrInvalidSameOwner is returned when the same-owner signature of a transfer action is malformed.
+	ErrInvalidSameOwner = errors.New("invalid same-owner signature")
 	// ErrEmptyInput is returned when an input is empty
 	ErrEmptyInput = errors.New("invalid input, empty input")
 	// ErrEmptyInputID is returned when an input's ID is empty

@@ -24,6 +24,9 @@ import (
 // Deserializer deserializes verifiers associated with issuers, owners, and auditors.
 type Deserializer struct {
 	*common.Deserializer
+
+	// nymIssuers holds, for each idemix issuer key, its curve and its idemixnym deserializer
+	nymIssuers []nymIssuer
 }
 
 // NewDeserializer returns a new zkatdlog deserializer.
@@ -33,6 +36,7 @@ func NewDeserializer(pp *v1.PublicParams) (*Deserializer, error) {
 	}
 
 	des := deserializer.NewTypedVerifierDeserializerMultiplex()
+	nymIssuers := make([]nymIssuer, 0, len(pp.IdemixIssuerPublicKeys))
 	for _, idemixIssuerPublicKey := range pp.IdemixIssuerPublicKeys {
 		idemixDes, err := idemix.NewDeserializer(idemixIssuerPublicKey.PublicKey, idemixIssuerPublicKey.Curve)
 		if err != nil {
@@ -42,13 +46,14 @@ func NewDeserializer(pp *v1.PublicParams) (*Deserializer, error) {
 
 		idemixNymDes := idemixnym.NewDeserializer(idemixDes)
 		des.AddTypedVerifierDeserializer(idemixnym.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(idemixNymDes, idemixNymDes))
+		nymIssuers = append(nymIssuers, nymIssuer{curveID: idemixIssuerPublicKey.Curve, deserializer: idemixNymDes})
 	}
 	des.AddTypedVerifierDeserializer(x509.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(&x509.IdentityDeserializer{}, &x509.AuditMatcherDeserializer{}))
 	des.AddTypedVerifierDeserializer(htlc2.ScriptType, htlc.NewTypedIdentityDeserializer(des))
 	des.AddTypedVerifierDeserializer(multisig.Multisig, multisig.NewTypedIdentityDeserializer(des, des))
 	des.AddTypedVerifierDeserializer(boolpolicy.Policy, boolpolicy.NewTypedIdentityDeserializer(des, des))
 
-	return &Deserializer{Deserializer: common.NewDeserializer(des, des, des, des, des)}, nil
+	return &Deserializer{Deserializer: common.NewDeserializer(des, des, des, des, des), nymIssuers: nymIssuers}, nil
 }
 
 // PublicParamsDeserializer deserializes zkatdlog public parameters.

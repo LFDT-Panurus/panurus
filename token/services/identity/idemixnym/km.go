@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package idemixnym
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 
@@ -205,4 +206,30 @@ func (s *signerIdentity) Sign(raw []byte) ([]byte, error) {
 
 func (s *signerIdentity) Serialize() ([]byte, error) {
 	return s.id, nil
+}
+
+// DeriveSigner returns a signer for the NymEID raw from the reference audit info auditInfo, such as
+// one returned by CombinedReferenceAuditInfo. It fails if the key of this key manager does not
+// open raw, so it never returns a signer for another NymEID.
+func (k *KeyManager) DeriveSigner(ctx context.Context, raw []byte, auditInfo []byte) (tdriver.Signer, error) {
+	if len(raw) == 0 || len(auditInfo) == 0 {
+		return nil, errors.New("cannot derive signer: empty identity or audit info")
+	}
+	// check the enrollment ID first, so that other wallets do not compute an identity for nothing
+	ai, err := nym.DeserializeAuditInfo(auditInfo)
+	if err != nil {
+		return nil, errors.Wrap(err, "cannot derive signer")
+	}
+	if ai.EnrollmentID() != k.EnrollmentID() {
+		return nil, errors.New("cannot derive signer: the audit info has another enrollment ID")
+	}
+	descriptor, err := k.Identity(ctx, auditInfo)
+	if err != nil {
+		return nil, errors.Wrap(err, "cannot derive signer")
+	}
+	if !bytes.Equal(descriptor.Identity, raw) {
+		return nil, errors.New("cannot derive signer: the audit info does not open the identity")
+	}
+
+	return descriptor.Signer, nil
 }

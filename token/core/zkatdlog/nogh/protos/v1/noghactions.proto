@@ -109,6 +109,9 @@ message TransferAction {
   map<string, bytes> metadata = 5;
   // issuer is the identity that signs the transfer action in redeem scenarios
   panurus.token.driver.v1.Identity issuer = 6;
+  // same_owner_signature, if true, means that all inputs have the same owner, who signs the
+  // request once, for the combination of the input owners
+  bool same_owner_signature = 7;
 }
 
 // IssueActionInput represents a token being redeemed (burned) during issuance.

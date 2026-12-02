@@ -424,6 +424,8 @@ ZKAT-DLOG supports two Idemix formats:
 
 To spend, the owner provides a **Signature of Knowledge (SoK)** proving they know $sk$ and hold a valid credential without revealing them.
 
+A transfer whose inputs all have the same `idemixnym` owner can carry one signature for all inputs. See [Same-Owner Signature](same-owner-signature.md).
+
 ### 5.2 X.509 Identities (Issuers/Auditors)
 
 Issuers and Auditors are identified by standard X.509 certificates.

@@ -371,8 +371,40 @@ func (c *CollectEndorsementsView) tryNonRemoteSignature(
 	if sigma, handled, err := c.tryLocalSignature(context, signerIdentity, requestRaw); handled || err != nil {
 		return sigma, handled, err
 	}
+	if sigma, handled, err := c.tryDerivedSignature(context, signerIdentity, requestRaw); handled || err != nil {
+		return sigma, handled, err
+	}
 
 	return nil, false, nil
+}
+
+// tryDerivedSignature handles an owner signer that has no registered signer but that the request
+// metadata describes, such as the combination of the input owners of a transfer signed once by
+// their owner. It fails if the transfer action does not confirm the owner signer. handled is false
+// when the metadata does not describe signerIdentity or no local key can sign for it; then the
+// signature is requested remotely.
+func (c *CollectEndorsementsView) tryDerivedSignature(context view.Context, signerIdentity view.Identity, requestRaw []byte) (sigma []byte, handled bool, err error) {
+	auditInfo, err := c.tx.TokenRequest.OwnerSignerAuditInfo(context.Context(), signerIdentity)
+	if err != nil {
+		return nil, true, errors.WithMessagef(err, "invalid owner signer [%s]", signerIdentity)
+	}
+	if len(auditInfo) == 0 {
+		return nil, false, nil
+	}
+	signer, err := c.tx.TokenService().SigService().DeriveSigner(context.Context(), signerIdentity, auditInfo)
+	if err != nil {
+		logger.DebugfContext(context.Context(), "failed to derive a signer for party [%s]: [%s]", signerIdentity, err)
+
+		return nil, false, nil
+	}
+
+	logger.DebugfContext(context.Context(), "derived signer for party [%s], request local signature", signerIdentity)
+	sigma, err = c.signLocal(context.Context(), signerIdentity, signer, requestRaw)
+	if err != nil {
+		return nil, true, errors.WithMessagef(err, "failed signing local for derived party [%s]", signerIdentity)
+	}
+
+	return sigma, true, nil
 }
 
 // It handles multiple signature scenarios:

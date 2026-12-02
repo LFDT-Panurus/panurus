@@ -7,6 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package transfer
 
 import (
+	"encoding/asn1"
+	"math/big"
+
 	math "github.com/IBM/mathlib"
 	factions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
 	fv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
@@ -121,6 +124,52 @@ func (a *ActionInput) FromProtos(input *actions.TransferActionInput, curve math.
 	return nil
 }
 
+// sameOwnerInputID is the encoding of a token ID in the same-owner binding.
+type sameOwnerInputID struct {
+	TxID  string
+	Index *big.Int
+}
+
+// SameOwnerBinding returns the bytes the combination of the input owners binds to: the IDs of the spent tokens.
+func SameOwnerBinding(ids []*token2.ID) ([]byte, error) {
+	encoded := make([]sameOwnerInputID, len(ids))
+	for i, id := range ids {
+		if id == nil {
+			return nil, errors.Wrapf(ErrEmptyInputID, "input [%d]", i)
+		}
+		encoded[i] = sameOwnerInputID{TxID: id.TxId, Index: new(big.Int).SetUint64(id.Index)}
+	}
+	raw, err := asn1.Marshal(encoded)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed encoding same-owner binding")
+	}
+
+	return raw, nil
+}
+
+// IsSameOwnerSigned returns true if the owner of all the inputs signs once for them.
+func (t *Action) IsSameOwnerSigned() bool {
+	return t.SameOwnerSignature
+}
+
+// SameOwnerStatement returns the input owners and the binding that the same-owner signature of t
+// combines (see SameOwnerBinding).
+func (t *Action) SameOwnerStatement() ([]driver.Identity, []byte, error) {
+	owners := make([]driver.Identity, len(t.Inputs))
+	for i, in := range t.Inputs {
+		if in == nil || in.Token == nil {
+			return nil, nil, errors.Errorf("invalid input at index [%d]: nil input or nil token", i)
+		}
+		owners[i] = in.Token.Owner
+	}
+	bind, err := SameOwnerBinding(t.GetInputs())
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return owners, bind, nil
+}
+
 // Action specifies a transfer of one or more tokens
 type Action struct {
 	// Inputs specify the tokens to be spent
@@ -135,6 +184,9 @@ type Action struct {
 	Metadata map[string][]byte
 	// Issuer contains the identity of the issuer to sign the transfer action
 	Issuer driver.Identity
+	// SameOwnerSignature, if true, means that all inputs have the same owner, who signs the
+	// request once, for the combination of the input owners.
+	SameOwnerSignature bool
 
 	limits *utils2.ResourceLimits
 }
@@ -420,6 +472,10 @@ func (t *Action) Validate() error {
 		return err
 	}
 
+	if t.SameOwnerSignature && len(t.Inputs) < 2 {
+		return errors.Wrap(ErrInvalidSameOwner, "at least two inputs are required")
+	}
+
 	return nil
 }
 
@@ -486,6 +542,8 @@ func (t *Action) Serialize() ([]byte, error) {
 		Proof:    proof,
 		Metadata: t.Metadata,
 		Issuer:   issuer,
+
+		SameOwnerSignature: t.SameOwnerSignature,
 	}
 
 	return proto.Marshal(action)
@@ -572,6 +630,8 @@ func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
 	} else {
 		t.Issuer = nil
 	}
+
+	t.SameOwnerSignature = action.GetSameOwnerSignature()
 
 	return nil
 }

@@ -69,6 +69,12 @@ jobs:
           - name: identity-idemixnym-audit-info-deserializer
             pkg: ./token/services/identity/idemixnym/nym
             func: FuzzDeserializeAuditInfoNoPanic
+          - name: identity-idemixnym-combine-nym-eids
+            pkg: ./token/services/identity/idemixnym
+            func: FuzzCombineNymEIDs
+          - name: zkatdlog-combined-owner-verifier
+            pkg: ./token/core/zkatdlog/nogh/v1/driver
+            func: FuzzGetCombinedOwnerVerifier
           - name: identity-boolpolicy-audit-info-deserializer
             pkg: ./token/services/identity/boolpolicy
             func: FuzzDeserializeAuditInfoNoPanic
