@@ -48,7 +48,7 @@ type PolicyLockView struct {
 // Call implements view.View.
 func (lv *PolicyLockView) Call(context view.Context) (any, error) {
 	// Collect a policy identity from all co-owner parties.
-	recipient, err := bptx.RequestRecipientIdentity(context, lv.Policy, lv.PolicyParties, token2.WithTMSIDPointer(lv.TMSID))
+	recipient, err := bptx.RequestRecipientIdentity(context, lv.Policy, ttx.ToTokenIdentities(lv.PolicyParties), token2.WithTMSIDPointer(lv.TMSID))
 	assert.NoError(err, "failed requesting policy recipient identity")
 
 	senderWallet := ttx.GetWallet(context, lv.Wallet, token2.WithTMSIDPointer(lv.TMSID))
@@ -161,7 +161,7 @@ func (r *PolicySpendView) Call(context view.Context) (any, error) {
 
 	var collectOpts []token2.ServiceOption
 	if len(r.Signers) > 0 {
-		collectOpts = append(collectOpts, ttx.WithPolicySigners(r.Signers...))
+		collectOpts = append(collectOpts, ttx.WithPolicySigners(ttx.ToTokenIdentities(r.Signers)...))
 	}
 	_, err = context.RunView(ttx.NewCollectEndorsementsView(tx, collectOpts...))
 	assert.NoError(err, "failed to collect endorsements on policy spend")

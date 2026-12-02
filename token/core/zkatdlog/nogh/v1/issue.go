@@ -10,6 +10,7 @@ import (
 	"context"
 
 	math "github.com/IBM/mathlib"
+	token3 "github.com/LFDT-Panurus/panurus/token"
 	common2 "github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/token/core/common/meta"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
@@ -103,7 +104,7 @@ func (s *IssueService) checkSingleUpgradeInputEID(ctx context.Context, tokens []
 	if len(tokens) <= 1 {
 		return nil
 	}
-	err := driver.CheckSingleSenderEID(ctx, len(tokens), func(i int) (string, error) {
+	err := token3.CheckSingleSenderEID(ctx, len(tokens), func(i int) (string, error) {
 		return s.upgradeOwnerEID(ctx, tokens[i].Owner)
 	})
 

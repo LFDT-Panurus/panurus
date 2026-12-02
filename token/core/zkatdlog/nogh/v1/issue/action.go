@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	protosv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
+	utils2 "github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/protos"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/slices"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
@@ -69,18 +70,18 @@ type Action struct {
 	// Metadata of the issue action.
 	Metadata map[string][]byte
 
-	limits *driver.ResourceLimits
+	limits *utils2.ResourceLimits
 }
 
 // SetLimits configures the resource limits enforced by Validate and Deserialize.
-func (i *Action) SetLimits(limits driver.ResourceLimits) {
+func (i *Action) SetLimits(limits utils2.ResourceLimits) {
 	i.limits = &limits
 }
 
 // effectiveLimits returns the configured limits, or the defaults if none were set.
-func (i *Action) effectiveLimits() driver.ResourceLimits {
+func (i *Action) effectiveLimits() utils2.ResourceLimits {
 	if i.limits == nil {
-		return driver.DefaultResourceLimits()
+		return utils2.DefaultResourceLimits()
 	}
 
 	return *i.limits

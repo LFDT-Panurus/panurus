@@ -5,14 +5,15 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/token"
 )
 
 type ValidatorDriver struct {
-	NewValidatorStub        func(driver.PublicParameters, driver.ResourceLimits) (driver.Validator, error)
+	NewValidatorStub        func(driver.PublicParameters, token.ResourceLimits) (driver.Validator, error)
 	newValidatorMutex       sync.RWMutex
 	newValidatorArgsForCall []struct {
 		arg1 driver.PublicParameters
-		arg2 driver.ResourceLimits
+		arg2 token.ResourceLimits
 	}
 	newValidatorReturns struct {
 		result1 driver.Validator
@@ -39,12 +40,12 @@ type ValidatorDriver struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *ValidatorDriver) NewValidator(arg1 driver.PublicParameters, arg2 driver.ResourceLimits) (driver.Validator, error) {
+func (fake *ValidatorDriver) NewValidator(arg1 driver.PublicParameters, arg2 token.ResourceLimits) (driver.Validator, error) {
 	fake.newValidatorMutex.Lock()
 	ret, specificReturn := fake.newValidatorReturnsOnCall[len(fake.newValidatorArgsForCall)]
 	fake.newValidatorArgsForCall = append(fake.newValidatorArgsForCall, struct {
 		arg1 driver.PublicParameters
-		arg2 driver.ResourceLimits
+		arg2 token.ResourceLimits
 	}{arg1, arg2})
 	stub := fake.NewValidatorStub
 	fakeReturns := fake.newValidatorReturns
@@ -65,13 +66,13 @@ func (fake *ValidatorDriver) NewValidatorCallCount() int {
 	return len(fake.newValidatorArgsForCall)
 }
 
-func (fake *ValidatorDriver) NewValidatorCalls(stub func(driver.PublicParameters, driver.ResourceLimits) (driver.Validator, error)) {
+func (fake *ValidatorDriver) NewValidatorCalls(stub func(driver.PublicParameters, token.ResourceLimits) (driver.Validator, error)) {
 	fake.newValidatorMutex.Lock()
 	defer fake.newValidatorMutex.Unlock()
 	fake.NewValidatorStub = stub
 }
 
-func (fake *ValidatorDriver) NewValidatorArgsForCall(i int) (driver.PublicParameters, driver.ResourceLimits) {
+func (fake *ValidatorDriver) NewValidatorArgsForCall(i int) (driver.PublicParameters, token.ResourceLimits) {
 	fake.newValidatorMutex.RLock()
 	defer fake.newValidatorMutex.RUnlock()
 	argsForCall := fake.newValidatorArgsForCall[i]

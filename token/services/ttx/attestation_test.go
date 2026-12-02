@@ -18,7 +18,7 @@ import (
 
 func TestBuildAttestationMessage_RoundTrip(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	msg, err := buildAttestationMessage(tmsID, []byte("wallet"), view.Identity("alice"), true, "(or A B)", []byte("nonce"), "session-1", "context-1")
+	msg, err := buildAttestationMessage(tmsID, []byte("wallet"), token.Identity("alice"), true, "(or A B)", []byte("nonce"), "session-1", "context-1")
 	require.NoError(t, err)
 	require.NotEmpty(t, msg)
 
@@ -41,9 +41,9 @@ func TestBuildAttestationMessage_RoundTrip(t *testing.T) {
 
 func TestBuildAttestationMessage_Deterministic(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	a, err := buildAttestationMessage(tmsID, []byte("w"), view.Identity("id"), false, "", []byte("n"), "s", "c")
+	a, err := buildAttestationMessage(tmsID, []byte("w"), token.Identity("id"), false, "", []byte("n"), "s", "c")
 	require.NoError(t, err)
-	b, err := buildAttestationMessage(tmsID, []byte("w"), view.Identity("id"), false, "", []byte("n"), "s", "c")
+	b, err := buildAttestationMessage(tmsID, []byte("w"), token.Identity("id"), false, "", []byte("n"), "s", "c")
 	require.NoError(t, err)
 	// Signer and verifier run on different nodes; identical inputs must yield
 	// identical signing bytes or verification would never succeed.
@@ -58,16 +58,16 @@ func TestBuildAttestationMessage_FieldBoundary(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
 
 	// walletID / identity boundary
-	a, err := buildAttestationMessage(tmsID, []byte("AB"), view.Identity("CD"), false, "", []byte("n"), "s", "c")
+	a, err := buildAttestationMessage(tmsID, []byte("AB"), token.Identity("CD"), false, "", []byte("n"), "s", "c")
 	require.NoError(t, err)
-	b, err := buildAttestationMessage(tmsID, []byte("ABC"), view.Identity("D"), false, "", []byte("n"), "s", "c")
+	b, err := buildAttestationMessage(tmsID, []byte("ABC"), token.Identity("D"), false, "", []byte("n"), "s", "c")
 	require.NoError(t, err)
 	assert.NotEqual(t, a, b, "shifting bytes across the walletID/identity boundary must change the message")
 
 	// identity / nonce boundary
-	c, err := buildAttestationMessage(tmsID, []byte("w"), view.Identity("XY"), false, "", []byte("Z"), "s", "ctx")
+	c, err := buildAttestationMessage(tmsID, []byte("w"), token.Identity("XY"), false, "", []byte("Z"), "s", "ctx")
 	require.NoError(t, err)
-	d, err := buildAttestationMessage(tmsID, []byte("w"), view.Identity("X"), false, "", []byte("YZ"), "s", "ctx")
+	d, err := buildAttestationMessage(tmsID, []byte("w"), token.Identity("X"), false, "", []byte("YZ"), "s", "ctx")
 	require.NoError(t, err)
 	assert.NotEqual(t, c, d, "shifting bytes across the identity/nonce boundary must change the message")
 }
@@ -85,7 +85,7 @@ type attestationArgs struct {
 
 func (a attestationArgs) build(t *testing.T) []byte {
 	t.Helper()
-	msg, err := buildAttestationMessage(a.tmsID, a.walletID, a.identity, a.multiSig, a.policy, a.nonce, a.sessionID, a.contextID)
+	msg, err := buildAttestationMessage(a.tmsID, a.walletID, token.Identity(a.identity), a.multiSig, a.policy, a.nonce, a.sessionID, a.contextID)
 	require.NoError(t, err)
 
 	return msg

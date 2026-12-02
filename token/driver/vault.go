@@ -11,9 +11,9 @@ import (
 	"math/big"
 	"time"
 
+	"errors"
+
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 )
 
 // ErrTokenNotFound is the sentinel WhoDeletedTokens wraps its returned error
@@ -44,16 +44,31 @@ const (
 	Orphan
 )
 
+// Iterator produces a sequence of elements one at a time, lazily: an element is only
+// computed on the call to Next that yields it. It is declared here, rather than
+// aliased from an iterator library, so that the token API carries no iterator
+// dependency. It matches the Iterator interface of common iterator packages, so
+// their implementations satisfy it as they are.
+type Iterator[V any] interface {
+	// Next returns the next element, or the zero value once the iterator is
+	// exhausted. Whether exhaustion is signaled by a nil pointer or by a zero value
+	// alongside a nil error depends on the concrete iterator; see its doc comment.
+	Next() (V, error)
+	// Close releases resources occupied by the iterator. It must be called once the
+	// caller is done reading, even after an error or a partial read.
+	Close()
+}
+
 //go:generate counterfeiter -o mock/uti.go -fake-name UnspentTokensIterator . UnspentTokensIterator
-type UnspentTokensIterator = iterators.Iterator[*token.UnspentToken]
+type UnspentTokensIterator = Iterator[*token.UnspentToken]
 
-type SpendableTokensIterator = iterators.Iterator[*token.UnspentTokenInWallet]
+type SpendableTokensIterator = Iterator[*token.UnspentTokenInWallet]
 
-type UnsupportedTokensIterator = iterators.Iterator[*token.LedgerToken]
+type UnsupportedTokensIterator = Iterator[*token.LedgerToken]
 
-type LedgerTokensIterator = iterators.Iterator[*token.LedgerToken]
+type LedgerTokensIterator = Iterator[*token.LedgerToken]
 
-type IssuedTokensIterator = iterators.Iterator[*token.IssuedToken]
+type IssuedTokensIterator = Iterator[*token.IssuedToken]
 
 // Vault defines the interface for accessing the token vault, which stores tokens and their certifications.
 // It provides a QueryEngine for querying the ledger and a CertificationStorage for managing certifications.

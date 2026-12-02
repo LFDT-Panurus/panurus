@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package driver
+package asn1fast
 
 import (
 	"encoding/asn1"
@@ -15,7 +15,7 @@ import (
 
 // BenchmarkFastMarshalTokenRequestForSigning_Small benchmarks fast marshaller with small data
 func BenchmarkFastMarshalTokenRequestForSigning_Small(b *testing.B) {
-	actions := []*TypedAction{
+	actions := []*Action{
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
 	}
@@ -23,7 +23,7 @@ func BenchmarkFastMarshalTokenRequestForSigning_Small(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalTokenRequestForSigning(actions)
+		_, err := MarshalTokenRequestForSigning(actions)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func BenchmarkStdMarshalTokenRequestForSigning_Small(b *testing.B) {
 
 // BenchmarkFastMarshalTokenRequestForSigning_Medium benchmarks fast marshaller with medium data
 func BenchmarkFastMarshalTokenRequestForSigning_Medium(b *testing.B) {
-	actions := []*TypedAction{
+	actions := []*Action{
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 100)},
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 200)},
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 150)},
@@ -69,7 +69,7 @@ func BenchmarkFastMarshalTokenRequestForSigning_Medium(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalTokenRequestForSigning(actions)
+		_, err := MarshalTokenRequestForSigning(actions)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -107,7 +107,7 @@ func BenchmarkStdMarshalTokenRequestForSigning_Medium(b *testing.B) {
 
 // BenchmarkFastMarshalTokenRequestForSigning_Large benchmarks fast marshaller with large data
 func BenchmarkFastMarshalTokenRequestForSigning_Large(b *testing.B) {
-	actions := []*TypedAction{
+	actions := []*Action{
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 5000)},
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 8000)},
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 6000)},
@@ -120,7 +120,7 @@ func BenchmarkFastMarshalTokenRequestForSigning_Large(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalTokenRequestForSigning(actions)
+		_, err := MarshalTokenRequestForSigning(actions)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -166,7 +166,7 @@ func BenchmarkFastMarshalSignatureMessageV1_Small(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalSignatureMessageV1(request, anchor)
+		_, err := MarshalSignatureMessageV1(request, anchor)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -202,7 +202,7 @@ func BenchmarkFastMarshalSignatureMessageV1_Medium(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalSignatureMessageV1(request, anchor)
+		_, err := MarshalSignatureMessageV1(request, anchor)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -238,7 +238,7 @@ func BenchmarkFastMarshalSignatureMessageV1_Large(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalSignatureMessageV1(request, anchor)
+		_, err := MarshalSignatureMessageV1(request, anchor)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -266,36 +266,15 @@ func BenchmarkStdMarshalSignatureMessageV1_Large(b *testing.B) {
 	}
 }
 
-// BenchmarkMarshalToMessageToSignV1_Complete benchmarks the complete V1 marshalling flow
-func BenchmarkMarshalToMessageToSignV1_Complete(b *testing.B) {
-	tr := &TokenRequest{
-		Actions: []*TypedAction{
-			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 500)},
-			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 800)},
-			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 600)},
-		},
-	}
-	anchor := []byte("test-anchor-data")
-
-	b.ResetTimer()
-	b.ReportAllocs()
-	for range b.N {
-		_, err := tr.marshalToMessageToSignV1(anchor)
-		if err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
 // BenchmarkManySmallItems benchmarks performance with many small items
 func BenchmarkManySmallItems_Fast(b *testing.B) {
-	actions := make([]*TypedAction, 100)
+	actions := make([]*Action, 100)
 	for i := range actions {
 		actionType := request.ActionType_ACTION_TYPE_ISSUE
 		if i >= 50 {
 			actionType = request.ActionType_ACTION_TYPE_TRANSFER
 		}
-		actions[i] = &TypedAction{
+		actions[i] = &Action{
 			Type: actionType,
 			Raw:  []byte{byte(i)},
 		}
@@ -304,7 +283,7 @@ func BenchmarkManySmallItems_Fast(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for range b.N {
-		_, err := fastMarshalTokenRequestForSigning(actions)
+		_, err := MarshalTokenRequestForSigning(actions)
 		if err != nil {
 			b.Fatal(err)
 		}

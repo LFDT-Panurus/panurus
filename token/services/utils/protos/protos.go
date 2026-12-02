@@ -9,8 +9,9 @@ SPDX-License-Identifier: Apache-2.0
 package protos
 
 import (
+	"fmt"
+
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 type ProtoSource[T any] interface {
@@ -67,7 +68,7 @@ func ToProtosSliceFunc[T any, S any](s []S, convert func(S) (*T, error)) ([]*T, 
 
 func FromProtosSlice[T any, S ProtoDestination[T]](t []*T, s []S) error {
 	if len(t) != len(s) {
-		return errors.Errorf("mismatched slice lengths: expected [%d], got [%d]", len(s), len(t))
+		return fmt.Errorf("mismatched slice lengths: expected [%d], got [%d]", len(s), len(t))
 	}
 	var err error
 	for i, x := range s {

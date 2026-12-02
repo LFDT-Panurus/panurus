@@ -14,7 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/marshal"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -61,7 +63,7 @@ func (m *MultiIdentity) Bytes() ([]byte, error) {
 // amount of recursive work.
 func validateComponentIdentities(ids []token.Identity, maxComponents int) error {
 	if len(ids) > maxComponents {
-		return errors.Wrapf(tdriver.ErrTooManyIdentityComponents, "got %d component identities, the maximum is %d", len(ids), maxComponents)
+		return errors.Wrapf(driver.ErrTooManyIdentityComponents, "got %d component identities, the maximum is %d", len(ids), maxComponents)
 	}
 	seen := make(map[string]struct{}, len(ids))
 	for k, id := range ids {
@@ -82,7 +84,7 @@ func WrapIdentities(ids ...token.Identity) (token.Identity, error) {
 	if len(ids) == 0 {
 		return nil, errors.New("no identities provided")
 	}
-	if err := validateComponentIdentities(ids, tdriver.DefaultResourceLimits().MaxIdentityComponents); err != nil {
+	if err := validateComponentIdentities(ids, utils.DefaultResourceLimits().MaxIdentityComponents); err != nil {
 		return nil, err
 	}
 
@@ -132,7 +134,7 @@ type InfoMatcher struct {
 // TypedIdentityDeserializer.GetAuditInfoMatcher that built this matcher, so it accounts for its own
 // depth against ctx rather than inheriting a budget already spent during construction.
 func (e *InfoMatcher) Match(ctx context.Context, raw []byte) error {
-	ctx, err := tdriver.EnterCompositeIdentity(ctx)
+	ctx, err := driver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return errors.Wrap(err, "cannot match multisig identity")
 	}

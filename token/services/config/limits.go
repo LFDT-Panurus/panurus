@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package config
 
 import (
-	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 )
@@ -39,8 +39,8 @@ type resourceLimitsConfig struct {
 	MaxIdentityComponents int `yaml:"maxIdentityComponents,omitempty"`
 }
 
-func (c resourceLimitsConfig) toResourceLimits() driver.ResourceLimits {
-	return driver.ResourceLimits{
+func (c resourceLimitsConfig) toResourceLimits() utils.ResourceLimits {
+	return utils.ResourceLimits{
 		MaxRequestBytes:   c.MaxRequestBytes,
 		MaxActions:        c.MaxActions,
 		MaxSignatures:     c.MaxSignatures,
@@ -75,11 +75,11 @@ func NewResourceLimitsProvider(cp Provider) *ResourceLimitsProvider {
 }
 
 // ResourceLimits implements driver.ResourceLimitsProvider.
-func (p *ResourceLimitsProvider) ResourceLimits() (driver.ResourceLimits, error) {
+func (p *ResourceLimitsProvider) ResourceLimits() (utils.ResourceLimits, error) {
 	c := resourceLimitsConfig{}
 	if p.cp.IsSet(ResourceLimitsPath) {
 		if err := p.cp.UnmarshalKey(ResourceLimitsPath, &c); err != nil {
-			return driver.ResourceLimits{}, errors.Wrapf(err, "invalid configuration for key [%s]", ResourceLimitsPath)
+			return utils.ResourceLimits{}, errors.Wrapf(err, "invalid configuration for key [%s]", ResourceLimitsPath)
 		}
 	}
 

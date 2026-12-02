@@ -8,11 +8,12 @@ package token
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var (
@@ -58,8 +59,12 @@ type CertificationClientProvider interface {
 }
 
 // ManagementServiceProvider provides instances of the management service
+// providerLoggerName is the sub-component name the provider logs under.
+const providerLoggerName = "tms"
+
 type ManagementServiceProvider struct {
-	logger                      logging.Logger
+	loggerFactory               LoggerFactory
+	logger                      Logger
 	tmsProvider                 driver.TokenManagerServiceProvider
 	normalizer                  TMSNormalizer
 	certificationClientProvider CertificationClientProvider
@@ -87,14 +92,15 @@ func (k *keyedMutex) lock(key any) func() {
 
 // NewManagementServiceProvider returns a new instance of ManagementServiceProvider
 func NewManagementServiceProvider(
+	loggerFactory LoggerFactory,
 	tmsProvider driver.TokenManagerServiceProvider,
 	normalizer TMSNormalizer,
 	vaultProvider VaultProvider,
 	certificationClientProvider CertificationClientProvider,
 	selectorManagerProvider SelectorManagerProvider,
 ) *ManagementServiceProvider {
-	return &ManagementServiceProvider{
-		logger:                      logger,
+	p := &ManagementServiceProvider{
+		loggerFactory:               loggerFactory,
 		tmsProvider:                 tmsProvider,
 		normalizer:                  normalizer,
 		certificationClientProvider: certificationClientProvider,
@@ -102,6 +108,28 @@ func NewManagementServiceProvider(
 		vaultProvider:               vaultProvider,
 		services:                    map[TMSID]*ManagementService{},
 	}
+	// Built once, and with the provider's own name rather than the empty one: the
+	// factory is only contracted to handle a sub-component name.
+	p.logger = p.newLogger(providerLoggerName)
+
+	return p
+}
+
+// newLogger returns the Logger for the sub-component named by the non-empty parts,
+// joined with ".". It falls back to a discarding logger when no factory was supplied,
+// or when the factory returns nil. The provider's own logger is built once, in the
+// constructor: a factory call is not free (it may derive a name, take a global lock
+// and allocate a logger), and these run on the per-transaction path.
+func (p *ManagementServiceProvider) newLogger(parts ...string) Logger {
+	if p.loggerFactory == nil {
+		return noopLogger{}
+	}
+	name := strings.Join(slices.DeleteFunc(slices.Clone(parts), func(s string) bool { return len(s) == 0 }), ".")
+	if l := p.loggerFactory(name); l != nil {
+		return l
+	}
+
+	return noopLogger{}
 }
 
 // GetManagementServiceProvider returns the management service provider from the passed service provider.
@@ -145,7 +173,7 @@ func (p *ManagementServiceProvider) Update(tmsID TMSID, val []byte) error {
 		PublicParams: val,
 	})
 	if err != nil {
-		return errors.Wrapf(err, "failed updating tms [%s]", tmsID)
+		return fmt.Errorf("failed updating tms [%s]: %w", tmsID, err)
 	}
 
 	p.logger.Infof("update tms [%s] with public params [%s]...done", tmsID, Hashable(val))
@@ -162,11 +190,11 @@ func (p *ManagementServiceProvider) ConfigurationFor(tmsID TMSID) (driver.Config
 func (p *ManagementServiceProvider) managementService(opts ...ServiceOption) (*ManagementService, error) {
 	opt, err := CompileServiceOptions(opts...)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to compile options")
+		return nil, fmt.Errorf("failed to compile options: %w", err)
 	}
 	opt, err = p.normalizer.Normalize(opt)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to normalize options")
+		return nil, fmt.Errorf("failed to normalize options: %w", err)
 	}
 
 	key := TMSID{Network: opt.Network, Channel: opt.Channel, Namespace: opt.Namespace}
@@ -200,7 +228,7 @@ func (p *ManagementServiceProvider) managementService(opts ...ServiceOption) (*M
 	}
 	tokenService, err = p.tmsProvider.GetTokenManagerService(driverOpts)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting TMS for [%s]", opt)
+		return nil, fmt.Errorf("failed getting TMS for [%s]: %w", opt, err)
 	}
 
 	p.logger.Debugf("returning tms for [%s,%s,%s]", opt.Network, opt.Channel, opt.Namespace)
@@ -212,13 +240,13 @@ func (p *ManagementServiceProvider) managementService(opts ...ServiceOption) (*M
 			Namespace: opt.Namespace,
 		},
 		tokenService,
-		logging.DeriveDriverLogger(p.logger, "", opt.Network, opt.Channel, opt.Namespace),
+		p.newLogger(opt.Network, opt.Channel, opt.Namespace),
 		p.vaultProvider,
 		p.certificationClientProvider,
 		p.selectorManagerProvider,
 	)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to initialize token management service")
+		return nil, fmt.Errorf("failed to initialize token management service: %w", err)
 	}
 	p.lock.Lock()
 	p.services[key] = ms

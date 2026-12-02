@@ -18,10 +18,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/tokenapi"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -52,8 +54,8 @@ type TestEndorseViewContextInput struct {
 	SignatureRequests []token.Identity
 	// QueueNothing leaves the session channel empty; the test feeds it via ch.
 	QueueNothing bool
-	// Limits are the node's configured resource limits. Defaults to driver.DefaultResourceLimits.
-	Limits *driver.ResourceLimits
+	// Limits are the node's configured resource limits. Defaults to token.DefaultResourceLimits.
+	Limits *utils.ResourceLimits
 }
 
 type TestEndorseViewContext struct {
@@ -153,11 +155,11 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 	nis.SignReturns([]byte("an_ack_signature"), nil)
 	networkIdentityProvider.GetSignerReturns(nis, nil)
 
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	if input.Limits != nil {
 		limits = *input.Limits
 	}
-	var limitsProvider driver.ResourceLimitsProvider = driver.StaticResourceLimits(limits)
+	var limitsProvider utils.ResourceLimitsProvider = utils.StaticResourceLimits(limits)
 
 	// Resolve services by their requested type rather than by call order, so the
 	// stub is robust to additional GetService lookups (e.g. envelope metrics).
@@ -177,7 +179,7 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 			return &endpoint.Service{}, nil
 		case "*ttx.StorageProvider":
 			return storageProvider, nil
-		case "*driver.ResourceLimitsProvider":
+		case "*token.ResourceLimitsProvider":
 			return limitsProvider, nil
 		case "*session.EnvelopeMetrics":
 			return nil, errors.New("envelope metrics not registered in test")
@@ -230,12 +232,12 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 	} else if len(input.SignatureRequests) != 0 {
 		for _, signer := range input.SignatureRequests {
 			ch <- &view.Message{
-				Payload: mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: signer}),
+				Payload: mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: view.Identity(signer)}),
 			}
 		}
 	} else if !input.CancelledContext || input.SigRequestOnly {
 		signatureRequest := &ttx.SignatureRequest{
-			Signer: input.IssuerIdentity,
+			Signer: view.Identity(input.IssuerIdentity),
 		}
 		ch <- &view.Message{
 			Payload: mustEnvelopeBytes(t, ttx.TypeSignatureRequest, signatureRequest),
@@ -584,8 +586,8 @@ func TestEndorseView_SignatureCollectionSharesOneDeadline(t *testing.T) {
 		QueueNothing:        true,
 	})
 	for _, msg := range [][]byte{
-		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: token.Identity("an_issuer")}),
-		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: token.Identity("a_sender")}),
+		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: view.Identity(token.Identity("an_issuer"))}),
+		mustEnvelopeBytes(t, ttx.TypeSignatureRequest, &ttx.SignatureRequest{Signer: view.Identity(token.Identity("a_sender"))}),
 		mustEnvelopeBytes(t, ttx.TypeTransaction, &ttx.TransactionPayload{Raw: testCtx.txRaw}),
 	} {
 		testCtx.ch <- &view.Message{Payload: msg}
@@ -655,8 +657,8 @@ func nestedMultisig(t *testing.T, leaf token.Identity, depth int) token.Identity
 // The responder expands required signers under the node's configured depth, not the default.
 func TestEndorseView_ConfiguredIdentityDepth(t *testing.T) {
 	leaf := token.Identity("an_issuer")
-	deep := driver.DefaultResourceLimits().MaxIdentityDepth + 1
-	limits := driver.DefaultResourceLimits()
+	deep := utils.DefaultResourceLimits().MaxIdentityDepth + 1
+	limits := utils.DefaultResourceLimits()
 	limits.MaxIdentityDepth = deep + 2
 
 	t.Run("configured depth admits the identity", func(t *testing.T) {
@@ -674,7 +676,7 @@ func TestEndorseView_ConfiguredIdentityDepth(t *testing.T) {
 			SignatureRequests: []token.Identity{leaf},
 		})
 		_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
-		require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
+		require.ErrorIs(t, err, driver2.ErrIdentityNestingTooDeep)
 	})
 }
 
@@ -683,7 +685,7 @@ func TestEndorseView_MissingResourceLimitsProvider(t *testing.T) {
 	withoutProvider := func(testCtx *TestEndorseViewContext) {
 		base := testCtx.ctx.GetServiceStub
 		testCtx.ctx.GetServiceStub = func(v any) (any, error) {
-			if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*driver.ResourceLimitsProvider]() {
+			if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*utils.ResourceLimitsProvider]() {
 				return nil, errors.New("not registered")
 			}
 
@@ -700,12 +702,12 @@ func TestEndorseView_MissingResourceLimitsProvider(t *testing.T) {
 	t.Run("default depth still applies", func(t *testing.T) {
 		leaf := token.Identity("an_issuer")
 		testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
-			RequestIssuer:     nestedMultisig(t, leaf, driver.DefaultResourceLimits().MaxIdentityDepth+1),
+			RequestIssuer:     nestedMultisig(t, leaf, utils.DefaultResourceLimits().MaxIdentityDepth+1),
 			SignatureRequests: []token.Identity{leaf},
 		})
 		withoutProvider(testCtx)
 		_, err := ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
-		require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
+		require.ErrorIs(t, err, driver2.ErrIdentityNestingTooDeep)
 	})
 }
 
@@ -715,7 +717,7 @@ func TestEndorseView_ConfiguredIdentityComponents(t *testing.T) {
 	leaf := token.Identity("an_issuer")
 	ms, err := multisig.WrapIdentities(leaf, token.Identity("bob"), token.Identity("carol"))
 	require.NoError(t, err)
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	limits.MaxIdentityComponents = 2
 
 	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{
@@ -724,7 +726,7 @@ func TestEndorseView_ConfiguredIdentityComponents(t *testing.T) {
 		Limits:            &limits,
 	})
 	_, err = ttx.NewEndorseView(testCtx.tx).Call(testCtx.ctx)
-	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver2.ErrTooManyIdentityComponents)
 	assert.Equal(t, 0, testCtx.session.SendCallCount())
 }
 
@@ -733,7 +735,7 @@ func TestEndorseView_ConfiguredIdentityComponents(t *testing.T) {
 func TestEndorseView_ReceivedRequestForNoRequiredSigner(t *testing.T) {
 	testCtx := newTestEndorseViewContext(t, &TestEndorseViewContextInput{QueueNothing: true})
 	testCtx.tokenIP.IsMeReturns(false, nil)
-	testCtx.tx.FromSignatureRequest = &ttx.SignatureRequest{Signer: token.Identity("an_issuer")}
+	testCtx.tx.FromSignatureRequest = &ttx.SignatureRequest{Signer: view.Identity(token.Identity("an_issuer"))}
 
 	v := ttx.NewEndorseView(testCtx.tx)
 	ttx.SetEndorseViewReceiveBudget(v, 5*time.Second)

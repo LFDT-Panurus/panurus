@@ -9,12 +9,11 @@ package token
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 )
 
 // Metadata contains the metadata of a Token Request.
@@ -28,7 +27,17 @@ type Metadata struct {
 	// TokenRequestMetadata contains the metadata of the Token Request as defined by the driver.
 	TokenRequestMetadata *driver.TokenRequestMetadata
 	// Logger is the logger used by this struct.
-	Logger logging.Logger
+	Logger Logger
+}
+
+// log returns this metadata's Logger, or a discarding one. Metadata is exported with
+// exported fields, so a caller can build one without a Logger.
+func (m *Metadata) log() Logger {
+	if m.Logger == nil {
+		return noopLogger{}
+	}
+
+	return m.Logger
 }
 
 // SpentTokenID returns the token IDs of the tokens that were spent by the Token Request this metadata is associated with.
@@ -69,7 +78,10 @@ func (m *Metadata) FilterBy(ctx context.Context, eIDs ...string) (*Metadata, err
 		return m, nil
 	}
 
-	eIDSet := collections.NewSet(eIDs...)
+	eIDSet := make(map[string]struct{}, len(eIDs))
+	for _, eID := range eIDs {
+		eIDSet[eID] = struct{}{}
+	}
 
 	// Filter actions metadata
 	filteredActions := make([]*driver.ActionMetadataEntry, 0, len(m.TokenRequestMetadata.Actions))
@@ -80,7 +92,7 @@ func (m *Metadata) FilterBy(ctx context.Context, eIDs ...string) (*Metadata, err
 		if action.IssueMetadata != nil {
 			filtered, err := m.filterIssue(ctx, action.IssueMetadata, eIDSet)
 			if err != nil {
-				return nil, errors.WithMessagef(err, "failed filtering issue")
+				return nil, fmt.Errorf("failed filtering issue: %w", err)
 			}
 			filteredActions = append(filteredActions, &driver.ActionMetadataEntry{
 				ActionID:      action.ActionID,
@@ -90,7 +102,7 @@ func (m *Metadata) FilterBy(ctx context.Context, eIDs ...string) (*Metadata, err
 		} else if action.TransferMetadata != nil {
 			filtered, err := m.filterTransfer(ctx, action.TransferMetadata, eIDSet)
 			if err != nil {
-				return nil, errors.WithMessagef(err, "failed filtering transfer")
+				return nil, fmt.Errorf("failed filtering transfer: %w", err)
 			}
 			filteredActions = append(filteredActions, &driver.ActionMetadataEntry{
 				ActionID:         action.ActionID,
@@ -107,10 +119,10 @@ func (m *Metadata) FilterBy(ctx context.Context, eIDs ...string) (*Metadata, err
 			Actions:     filteredActions,
 			Application: m.TokenRequestMetadata.Application,
 		},
-		Logger: m.Logger,
+		Logger: m.log(),
 	}
 
-	m.Logger.Debugf("filtered metadata for [% x] from [%d] actions to [%d] actions (%d issues, %d transfers)",
+	m.log().Debugf("filtered metadata for [% x] from [%d] actions to [%d] actions (%d issues, %d transfers)",
 		eIDs,
 		len(m.TokenRequestMetadata.Actions), len(filteredActions), issueCount, transferCount)
 
@@ -118,7 +130,7 @@ func (m *Metadata) FilterBy(ctx context.Context, eIDs ...string) (*Metadata, err
 }
 
 // filterIssue filters a single issue metadata based on the provided enrollment IDs.
-func (m *Metadata) filterIssue(ctx context.Context, issue *driver.IssueMetadata, eIDSet collections.Set[string]) (*driver.IssueMetadata, error) {
+func (m *Metadata) filterIssue(ctx context.Context, issue *driver.IssueMetadata, eIDSet map[string]struct{}) (*driver.IssueMetadata, error) {
 	clone := &driver.IssueMetadata{
 		Issuer:       issue.Issuer,
 		Inputs:       issue.Inputs,
@@ -130,7 +142,7 @@ func (m *Metadata) filterIssue(ctx context.Context, issue *driver.IssueMetadata,
 	for _, output := range issue.Outputs {
 		// Check if any of the receivers of the output matches the enrollment IDs.
 		if found, err := m.contains(ctx, output.Receivers, eIDSet); err != nil {
-			return nil, errors.WithMessagef(err, "failed checking receivers")
+			return nil, fmt.Errorf("failed checking receivers: %w", err)
 		} else if found {
 			// If matched, include the full output metadata.
 			clone.Outputs = append(clone.Outputs, output)
@@ -141,13 +153,13 @@ func (m *Metadata) filterIssue(ctx context.Context, issue *driver.IssueMetadata,
 		}
 	}
 
-	m.Logger.Debugf("keeping issue with [%d] out of [%d] outputs", counter, len(issue.Outputs))
+	m.log().Debugf("keeping issue with [%d] out of [%d] outputs", counter, len(issue.Outputs))
 
 	return clone, nil
 }
 
 // filterTransfer filters a single transfer metadata based on the provided enrollment IDs.
-func (m *Metadata) filterTransfer(ctx context.Context, transfer *driver.TransferMetadata, eIDSet collections.Set[string]) (*driver.TransferMetadata, error) {
+func (m *Metadata) filterTransfer(ctx context.Context, transfer *driver.TransferMetadata, eIDSet map[string]struct{}) (*driver.TransferMetadata, error) {
 	clone := &driver.TransferMetadata{
 		Inputs:       nil,
 		Outputs:      nil,
@@ -158,7 +170,7 @@ func (m *Metadata) filterTransfer(ctx context.Context, transfer *driver.Transfer
 	counter := 0
 	for _, output := range transfer.Outputs {
 		if found, err := m.contains(ctx, output.Receivers, eIDSet); err != nil {
-			return nil, errors.WithMessagef(err, "failed checking receivers")
+			return nil, fmt.Errorf("failed checking receivers: %w", err)
 		} else if found {
 			clone.Outputs = append(clone.Outputs, output)
 			counter++
@@ -178,26 +190,26 @@ func (m *Metadata) filterTransfer(ctx context.Context, transfer *driver.Transfer
 		}
 	}
 
-	m.Logger.Debugf("keeping transfer with [%d] out of [%d] outputs", counter, len(transfer.Outputs))
+	m.log().Debugf("keeping transfer with [%d] out of [%d] outputs", counter, len(transfer.Outputs))
 
 	return clone, nil
 }
 
 // contains checks if any of the given auditable identities matches the provided enrollment IDs.
-func (m *Metadata) contains(ctx context.Context, receivers []*driver.AuditableIdentity, eIDSet collections.Set[string]) (bool, error) {
+func (m *Metadata) contains(ctx context.Context, receivers []*driver.AuditableIdentity, eIDSet map[string]struct{}) (bool, error) {
 	for _, receiver := range receivers {
 		// Resolve the enrollment ID of the receiver.
 		recipientEID, err := m.WalletService.GetEnrollmentID(ctx, receiver.Identity, receiver.AuditInfo)
 		if err != nil {
-			return false, errors.Wrap(err, "failed getting enrollment ID")
+			return false, fmt.Errorf("failed getting enrollment ID: %w", err)
 		}
 		// Check if the enrollment ID is in the set.
-		if eIDSet.Contains(recipientEID) {
-			logger.Debugf("eid [%s] found in list [%v]", recipientEID, eIDSet)
+		if _, ok := eIDSet[recipientEID]; ok {
+			m.log().Debugf("eid [%s] found in list [%v]", recipientEID, eIDSet)
 
 			return true, nil
 		} else {
-			logger.Debugf("eid [%s] not found in list [%v]", recipientEID, eIDSet)
+			m.log().Debugf("eid [%s] not found in list [%v]", recipientEID, eIDSet)
 		}
 	}
 

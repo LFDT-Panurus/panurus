@@ -7,16 +7,17 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"errors"
+	"fmt"
 	slices0 "slices"
 
+	"github.com/LFDT-Panurus/panurus/token/driver/internal/asn1fast"
+	"github.com/LFDT-Panurus/panurus/token/driver/internal/util"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/utils"
 	protosv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	"github.com/LFDT-Panurus/panurus/token/services/utils/protos"
-	"github.com/LFDT-Panurus/panurus/token/services/utils/slices"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -36,7 +37,7 @@ var (
 	ErrAnchorEmpty = errors.New("anchor cannot be empty")
 
 	// ErrAnchorTooLarge is returned when the anchor exceeds MaxAnchorSize in V1 protocol
-	ErrAnchorTooLarge = errors.Errorf("anchor size exceeds maximum allowed size of %d bytes", MaxAnchorSize)
+	ErrAnchorTooLarge = fmt.Errorf("anchor size exceeds maximum allowed size of %d bytes", MaxAnchorSize)
 
 	// ErrUnsupportedVersion is returned when an unsupported protocol version is encountered
 	ErrUnsupportedVersion = errors.New("unsupported token request version")
@@ -118,7 +119,7 @@ func (r *RequestSignature) ToProtos() (*request.RequestSignature, error) {
 	case r.Action != nil:
 		actionSignature, err := r.Action.ToProtos()
 		if err != nil {
-			return nil, errors.Wrap(err, "failed converting action signature")
+			return nil, fmt.Errorf("failed converting action signature: %w", err)
 		}
 
 		return &request.RequestSignature{
@@ -129,7 +130,7 @@ func (r *RequestSignature) ToProtos() (*request.RequestSignature, error) {
 	case r.Auditor != nil:
 		auditorSignature, err := r.Auditor.ToProtos()
 		if err != nil {
-			return nil, errors.Wrap(err, "failed converting auditor signature")
+			return nil, fmt.Errorf("failed converting auditor signature: %w", err)
 		}
 
 		return &request.RequestSignature{
@@ -161,10 +162,8 @@ func (r *RequestSignature) FromProtos(tr *request.RequestSignature) error {
 }
 
 // TypedAction represents a single token action with its type and raw bytes
-type TypedAction struct {
-	Type request.ActionType // ACTION_TYPE_ISSUE or ACTION_TYPE_TRANSFER
-	Raw  []byte             // Serialized action data
-}
+// (Type is ACTION_TYPE_ISSUE or ACTION_TYPE_TRANSFER; Raw is the serialized action data).
+type TypedAction = asn1fast.Action
 
 // TokenRequest represents a collection of token actions (issuance and transfer).
 // Each action within the request is logically independent, though they are processed together.
@@ -240,7 +239,7 @@ func (r *TokenRequest) FromBytes(raw []byte) error {
 	tr := &request.TokenRequest{}
 	err := proto.Unmarshal(raw, tr)
 	if err != nil {
-		return errors.Wrap(err, "failed unmarshalling token request")
+		return fmt.Errorf("failed unmarshalling token request: %w", err)
 	}
 
 	return r.FromProtos(tr)
@@ -263,9 +262,9 @@ func (r *TokenRequest) ToProtos() (*request.TokenRequest, error) {
 		})
 	}
 
-	signatures, err := protos.ToProtosSlice[request.RequestSignature, *RequestSignature](r.Signatures)
+	signatures, err := util.ToProtosSlice[request.RequestSignature, *RequestSignature](r.Signatures)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed converting request signatures")
+		return nil, fmt.Errorf("failed converting request signatures: %w", err)
 	}
 
 	// Use stored version, defaulting to V1 (structured format) for new requests
@@ -285,7 +284,7 @@ func (r *TokenRequest) ToProtos() (*request.TokenRequest, error) {
 func (r *TokenRequest) FromProtos(tr *request.TokenRequest) error {
 	// Validate version - only ProtocolV1 (structured format) is supported
 	if tr.Version != uint32(ProtocolV1) {
-		return errors.Wrapf(ErrUnsupportedVersion, "expected [%d], got [%d]", ProtocolV1, tr.Version)
+		return fmt.Errorf("expected [%d], got [%d]: %w", ProtocolV1, tr.Version, ErrUnsupportedVersion)
 	}
 
 	// Store the version from the protobuf
@@ -311,7 +310,7 @@ func (r *TokenRequest) FromProtos(tr *request.TokenRequest) error {
 
 	// Validate the structural integrity of the token request
 	if err := r.Validate(); err != nil {
-		return errors.Wrap(err, "token request validation failed")
+		return fmt.Errorf("token request validation failed: %w", err)
 	}
 
 	return nil
@@ -341,7 +340,7 @@ func typedActionFromProto(action *request.Action) (*TypedAction, error) {
 	case request.ActionType_ACTION_TYPE_ISSUE, request.ActionType_ACTION_TYPE_TRANSFER:
 		// Valid types
 	default:
-		return nil, errors.Errorf("unknown action type [%s]", typedAction.Type)
+		return nil, fmt.Errorf("unknown action type [%s]", typedAction.Type)
 	}
 
 	return &TypedAction{
@@ -358,7 +357,7 @@ func requestSignatureFromProto(signature *request.RequestSignature) (*RequestSig
 	}
 	requestSignature := &RequestSignature{}
 	if err := requestSignature.FromProtos(signature); err != nil {
-		return nil, errors.Wrap(err, "failed converting request signature")
+		return nil, fmt.Errorf("failed converting request signature: %w", err)
 	}
 	switch {
 	case requestSignature.Action != nil && len(requestSignature.Action.Signature) == 0:
@@ -388,10 +387,10 @@ func (r *TokenRequest) Validate() error {
 
 	for i, action := range r.Actions {
 		if action == nil {
-			return errors.Errorf("action at index %d is nil", i)
+			return fmt.Errorf("action at index %d is nil", i)
 		}
 		if len(action.Raw) == 0 {
-			return errors.Errorf("action at index %d has empty Raw bytes", i)
+			return fmt.Errorf("action at index %d has empty Raw bytes", i)
 		}
 	}
 
@@ -409,21 +408,21 @@ func (r *TokenRequest) Validate() error {
 // either a non-empty action signature or a non-empty auditor signature.
 func validateRequestSignature(i int, sig *RequestSignature) error {
 	if sig == nil {
-		return errors.Errorf("signature at index %d is nil", i)
+		return fmt.Errorf("signature at index %d is nil", i)
 	}
 
 	// Check that signature has either Action or Auditor signature with non-empty bytes
 	switch {
 	case sig.Action != nil:
 		if len(sig.Action.Signature) == 0 {
-			return errors.Errorf("action signature at index %d has empty signature bytes", i)
+			return fmt.Errorf("action signature at index %d has empty signature bytes", i)
 		}
 	case sig.Auditor != nil:
 		if len(sig.Auditor.Signature) == 0 {
-			return errors.Errorf("auditor signature at index %d has empty signature bytes", i)
+			return fmt.Errorf("auditor signature at index %d has empty signature bytes", i)
 		}
 	default:
-		return errors.Errorf("signature at index %d has neither action nor auditor signature", i)
+		return fmt.Errorf("signature at index %d has neither action nor auditor signature", i)
 	}
 
 	return nil
@@ -470,15 +469,15 @@ func (r *TokenRequest) marshalToMessageToSignV1(anchor []byte) ([]byte, error) {
 	}
 
 	// Marshal the request data using fast marshaller with typed actions in order
-	requestBytes, err := fastMarshalTokenRequestForSigning(r.Actions)
+	requestBytes, err := asn1fast.MarshalTokenRequestForSigning(r.Actions)
 	if err != nil {
-		return nil, errors.Wrapf(err, "audit of tx [%x] failed: error marshal token request for signature", anchor)
+		return nil, fmt.Errorf("audit of tx [%x] failed: error marshal token request for signature: %w", anchor, err)
 	}
 
 	// Marshal the complete structured message using fast marshaller
-	msgBytes, err := fastMarshalSignatureMessageV1(requestBytes, anchor)
+	msgBytes, err := asn1fast.MarshalSignatureMessageV1(requestBytes, anchor)
 	if err != nil {
-		return nil, errors.Wrapf(err, "audit of tx [%x] failed: error marshal signature message", anchor)
+		return nil, fmt.Errorf("audit of tx [%x] failed: error marshal signature message: %w", anchor, err)
 	}
 
 	return msgBytes, nil
@@ -522,7 +521,7 @@ type IssueInputMetadata struct {
 func (i *IssueInputMetadata) ToProtos() (*request.IssueInputMetadata, error) {
 	tokenID, err := utils.ToTokenID(i.TokenID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to marshal token ID [%s]", i.TokenID)
+		return nil, fmt.Errorf("failed to marshal token ID [%s]: %w", i.TokenID, err)
 	}
 
 	return &request.IssueInputMetadata{
@@ -530,7 +529,7 @@ func (i *IssueInputMetadata) ToProtos() (*request.IssueInputMetadata, error) {
 	}, nil
 }
 
-// FromProtos requires a non-nil issueInputMetadata; protos.FromProtosSlice skips nil elements.
+// FromProtos requires a non-nil issueInputMetadata; util.FromProtosSlice skips nil elements.
 func (i *IssueInputMetadata) FromProtos(issueInputMetadata *request.IssueInputMetadata) error {
 	i.TokenID = ToTokenID(issueInputMetadata.TokenId)
 
@@ -547,9 +546,9 @@ type IssueOutputMetadata struct {
 }
 
 func (i *IssueOutputMetadata) ToProtos() (*request.OutputMetadata, error) {
-	receivers, err := protos.ToProtosSlice[request.AuditableIdentity, *AuditableIdentity](i.Receivers)
+	receivers, err := util.ToProtosSlice[request.AuditableIdentity, *AuditableIdentity](i.Receivers)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling receivers")
+		return nil, fmt.Errorf("failed marshalling receivers: %w", err)
 	}
 
 	return &request.OutputMetadata{
@@ -565,9 +564,9 @@ func (i *IssueOutputMetadata) FromProtos(outputsMetadata *request.OutputMetadata
 	}
 	i.OutputMetadata = outputsMetadata.Metadata
 	i.OutputAuditInfo = outputsMetadata.AuditInfo
-	i.Receivers = slices.GenericSliceOfPointers[AuditableIdentity](len(outputsMetadata.Receivers))
-	if err := protos.FromProtosSlice(outputsMetadata.Receivers, i.Receivers); err != nil {
-		return errors.Wrap(err, "failed unmarshalling receivers metadata")
+	i.Receivers = util.GenericSliceOfPointers[AuditableIdentity](len(outputsMetadata.Receivers))
+	if err := util.FromProtosSlice(outputsMetadata.Receivers, i.Receivers); err != nil {
+		return fmt.Errorf("failed unmarshalling receivers metadata: %w", err)
 	}
 
 	return nil
@@ -597,19 +596,19 @@ type IssueMetadata struct {
 func (i *IssueMetadata) ToProtos() (*request.IssueMetadata, error) {
 	issuer, err := i.Issuer.ToProtos()
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling issuer [%v]", i.Issuer)
+		return nil, fmt.Errorf("failed marshalling issuer [%v]: %w", i.Issuer, err)
 	}
-	inputs, err := protos.ToProtosSlice(i.Inputs)
+	inputs, err := util.ToProtosSlice(i.Inputs)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling inputs")
+		return nil, fmt.Errorf("failed marshalling inputs: %w", err)
 	}
-	outputs, err := protos.ToProtosSlice(i.Outputs)
+	outputs, err := util.ToProtosSlice(i.Outputs)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling outputs")
+		return nil, fmt.Errorf("failed marshalling outputs: %w", err)
 	}
 	extraSigners, err := ToProtoAuditableIdentitySliceFromAuditable(i.ExtraSigners)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling extra signers")
+		return nil, fmt.Errorf("failed marshalling extra signers: %w", err)
 	}
 
 	return &request.IssueMetadata{
@@ -623,21 +622,21 @@ func (i *IssueMetadata) ToProtos() (*request.IssueMetadata, error) {
 // FromProtos requires a non-nil issueMetadata; callers reach it via GetIssueMetadata().
 func (i *IssueMetadata) FromProtos(issueMetadata *request.IssueMetadata) error {
 	if err := i.Issuer.FromProtos(issueMetadata.Issuer); err != nil {
-		return errors.Wrapf(err, "failed unmarshalling issuer [%v]", issueMetadata.Issuer)
+		return fmt.Errorf("failed unmarshalling issuer [%v]: %w", issueMetadata.Issuer, err)
 	}
-	i.Inputs = slices.GenericSliceOfPointers[IssueInputMetadata](len(issueMetadata.Inputs))
-	err := protos.FromProtosSlice[request.IssueInputMetadata, *IssueInputMetadata](issueMetadata.Inputs, i.Inputs)
+	i.Inputs = util.GenericSliceOfPointers[IssueInputMetadata](len(issueMetadata.Inputs))
+	err := util.FromProtosSlice[request.IssueInputMetadata, *IssueInputMetadata](issueMetadata.Inputs, i.Inputs)
 	if err != nil {
-		return errors.Wrap(err, "failed unmarshalling input metadata")
+		return fmt.Errorf("failed unmarshalling input metadata: %w", err)
 	}
-	i.Outputs = slices.GenericSliceOfPointers[IssueOutputMetadata](len(issueMetadata.Outputs))
-	err = protos.FromProtosSlice(issueMetadata.Outputs, i.Outputs)
+	i.Outputs = util.GenericSliceOfPointers[IssueOutputMetadata](len(issueMetadata.Outputs))
+	err = util.FromProtosSlice(issueMetadata.Outputs, i.Outputs)
 	if err != nil {
-		return errors.Wrap(err, "failed unmarshalling output metadata")
+		return fmt.Errorf("failed unmarshalling output metadata: %w", err)
 	}
 	i.ExtraSigners, err = FromProtoAuditableIdentitySliceToAuditable(issueMetadata.ExtraSigners)
 	if err != nil {
-		return errors.Wrap(err, "failed unmarshalling extra signers")
+		return fmt.Errorf("failed unmarshalling extra signers: %w", err)
 	}
 
 	return nil
@@ -663,38 +662,38 @@ func (i *IssueMetadata) Receivers() []Identity {
 func (i *IssueMetadata) Match(action IssueAction) error {
 	// Validate the action's structure.
 	if err := action.Validate(); err != nil {
-		return errors.Wrap(err, "failed validating issue action")
+		return fmt.Errorf("failed validating issue action: %w", err)
 	}
 
 	// Check that the number of inputs matches.
 	if len(i.Inputs) != action.NumInputs() {
-		return errors.Errorf("expected [%d] inputs but got [%d]", len(i.Inputs), action.NumInputs())
+		return fmt.Errorf("expected [%d] inputs but got [%d]", len(i.Inputs), action.NumInputs())
 	}
 
 	// Check that the number of outputs matches.
 	if len(i.Outputs) != action.NumOutputs() {
-		return errors.Errorf("expected [%d] outputs but got [%d]", len(i.Outputs), action.NumOutputs())
+		return fmt.Errorf("expected [%d] outputs but got [%d]", len(i.Outputs), action.NumOutputs())
 	}
 
 	// Check that the extra signers match.
 	// The action returns []Identity, and metadata has []AuditableIdentity
 	extraSigners := action.ExtraSigners()
 	if len(i.ExtraSigners) != len(extraSigners) {
-		return errors.Errorf("expected [%d] extra signers but got [%d]", len(extraSigners), len(i.ExtraSigners))
+		return fmt.Errorf("expected [%d] extra signers but got [%d]", len(extraSigners), len(i.ExtraSigners))
 	}
 	for _, signer := range extraSigners {
 		found := slices0.ContainsFunc(i.ExtraSigners, func(a AuditableIdentity) bool {
 			return signer.Equal(a.Identity)
 		})
 		if !found {
-			return errors.Errorf("extra signer [%s] from action not found in metadata", signer)
+			return fmt.Errorf("extra signer [%s] from action not found in metadata", signer)
 		}
 	}
 
 	// Check that the issuer identity matches.
 	// The metadata has Issuer.Identity (extracted from AuditableIdentity)
 	if !i.Issuer.Identity.Equal(action.GetIssuer()) {
-		return errors.Errorf("expected issuer [%s] but got [%s]", i.Issuer.Identity, action.GetIssuer())
+		return fmt.Errorf("expected issuer [%s] but got [%s]", i.Issuer.Identity, action.GetIssuer())
 	}
 
 	return nil
@@ -715,13 +714,13 @@ type TransferInputMetadata struct {
 }
 
 func (t *TransferInputMetadata) ToProtos() (*request.TransferInputMetadata, error) {
-	senders, err := protos.ToProtosSlice(t.Senders)
+	senders, err := util.ToProtosSlice(t.Senders)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling senders")
+		return nil, fmt.Errorf("failed marshalling senders: %w", err)
 	}
 	tokenID, err := utils.ToTokenID(t.TokenID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling tokenID")
+		return nil, fmt.Errorf("failed marshalling tokenID: %w", err)
 	}
 
 	return &request.TransferInputMetadata{
@@ -735,9 +734,9 @@ func (t *TransferInputMetadata) FromProtos(transferInputMetadata *request.Transf
 		return nil
 	}
 	t.TokenID = ToTokenID(transferInputMetadata.TokenId)
-	t.Senders = slices.GenericSliceOfPointers[AuditableIdentity](len(transferInputMetadata.Senders))
-	if err := protos.FromProtosSlice(transferInputMetadata.Senders, t.Senders); err != nil {
-		return errors.Wrap(err, "failed unmarshalling token metadata")
+	t.Senders = util.GenericSliceOfPointers[AuditableIdentity](len(transferInputMetadata.Senders))
+	if err := util.FromProtosSlice(transferInputMetadata.Senders, t.Senders); err != nil {
+		return fmt.Errorf("failed unmarshalling token metadata: %w", err)
 	}
 
 	return nil
@@ -753,9 +752,9 @@ type TransferOutputMetadata struct {
 }
 
 func (t *TransferOutputMetadata) ToProtos() (*request.OutputMetadata, error) {
-	receivers, err := protos.ToProtosSlice(t.Receivers)
+	receivers, err := util.ToProtosSlice(t.Receivers)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling receivers")
+		return nil, fmt.Errorf("failed marshalling receivers: %w", err)
 	}
 
 	return &request.OutputMetadata{
@@ -771,9 +770,9 @@ func (t *TransferOutputMetadata) FromProtos(transferOutputMetadata *request.Outp
 	}
 	t.OutputMetadata = transferOutputMetadata.Metadata
 	t.OutputAuditInfo = transferOutputMetadata.AuditInfo
-	t.Receivers = slices.GenericSliceOfPointers[AuditableIdentity](len(transferOutputMetadata.Receivers))
-	if err := protos.FromProtosSlice(transferOutputMetadata.Receivers, t.Receivers); err != nil {
-		return errors.Wrap(err, "failed unmarshalling receivers metadata")
+	t.Receivers = util.GenericSliceOfPointers[AuditableIdentity](len(transferOutputMetadata.Receivers))
+	if err := util.FromProtosSlice(transferOutputMetadata.Receivers, t.Receivers); err != nil {
+		return fmt.Errorf("failed unmarshalling receivers metadata: %w", err)
 	}
 
 	return nil
@@ -815,24 +814,24 @@ func (t *TransferMetadata) TokenIDAt(index int) *token.ID {
 }
 
 func (t *TransferMetadata) ToProtos() (*request.TransferMetadata, error) {
-	inputs, err := protos.ToProtosSlice[request.TransferInputMetadata, *TransferInputMetadata](t.Inputs)
+	inputs, err := util.ToProtosSlice[request.TransferInputMetadata, *TransferInputMetadata](t.Inputs)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling inputs")
+		return nil, fmt.Errorf("failed marshalling inputs: %w", err)
 	}
-	outputs, err := protos.ToProtosSlice(t.Outputs)
+	outputs, err := util.ToProtosSlice(t.Outputs)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling outputs")
+		return nil, fmt.Errorf("failed marshalling outputs: %w", err)
 	}
 	extraSigners, err := ToProtoAuditableIdentitySliceFromAuditable(t.ExtraSigners)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed marshalling extra signers")
+		return nil, fmt.Errorf("failed marshalling extra signers: %w", err)
 	}
 
 	var issuer *request.AuditableIdentity
 	if t.Issuer.Identity != nil {
 		issuer, err = t.Issuer.ToProtos()
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed marshalling issuer")
+			return nil, fmt.Errorf("failed marshalling issuer: %w", err)
 		}
 	}
 
@@ -846,22 +845,22 @@ func (t *TransferMetadata) ToProtos() (*request.TransferMetadata, error) {
 
 // FromProtos requires a non-nil transferMetadata; callers reach it via GetTransferMetadata().
 func (t *TransferMetadata) FromProtos(transferMetadata *request.TransferMetadata) error {
-	t.Inputs = slices.GenericSliceOfPointers[TransferInputMetadata](len(transferMetadata.Inputs))
-	if err := protos.FromProtosSlice(transferMetadata.Inputs, t.Inputs); err != nil {
-		return errors.Wrap(err, "failed unmarshalling inputs")
+	t.Inputs = util.GenericSliceOfPointers[TransferInputMetadata](len(transferMetadata.Inputs))
+	if err := util.FromProtosSlice(transferMetadata.Inputs, t.Inputs); err != nil {
+		return fmt.Errorf("failed unmarshalling inputs: %w", err)
 	}
-	t.Outputs = slices.GenericSliceOfPointers[TransferOutputMetadata](len(transferMetadata.Outputs))
-	if err := protos.FromProtosSlice(transferMetadata.Outputs, t.Outputs); err != nil {
-		return errors.Wrap(err, "failed unmarshalling outputs")
+	t.Outputs = util.GenericSliceOfPointers[TransferOutputMetadata](len(transferMetadata.Outputs))
+	if err := util.FromProtosSlice(transferMetadata.Outputs, t.Outputs); err != nil {
+		return fmt.Errorf("failed unmarshalling outputs: %w", err)
 	}
 	var err error
 	t.ExtraSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.ExtraSigners)
 	if err != nil {
-		return errors.Wrap(err, "failed unmarshalling extra signers")
+		return fmt.Errorf("failed unmarshalling extra signers: %w", err)
 	}
 
 	if err := t.Issuer.FromProtos(transferMetadata.Issuer); err != nil {
-		return errors.Wrap(err, "failed unmarshalling issuer")
+		return fmt.Errorf("failed unmarshalling issuer: %w", err)
 	}
 
 	return nil
@@ -914,35 +913,35 @@ func (t *TransferMetadata) TokenIDs() []*token.ID {
 func (t *TransferMetadata) Match(action TransferAction) error {
 	// Validate the action's structure.
 	if err := action.Validate(); err != nil {
-		return errors.Wrap(err, "failed validating transfer action")
+		return fmt.Errorf("failed validating transfer action: %w", err)
 	}
 
 	// Check that the number of inputs matches.
 	if len(t.Inputs) != action.NumInputs() {
-		return errors.Errorf("expected [%d] inputs but got [%d]", len(t.Inputs), action.NumInputs())
+		return fmt.Errorf("expected [%d] inputs but got [%d]", len(t.Inputs), action.NumInputs())
 	}
 
 	// Check that the number of outputs matches.
 	if len(t.Outputs) != action.NumOutputs() {
-		return errors.Errorf("expected [%d] outputs but got [%d]", len(t.Outputs), action.NumOutputs())
+		return fmt.Errorf("expected [%d] outputs but got [%d]", len(t.Outputs), action.NumOutputs())
 	}
 
 	// Check that the extra signers match.
 	// The action returns []Identity, and metadata has []AuditableIdentity
 	extraSigners := action.ExtraSigners()
 	if len(t.ExtraSigners) != len(extraSigners) {
-		return errors.Errorf("expected [%d] extra signers but got [%d]", len(t.ExtraSigners), len(extraSigners))
+		return fmt.Errorf("expected [%d] extra signers but got [%d]", len(t.ExtraSigners), len(extraSigners))
 	}
 	for i, signer := range extraSigners {
 		if !signer.Equal(t.ExtraSigners[i].Identity) {
-			return errors.Errorf("expected extra signer [%s] but got [%s]", t.ExtraSigners[i].Identity, signer)
+			return fmt.Errorf("expected extra signer [%s] but got [%s]", t.ExtraSigners[i].Identity, signer)
 		}
 	}
 
 	// Check that the issuer identity matches, if present in the metadata.
 	// The metadata has Issuer as AuditableIdentity
 	if !t.Issuer.Identity.Equal(action.GetIssuer()) {
-		return errors.Errorf("expected issuer [%s] but got [%s]", t.Issuer.Identity, action.GetIssuer().Bytes())
+		return fmt.Errorf("expected issuer [%s] but got [%s]", t.Issuer.Identity, action.GetIssuer().Bytes())
 	}
 
 	return nil
@@ -994,7 +993,7 @@ func (m *TokenRequestMetadata) GetIssueMetadata(index int) (*IssueMetadata, erro
 		}
 	}
 
-	return nil, errors.Errorf("issue metadata at index [%d] out of range [0:%d]", index, issueCount)
+	return nil, fmt.Errorf("issue metadata at index [%d] out of range [0:%d]", index, issueCount)
 }
 
 // GetTransferMetadata returns transfer metadata at the given index (among transfers only)
@@ -1009,7 +1008,7 @@ func (m *TokenRequestMetadata) GetTransferMetadata(index int) (*TransferMetadata
 		}
 	}
 
-	return nil, errors.Errorf("transfer metadata at index [%d] out of range [0:%d]", index, transferCount)
+	return nil, fmt.Errorf("transfer metadata at index [%d] out of range [0:%d]", index, transferCount)
 }
 
 // NumIssues returns the count of issue metadata entries
@@ -1049,7 +1048,7 @@ func (m *TokenRequestMetadata) FromBytes(raw []byte) error {
 	trm := &request.TokenRequestMetadata{}
 	err := proto.Unmarshal(raw, trm)
 	if err != nil {
-		return errors.Wrap(err, "failed to unmarshal token request metadata")
+		return fmt.Errorf("failed to unmarshal token request metadata: %w", err)
 	}
 
 	return m.FromProtos(trm)
@@ -1065,13 +1064,13 @@ func (m *TokenRequestMetadata) ToProtos() (*request.TokenRequestMetadata, error)
 
 	for _, action := range m.Actions {
 		if action == nil {
-			return nil, errors.Errorf("nil action metadata found")
+			return nil, fmt.Errorf("nil action metadata found")
 		}
 
 		if action.IssueMetadata != nil {
 			metaProto, err := action.IssueMetadata.ToProtos()
 			if err != nil {
-				return nil, errors.Wrapf(err, "failed marshalling issue metadata")
+				return nil, fmt.Errorf("failed marshalling issue metadata: %w", err)
 			}
 			trm.Metadata = append(trm.Metadata, &request.ActionMetadata{
 				ActionId: action.ActionID,
@@ -1082,7 +1081,7 @@ func (m *TokenRequestMetadata) ToProtos() (*request.TokenRequestMetadata, error)
 		} else if action.TransferMetadata != nil {
 			metaProto, err := action.TransferMetadata.ToProtos()
 			if err != nil {
-				return nil, errors.Wrapf(err, "failed marshalling transfer metadata")
+				return nil, fmt.Errorf("failed marshalling transfer metadata: %w", err)
 			}
 			trm.Metadata = append(trm.Metadata, &request.ActionMetadata{
 				ActionId: action.ActionID,
@@ -1091,7 +1090,7 @@ func (m *TokenRequestMetadata) ToProtos() (*request.TokenRequestMetadata, error)
 				},
 			})
 		} else {
-			return nil, errors.Errorf("action metadata must have either IssueMetadata or TransferMetadata, but it is nil")
+			return nil, fmt.Errorf("action metadata must have either IssueMetadata or TransferMetadata, but it is nil")
 		}
 	}
 
@@ -1102,7 +1101,7 @@ func (m *TokenRequestMetadata) ToProtos() (*request.TokenRequestMetadata, error)
 func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) error {
 	// assert version
 	if trm.Version != ProtocolV1 {
-		return errors.Errorf("invalid token request metadata version, expected [%d], got [%d]", ProtocolV1, trm.Version)
+		return fmt.Errorf("invalid token request metadata version, expected [%d], got [%d]", ProtocolV1, trm.Version)
 	}
 
 	m.Application = trm.ApplicationMetadata
@@ -1117,7 +1116,7 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 		if im != nil {
 			issueMetadata := &IssueMetadata{}
 			if err := issueMetadata.FromProtos(im); err != nil {
-				return errors.Wrapf(err, "failed unmarshalling issue metadata")
+				return fmt.Errorf("failed unmarshalling issue metadata: %w", err)
 			}
 			entry.IssueMetadata = issueMetadata
 			m.Actions = append(m.Actions, entry)
@@ -1129,7 +1128,7 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 		if tm != nil {
 			transferMetadata := &TransferMetadata{}
 			if err := transferMetadata.FromProtos(tm); err != nil {
-				return errors.Wrapf(err, "failed unmarshalling transfer metadata")
+				return fmt.Errorf("failed unmarshalling transfer metadata: %w", err)
 			}
 			entry.TransferMetadata = transferMetadata
 			m.Actions = append(m.Actions, entry)
@@ -1137,7 +1136,7 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 			continue
 		}
 
-		return errors.Errorf("failed unmarshalling metadata, type not recognized")
+		return fmt.Errorf("failed unmarshalling metadata, type not recognized")
 	}
 
 	return nil

@@ -10,6 +10,7 @@ import (
 	"reflect"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
@@ -42,12 +43,15 @@ func GetFSCIssuerIdentityFromOpts(attributes map[string]any) (view.Identity, err
 	if !ok {
 		return nil, nil
 	}
-	id, ok := idBoxed.(view.Identity)
+	// AsIdentity, not a type assertion: the attribute map is an any, so a caller can
+	// store a view.Identity, a driver.Identity or a plain []byte, and a type assertion
+	// matches only one of them.
+	id, ok := driver.AsIdentity(idBoxed)
 	if !ok {
 		return nil, errors.Errorf("expected identity, found [%s]", reflect.TypeOf(idBoxed))
 	}
 
-	return id, nil
+	return view.Identity(id), nil
 }
 
 func WithIssuerPublicParamsPublicKey(issuerSigningKey view.Identity) token.TransferOption {
@@ -69,10 +73,13 @@ func GetIssuerPublicParamsPublicKeyFromOpts(attributes map[string]any) (view.Ide
 	if !ok {
 		return nil, nil
 	}
-	id, ok := idBoxed.(view.Identity)
+	// AsIdentity, not a type assertion: the attribute map is an any, so a caller can
+	// store a view.Identity, a driver.Identity or a plain []byte, and a type assertion
+	// matches only one of them.
+	id, ok := driver.AsIdentity(idBoxed)
 	if !ok {
 		return nil, errors.Errorf("expected signing key, found [%s]", reflect.TypeOf(idBoxed))
 	}
 
-	return id, nil
+	return view.Identity(id), nil
 }

@@ -141,14 +141,14 @@ func (s *ScriptAuth) IsMine(ctx context.Context, tok *token3.Token) (string, []s
 	var ids []string
 	// I'm either the sender
 	logger.DebugfContext(ctx, "Is Mine [%s,%s,%s] as a sender?", view.Identity(tok.Owner), tok.Type, tok.Quantity)
-	if wallet, err := s.WalletService.OwnerWallet(ctx, script.Sender); err == nil {
+	if wallet, err := s.WalletService.OwnerWallet(ctx, driver.Identity(script.Sender)); err == nil {
 		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s] as a sender? Yes", view.Identity(tok.Owner), tok.Type, tok.Quantity)
 		ids = append(ids, senderWallet(ctx, wallet))
 	}
 
 	// or the recipient
 	logger.DebugfContext(ctx, "Is Mine [%s,%s,%s] as a recipient?", view.Identity(tok.Owner), tok.Type, tok.Quantity)
-	if wallet, err := s.WalletService.OwnerWallet(ctx, script.Recipient); err == nil {
+	if wallet, err := s.WalletService.OwnerWallet(ctx, driver.Identity(script.Recipient)); err == nil {
 		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s] as a recipient? Yes", view.Identity(tok.Owner), tok.Type, tok.Quantity)
 		ids = append(ids, recipientWallet(ctx, wallet))
 	}

@@ -88,8 +88,8 @@ type Validator[P driver.PublicParameters, T driver.Input, TA driver.TransferActi
 	IssueValidators    []ValidateIssueFunc[P, T, TA, IA, DS]
 
 	// Limits bounds the resources spent deserializing and validating untrusted requests, before
-	// any cryptographic work is performed. See driver.ResourceLimits.
-	Limits driver.ResourceLimits
+	// any cryptographic work is performed. See token.ResourceLimits.
+	Limits utils.ResourceLimits
 
 	// MinProtocolVersion specifies the minimum protocol version required for token requests.
 	// If set to 0, no minimum version is enforced (accepts all versions).
@@ -103,7 +103,7 @@ func NewValidator[P driver.PublicParameters, T driver.Input, TA driver.TransferA
 	Logger logging.Logger,
 	publicParams P,
 	deserializer DS,
-	limits driver.ResourceLimits,
+	limits utils.ResourceLimits,
 	actionDeserializer driver.ActionDeserializer[TA, IA],
 	transferValidators []ValidateTransferFunc[P, T, TA, IA, DS],
 	issueValidators []ValidateIssueFunc[P, T, TA, IA, DS],

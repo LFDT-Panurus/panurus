@@ -12,7 +12,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/identity"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,7 +70,7 @@ func TestAuditingSignaturesValidate(t *testing.T) {
 			errMsg: "auditor [LERVQYVKJM22xRRnp0G1rmcuYpOTY4x0mWJ5V21ZQ5I=] is not in auditors",
 			context: func() (*TestContext, TestCheck) {
 				pp := &mock.PublicParameters{}
-				pp.AuditorsReturns([]identity.Identity{driver.Identity("auditor1")})
+				pp.AuditorsReturns([]driver.Identity{driver.Identity("auditor1")})
 
 				return &TestContext{
 					PP: pp,
@@ -94,7 +93,7 @@ func TestAuditingSignaturesValidate(t *testing.T) {
 			errMsg: "failed to deserialize auditor's public key: auditor deserialize fail",
 			context: func() (*TestContext, TestCheck) {
 				pp := &mock.PublicParameters{}
-				pp.AuditorsReturns([]identity.Identity{driver.Identity("auditor")})
+				pp.AuditorsReturns([]driver.Identity{driver.Identity("auditor")})
 
 				des := &mock.Deserializer{}
 				des.GetAuditorVerifierReturns(nil, errors.Errorf("auditor deserialize fail"))
@@ -122,7 +121,7 @@ func TestAuditingSignaturesValidate(t *testing.T) {
 			context: func() (*TestContext, TestCheck) {
 				auditor := driver.Identity("auditor")
 				pp := &mock.PublicParameters{}
-				pp.AuditorsReturns([]identity.Identity{auditor})
+				pp.AuditorsReturns([]driver.Identity{auditor})
 				ver := &mock.Verifier{}
 				ver.VerifyReturns(errors.New("signature is not valid"))
 				des := &mock.Deserializer{}
@@ -147,7 +146,7 @@ func TestAuditingSignaturesValidate(t *testing.T) {
 			context: func() (*TestContext, TestCheck) {
 				auditor := driver.Identity("auditor")
 				pp := &mock.PublicParameters{}
-				pp.AuditorsReturns([]identity.Identity{auditor})
+				pp.AuditorsReturns([]driver.Identity{auditor})
 				ver := &mock.Verifier{}
 				ver.VerifyReturns(errors.New("signature is not valid"))
 				des := &mock.Deserializer{}
@@ -185,7 +184,7 @@ func TestAuditingSignaturesValidate(t *testing.T) {
 			context: func() (*TestContext, TestCheck) {
 				auditor := driver.Identity("auditor")
 				pp := &mock.PublicParameters{}
-				pp.AuditorsReturns([]identity.Identity{auditor})
+				pp.AuditorsReturns([]driver.Identity{auditor})
 				ver := &mock.Verifier{}
 				ver.VerifyReturns(errors.New("signature is not valid"))
 				des := &mock.Deserializer{}

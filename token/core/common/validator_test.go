@@ -16,6 +16,7 @@ import (
 	dmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,7 +29,7 @@ func TestAnchorInContext(t *testing.T) {
 		&logging.MockLogger{},
 		nil,
 		nil,
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		nil,
 		[]ValidateTransferFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
 			func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
@@ -91,7 +92,7 @@ func TestValidatorWithCounterfeiter(t *testing.T) {
 	anchor := driver.TokenRequestAnchor("anchor")
 
 	v := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
-		logger, pp, des, driver.DefaultResourceLimits(), ad, nil, nil, nil,
+		logger, pp, des, utils.DefaultResourceLimits(), ad, nil, nil, nil,
 	)
 
 	t.Run("VerifyTokenRequest_Success", func(t *testing.T) {
@@ -111,7 +112,7 @@ func TestValidatorWithCounterfeiter(t *testing.T) {
 
 	t.Run("VerifyTokenRequest_AuditingError", func(t *testing.T) {
 		vErr := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
-			logger, pp, des, driver.DefaultResourceLimits(), ad, nil, nil, []ValidateAuditingFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
+			logger, pp, des, utils.DefaultResourceLimits(), ad, nil, nil, []ValidateAuditingFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
 				func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
 					return errors.New("audit failed")
 				},
@@ -131,7 +132,7 @@ func TestValidatorWithCounterfeiter(t *testing.T) {
 
 	t.Run("VerifyTokenRequest_VerifyIssueError", func(t *testing.T) {
 		vErr := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
-			logger, pp, des, driver.DefaultResourceLimits(), ad, nil, []ValidateIssueFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
+			logger, pp, des, utils.DefaultResourceLimits(), ad, nil, []ValidateIssueFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
 				func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
 					return errors.New("issue validation failed")
 				},
@@ -147,7 +148,7 @@ func TestValidatorWithCounterfeiter(t *testing.T) {
 
 	t.Run("VerifyTokenRequest_VerifyTransferError", func(t *testing.T) {
 		vErr := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
-			logger, pp, des, driver.DefaultResourceLimits(), ad, []ValidateTransferFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
+			logger, pp, des, utils.DefaultResourceLimits(), ad, []ValidateTransferFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
 				func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
 					return errors.New("transfer validation failed")
 				},
@@ -190,7 +191,7 @@ func TestValidatorWithCounterfeiter(t *testing.T) {
 		assert.Contains(t, err.Error(), "more metadata than those validated")
 
 		vCount := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
-			logger, pp, des, driver.DefaultResourceLimits(), ad, nil, []ValidateIssueFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
+			logger, pp, des, utils.DefaultResourceLimits(), ad, nil, []ValidateIssueFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
 				func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
 					ctx.CountMetadataKey("k1")
 					ctx.CountMetadataKey("k1")
@@ -213,7 +214,7 @@ func TestValidatorWithCounterfeiter(t *testing.T) {
 		assert.Contains(t, err.Error(), "more metadata than those validated")
 
 		vCount := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
-			logger, pp, des, driver.DefaultResourceLimits(), ad, []ValidateTransferFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
+			logger, pp, des, utils.DefaultResourceLimits(), ad, []ValidateTransferFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
 				func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
 					ctx.CountMetadataKey("k1")
 					ctx.CountMetadataKey("k1")

@@ -10,9 +10,9 @@ SPDX-License-Identifier: Apache-2.0
 package utils
 
 import (
+	"errors"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 )
 

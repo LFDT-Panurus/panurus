@@ -544,7 +544,7 @@ func (w *LongTermOwnerWallet) isMemberPolicyRecipient(ctx context.Context, data 
 	// TODO: also validate that every $N reference in pi.Policy is in range;
 	// that needs boolpolicy's parser, which the import cycle documented on
 	// the wire types keeps out of reach from here.
-	if n := len(pi.Identities); n == 0 || n > driver.MaxIdentityComponentsFrom(ctx) {
+	if n := len(pi.Identities); n == 0 || n > idriver.MaxIdentityComponentsFrom(ctx) {
 		return false
 	}
 	memberIdx := -1

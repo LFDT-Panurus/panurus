@@ -7,12 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 package token
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"strconv"
-
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 )
 
 // Quantity models an immutable token quantity and its basic operations.
@@ -55,7 +53,7 @@ func validateBigIntForQuantity(v *big.Int, precision uint64, inputDesc string) e
 	}
 	// #nosec G115
 	if v.BitLen() > int(precision) {
-		return errors.Errorf("%s has precision %d > %d", inputDesc, v.BitLen(), precision)
+		return fmt.Errorf("%s has precision %d > %d", inputDesc, v.BitLen(), precision)
 	}
 
 	return nil
@@ -70,7 +68,7 @@ func ToQuantity(q string, precision uint64) (Quantity, error) {
 	}
 	v, success := big.NewInt(0).SetString(q, 0)
 	if !success {
-		return nil, errors.Errorf("invalid input [%s,%d]", q, precision)
+		return nil, fmt.Errorf("invalid input [%s,%d]", q, precision)
 	}
 	if err := validateBigIntForQuantity(v, precision, q); err != nil {
 		return nil, err
@@ -84,22 +82,41 @@ func ToQuantity(q string, precision uint64) (Quantity, error) {
 	}
 }
 
+// Reducer folds the elements of a sequence into a single result of type S, starting
+// from Produce and applying Reduce to each element in turn. It is declared here,
+// rather than aliased from an iterator library, so that the token API carries no
+// iterator dependency; it matches the Reducer of common iterator packages, so a
+// Reducer returned from here can be handed straight to their reduce helpers.
+type Reducer[V any, S any] interface {
+	Produce() S
+	Reduce(S, V) (S, error)
+}
+
 // ToQuantitySum computes the sum of the quantities of the tokens in the iterator.
-func ToQuantitySum(precision uint64) iterators.Reducer[*UnspentToken, Quantity] {
-	return iterators.NewReducer(NewZeroQuantity(precision), func(sum Quantity, tok *UnspentToken) (res Quantity, err error) {
-		defer func() {
-			if r := recover(); r != nil {
-				err = errors.Errorf("failed to sum quantities: %v", r)
-			}
-		}()
+func ToQuantitySum(precision uint64) Reducer[*UnspentToken, Quantity] {
+	return quantitySum{precision: precision}
+}
 
-		q, err := ToQuantity(tok.Quantity, precision)
-		if err != nil {
-			return nil, err
+// quantitySum is the Reducer returned by ToQuantitySum.
+type quantitySum struct{ precision uint64 }
+
+func (q quantitySum) Produce() Quantity { return NewZeroQuantity(q.precision) }
+
+// Reduce recovers from a panic in Quantity.Add so that one malformed token cannot
+// take down the caller mid-reduction.
+func (qs quantitySum) Reduce(sum Quantity, tok *UnspentToken) (res Quantity, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("failed to sum quantities: %v", r)
 		}
+	}()
 
-		return sum.Add(q)
-	})
+	q, err := ToQuantity(tok.Quantity, qs.precision)
+	if err != nil {
+		return nil, err
+	}
+
+	return sum.Add(q)
 }
 
 // UInt64ToQuantity converts an uint64 q to a Quantity of a given precision.
@@ -118,7 +135,7 @@ func UInt64ToQuantity(u uint64, precision uint64) (Quantity, error) {
 	v := big.NewInt(0).SetUint64(u)
 	// #nosec G115
 	if v.BitLen() > int(precision) {
-		return nil, errors.Errorf("%d has precision %d > %d", u, v.BitLen(), precision)
+		return nil, fmt.Errorf("%d has precision %d > %d", u, v.BitLen(), precision)
 	}
 
 	return &BigQuantity{Int: v, Precision: precision}, nil
@@ -155,7 +172,7 @@ func NewUBigQuantity(q string, precision uint64) (*BigQuantity, error) {
 	}
 	v, success := big.NewInt(0).SetString(q, 0)
 	if !success {
-		return nil, errors.Errorf("invalid input [%s,%d]", q, precision)
+		return nil, fmt.Errorf("invalid input [%s,%d]", q, precision)
 	}
 	if err := validateBigIntForQuantity(v, precision, q); err != nil {
 		return nil, err
@@ -167,14 +184,14 @@ func NewUBigQuantity(q string, precision uint64) (*BigQuantity, error) {
 func (q *BigQuantity) Add(b Quantity) (Quantity, error) {
 	bq, ok := b.(*BigQuantity)
 	if !ok {
-		return nil, errors.Errorf("expected BigQuantity, got [%T]", b)
+		return nil, fmt.Errorf("expected BigQuantity, got [%T]", b)
 	}
 
 	sum := new(big.Int).Add(q.Int, bq.Int)
 
 	// #nosec G115
 	if sum.BitLen() > int(q.Precision) {
-		return nil, errors.Errorf("overflow: %s + %s exceeds precision %d", q.Text(10), b.Decimal(), q.Precision)
+		return nil, fmt.Errorf("overflow: %s + %s exceeds precision %d", q.Text(10), b.Decimal(), q.Precision)
 	}
 
 	return &BigQuantity{Int: sum, Precision: q.Precision}, nil
@@ -183,11 +200,11 @@ func (q *BigQuantity) Add(b Quantity) (Quantity, error) {
 func (q *BigQuantity) Sub(b Quantity) (Quantity, error) {
 	bq, ok := b.(*BigQuantity)
 	if !ok {
-		return nil, errors.Errorf("expected BigQuantity, got [%T]", b)
+		return nil, fmt.Errorf("expected BigQuantity, got [%T]", b)
 	}
 
 	if q.Int.Cmp(bq.Int) < 0 {
-		return nil, errors.Errorf("underflow: %s < %s", q.Text(10), b.Decimal())
+		return nil, fmt.Errorf("underflow: %s < %s", q.Text(10), b.Decimal())
 	}
 
 	diff := new(big.Int).Sub(q.Int, bq.Int)
@@ -250,12 +267,12 @@ func NewQuantityFromUInt64(q uint64) Quantity {
 func (q *UInt64Quantity) Add(b Quantity) (Quantity, error) {
 	bq, ok := b.(*UInt64Quantity)
 	if !ok {
-		return nil, errors.Errorf("expected UInt64Quantity, got [%T]", b)
+		return nil, fmt.Errorf("expected UInt64Quantity, got [%T]", b)
 	}
 
 	sum := q.Value + bq.Value
 	if sum < q.Value {
-		return nil, errors.Errorf("overflow: %d + %d exceeds uint64", q.Value, bq.Value)
+		return nil, fmt.Errorf("overflow: %d + %d exceeds uint64", q.Value, bq.Value)
 	}
 
 	return &UInt64Quantity{Value: sum}, nil
@@ -264,11 +281,11 @@ func (q *UInt64Quantity) Add(b Quantity) (Quantity, error) {
 func (q *UInt64Quantity) Sub(b Quantity) (Quantity, error) {
 	bq, ok := b.(*UInt64Quantity)
 	if !ok {
-		return nil, errors.Errorf("expected UInt64Quantity, got [%T]", b)
+		return nil, fmt.Errorf("expected UInt64Quantity, got [%T]", b)
 	}
 
 	if bq.Value > q.Value {
-		return nil, errors.Errorf("underflow: %d < %d", q.Value, bq.Value)
+		return nil, fmt.Errorf("underflow: %d < %d", q.Value, bq.Value)
 	}
 
 	return &UInt64Quantity{Value: q.Value - bq.Value}, nil

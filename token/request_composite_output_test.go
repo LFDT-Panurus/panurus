@@ -12,7 +12,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -97,7 +96,7 @@ func newCompositeTransferRequest(t *testing.T, ws *driver2.WalletService) *Reque
 		},
 		TokenService: &ManagementService{
 			tms:    tms,
-			logger: logging.MustGetLogger(),
+			logger: noopLogger{},
 		},
 	}
 }
@@ -206,7 +205,7 @@ func newCompositeIssueRequest(t *testing.T, ws *driver2.WalletService) *Request 
 		},
 		TokenService: &ManagementService{
 			tms:    tms,
-			logger: logging.MustGetLogger(),
+			logger: noopLogger{},
 		},
 	}
 }

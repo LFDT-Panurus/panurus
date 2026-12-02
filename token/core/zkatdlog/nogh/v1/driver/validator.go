@@ -12,6 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -29,7 +30,7 @@ func NewValidatorDriver() core.NamedFactory[driver.ValidatorDriver] {
 }
 
 // NewValidator returns a new zkatdlog validator for the passed public parameters.
-func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits driver.ResourceLimits) (driver.Validator, error) {
+func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
 	ppp, ok := pp.(*v1.PublicParams)
 	if !ok {
 		return nil, errors.Errorf("invalid public parameters type [%T]", pp)

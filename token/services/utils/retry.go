@@ -15,9 +15,14 @@ import (
 	"math"
 	"math/rand/v2"
 	"time"
-
-	logging2 "github.com/LFDT-Panurus/panurus/token/services/logging"
 )
+
+// Logger is the logging a RetryRunner needs. It is declared here, rather than aliased
+// from a logging library, so that this package carries no logging dependency; any
+// logger with this method satisfies it.
+type Logger interface {
+	Debugf(template string, args ...any)
+}
 
 // RetryRunner receives a function that potentially fails and retries according to the specified strategy
 type RetryRunner interface {
@@ -38,7 +43,7 @@ const Infinitely = -1
 // unbounded durations (hours/days) after a burst of transient failures.
 const defaultMaxDelay = 30 * time.Second
 
-func NewRetryRunner(logger logging2.Logger, maxTimes int, delay time.Duration, expBackoff bool) *retryRunner {
+func NewRetryRunner(logger Logger, maxTimes int, delay time.Duration, expBackoff bool) *retryRunner {
 	return &retryRunner{
 		initialDelay:      delay,
 		maxDelay:          defaultMaxDelay,
@@ -53,7 +58,7 @@ func NewRetryRunner(logger logging2.Logger, maxTimes int, delay time.Duration, e
 // NewRetryRunnerWithJitter creates a retry runner with configurable jitter and backoff multiplier.
 // jitterFactor should be between 0.0 and 1.0, where 0.0 means no jitter and 1.0 means maximum jitter.
 // backoffMultiplier controls the exponential growth rate (e.g., 2.0 doubles the delay each time).
-func NewRetryRunnerWithJitter(logger logging2.Logger, maxTimes int, initialDelay, maxDelay time.Duration, backoffMultiplier, jitterFactor float64) *retryRunner {
+func NewRetryRunnerWithJitter(logger Logger, maxTimes int, initialDelay, maxDelay time.Duration, backoffMultiplier, jitterFactor float64) *retryRunner {
 	if backoffMultiplier <= 0 {
 		backoffMultiplier = 2.0
 	}
@@ -86,7 +91,7 @@ type retryRunner struct {
 	backoffMultiplier float64
 	jitterFactor      float64
 	maxTimes          int
-	logger            logging2.Logger
+	logger            Logger
 }
 
 func (f *retryRunner) nextDelay(attempt int) time.Duration {

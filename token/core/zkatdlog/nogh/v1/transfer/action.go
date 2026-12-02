@@ -16,6 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	protosv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
+	utils2 "github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/protos"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -135,18 +136,18 @@ type Action struct {
 	// Issuer contains the identity of the issuer to sign the transfer action
 	Issuer driver.Identity
 
-	limits *driver.ResourceLimits
+	limits *utils2.ResourceLimits
 }
 
 // SetLimits configures the resource limits enforced by Validate and Deserialize.
-func (t *Action) SetLimits(limits driver.ResourceLimits) {
+func (t *Action) SetLimits(limits utils2.ResourceLimits) {
 	t.limits = &limits
 }
 
 // effectiveLimits returns the configured limits, or the defaults if none were set.
-func (t *Action) effectiveLimits() driver.ResourceLimits {
+func (t *Action) effectiveLimits() utils2.ResourceLimits {
 	if t.limits == nil {
-		return driver.DefaultResourceLimits()
+		return utils2.DefaultResourceLimits()
 	}
 
 	return *t.limits

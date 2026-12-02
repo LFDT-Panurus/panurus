@@ -4,13 +4,21 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package driver
+package asn1fast
 
 import (
 	"encoding/binary"
+
+	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 )
 
-// fastMarshalSignatureMessageV1 provides an optimized ASN.1 marshaller for V1 signature messages
+// Action is a single token action with its type and raw bytes.
+type Action struct {
+	Type request.ActionType // ACTION_TYPE_ISSUE or ACTION_TYPE_TRANSFER
+	Raw  []byte             // Serialized action data
+}
+
+// MarshalSignatureMessageV1 provides an optimized ASN.1 marshaller for V1 signature messages
 // that avoids reflection overhead by directly encoding the known structure.
 //
 // This implementation is fully compatible with encoding/asn1 but significantly faster
@@ -24,7 +32,7 @@ import (
 //	}
 //
 // Performance: ~10x faster than encoding/asn1.Marshal for this specific structure
-func fastMarshalSignatureMessageV1(request, anchor []byte) ([]byte, error) {
+func MarshalSignatureMessageV1(request, anchor []byte) ([]byte, error) {
 	// Calculate total size needed
 	// SEQUENCE tag (1) + length + request_tag (1) + request_length + request_data + anchor_tag (1) + anchor_length + anchor_data
 
@@ -63,7 +71,7 @@ func fastMarshalSignatureMessageV1(request, anchor []byte) ([]byte, error) {
 	return result, nil
 }
 
-// fastMarshalTokenRequestForSigning provides an optimized ASN.1 marshaller for TokenRequest
+// MarshalTokenRequestForSigning provides an optimized ASN.1 marshaller for TokenRequest
 // that avoids reflection overhead and preserves action order.
 //
 // ASN.1 Structure being encoded:
@@ -76,7 +84,7 @@ func fastMarshalSignatureMessageV1(request, anchor []byte) ([]byte, error) {
 //	}
 //
 // Performance: ~8x faster than encoding/asn1.Marshal for this specific structure
-func fastMarshalTokenRequestForSigning(actions []*TypedAction) ([]byte, error) {
+func MarshalTokenRequestForSigning(actions []*Action) ([]byte, error) {
 	// Calculate size for actions sequence
 	actionsContentLen := 0
 	for _, action := range actions {

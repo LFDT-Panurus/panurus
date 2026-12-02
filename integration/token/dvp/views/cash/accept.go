@@ -10,6 +10,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 
+	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 )
 
@@ -33,7 +34,7 @@ func (a *AcceptCashView) Call(context view.Context) (any, error) {
 	outputs, err := tx.Outputs(context.Context())
 	assert.NoError(err, "failed getting outputs")
 	assert.True(outputs.Count() > 0)
-	assert.True(outputs.ByRecipient(id).Count() > 0)
+	assert.True(outputs.ByRecipient(token.Identity(id)).Count() > 0)
 
 	// If everything is fine, the recipient accepts and sends back her signature.
 	// Notice that, a signature from the recipient might or might not be required to make the transaction valid.

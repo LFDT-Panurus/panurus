@@ -12,7 +12,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver/mock"
-	fsclogging "github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,8 +47,7 @@ func newBindRequest(t *testing.T, local string, actions ...*driver.ActionMetadat
 
 		return nil
 	})
-	logger, _ := fsclogging.NewTestLogger(t)
-	ms := &ManagementService{logger: logger}
+	ms := &ManagementService{logger: noopLogger{}}
 	ms.walletManager = &WalletManager{walletService: ws, managementService: ms}
 
 	return &Request{Metadata: &driver.TokenRequestMetadata{Actions: actions}, TokenService: ms}

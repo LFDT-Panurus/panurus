@@ -17,6 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/require"
 )
 
@@ -103,7 +104,7 @@ func FuzzLongTermOwnerWalletRegisterRecipientNoPanic(f *testing.F) {
 			require.Empty(t, rest)
 			require.NotEmpty(t, pi.Policy)
 			require.NotEmpty(t, pi.Identities)
-			require.LessOrEqual(t, len(pi.Identities), driver.DefaultResourceLimits().MaxIdentityComponents)
+			require.LessOrEqual(t, len(pi.Identities), utils.DefaultResourceLimits().MaxIdentityComponents)
 			memberIdx := -1
 			seen := make(map[string]struct{}, len(pi.Identities))
 			for k, component := range pi.Identities {

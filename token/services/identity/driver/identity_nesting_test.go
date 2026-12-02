@@ -10,6 +10,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ import (
 // deserialization is reachable from paths that have no ResourceLimits to seed, and the failure mode
 // of a seeding site that is added later and forgotten must be a bound that still holds.
 func TestEnterCompositeIdentity_UnseededContextUsesDefaults(t *testing.T) {
-	maxDepth := DefaultResourceLimits().MaxIdentityDepth
+	maxDepth := utils.DefaultResourceLimits().MaxIdentityDepth
 	require.Positive(t, maxDepth)
 
 	ctx := context.Background()
@@ -81,7 +82,7 @@ func TestEnterCompositeIdentity_DepthIsPerPathNotGlobal(t *testing.T) {
 // A non-positive limit must not be readable as "unlimited": zero would make the very first descent
 // fail, and a negative value would make every descent succeed.
 func TestWithIdentityNestingLimits_NonPositiveFallsBackToDefaults(t *testing.T) {
-	d := DefaultResourceLimits()
+	d := utils.DefaultResourceLimits()
 
 	for _, tc := range []struct {
 		name                    string
@@ -102,9 +103,9 @@ func TestWithIdentityNestingLimits_NonPositiveFallsBackToDefaults(t *testing.T) 
 }
 
 func TestMaxIdentityComponentsFrom(t *testing.T) {
-	assert.Equal(t, DefaultResourceLimits().MaxIdentityComponents, MaxIdentityComponentsFrom(context.Background()))
+	assert.Equal(t, utils.DefaultResourceLimits().MaxIdentityComponents, MaxIdentityComponentsFrom(context.Background()))
 	//nolint:staticcheck // exercising the nil-context guard deliberately
-	assert.Equal(t, DefaultResourceLimits().MaxIdentityComponents, MaxIdentityComponentsFrom(nil))
+	assert.Equal(t, utils.DefaultResourceLimits().MaxIdentityComponents, MaxIdentityComponentsFrom(nil))
 	assert.Equal(t, 7, MaxIdentityComponentsFrom(WithIdentityNestingLimits(context.Background(), 3, 7)))
 }
 

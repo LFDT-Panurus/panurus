@@ -9,13 +9,12 @@ package token
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
-
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // TxStatus is the status of a transaction
@@ -37,14 +36,21 @@ const (
 // QueryEngine models a token query engine
 type QueryEngine struct {
 	qe     driver.QueryEngine
-	logger logging.Logger
+	logger Logger
 
 	// Variables used to control retry condition
 	NumRetries int
 	RetryDelay time.Duration
 }
 
-func NewQueryEngine(logger logging.Logger, qe driver.QueryEngine, numRetries int, retryDelay time.Duration) *QueryEngine {
+// NewQueryEngine returns a QueryEngine that retries numRetries times, waiting
+// retryDelay between attempts, while a queried transaction is still pending. A nil
+// logger is replaced with one that discards, so the retry path cannot panic on it.
+func NewQueryEngine(logger Logger, qe driver.QueryEngine, numRetries int, retryDelay time.Duration) *QueryEngine {
+	if logger == nil {
+		logger = noopLogger{}
+	}
+
 	return &QueryEngine{logger: logger, qe: qe, NumRetries: numRetries, RetryDelay: retryDelay}
 }
 
@@ -88,7 +94,7 @@ func (q *QueryEngine) ListAuditTokens(ctx context.Context, ids ...*token.ID) ([]
 			return nil, pendingErr
 		}
 		if !retry {
-			return nil, errors.Wrapf(err, "failed to get audit tokens")
+			return nil, fmt.Errorf("failed to get audit tokens: %w", err)
 		}
 	}
 
@@ -106,7 +112,7 @@ func (q *QueryEngine) waitIfPending(ctx context.Context, attempt int, ids []*tok
 		}
 		q.logger.Warnf("cannot get audit token for id [%s] because the relative transaction is pending, retry at [%d]: with err [%s]", id, attempt, err)
 		if attempt == q.NumRetries-1 {
-			return false, errors.Errorf("failed to get audit tokens, tx [%s] is still pending", id.TxId)
+			return false, fmt.Errorf("failed to get audit tokens, tx [%s] is still pending", id.TxId)
 		}
 		time.Sleep(q.RetryDelay)
 
@@ -186,7 +192,7 @@ func (c *CertificationStorage) Store(ctx context.Context, certifications map[*to
 // Vault models a token vault
 type Vault struct {
 	v                    driver.Vault
-	logger               logging.Logger
+	logger               Logger
 	certificationStorage *CertificationStorage
 }
 

@@ -27,7 +27,7 @@ func TestSelectIssuerForRedeem(t *testing.T) {
 
 	issuerFSCIdentity := view.Identity("fsc-identity")
 	issuerPPPublicKey := view.Identity("pp-public-key")
-	dummyIssuer := view.Identity("dummy-issuer")
+	dummyIssuer := driver.Identity("dummy-issuer")
 
 	testCases := []testCase{
 		{
@@ -38,7 +38,7 @@ func TestSelectIssuerForRedeem(t *testing.T) {
 				ttx.IssuerPublicParamsPublicKey: issuerPPPublicKey,
 			},
 			expectError:    false,
-			expectIdentity: issuerPPPublicKey,
+			expectIdentity: driver.Identity(issuerPPPublicKey),
 		},
 		{
 			name:    "opts with FSC issuer identity but no public key",
@@ -51,7 +51,7 @@ func TestSelectIssuerForRedeem(t *testing.T) {
 		},
 		{
 			name:           "opts with no FSC issuer identity, issuers present",
-			issuers:        []driver.Identity{dummyIssuer, issuerPPPublicKey},
+			issuers:        []driver.Identity{dummyIssuer, driver.Identity(issuerPPPublicKey)},
 			attributes:     map[string]any{},
 			expectError:    false,
 			expectIdentity: dummyIssuer,

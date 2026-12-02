@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
@@ -258,4 +259,23 @@ func TestIssuerFSCIdentityKey_Value(t *testing.T) {
 // TestIssuerPublicParamsPublicKey_Value verifies the constant value.
 func TestIssuerPublicParamsPublicKey_Value(t *testing.T) {
 	assert.Equal(t, "IssuerPublicParamsPublicKey", ttx.IssuerPublicParamsPublicKey)
+}
+
+// TestIssuerIdentityOptsAcceptAnyIdentityType covers the attribute map being an `any`:
+// a caller can store a view.Identity, a driver.Identity or a plain []byte under these
+// keys, and all three must read back as the same identity.
+func TestIssuerIdentityOptsAcceptAnyIdentityType(t *testing.T) {
+	for _, boxed := range []any{
+		view.Identity("issuer"),
+		driver.Identity("issuer"),
+		[]byte("issuer"),
+	} {
+		fsc, err := ttx.GetFSCIssuerIdentityFromOpts(map[string]any{ttx.IssuerFSCIdentityKey: boxed})
+		require.NoError(t, err, "boxed %T", boxed)
+		assert.Equal(t, view.Identity("issuer"), fsc, "boxed %T", boxed)
+
+		key, err := ttx.GetIssuerPublicParamsPublicKeyFromOpts(map[string]any{ttx.IssuerPublicParamsPublicKey: boxed})
+		require.NoError(t, err, "boxed %T", boxed)
+		assert.Equal(t, view.Identity("issuer"), key, "boxed %T", boxed)
+	}
 }

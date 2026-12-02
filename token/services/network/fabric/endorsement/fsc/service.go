@@ -233,7 +233,7 @@ func signPublicParamsWithCurrentIssuer(context view.Context, tms *token.Manageme
 			return nil, errors.WithMessagef(err, "failed to sign public parameters with issuer [%s]", id)
 		}
 
-		return &PublicParamsSignature{SignerIdentity: id, Signature: sigma}, nil
+		return &PublicParamsSignature{SignerIdentity: view.Identity(id), Signature: sigma}, nil
 	}
 
 	return nil, errors.WithMessagef(lastErr, "no local signer found for any current issuer of [%s]", tms.ID())

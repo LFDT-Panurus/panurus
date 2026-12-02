@@ -131,7 +131,7 @@ make integration-tests-dlog-fabric TEST_FILTER="T1"
 
 ### Coding Standards
 - **Error Handling**: Handle errors explicitly; avoid blank identifier for errors
-- **Error Construction**: Never use `fmt.Errorf` (or `fmt` at all) to build or wrap errors. Always use `github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors` instead (`errors.New`, `errors.Errorf`, `errors.Wrap`, `errors.Wrapf`, `errors.WithMessage`, `errors.WithMessagef`, `errors.Join`, etc.). This applies to source code, tests, and code samples in `docs/`.
+- **Error Construction**: Never use `fmt.Errorf` (or `fmt` at all) to build or wrap errors. Use `errors.New`, `errors.Errorf`, `errors.Wrap`, `errors.Wrapf`, `errors.WithMessage`, `errors.WithMessagef`, `errors.Join`, etc. from `github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors` — except in the token API (`token`, `token/token`, `token/driver`) and anything they import, which must carry no `fabric-smart-client` reference ([Token API](docs/tokenapi.md#no-fabric-smart-client-in-the-token-api)) and use the standard library (`errors.New`, `fmt.Errorf` with `%w`) — no third-party error package. This applies to source code, tests, and code samples in `docs/`.
 - **Interfaces**: Define small, focused interfaces on consumer side; favor composition
 - **Concurrency**: Use goroutines and channels; avoid shared state; validate with race detector
 - **Globals**: Avoid global variables for testability

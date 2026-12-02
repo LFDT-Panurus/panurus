@@ -25,7 +25,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sync/errgroup"
 )
@@ -198,8 +197,8 @@ type LocalMembership struct {
 	localIdentitiesByName     map[string][]LocalIdentityWithPriority
 	localIdentitiesByIdentity map[string]*LocalIdentity
 	localIdentitiesByConfig   map[string]*LocalIdentity
-	targetIdentities          []view.Identity // optional list of identities to prefer
-	anonymous                 bool            // when true, only anonymous identities are considered selectable by default
+	targetIdentities          []token.Identity // optional list of identities to prefer
+	anonymous                 bool             // when true, only anonymous identities are considered selectable by default
 	closeOnce                 sync.Once
 }
 
@@ -405,7 +404,7 @@ func (l *LocalMembership) IDs() ([]string, error) {
 // identities (to give higher priority to the matching ones). It also loads any identities found
 // in the persistent identity store. The function will log errors for identities that fail to
 // register but will try to continue loading the remaining entries.
-func (l *LocalMembership) Load(ctx context.Context, identities []idriver.ConfiguredIdentity, targets []view.Identity) error {
+func (l *LocalMembership) Load(ctx context.Context, identities []idriver.ConfiguredIdentity, targets []token.Identity) error {
 	l.localIdentitiesMutex.Lock()
 	defer l.localIdentitiesMutex.Unlock()
 
@@ -442,7 +441,7 @@ func (l *LocalMembership) Load(ctx context.Context, identities []idriver.Configu
 
 // resetLoadState clears the in-memory identity maps/lists before a (re)load and
 // records the new set of target identities.
-func (l *LocalMembership) resetLoadState(targets []view.Identity) {
+func (l *LocalMembership) resetLoadState(targets []token.Identity) {
 	l.targetIdentities = targets
 	l.localIdentities = make([]*LocalIdentity, 0)
 	l.localIdentitiesByName = make(map[string][]LocalIdentityWithPriority, 0)

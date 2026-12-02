@@ -9,11 +9,11 @@ package token
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // WalletLookupID defines the type of identifiers that can be used to retrieve a given wallet.
@@ -88,7 +88,7 @@ func (wm *WalletManager) Wallet(ctx context.Context, identity Identity) *Wallet 
 func (wm *WalletManager) OwnerWalletIDs(ctx context.Context) ([]string, error) {
 	ids, err := wm.walletService.OwnerWalletIDs(ctx)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to get the list of owner wallet identifiers")
+		return nil, fmt.Errorf("failed to get the list of owner wallet identifiers: %w", err)
 	}
 
 	return ids, nil
@@ -146,7 +146,7 @@ func (wm *WalletManager) CertifierWallet(ctx context.Context, id WalletLookupID)
 func (wm *WalletManager) GetEnrollmentID(ctx context.Context, identity Identity) (string, error) {
 	auditInfo, err := wm.walletService.GetAuditInfo(ctx, identity)
 	if err != nil {
-		return "", errors.WithMessagef(err, "failed to get audit info for identity %s", identity)
+		return "", fmt.Errorf("failed to get audit info for identity %s: %w", identity, err)
 	}
 
 	return wm.walletService.GetEnrollmentID(ctx, identity, auditInfo)
@@ -156,7 +156,7 @@ func (wm *WalletManager) GetEnrollmentID(ctx context.Context, identity Identity)
 func (wm *WalletManager) GetRevocationHandle(ctx context.Context, identity Identity) (string, error) {
 	auditInfo, err := wm.walletService.GetAuditInfo(ctx, identity)
 	if err != nil {
-		return "", errors.WithMessagef(err, "failed to get audit info for identity %s", identity)
+		return "", fmt.Errorf("failed to get audit info for identity %s: %w", identity, err)
 	}
 
 	return wm.walletService.GetRevocationHandle(ctx, identity, auditInfo)
@@ -174,7 +174,7 @@ func (wm *WalletManager) GetEIDAndRH(ctx context.Context, identity Identity, aud
 		var err error
 		auditInfo, err = wm.walletService.GetAuditInfo(ctx, identity)
 		if err != nil {
-			return "", "", errors.WithMessagef(err, "failed to get audit info for identity %s", identity)
+			return "", "", fmt.Errorf("failed to get audit info for identity %s: %w", identity, err)
 		}
 		if len(auditInfo) == 0 {
 			return "", "", nil

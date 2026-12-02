@@ -26,7 +26,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,7 +104,7 @@ func TestNewValidator(t *testing.T) {
 	pp := &setup.PublicParams{}
 	deserializer := &mock.Deserializer{}
 
-	v := validator.NewValidator(logger, pp, deserializer, driver.DefaultResourceLimits(), nil, nil, nil)
+	v := validator.NewValidator(logger, pp, deserializer, utils.DefaultResourceLimits(), nil, nil, nil)
 	assert.NotNil(t, v)
 }
 
@@ -926,8 +928,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		img := hash.Sum(nil)
 
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(-1 * time.Hour), // expired
 			HashInfo: htlc.HashInfo{
 				Hash:         img,
@@ -966,8 +968,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		imgEncoded := []byte(encoding.Base64.New().EncodeToString(img))
 
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour), // not expired
 			HashInfo: htlc.HashInfo{
 				Hash:         imgEncoded,
@@ -1015,8 +1017,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		img := hash.Sum(nil)
 
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour), // not expired
 			HashInfo: htlc.HashInfo{
 				Hash:         img,
@@ -1065,8 +1067,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1095,8 +1097,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1124,8 +1126,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1153,8 +1155,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1182,8 +1184,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(-1 * time.Hour), // expired
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1223,8 +1225,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 
 		// input[0]: an expired (Reclaim-eligible) script that matches the sole output
 		script0 := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(-1 * time.Hour), // expired -> Reclaim
 			HashInfo: htlc.HashInfo{
 				Hash:         img,
@@ -1240,8 +1242,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		// input[1]: a completely unrelated script, wrong type and wrong quantity
 		attacker, _ := identity.WrapWithType(x509.IdentityType, []byte("attacker"))
 		script1 := &htlc.Script{
-			Sender:    attacker,
-			Recipient: attacker,
+			Sender:    view.Identity(attacker),
+			Recipient: view.Identity(attacker),
 			Deadline:  time.Now().Add(1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				Hash:         []byte("unrelated-hash"),
@@ -1288,8 +1290,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		img := hash.Sum(nil)
 
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(-1 * time.Hour), // expired -> Reclaim
 			HashInfo: htlc.HashInfo{
 				Hash:         img,
@@ -1328,8 +1330,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(-1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1431,8 +1433,8 @@ func TestTransferHTLCValidate(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 		script := &htlc.Script{
-			Sender:    sender,
-			Recipient: recipient,
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
 			Deadline:  time.Now().Add(1 * time.Hour),
 			HashInfo: htlc.HashInfo{
 				HashFunc:     crypto.SHA256,
@@ -1490,8 +1492,8 @@ func newExpiredHTLCOwner(t *testing.T, sender driver.Identity) driver.Identity {
 	hash := crypto.SHA256.New()
 	_, _ = hash.Write([]byte("preimage"))
 	script := &htlc.Script{
-		Sender:    sender,
-		Recipient: recipient,
+		Sender:    view.Identity(sender),
+		Recipient: view.Identity(recipient),
 		Deadline:  time.Now().Add(-1 * time.Hour), // expired
 		HashInfo: htlc.HashInfo{
 			Hash:         hash.Sum(nil),
@@ -1644,7 +1646,7 @@ func newValidatorEnv(benchmarkCase *benchmark2.Case, isIssue bool) (*validatorEn
 		return nil, err
 	}
 	des := &mock.Deserializer{}
-	v := validator.NewValidator(logger, pp, des, driver.DefaultResourceLimits(), nil, nil, nil)
+	v := validator.NewValidator(logger, pp, des, utils.DefaultResourceLimits(), nil, nil, nil)
 
 	id, _ := identity.WrapWithType(x509.IdentityType, []byte("owner"))
 	issuer, _ := identity.WrapWithType(x509.IdentityType, []byte("issuer"))

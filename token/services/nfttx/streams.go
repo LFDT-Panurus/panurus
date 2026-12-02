@@ -23,7 +23,7 @@ func (o *OutputStream) Filter(f func(t *token.Output) bool) *OutputStream {
 }
 
 func (o *OutputStream) ByRecipient(id view.Identity) *OutputStream {
-	return &OutputStream{OutputStream: o.OutputStream.ByRecipient(id)}
+	return &OutputStream{OutputStream: o.OutputStream.ByRecipient(token.Identity(id))}
 }
 
 func (o *OutputStream) ByType(typ token2.Type) *OutputStream {

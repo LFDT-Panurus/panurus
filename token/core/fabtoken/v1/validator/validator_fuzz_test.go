@@ -26,8 +26,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,7 +42,7 @@ func FuzzActionDeserializerNoPanic(f *testing.F) {
 	f.Add(uint8(1), transferRaw)
 	f.Add(uint8(1), []byte("malformed"))
 
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	f.Fuzz(func(t *testing.T, actionKind uint8, raw []byte) {
 		if len(raw) > limits.MaxActionBytes {
 			t.Skip()
@@ -107,7 +109,7 @@ func boundInt(n, lo, hi int) int {
 // dimensions (input/output counts) and asserts that Deserialize never panics and rejects
 // any dimension that exceeds its configured limit with the corresponding typed error.
 func FuzzActionResourceLimits(f *testing.F) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	f.Add(true, 1, 1)
 	f.Add(true, 1, limits.MaxOutputs)
 	f.Add(true, 1, limits.MaxOutputs+1)
@@ -177,8 +179,8 @@ func FuzzTransferHTLCValidateNoPanic(f *testing.F) {
 	_, _ = hash.Write(preimage)
 	img := hash.Sum(nil)
 	script := &htlc.Script{
-		Sender:    sender,
-		Recipient: recipient,
+		Sender:    view.Identity(sender),
+		Recipient: view.Identity(recipient),
 		Deadline:  time.Now().Add(-1 * time.Hour), // expired -> Reclaim branch
 		HashInfo: htlc.HashInfo{
 			Hash:         img,
@@ -281,7 +283,7 @@ func FuzzTransferValidationStepsNoPanic(f *testing.F) {
 	}
 	orders := permutations(len(steps))
 	logger := logging.MustGetLogger("fuzz")
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 
 	f.Fuzz(func(t *testing.T, orderIdx uint8, raw []byte) {
 		if len(raw) > limits.MaxActionBytes {

@@ -716,11 +716,11 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 	if request.PublicParamsSig == nil {
 		return errors.Join(ErrValidatePublicParams, errors.Errorf("missing public params signature for re-setup of [%s]", request.TMSID))
 	}
-	if !slices.ContainsFunc(currentIssuers, request.PublicParamsSig.SignerIdentity.Equal) {
+	if !slices.ContainsFunc(currentIssuers, token2.Identity(request.PublicParamsSig.SignerIdentity).Equal) {
 		return errors.Join(ErrValidatePublicParams, errors.Errorf("signer [%s] is not a current issuer of [%s]", request.PublicParamsSig.SignerIdentity, request.TMSID))
 	}
 
-	verifier, err := request.Tms.SigService().IssuerVerifier(ctx.Context(), request.PublicParamsSig.SignerIdentity)
+	verifier, err := request.Tms.SigService().IssuerVerifier(ctx.Context(), token2.Identity(request.PublicParamsSig.SignerIdentity))
 	if err != nil {
 		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to get issuer verifier for [%s]", request.PublicParamsSig.SignerIdentity))
 	}

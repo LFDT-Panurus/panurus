@@ -82,7 +82,7 @@ func (c *collectActionsView) collectLocal(context view.Context, actionTransfer *
 		return errors.Wrapf(err, "cannot resolve long term network identity for [%s]", party)
 	}
 
-	return bindNewActions(context.Context(), c.tx, es, longTermIdentity, func() error {
+	return bindNewActions(context.Context(), c.tx, identityBinder{bind: es.Bind}, token.Identity(longTermIdentity), func() error {
 		if err := c.tx.Transfer(context.Context(), w, actionTransfer.Type, []uint64{actionTransfer.Amount}, []view.Identity{actionTransfer.Recipient}); err != nil {
 			return errors.Wrap(err, "failed creating transfer for action")
 		}
@@ -144,7 +144,7 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 		return errors.Wrapf(err, "cannot resolve long term network identity for [%s]", party)
 	}
 
-	return bindNewActions(context.Context(), c.tx, es, longTermIdentity, func() error {
+	return bindNewActions(context.Context(), c.tx, identityBinder{bind: es.Bind}, token.Identity(longTermIdentity), func() error {
 		if err := c.tx.appendPayload(txPayload); err != nil {
 			return errors.Wrap(err, "failed appending payload")
 		}
@@ -155,7 +155,7 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 
 // bindNewActions runs add, then binds the external identities of the actions that add
 // appended to tx's request to longTerm. Actions already in the request are left untouched.
-func bindNewActions(ctx context.Context, tx *Transaction, binder token.Binder, longTerm view.Identity, add func() error) error {
+func bindNewActions(ctx context.Context, tx *Transaction, binder token.Binder, longTerm token.Identity, add func() error) error {
 	from := len(tx.TokenRequest.Metadata.Actions)
 	if err := add(); err != nil {
 		return err

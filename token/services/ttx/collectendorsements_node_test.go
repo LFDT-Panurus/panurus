@@ -18,9 +18,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	epmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
@@ -103,18 +105,18 @@ func newRemoteNodeHarness(t *testing.T, node view.Identity, nodeOf ...func(view.
 }
 
 // setLimits makes the context serve limits as the node's configured resource limits.
-func (h *remoteNodeHarness) setLimits(limits driver.ResourceLimits) {
+func (h *remoteNodeHarness) setLimits(limits utils.ResourceLimits) {
 	base := h.testCtx.ctx.GetServiceStub
 	h.testCtx.ctx.GetServiceStub = func(v any) (any, error) {
-		if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*driver.ResourceLimitsProvider]() {
-			return driver.ResourceLimitsProvider(driver.StaticResourceLimits(limits)), nil
+		if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*utils.ResourceLimitsProvider]() {
+			return utils.ResourceLimitsProvider(utils.StaticResourceLimits(limits)), nil
 		}
 
 		return base(v)
 	}
 }
 
-func acceptAll(context.Context, view.Identity) (token.Verifier, error) {
+func acceptAll(context.Context, token.Identity) (token.Verifier, error) {
 	return &mock.Verifier{}, nil
 }
 
@@ -136,14 +138,14 @@ func TestCollectEndorsements_SignersOnOneNodeShareASession(t *testing.T) {
 	alice := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
 	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
 
-	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice, bob}, acceptAll)
+	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice), view.Identity(bob)}, acceptAll)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("a_sigma"), sigmas[alice.UniqueID()])
 	assert.Equal(t, []byte("a_sigma"), sigmas[bob.UniqueID()])
 
 	require.Len(t, h.sessions, 1, "one session per node")
 	require.Equal(t, 2, h.sessions[0].SendCallCount(), "both requests on that session")
-	for i, want := range []view.Identity{alice, bob} {
+	for i, want := range []view.Identity{view.Identity(alice), view.Identity(bob)} {
 		_, raw := h.sessions[0].SendArgsForCall(i)
 		var req ttx.SignatureRequest
 		require.NoError(t, json.Unmarshal(mustUnwrapBody(t, raw, ttx.TypeSignatureRequest), &req))
@@ -156,18 +158,18 @@ func TestCollectEndorsements_SignersOnTwoNodesGetOneSessionEach(t *testing.T) {
 	alice := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
 	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
 	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"), func(id view.Identity) (view.Identity, error) {
-		if id.Equal(bob) {
+		if id.Equal(view.Identity(bob)) {
 			return view.Identity("another_node_identity"), nil
 		}
 
 		return view.Identity("a_node_identity"), nil
 	})
 
-	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice, bob}, acceptAll)
+	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice), view.Identity(bob)}, acceptAll)
 	require.NoError(t, err)
 	assert.Len(t, sigmas, 2)
 	require.Len(t, h.sessions, 2)
-	assert.ElementsMatch(t, []view.Identity{alice, bob}, h.parties)
+	assert.ElementsMatch(t, []view.Identity{view.Identity(alice), view.Identity(bob)}, h.parties)
 	for _, s := range h.sessions {
 		assert.Equal(t, 1, s.SendCallCount())
 	}
@@ -178,18 +180,18 @@ func TestCollectEndorsements_UnresolvedSignerGetsItsOwnSession(t *testing.T) {
 	alice := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
 	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
 	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"), func(id view.Identity) (view.Identity, error) {
-		if id.Equal(bob) {
+		if id.Equal(view.Identity(bob)) {
 			return nil, errors.New("no binding")
 		}
 
 		return view.Identity("a_node_identity"), nil
 	})
 
-	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice, bob}, acceptAll)
+	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice), view.Identity(bob)}, acceptAll)
 	require.NoError(t, err)
 	assert.Len(t, sigmas, 2)
 	require.Len(t, h.sessions, 2)
-	assert.ElementsMatch(t, []view.Identity{alice, bob}, h.parties)
+	assert.ElementsMatch(t, []view.Identity{view.Identity(alice), view.Identity(bob)}, h.parties)
 }
 
 // A failed session to a node fails the collection and names the party.
@@ -199,7 +201,7 @@ func TestCollectEndorsements_NodeSessionFailure(t *testing.T) {
 	h.testCtx.ctx.GetSessionStub = nil
 	alice := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
 
-	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice}, acceptAll)
+	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice)}, acceptAll)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed getting session for party")
 	assert.Contains(t, err.Error(), "no route")
@@ -208,20 +210,20 @@ func TestCollectEndorsements_NodeSessionFailure(t *testing.T) {
 // The initiator bounds composite-signer recursion by the node's configured depth.
 func TestCollectEndorsements_IdentityDepthBound(t *testing.T) {
 	leaf := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
-	deep := driver.DefaultResourceLimits().MaxIdentityDepth + 1
+	deep := utils.DefaultResourceLimits().MaxIdentityDepth + 1
 
 	t.Run("default depth rejects the identity", func(t *testing.T) {
 		h := newRemoteNodeHarness(t, view.Identity("a_node_identity"))
-		_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{nestedMultisig(t, leaf, deep)}, acceptAll)
-		require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
+		_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(nestedMultisig(t, leaf, deep))}, acceptAll)
+		require.ErrorIs(t, err, driver2.ErrIdentityNestingTooDeep)
 		assert.Empty(t, h.sessions, "no request is sent")
 	})
 	t.Run("configured depth admits the identity", func(t *testing.T) {
-		limits := driver.DefaultResourceLimits()
+		limits := utils.DefaultResourceLimits()
 		limits.MaxIdentityDepth = deep + 2
 		h := newRemoteNodeHarness(t, view.Identity("a_node_identity"))
 		h.setLimits(limits)
-		_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{nestedMultisig(t, leaf, deep)}, acceptAll)
+		_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(nestedMultisig(t, leaf, deep))}, acceptAll)
 		require.NoError(t, err)
 		assert.Len(t, h.sessions, 1)
 	})
@@ -232,15 +234,15 @@ func TestCollectEndorsements_ResourceLimitsError(t *testing.T) {
 	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"))
 	base := h.testCtx.ctx.GetServiceStub
 	h.testCtx.ctx.GetServiceStub = func(v any) (any, error) {
-		if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*driver.ResourceLimitsProvider]() {
-			return driver.ResourceLimitsProvider(failingLimits{}), nil
+		if rt, ok := v.(reflect.Type); ok && rt == reflect.TypeFor[*utils.ResourceLimitsProvider]() {
+			return utils.ResourceLimitsProvider(failingLimits{}), nil
 		}
 
 		return base(v)
 	}
 	alice := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
 
-	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice}, acceptAll)
+	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice)}, acceptAll)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed resolving resource limits")
 	assert.Empty(t, h.sessions)
@@ -255,11 +257,11 @@ func TestCollectEndorsements_EmptyNodeIdentityGetsItsOwnSession(t *testing.T) {
 		return view.Identity(ghostNode), nil
 	})
 
-	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice, bob}, acceptAll)
+	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice), view.Identity(bob)}, acceptAll)
 	require.NoError(t, err)
 	assert.Len(t, sigmas, 2)
 	require.Len(t, h.sessions, 2)
-	assert.ElementsMatch(t, []view.Identity{alice, bob}, h.parties)
+	assert.ElementsMatch(t, []view.Identity{view.Identity(alice), view.Identity(bob)}, h.parties)
 	for _, s := range h.sessions {
 		assert.Equal(t, 1, s.SendCallCount())
 	}
@@ -271,7 +273,7 @@ func TestCollectEndorsements_GroupsSharingASessionAreMerged(t *testing.T) {
 	alice := mustWrapWithType(t, driver.X509IdentityType, []byte("alice"))
 	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
 	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"), func(id view.Identity) (view.Identity, error) {
-		if id.Equal(bob) {
+		if id.Equal(view.Identity(bob)) {
 			return nil, errors.New("no binding")
 		}
 
@@ -302,7 +304,7 @@ func TestCollectEndorsements_GroupsSharingASessionAreMerged(t *testing.T) {
 	}
 	h.testCtx.ctx.GetSessionStub = func(view.View, view.Identity, ...view.View) (view.Session, error) { return shared, nil }
 
-	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice, bob}, acceptAll)
+	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice), view.Identity(bob)}, acceptAll)
 	require.NoError(t, err)
 	assert.Len(t, sigmas, 2)
 	assert.Equal(t, 2, shared.SendCallCount())
@@ -317,24 +319,24 @@ func TestCollectEndorsements_IdentityComponentsBound(t *testing.T) {
 	carol := mustWrapWithType(t, driver.X509IdentityType, []byte("carol"))
 	ms, err := multisig.WrapIdentities(alice, bob, carol)
 	require.NoError(t, err)
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	limits.MaxIdentityComponents = 2
 
 	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"))
 	h.setLimits(limits)
-	_, err = ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{ms}, acceptAll)
-	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
+	_, err = ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(ms)}, acceptAll)
+	require.ErrorIs(t, err, driver2.ErrTooManyIdentityComponents)
 	assert.Empty(t, h.sessions, "no request is sent")
 
 	h = newRemoteNodeHarness(t, view.Identity("a_node_identity"))
-	_, err = ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{ms}, acceptAll)
+	_, err = ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(ms)}, acceptAll)
 	require.NoError(t, err, "the default bound admits three components")
 }
 
 type failingLimits struct{}
 
-func (failingLimits) ResourceLimits() (driver.ResourceLimits, error) {
-	return driver.ResourceLimits{}, errors.New("bad config")
+func (failingLimits) ResourceLimits() (utils.ResourceLimits, error) {
+	return utils.ResourceLimits{}, errors.New("bad config")
 }
 
 // Once the collection fails, a node's worker sends no further requests.
@@ -343,7 +345,7 @@ func TestCollectEndorsements_AbandonedNodeWorkerStops(t *testing.T) {
 	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
 	carol := mustWrapWithType(t, driver.X509IdentityType, []byte("carol"))
 	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"), func(id view.Identity) (view.Identity, error) {
-		if id.Equal(carol) {
+		if id.Equal(view.Identity(carol)) {
 			return view.Identity("another_node_identity"), nil
 		}
 
@@ -357,7 +359,7 @@ func TestCollectEndorsements_AbandonedNodeWorkerStops(t *testing.T) {
 	var once sync.Once
 	var nodeX *mock2.Session
 	h.testCtx.ctx.GetSessionStub = func(_ view.View, party view.Identity, _ ...view.View) (view.Session, error) {
-		if party.Equal(carol) {
+		if party.Equal(view.Identity(carol)) {
 			s := &mock2.Session{}
 			s.SendStub = func(context.Context, []byte) error {
 				<-firstSent
@@ -386,7 +388,7 @@ func TestCollectEndorsements_AbandonedNodeWorkerStops(t *testing.T) {
 		return s, nil
 	}
 
-	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{alice, bob, carol}, acceptAll)
+	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(alice), view.Identity(bob), view.Identity(carol)}, acceptAll)
 	require.ErrorContains(t, err, "no route")
 	close(release)
 

@@ -104,19 +104,17 @@ func (r *Role) Done() error {
 // The WalletLookupID can be a string (label), []byte or driver.Identity. The
 // method dispatches to helper functions that implement the mapping logic.
 func (r *Role) MapToIdentity(ctx context.Context, v driver.WalletLookupID) (driver.Identity, string, error) {
-	switch vv := v.(type) {
-	case driver.Identity:
-		return r.mapIdentityToID(ctx, vv)
-	case []byte:
-		// []byte identities are treated as driver.Identity (cast) by the mapper
-		return r.mapIdentityToID(ctx, vv)
-	case string:
-		return r.mapStringToID(ctx, vv)
-	default:
-		// For unsupported types return a descriptive error. The stack is appended
-		// to help debugging callers that may accidentally pass incorrect types.
-		return nil, "", errors.Errorf("identifier not recognised, expected []byte or driver.Identity, got [%T], [%s]", v, string(debug.Stack()))
+	if label, ok := v.(string); ok {
+		return r.mapStringToID(ctx, label)
 	}
+	// driver.Identity, a plain []byte, or any other named []byte type
+	if id, ok := driver.AsIdentity(v); ok {
+		return r.mapIdentityToID(ctx, id)
+	}
+
+	// For unsupported types return a descriptive error. The stack is appended
+	// to help debugging callers that may accidentally pass incorrect types.
+	return nil, "", errors.Errorf("identifier not recognised, expected []byte or driver.Identity, got [%T], [%s]", v, string(debug.Stack()))
 }
 
 // mapStringToID implements the resolution logic when the caller provides a string

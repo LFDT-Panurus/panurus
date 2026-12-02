@@ -9,6 +9,7 @@ package ttx_test
 import (
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
@@ -36,7 +37,7 @@ func TestRespondExchangeRecipientIdentitiesRejectsUnauthenticatedInitiator(t *te
 	messages := make(chan *view.Message, 1)
 	messages <- &view.Message{Payload: mustEnvelopeBytes(t, ttx.TypeExchangeRecipientRequest, &ttx.ExchangeRecipientRequest{
 		Nonce:         []byte("nonce"),
-		RecipientData: &ttx.RecipientData{Identity: view.Identity("victim")},
+		RecipientData: &ttx.RecipientData{Identity: driver.Identity("victim")},
 	})}
 	session.ReceiveReturns(messages)
 	ctx := &depmock.Context{}

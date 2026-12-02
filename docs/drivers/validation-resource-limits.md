@@ -18,14 +18,14 @@ shaping the wire bytes, without needing any valid signature.
 
 ## Configuration mechanism
 
-Limits are held in a single struct, `driver.ResourceLimits` (`token/driver/limits.go`), injected
+Limits are held in a single struct, `token.ResourceLimits` (`../../token/token/limits.go`), injected
 into every validator at construction time — the validator itself never reads a package constant.
-`driver.DefaultResourceLimits()` returns the historical, always-safe values (see the tables below);
-`driver.ResourceLimits.WithDefaults()` overlays those defaults onto any zero-valued field, so a
+`token.DefaultResourceLimits()` returns the historical, always-safe values (see the tables below);
+`token.ResourceLimits.WithDefaults()` overlays those defaults onto any zero-valued field, so a
 partially-specified override never silently disables a limit by leaving it at zero.
 
-Two sources resolve a `driver.ResourceLimits` value at composition-root time, both implementing
-`driver.ResourceLimitsProvider`:
+Two sources resolve a `token.ResourceLimits` value at composition-root time, both implementing
+`token.ResourceLimitsProvider`:
 
 - **Config-backed** (`token/services/config.ResourceLimitsProvider`) — used by the FSC/DI runtime
   (`token/sdk/dig/providers.go`). Reads the process-wide key `token.validation.limits` via the
@@ -49,23 +49,23 @@ Two sources resolve a `driver.ResourceLimits` value at composition-root time, bo
   no configuration service wired. Reads `TOKEN_VALIDATION_MAX_*` environment variables (e.g.
   `TOKEN_VALIDATION_MAX_ACTIONS`), applying the same unset-field-defaults overlay.
 
-A `driver.StaticResourceLimits` provider (a trivial wrapper returning a fixed value) is used by
+A `token.StaticResourceLimits` provider (a trivial wrapper returning a fixed value) is used by
 tests, tools, and any caller that only needs the defaults (e.g.
 `cmd/token_validation_service`, the zkatdlog regression suite).
 
-The FSC/DI runtime (`token/sdk/dig/sdk.go`) registers exactly one `driver.ResourceLimitsProvider` in
+The FSC/DI runtime (`token/sdk/dig/sdk.go`) registers exactly one `token.ResourceLimitsProvider` in
 the dig container — the config-backed implementation above — and injects it into **both** validator
 construction paths, so they always enforce the same configured limits:
 
 - The per-TMS token manager service: each driver's `NewTokenDriver` constructor
   (`token/core/fabtoken/v1/driver/driver.go`, `token/core/zkatdlog/nogh/v1/driver/driver.go`) takes a
-  `driver.ResourceLimitsProvider` and resolves it inside `NewTokenService`, immediately before
+  `token.ResourceLimitsProvider` and resolves it inside `NewTokenService`, immediately before
   constructing that TMS's validator.
 - The standalone validator-driver service: `newValidatorDriverService`
-  (`token/sdk/dig/providers.go`) takes the same injected `driver.ResourceLimitsProvider` and resolves
+  (`token/sdk/dig/providers.go`) takes the same injected `token.ResourceLimitsProvider` and resolves
   it once when building `core.ValidatorDriverService`.
 
-The resolved `driver.ResourceLimits` flows: provider → (`Driver.NewTokenService` /
+The resolved `token.ResourceLimits` flows: provider → (`Driver.NewTokenService` /
 `core.NewValidatorDriverService(limits, ...)` → `driver.ValidatorDriver.NewValidator(pp, limits)`) →
 the per-driver `common.NewValidator(..., limits, ...)` → `ActionDeserializer.DeserializeActions`,
 which calls `action.SetLimits(limits)` on every deserialized action before `Deserialize` runs. Any
@@ -197,7 +197,7 @@ Both are needed. Depth alone does not bound fan-out (one level with thousands of
 single recursive step doing unbounded work), and fan-out alone does not bound depth. Real deployments
 nest 2–3 levels — a policy over a multisig over x509 — comfortably inside the default.
 
-The depth budget is carried in `context.Context` (`token/driver/identity_nesting.go`), which is
+The depth budget is carried in `context.Context` (`../../token/services/identity/driver/identity_nesting.go`), which is
 already the first parameter of every method in the recursion. `driver.EnterCompositeIdentity(ctx)`
 accounts for one level and returns the context to pass to the components; it returns an error
 wrapping `driver.ErrIdentityNestingTooDeep` past the limit. Exceeding `MaxIdentityComponents` returns
@@ -228,7 +228,7 @@ recursion into composite signers with them, and `EndorseView` bounds its expansi
 signers. Both apply the depth bound and the component-count bound: a composite signer with more
 than `MaxIdentityComponents` components fails with `driver.ErrTooManyIdentityComponents` before
 any request is sent or any signature is made. Both read the limits from the
-`driver.ResourceLimitsProvider` registered in the SDK (`dep.GetResourceLimitsProvider`). Each node
+`token.ResourceLimitsProvider` registered in the SDK (`dep.GetResourceLimitsProvider`). Each node
 reads its own `token.validation.limits`. To endorse every identity the validator accepts, configure
 every signing node with the validator's limits. A node without that provider uses the defaults, as
 the unseeded paths above do. A provider that fails to resolve its limits still fails signature

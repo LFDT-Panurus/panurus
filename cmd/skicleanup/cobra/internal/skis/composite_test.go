@@ -19,9 +19,11 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -96,18 +98,18 @@ func nestMultisig(t *testing.T, depth int) token.Identity {
 }
 
 func TestComposite_DepthLimit(t *testing.T) {
-	maxDepth := tdriver.DefaultResourceLimits().MaxIdentityDepth
+	maxDepth := utils.DefaultResourceLimits().MaxIdentityDepth
 
 	skis, err := extract(t, nestMultisig(t, maxDepth))
 	require.NoError(t, err, "the maximum depth is accepted")
 	assert.Contains(t, skis, skistest.SHA256Hex([]byte("deep")))
 
 	_, err = extract(t, nestMultisig(t, maxDepth+1))
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 func TestComposite_TooManyComponents(t *testing.T) {
-	maxComponents := tdriver.DefaultResourceLimits().MaxIdentityComponents
+	maxComponents := utils.DefaultResourceLimits().MaxIdentityComponents
 	ids := make([]token.Identity, maxComponents+1)
 	for k := range ids {
 		ids[k] = skistest.Leaf(t, "c"+strconv.Itoa(k))
@@ -117,7 +119,7 @@ func TestComposite_TooManyComponents(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = NewOwnedSKIExtractor(&fakeSignerStore{}).GetSKIsFromIdentity(context.Background(), raw, multisig.MultisigString)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 }
 
 func TestComposite_Malformed(t *testing.T) {

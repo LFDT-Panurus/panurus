@@ -8,6 +8,8 @@ package token
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -16,7 +18,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,7 +128,7 @@ func (m *mockTokenManagerServiceProvider) Update(opts driver.ServiceOptions) err
 }
 
 func (m *mockTokenManagerServiceProvider) ConfigurationFor(network, channel, namespace string) (driver.Configuration, error) {
-	return nil, errors.Errorf("not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 // mockVaultProvider mocks VaultProvider interface
@@ -152,7 +153,7 @@ func TestNewManagementServiceProvider(t *testing.T) {
 	certProvider := &mockCertificationClientProvider{}
 	selectorProvider := &mockSelectorManagerProvider{}
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -196,7 +197,7 @@ func TestManagementServiceProvider_Update(t *testing.T) {
 
 	tmsProvider.updateErr = nil
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -234,7 +235,7 @@ func TestManagementServiceProvider_GetManagementService_TMSNotFound(t *testing.T
 	certProvider := &mockCertificationClientProvider{}
 	selectorProvider := &mockSelectorManagerProvider{}
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -263,7 +264,7 @@ func TestManagementServiceProvider_Update_Error(t *testing.T) {
 	expectedErr := errors.New("update failed")
 	tmsProvider.updateErr = expectedErr
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -283,7 +284,7 @@ func TestManagementServiceProvider_Update_Error(t *testing.T) {
 // service of another TMS whose concatenated coordinates are equal (#2851).
 func TestManagementServiceProvider_KeysDoNotCollide(t *testing.T) {
 	tmsProvider := &mockTokenManagerServiceProvider{getTMSErr: errors.New("not cached")}
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		&mockNormalizer{},
 		&mockVaultProvider{},
@@ -313,12 +314,12 @@ func (h *hookTMSProvider) Update(opts driver.ServiceOptions) error {
 }
 
 func (h *hookTMSProvider) ConfigurationFor(network, channel, namespace string) (driver.Configuration, error) {
-	return nil, errors.Errorf("not implemented")
+	return nil, fmt.Errorf("not implemented")
 }
 
 // newHookProvider returns a ManagementServiceProvider over h whose management services can be built.
 func newHookProvider(h *hookTMSProvider) *ManagementServiceProvider {
-	return NewManagementServiceProvider(
+	return NewManagementServiceProvider(nil,
 		h,
 		&mockNormalizer{},
 		&mockVaultProvider{vault: &mock.Vault{}},

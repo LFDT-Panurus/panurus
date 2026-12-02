@@ -18,10 +18,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/wallet"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
@@ -429,7 +431,7 @@ func TestLongTermOwnerWallet(t *testing.T) {
 		assert.Contains(t, err.Error(), "does not belong to this wallet")
 
 		// Case 13: a policy at the component fan-out limit is accepted
-		limit := driver.DefaultResourceLimits().MaxIdentityComponents
+		limit := utils.DefaultResourceLimits().MaxIdentityComponents
 		members := make([]token2.Identity, limit)
 		infos := make([][]byte, limit)
 		members[0] = token2.Identity("ownerIdentity")
@@ -473,7 +475,7 @@ func TestLongTermOwnerWallet(t *testing.T) {
 		// Case 15: the fan-out bound follows the limits carried by the
 		// context, not just the defaults — the same two-component policy is
 		// rejected under a limit of 1 and accepted under a limit of 2
-		tightCtx := driver.WithIdentityNestingLimits(t.Context(), 0, 1)
+		tightCtx := driver2.WithIdentityNestingLimits(t.Context(), 0, 1)
 		err = w.RegisterRecipient(tightCtx, &driver.RecipientData{
 			Identity:  policyID,
 			AuditInfo: policyInfo,
@@ -481,7 +483,7 @@ func TestLongTermOwnerWallet(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "does not belong to this wallet")
 
-		exactCtx := driver.WithIdentityNestingLimits(t.Context(), 0, 2)
+		exactCtx := driver2.WithIdentityNestingLimits(t.Context(), 0, 2)
 		err = w.RegisterRecipient(exactCtx, &driver.RecipientData{
 			Identity:  policyID,
 			AuditInfo: policyInfo,

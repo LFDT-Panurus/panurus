@@ -63,7 +63,7 @@ func newReviewContext(t *testing.T) *reviewContext {
 	}
 	vault := &tokenmock.VaultProvider{}
 	vault.VaultReturns(&drivermock.Vault{}, nil)
-	r.management = token.NewManagementServiceProvider(c.provider, reviewNormalizer{}, vault, nil, nil)
+	r.management = token.NewManagementServiceProvider(nil, c.provider, reviewNormalizer{}, vault, nil, nil)
 	var err error
 	r.original, err = r.management.GetManagementService(token.WithTMSID(r.id), token.WithPublicParameter(r.running))
 	require.NoError(t, err)

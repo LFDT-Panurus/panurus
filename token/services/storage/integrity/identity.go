@@ -8,14 +8,16 @@ package integrity
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 )
 
 var (
 	// ErrEmptyIdentity is returned when an empty identity is about to be stored
 	// or looked up.
-	ErrEmptyIdentity = errors.New("empty identity")
+	ErrEmptyIdentity = driver.ErrEmptyIdentity
 	// ErrIdentityMismatch is returned when a record retrieved by identity hash
 	// turns out to belong to a different identity than the one requested.
 	ErrIdentityMismatch = errors.New("stored identity does not match requested identity")
@@ -61,7 +63,7 @@ func CheckIdentityMatch(requested []byte, stored []byte) error {
 		return ErrEmptyIdentity
 	}
 	if !bytes.Equal(requested, stored) {
-		return errors.Wrapf(ErrIdentityMismatch, "requested identity of %d bytes, stored identity of %d bytes", len(requested), len(stored))
+		return fmt.Errorf("requested identity of %d bytes, stored identity of %d bytes: %w", len(requested), len(stored), ErrIdentityMismatch)
 	}
 
 	return nil

@@ -62,7 +62,7 @@ func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 	// account for this level of nesting before recursing into the sender and recipient: the
 	// embedded Deserializer is the parent multiplex, so either may be an htlc script in turn and
 	// this is the step an attacker-crafted identity drives, ahead of any signature check
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := idriver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot deserialize htlc script identity")
 	}
@@ -72,14 +72,14 @@ func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 		return nil, errors.Errorf("failed to unmarshal TypedIdentity as an htlc script")
 	}
 	v := &htlc.Verifier{}
-	v.Sender, err = t.deserializer.DeserializeVerifier(ctx, script.Sender)
+	v.Sender, err = t.deserializer.DeserializeVerifier(ctx, driver.Identity(script.Sender))
 	if err != nil {
 		// wrap rather than replace: the sender may itself be a composite identity, and the reason
 		// its deserialization failed - an over-nested identity in particular - has to stay testable
 		// with errors.Is by the caller
 		return nil, errors.Wrap(err, "failed to unmarshal the identity of the sender in the htlc script")
 	}
-	v.Recipient, err = t.deserializer.DeserializeVerifier(ctx, script.Recipient)
+	v.Recipient, err = t.deserializer.DeserializeVerifier(ctx, driver.Identity(script.Recipient))
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to unmarshal the identity of the recipient in the htlc script")
 	}
@@ -105,7 +105,7 @@ func (t *TypedIdentityDeserializer) Recipients(id driver.Identity, typ identity.
 		return nil, errors.Wrapf(err, "failed to unmarshal htlc script")
 	}
 
-	return []driver.Identity{script.Recipient}, nil
+	return []driver.Identity{driver.Identity(script.Recipient)}, nil
 }
 
 // GetAuditInfo returns the audit information for an HTLC typed-identity.
@@ -118,7 +118,7 @@ func (t *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 	}
 	// account for this level of nesting before recursing into the components; p may resolve the
 	// sender's or recipient's audit info by re-entering this deserializer for a nested script
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := idriver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot get audit info for htlc script identity")
 	}
@@ -128,11 +128,11 @@ func (t *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 	}
 
 	auditInfo := &ScriptInfo{}
-	auditInfo.Sender, err = p.GetAuditInfo(ctx, script.Sender)
+	auditInfo.Sender, err = p.GetAuditInfo(ctx, driver.Identity(script.Sender))
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting audit info for htlc script [%s]", id.String())
 	}
-	auditInfo.Recipient, err = p.GetAuditInfo(ctx, script.Recipient)
+	auditInfo.Recipient, err = p.GetAuditInfo(ctx, driver.Identity(script.Recipient))
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting audit info for script [%s]", id.String())
 	}
@@ -188,7 +188,7 @@ func (a *AuditDeserializer) DeserializeAuditInfo(ctx context.Context, identity d
 	if len(si.Recipient) == 0 {
 		return nil, errors.Errorf("no recipient defined")
 	}
-	ai, err := a.AuditInfoDeserializer.DeserializeAuditInfo(ctx, script.Recipient, si.Recipient)
+	ai, err := a.AuditInfoDeserializer.DeserializeAuditInfo(ctx, driver.Identity(script.Recipient), si.Recipient)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshalling audit info [%s]", utils.Hashable(raw))
 	}
@@ -213,7 +213,7 @@ type AuditInfoMatcher struct {
 // nested script identity that lands back here. That recursion is independent of the one in
 // DeserializeVerifier, so it accounts for its own depth against ctx.
 func (a *AuditInfoMatcher) Match(ctx context.Context, id []byte) error {
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := idriver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return errors.Wrap(err, "cannot match htlc script identity")
 	}
@@ -246,5 +246,5 @@ func GetScriptSenderAndRecipient(id []byte) (sender, recipient driver.Identity, 
 		return nil, nil, errors.Wrapf(err, "failed to unmarshal htlc script")
 	}
 
-	return script.Sender, script.Recipient, nil
+	return driver.Identity(script.Sender), driver.Identity(script.Recipient), nil
 }

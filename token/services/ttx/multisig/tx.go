@@ -32,7 +32,7 @@ func (t *Transaction) Lock(ctx context.Context, senderWallet *token2.OwnerWallet
 		senderWallet,
 		tokenType,
 		[]uint64{amount},
-		[]token2.Identity{recipient},
+		ttx.ToViewIdentities([]token2.Identity{recipient}),
 		opts...,
 	)
 }
@@ -50,7 +50,7 @@ func (t *Transaction) Spend(ctx context.Context, senderWallet *token2.OwnerWalle
 		senderWallet,
 		at.Type,
 		[]uint64{q.ToBigInt().Uint64()},
-		[]token2.Identity{recipient},
+		ttx.ToViewIdentities([]token2.Identity{recipient}),
 		append(opts, token2.WithTokenIDs(&at.Id))...,
 	)
 }

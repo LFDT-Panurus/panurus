@@ -32,7 +32,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -363,8 +365,8 @@ func TestSecurityHTLC_ClockSkewBoundary(t *testing.T) {
 	buildLockID := func(t *testing.T, deadline time.Time) []byte {
 		t.Helper()
 		script := &htlc.Script{
-			Sender:    validSenderID,
-			Recipient: validRecipientID,
+			Sender:    view.Identity(validSenderID),
+			Recipient: view.Identity(validRecipientID),
 			Deadline:  deadline,
 			HashInfo: htlc.HashInfo{
 				Hash:         []byte("hash"),
@@ -583,7 +585,7 @@ func TestSecurityFR_Version0Rejected(t *testing.T) {
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
-	v := validator.New(logging.MustGetLogger(), pp, nil, driver.DefaultResourceLimits(), nil, nil, nil)
+	v := validator.New(logging.MustGetLogger(), pp, nil, utils.DefaultResourceLimits(), nil, nil, nil)
 
 	// Build a minimal TokenRequest with Version explicitly set to 0.
 	tr := &driver.TokenRequest{

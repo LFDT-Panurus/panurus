@@ -10,7 +10,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -51,13 +51,13 @@ func NewEnvResourceLimitsProvider() *EnvResourceLimitsProvider {
 }
 
 // ResourceLimits implements driver.ResourceLimitsProvider.
-func (p *EnvResourceLimitsProvider) ResourceLimits() (driver.ResourceLimits, error) {
+func (p *EnvResourceLimitsProvider) ResourceLimits() (utils.ResourceLimits, error) {
 	getenv := p.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
 	}
 
-	var l driver.ResourceLimits
+	var l utils.ResourceLimits
 	fields := []struct {
 		env string
 		dst *int
@@ -83,7 +83,7 @@ func (p *EnvResourceLimitsProvider) ResourceLimits() (driver.ResourceLimits, err
 		}
 		v, err := strconv.Atoi(raw)
 		if err != nil {
-			return driver.ResourceLimits{}, errors.Wrapf(err, "invalid value [%s] for environment variable [%s]", raw, f.env)
+			return utils.ResourceLimits{}, errors.Wrapf(err, "invalid value [%s] for environment variable [%s]", raw, f.env)
 		}
 		*f.dst = v
 	}

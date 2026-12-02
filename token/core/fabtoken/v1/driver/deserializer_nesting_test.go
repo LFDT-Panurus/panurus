@@ -13,11 +13,12 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
-	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	tdriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	htlc2 "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,7 +53,7 @@ func wrapPolicy(t *testing.T, ids ...token.Identity) token.Identity {
 
 func wrapHTLC(t *testing.T, sender, recipient token.Identity) token.Identity {
 	t.Helper()
-	inner, err := json.Marshal(&htlc2.Script{Sender: sender, Recipient: recipient})
+	inner, err := json.Marshal(&htlc2.Script{Sender: view.Identity(sender), Recipient: view.Identity(recipient)})
 	require.NoError(t, err)
 	envelope, err := (&identity.TypedIdentity{Type: htlc2.ScriptType, Identity: inner}).Bytes()
 	require.NoError(t, err)

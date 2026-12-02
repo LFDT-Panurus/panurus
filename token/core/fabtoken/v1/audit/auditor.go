@@ -16,6 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"go.opentelemetry.io/otel/trace"
@@ -34,7 +35,7 @@ type AuditContext = common.AuditContext[*setup.PublicParams, *actions.IssueActio
 type ActionDeserializer struct {
 	// Limits are the configured resource limits stamped onto each action before
 	// deserialization, so the audit path enforces the same policy as the validator.
-	Limits driver.ResourceLimits
+	Limits utils.ResourceLimits
 }
 
 // DeserializeActions deserializes issue and transfer actions from a token request.
@@ -72,7 +73,7 @@ type Auditor = common.Auditor[*setup.PublicParams, *actions.IssueAction, *action
 // limits are the configured resource limits; they are threaded into the
 // ActionDeserializer and applied to each action before deserialization so the
 // audit path enforces the same policy as the validator (see validator.go).
-func NewAuditor(logger logging.Logger, tracer trace.Tracer, deserializer driver.Deserializer, pp *setup.PublicParams, limits driver.ResourceLimits) *Auditor {
+func NewAuditor(logger logging.Logger, tracer trace.Tracer, deserializer driver.Deserializer, pp *setup.PublicParams, limits utils.ResourceLimits) *Auditor {
 	issueValidators := []ValidateIssueAuditFunc{
 		IssueAuditValidate(),
 	}

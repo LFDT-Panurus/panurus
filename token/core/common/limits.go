@@ -10,12 +10,13 @@ import (
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // Resource limits enforced by the common validator on raw, untrusted token requests.
 //
-// The limits enforced by a given Validator are configurable (see driver.ResourceLimits); every
+// The limits enforced by a given Validator are configurable (see token.ResourceLimits); every
 // peer validating the same request must be configured with the same limits, or otherwise-
 // identical requests could be accepted by one peer and rejected by another, breaking endorsement
 // determinism. Deployments that override the defaults are responsible for keeping every
@@ -45,7 +46,7 @@ var (
 // context that was never seeded still gets the defaults, so a missed entry point weakens the bound
 // to the default rather than removing it (see driver.EnterCompositeIdentity).
 func (v *Validator[P, T, TA, IA, DS]) withIdentityNestingLimits(ctx context.Context) context.Context {
-	return driver.WithIdentityNestingLimits(ctx, v.Limits.MaxIdentityDepth, v.Limits.MaxIdentityComponents)
+	return driver2.WithIdentityNestingLimits(ctx, v.Limits.MaxIdentityDepth, v.Limits.MaxIdentityComponents)
 }
 
 // CheckRawRequestSize rejects raw token request bytes that exceed v.Limits.MaxRequestBytes.

@@ -97,7 +97,7 @@ func (t *TransferView) Call(context view.Context) (txID any, err error) {
 		eID, err := wm.GetEnrollmentID(context.Context(), recipient)
 		assert.NoError(err, "failed to get enrollment id for recipient [%s]", recipient)
 		assert.True(strings.HasPrefix(eID, t.RecipientEID), "recipient EID [%s] does not match the expected one [%s]", eID, t.RecipientEID)
-		additionalRecipients = append(additionalRecipients, actionRecipient)
+		additionalRecipients = append(additionalRecipients, view.Identity(actionRecipient))
 	}
 
 	// match recipient EID
@@ -146,7 +146,7 @@ func (t *TransferView) Call(context view.Context) (txID any, err error) {
 		senderWallet,
 		t.Type,
 		[]uint64{t.Amount},
-		[]view.Identity{recipient},
+		[]view.Identity{view.Identity(recipient)},
 		token2.WithTokenIDs(t.TokenIDs...),
 		token2.WithRestRecipientIdentity(t.SenderChangeRecipientData),
 	)
@@ -284,7 +284,7 @@ func (t *TransferWithSelectorView) Call(context view.Context) (any, error) {
 		ttx.GetWallet(context, t.Wallet),
 		t.Type,
 		[]uint64{t.Amount},
-		[]view.Identity{recipient},
+		[]view.Identity{view.Identity(recipient)},
 		token2.WithTokenIDs(t.TokenIDs...),
 	)
 	assert.NoError(err, "failed adding new tokens")
@@ -450,7 +450,7 @@ func (t *PrepareTransferView) Call(context view.Context) (any, error) {
 		senderWallet,
 		t.Type,
 		[]uint64{t.Amount},
-		[]view.Identity{recipient},
+		[]view.Identity{view.Identity(recipient)},
 		token2.WithTokenIDs(t.TokenIDs...),
 	)
 	assert.NoError(err, "failed adding new tokens")
@@ -646,7 +646,7 @@ func (t *MaliciousTransferView) Call(context view.Context) (txID any, err error)
 		senderWallet,
 		t.Type,
 		[]uint64{t.Amount},
-		[]view.Identity{recipient},
+		[]view.Identity{view.Identity(recipient)},
 		token2.WithTokenIDs(t.TokenIDs...),
 		token2.WithRestRecipientIdentity(t.SenderChangeRecipientData),
 	)
@@ -693,7 +693,7 @@ func (t *MaliciousTransferView) Call(context view.Context) (txID any, err error)
 		senderWallet,
 		t.Type,
 		[]uint64{t.Amount},
-		[]view.Identity{self},
+		[]view.Identity{view.Identity(self)},
 	)
 	assert.NoError(err, "failed adding transfer action [%d:%s]", t.Amount, t.Recipient)
 

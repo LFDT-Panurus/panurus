@@ -9,7 +9,7 @@ package driver
 import (
 	"context"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"errors"
 )
 
 // ErrUnresolvableIdentity marks an identity the identity layer cannot decode —

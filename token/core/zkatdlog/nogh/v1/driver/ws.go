@@ -24,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/observability"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type BaseWalletServiceFactory struct {
@@ -38,8 +37,8 @@ func (d *BaseWalletServiceFactory) NewWalletService(
 	storageProvider identity.StorageProvider,
 	qe driver.QueryEngine,
 	logger logging.Logger,
-	fscIdentity view.Identity,
-	networkDefaultIdentity view.Identity,
+	fscIdentity driver.Identity,
+	networkDefaultIdentity driver.Identity,
 	publicParams driver.PublicParameters,
 	ignoreRemote bool,
 	metricsProvider metrics.Provider,

@@ -12,14 +12,11 @@ package token
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
-
-var logger = logging.MustGetLogger()
 
 // TMSID models a TMS identifier
 type TMSID = driver.TMSID
@@ -38,7 +35,7 @@ type ServiceProvider interface {
 type ManagementService struct {
 	id     TMSID
 	tms    driver.TokenManagerService
-	logger logging.Logger
+	logger Logger
 
 	vaultProvider               VaultProvider
 	certificationClientProvider CertificationClientProvider
@@ -60,11 +57,16 @@ type ManagementService struct {
 func NewManagementService(
 	id TMSID,
 	tms driver.TokenManagerService,
-	logger logging.Logger,
+	logger Logger,
 	vaultProvider VaultProvider,
 	certificationClientProvider CertificationClientProvider,
 	selectorManagerProvider SelectorManagerProvider,
 ) (*ManagementService, error) {
+	if logger == nil {
+		// callers that do not care about this TMS's logs pass nil; substituting a
+		// discarding logger here keeps every logging call site below nil-safe.
+		logger = noopLogger{}
+	}
 	ms := &ManagementService{
 		id:                          id,
 		tms:                         tms,
@@ -98,7 +100,7 @@ func GetManagementService(sp ServiceProvider, opts ...ServiceOption) (*Managemen
 
 // String returns a human-readable identifier for this TMS (format: "TMS[network:channel:namespace]").
 func (t *ManagementService) String() string {
-	return fmt.Sprintf("TMS[%s:%s:%s]", t.Network(), t.Channel(), t.Network())
+	return fmt.Sprintf("TMS[%s:%s:%s]", t.Network(), t.Channel(), t.Namespace())
 }
 
 // Network returns the blockchain network identifier for this TMS.
@@ -170,7 +172,7 @@ func (t *ManagementService) CertificationManager() *CertificationManager {
 func (t *ManagementService) CertificationClient(ctx context.Context) (*CertificationClient, error) {
 	certificationClient, err := t.certificationClientProvider.New(ctx, nil)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to create certification client")
+		return nil, fmt.Errorf("failed to create certification client: %w", err)
 	}
 
 	return &CertificationClient{cc: certificationClient}, nil
@@ -224,7 +226,7 @@ func (t *ManagementService) TokensService() *TokensService {
 func (t *ManagementService) init() error {
 	v, err := t.vaultProvider.Vault(t.id.Network, t.id.Channel, t.id.Namespace)
 	if err != nil {
-		return errors.WithMessagef(err, "failed to get vault for [%s]", t.id)
+		return fmt.Errorf("failed to get vault for [%s]: %w", t.id, err)
 	}
 	// Initialize certification storage only if the driver supports it
 	var certStorage *CertificationStorage
@@ -239,7 +241,7 @@ func (t *ManagementService) init() error {
 	t.walletManager = &WalletManager{managementService: t, walletService: t.tms.WalletService()}
 	validator, err := t.tms.Validator()
 	if err != nil {
-		return errors.WithMessagef(err, "failed to get validator")
+		return fmt.Errorf("failed to get validator: %w", err)
 	}
 	t.validator = &Validator{backend: validator}
 	t.auth = &Authorization{Authorization: t.tms.Authorization()}

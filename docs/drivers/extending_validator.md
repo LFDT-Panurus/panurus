@@ -20,7 +20,7 @@ The `ValidatorDriverService` (found in `token/core/service.go`) maintains a map 
 ```go
 type ValidatorDriverService struct {
 	*factoryDirectory[driver.ValidatorDriver]
-	limits driver.ResourceLimits
+	limits token.ResourceLimits
 }
 
 func (s *ValidatorDriverService) NewValidator(pp driver.PublicParameters) (driver.Validator, error) {
@@ -31,7 +31,7 @@ func (s *ValidatorDriverService) NewValidator(pp driver.PublicParameters) (drive
 }
 ```
 
-`s.limits` is a `driver.ResourceLimits` value (see
+`s.limits` is a `token.ResourceLimits` value (see
 [Validator Resource Limits](validation-resource-limits.md)) resolved once at composition-root time
 and applied to every validator the service creates. Every `driver.ValidatorDriver.NewValidator`
 implementation — including any custom one you register — must accept and forward it; a wrapper
@@ -57,6 +57,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	tokentypes "github.com/LFDT-Panurus/panurus/token/token"
 )
 
 func MyCustomTransferValidation(ctx validator.Context, tr *transfer.Action) error {
@@ -102,7 +103,7 @@ type MyValidatorDriver struct {
 	driver.ValidatorDriver // Wrap the existing driver
 }
 
-func (d *MyValidatorDriver) NewValidator(pp driver.PublicParameters, limits driver.ResourceLimits) (driver.Validator, error) {
+func (d *MyValidatorDriver) NewValidator(pp driver.PublicParameters, limits tokentypes.ResourceLimits) (driver.Validator, error) {
 	// We can't easily use the wrapped driver's NewValidator if we want to 
     // inject functions into its internal pipeline, so we replicate its logic.
     

@@ -7,18 +7,55 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"math/big"
+	"reflect"
 	"strings"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-// Identity represents a generic identity
-type Identity = view.Identity
+// Identity wraps the byte representation of a lower level identity. It is declared
+// here, rather than aliased from an identity library, so that the token API carries
+// no identity dependency; its underlying type is []byte, so a value converts freely
+// to and from any other []byte-based identity type.
+type Identity []byte
+
+// Equal reports whether id and id2 have the same byte representation.
+func (id Identity) Equal(id2 Identity) bool { return bytes.Equal(id, id2) }
+
+// UniqueID returns a short, stable, printable identifier of this identity.
+func (id Identity) UniqueID() string {
+	if len(id) == 0 {
+		return "<empty>"
+	}
+	h := sha256.Sum256(id)
+
+	return base64.StdEncoding.EncodeToString(h[:])
+}
+
+// Hash returns the SHA256 of this identity, as a raw byte string.
+func (id Identity) Hash() string {
+	if len(id) == 0 {
+		return "<empty>"
+	}
+	h := sha256.Sum256(id)
+
+	return string(h[:])
+}
+
+// String returns a printable representation of this identity.
+func (id Identity) String() string { return id.UniqueID() }
+
+// Bytes returns the byte representation of this identity.
+func (id Identity) Bytes() []byte { return id }
+
+// IsNone reports whether this identity is empty.
+func (id Identity) IsNone() bool { return len(id) == 0 }
 
 // IdentityProvider provides services for managing identities, including signing, verification, and audit information.
 // It acts as a central registry for identities and their associated cryptographic materials.
@@ -288,13 +325,42 @@ func (c IdentityConfiguration) CompositeKey() string {
 // back instead: IdentityStoreService.GetConfigurationID, as LocalMembership.confIDFor does.
 // Only AddConfiguration mints one from this function, for a configuration being inserted.
 func (c IdentityConfiguration) UniqueID() string {
-	return utils.Hashable(c.CompositeKey()).String()
+	key := []byte(c.CompositeKey())
+	if len(key) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(key)
+
+	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
 // WalletLookupID defines the type of identifiers that can be used to retrieve a given wallet.
 // It can be a string, as the name of the wallet, or an identity contained in that wallet.
 // Ultimately, it is the token driver to decide which types are allowed.
 type WalletLookupID = any
+
+// AsIdentity returns the Identity a WalletLookupID carries, and whether it carries
+// one at all. It accepts an Identity, a plain []byte, and any other named []byte
+// type - such as a host framework's own identity type. WalletLookupID is an `any`,
+// so the compiler cannot make such a caller convert, and before Identity stopped
+// being an alias of the Fabric Smart Client's view.Identity those callers resolved
+// here for free; accepting them keeps that working. Anything else - a string label,
+// a pointer, a struct - reports false, which tells the caller to try its other
+// WalletLookupID forms (role.MapToIdentity treats a string as a wallet label) and to
+// reject the value if none match.
+func AsIdentity(id WalletLookupID) (Identity, bool) {
+	switch v := id.(type) {
+	case Identity:
+		return v, true
+	case []byte:
+		return v, true
+	}
+	if rv := reflect.ValueOf(id); rv.IsValid() && rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+		return rv.Bytes(), true
+	}
+
+	return nil, false
+}
 
 // IdentityType identifies the type of identity
 type IdentityType = int32

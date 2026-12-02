@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -32,7 +33,7 @@ type Context = common.Context[*v1.PublicParams, *token.Token, *transfer.Action, 
 // ActionDeserializer is a deserializer for actions
 type ActionDeserializer struct {
 	PublicParams *v1.PublicParams
-	Limits       driver.ResourceLimits
+	Limits       utils.ResourceLimits
 }
 
 // DeserializeActions deserializes the actions from the token request
@@ -73,7 +74,7 @@ func New(
 	logger logging.Logger,
 	pp *v1.PublicParams,
 	deserializer driver.Deserializer,
-	limits driver.ResourceLimits,
+	limits utils.ResourceLimits,
 	extraTransferValidators []ValidateTransferFunc,
 	extraIssuerValidators []ValidateIssueFunc,
 	extraAuditorValidators []ValidateAuditingFunc,

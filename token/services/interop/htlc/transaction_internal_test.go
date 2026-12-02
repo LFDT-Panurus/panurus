@@ -101,7 +101,7 @@ func TestRecipientAsScriptSamplesAConsistentImage(t *testing.T) {
 			require.NoError(t, script.HashInfo.Compare(image))
 
 			// and the hash info survives the round trip through the owner identity
-			typed, err := identity.UnmarshalTypedIdentity(raw)
+			typed, err := identity.UnmarshalTypedIdentity(identity.Identity(raw))
 			require.NoError(t, err)
 			require.Equal(t, ScriptType, typed.Type)
 			decoded := &Script{}

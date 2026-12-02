@@ -14,6 +14,7 @@ import (
 	dmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,7 +28,7 @@ func FuzzVerifyTokenRequestFromRawNoPanic(f *testing.F) {
 	f.Add([]byte("malformed"))
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		limits := driver.DefaultResourceLimits()
+		limits := utils.DefaultResourceLimits()
 		if len(raw) > limits.MaxRequestBytes {
 			t.Skip()
 		}
@@ -67,7 +68,7 @@ func FuzzStructuredTokenRequestSignatureEnvelope(f *testing.F) {
 	f.Add(uint32(0), []byte("signature"), true)
 
 	f.Fuzz(func(t *testing.T, actionID uint32, signature []byte, appendExtra bool) {
-		limits := driver.DefaultResourceLimits()
+		limits := utils.DefaultResourceLimits()
 		if len(signature) == 0 || len(signature) > limits.MaxSignatureBytes {
 			t.Skip()
 		}
@@ -108,7 +109,7 @@ func FuzzStructuredTokenRequestSignatureEnvelope(f *testing.F) {
 // VerifyTokenRequestFromRaw never panics, and that any request exceeding a configured limit is
 // rejected with the corresponding typed error rather than reaching signature verification.
 func FuzzRequestResourceLimits(f *testing.F) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	f.Add(1, 0, 8, 8)
 	f.Add(limits.MaxActions, 0, 8, 8)
 	f.Add(limits.MaxActions+1, 0, 8, 8)

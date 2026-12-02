@@ -8,15 +8,17 @@ package meta
 
 import (
 	"strings"
+
+	"github.com/LFDT-Panurus/panurus/token"
 )
 
 const (
 	// TransferMetadataPrefix is the prefix for the metadata of a transfer action
-	TransferMetadataPrefix = "TransferMetadataPrefix"
+	TransferMetadataPrefix = token.TransferMetadataPrefix
 	// IssueMetadataPrefix is the prefix for the metadata of an issue action
-	IssueMetadataPrefix = "IssueMetadataPrefix"
+	IssueMetadataPrefix = token.IssueMetadataPrefix
 	// PublicMetadataPrefix is the prefix for the metadata that will be published on the ledger without further validation
-	PublicMetadataPrefix = "pub."
+	PublicMetadataPrefix = token.PublicMetadataPrefix
 )
 
 // TransferActionMetadata extracts the transfer metadata from the passed attributes and

@@ -8,13 +8,12 @@ package token
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,10 +40,11 @@ func newTestRequestForInputEID(t *testing.T, inputTokens []*token.Token, ws *moc
 		tms.WalletServiceReturns(ws)
 	}
 
+	logger, _ := newTestLogger()
 	ms := &ManagementService{
-		logger:        logging.MustGetLogger(),
+		logger:        logger,
 		tms:           tms,
-		vault:         &Vault{v: vault, logger: logging.MustGetLogger()},
+		vault:         &Vault{v: vault, logger: logger},
 		walletManager: &WalletManager{walletService: ws},
 		publicParametersManager: &PublicParametersManager{
 			ppm: ppm,
@@ -87,7 +87,7 @@ func TestCheckSingleTransferMetadataEID(t *testing.T) {
 		req := newTestRequestForInputEID(t, nil, ws)
 
 		err := req.checkSingleTransferMetadataEID(ctx, senderMetadata(sender("alice"), sender("bob")))
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, ErrMultipleSenderEIDs)
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 	})
@@ -230,7 +230,7 @@ func TestRequest_TransferAndRedeem_RejectCompositeAndRegularDifferentEID(t *test
 	t.Run("Transfer rejects synthesized composite+regular EID mismatch without mutating request", func(t *testing.T) {
 		req := newCompositeMixReq()
 		_, err := req.Transfer(ctx, &OwnerWallet{}, "USD", []uint64{30}, []Identity{Identity("carol")}, WithTokenIDs(ids...))
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, ErrMultipleSenderEIDs)
 		assert.Empty(t, req.Actions.Actions)
 		assert.Empty(t, req.Metadata.Actions)
 	})
@@ -238,7 +238,7 @@ func TestRequest_TransferAndRedeem_RejectCompositeAndRegularDifferentEID(t *test
 	t.Run("Redeem rejects synthesized composite+regular EID mismatch without mutating request", func(t *testing.T) {
 		req := newCompositeMixReq()
 		_, err := req.Redeem(ctx, &OwnerWallet{}, "USD", 30, WithTokenIDs(ids...))
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, ErrMultipleSenderEIDs)
 		assert.Empty(t, req.Actions.Actions)
 		assert.Empty(t, req.Metadata.Actions)
 	})

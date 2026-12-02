@@ -14,6 +14,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -88,7 +90,7 @@ func nestedPolicy(t *testing.T, depth int, leaf []byte) token.Identity {
 // level of nesting that fans out widely is a single recursive step doing unbounded work.
 func TestDeserializeVerifier_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	des := &recursiveVerifierDES{}
 	d := NewTypedIdentityDeserializer(des, nil)
@@ -98,13 +100,13 @@ func TestDeserializeVerifier_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.DeserializeVerifier(ctx, Policy, raw)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 	assert.Zero(t, des.calls, "the fan-out bound must be enforced before any component is deserialized")
 }
 
 func TestDeserializeVerifier_AllowsFanOutAtTheLimit(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	des := &recursiveVerifierDES{}
 	d := NewTypedIdentityDeserializer(des, nil)
@@ -120,7 +122,7 @@ func TestDeserializeVerifier_AllowsFanOutAtTheLimit(t *testing.T) {
 
 func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	provider := &stubMatcherProvider{}
 	d := NewTypedIdentityDeserializer(nil, provider)
@@ -134,7 +136,7 @@ func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.GetAuditInfoMatcher(ctx, wrapPolicy(t, ids...), auditInfo)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 	assert.Zero(t, provider.calls, "the fan-out bound must be enforced before any component matcher is built")
 }
 
@@ -142,7 +144,7 @@ func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 // rather than walked.
 func TestDeserializeVerifier_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 3
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	des := &recursiveVerifierDES{}
 	d := NewTypedIdentityDeserializer(des, nil)
@@ -153,14 +155,14 @@ func TestDeserializeVerifier_RejectsExcessiveDepth(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.DeserializeVerifier(ctx, Policy, ti.Identity)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 // Nesting up to the limit must still work - a policy over a multisig over an x509 identity is a real
 // shape, so the bound has to reject only what exceeds it.
 func TestDeserializeVerifier_AllowsDepthAtTheLimit(t *testing.T) {
 	const maxDepth = 3
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	des := &recursiveVerifierDES{}
 	d := NewTypedIdentityDeserializer(des, nil)
@@ -178,7 +180,7 @@ func TestDeserializeVerifier_AllowsDepthAtTheLimit(t *testing.T) {
 // bound.
 func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 2
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	var m *InfoMatcher
 	m = &InfoMatcher{AuditInfoMatcher: []tdriver.Matcher{matcherFunc(func(ctx context.Context, raw []byte) error {
@@ -194,7 +196,7 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 	ti, err := identity.UnmarshalTypedIdentity(deep)
 	require.NoError(t, err)
 
-	require.ErrorIs(t, m.Match(ctx, ti.Identity), tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, m.Match(ctx, ti.Identity), driver.ErrIdentityNestingTooDeep)
 }
 
 type matcherFunc func(context.Context, []byte) error
@@ -207,18 +209,18 @@ func TestDeserializeVerifier_UnseededContextIsStillBounded(t *testing.T) {
 	d := NewTypedIdentityDeserializer(des, nil)
 	des.d = d
 
-	deep := nestedPolicy(t, tdriver.DefaultResourceLimits().MaxIdentityDepth+2, []byte("leaf"))
+	deep := nestedPolicy(t, utils.DefaultResourceLimits().MaxIdentityDepth+2, []byte("leaf"))
 	ti, err := identity.UnmarshalTypedIdentity(deep)
 	require.NoError(t, err)
 
 	_, err = d.DeserializeVerifier(context.Background(), Policy, ti.Identity)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 // WrapPolicyIdentity is the honest-caller path and holds to the default fan-out bound, so that an
 // identity built in-process cannot exceed what a validator will later accept.
 func TestWrapPolicyIdentity_RejectsExcessiveFanOut(t *testing.T) {
-	max := tdriver.DefaultResourceLimits().MaxIdentityComponents
+	max := utils.DefaultResourceLimits().MaxIdentityComponents
 
 	toIdentities := func(raw [][]byte) []token.Identity {
 		ids := make([]token.Identity, len(raw))
@@ -233,7 +235,7 @@ func TestWrapPolicyIdentity_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err, "a component count at the limit must be accepted")
 
 	_, err = WrapPolicyIdentity("$0", toIdentities(distinctIdentities(max+1))...)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 }
 
 // stubAuditInfoProvider is a driver.AuditInfoProvider that records its lookups and, optionally,
@@ -257,7 +259,7 @@ func (s *stubAuditInfoProvider) GetAuditInfo(ctx context.Context, id tdriver.Ide
 // without limit is unbounded work that the depth bound does not cover.
 func TestGetAuditInfo_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	p := &stubAuditInfoProvider{}
 	d := NewTypedIdentityDeserializer(nil, nil)
@@ -266,14 +268,14 @@ func TestGetAuditInfo_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.GetAuditInfo(ctx, token.Identity("owner"), Policy, raw, p)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 	assert.Equal(t, 1, p.calls,
 		"only the cache probe for the composite identity itself may run before the bound is enforced")
 }
 
 func TestGetAuditInfo_AllowsFanOutAtTheLimit(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	p := &stubAuditInfoProvider{}
 	d := NewTypedIdentityDeserializer(nil, nil)
@@ -290,7 +292,7 @@ func TestGetAuditInfo_AllowsFanOutAtTheLimit(t *testing.T) {
 // composite component by re-entering this deserializer, which is the recursion the bound covers.
 func TestGetAuditInfo_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 3
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	d := NewTypedIdentityDeserializer(nil, nil)
 	p := &stubAuditInfoProvider{}
@@ -315,7 +317,7 @@ func TestGetAuditInfo_RejectsExcessiveDepth(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.GetAuditInfo(ctx, deep, Policy, ti.Identity, p)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 // nestedPolicyAuditInfo returns a policy identity nested depth levels deep around a single x509 leaf
@@ -336,7 +338,7 @@ func nestedPolicyAuditInfo(t *testing.T, depth int, eid string) (token.Identity,
 // steps. It is reachable from an auditor inspecting an untrusted owner identity.
 func TestPolicyEnrollmentID_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	members := make([][]byte, maxComponents+1)
 	infos := make([][]byte, len(members))
@@ -346,26 +348,26 @@ func TestPolicyEnrollmentID_RejectsExcessiveFanOut(t *testing.T) {
 	policyID, wrapped := newPolicyIdentity(t, "$0", members, infos)
 
 	_, _, err := newEIDRHDeserializer().GetEIDAndRH(ctx, policyID, wrapped)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 }
 
 // The depth bound holds on the same path: a component's audit info is resolved through the parent
 // multiplex, which re-enters this deserializer for a nested policy component.
 func TestPolicyEnrollmentID_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 3
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	policyID, wrapped := nestedPolicyAuditInfo(t, maxDepth+2, "wallet-42")
 
 	_, _, err := newEIDRHDeserializer().GetEIDAndRH(ctx, policyID, wrapped)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 // A chain that nests exactly to the limit still resolves, so the bound cannot be satisfied by an
 // off-by-one that rejects legitimate identities.
 func TestPolicyEnrollmentID_AllowsDepthAtTheLimit(t *testing.T) {
 	const maxDepth = 3
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	policyID, wrapped := nestedPolicyAuditInfo(t, maxDepth, "wallet-42")
 

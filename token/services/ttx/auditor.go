@@ -291,7 +291,7 @@ func (a *AuditingViewInitiator) verifyAuditorSignature(context view.Context, sig
 	logger.DebugfContext(context.Context(), "Validate auditing")
 
 	if a.skipAuditorSignatureVerification {
-		return a.tx.Opts.Auditor, nil
+		return token.Identity(a.tx.Opts.Auditor), nil
 	}
 
 	// check the signature

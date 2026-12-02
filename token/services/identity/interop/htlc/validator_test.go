@@ -15,12 +15,13 @@ import (
 	ihtlc "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
 
 func mkScriptRaw(t *testing.T, sender, recipient []byte, deadline time.Time, hash []byte) (*htlc.Script, []byte) {
 	t.Helper()
-	s := &htlc.Script{Sender: sender, Recipient: recipient, Deadline: deadline, HashInfo: htlc.HashInfo{Hash: hash}}
+	s := &htlc.Script{Sender: sender, Recipient: view.Identity(recipient), Deadline: deadline, HashInfo: htlc.HashInfo{Hash: hash}}
 	r, err := json.Marshal(s)
 	require.NoError(t, err)
 
@@ -38,15 +39,15 @@ func TestVerifyOwner_ClaimAndReclaim(t *testing.T) {
 	script, op, err := ihtlc.VerifyOwner(b, []byte("r"), time.Now())
 	require.NoError(t, err)
 	require.Equal(t, ihtlc.Claim, op)
-	require.Equal(t, identity.Identity("s"), script.Sender)
-	require.Equal(t, identity.Identity("r"), script.Recipient)
+	require.Equal(t, identity.Identity("s"), identity.Identity(script.Sender))
+	require.Equal(t, identity.Identity("r"), identity.Identity(script.Recipient))
 
 	// reclaim scenario
 	script, op, err = ihtlc.VerifyOwner(b, []byte("s"), time.Now().Add(time.Hour*2))
 	require.NoError(t, err)
 	require.Equal(t, ihtlc.Reclaim, op)
-	require.Equal(t, identity.Identity("s"), script.Sender)
-	require.Equal(t, identity.Identity("r"), script.Recipient)
+	require.Equal(t, identity.Identity("s"), identity.Identity(script.Sender))
+	require.Equal(t, identity.Identity("r"), identity.Identity(script.Recipient))
 	// wrong owner should fail
 	_, _, err = ihtlc.VerifyOwner(b, []byte("x"), time.Now())
 	require.Error(t, err)
@@ -62,7 +63,7 @@ func TestVerifyOwner_EqualsDeadline_Reclaim(t *testing.T) {
 	script, op, err := ihtlc.VerifyOwner(b, []byte("s"), deadline)
 	require.NoError(t, err)
 	require.Equal(t, ihtlc.Reclaim, op)
-	require.Equal(t, identity.Identity("s"), script.Sender)
+	require.Equal(t, identity.Identity("s"), identity.Identity(script.Sender))
 }
 
 func TestVerifyOwner_Errors(t *testing.T) {

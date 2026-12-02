@@ -8,11 +8,11 @@ SPDX-License-Identifier: Apache-2.0
 package token
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

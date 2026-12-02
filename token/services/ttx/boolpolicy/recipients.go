@@ -15,5 +15,5 @@ import (
 // RequestRecipientIdentity requests a policy identity from the given parties.
 // The policy expression (e.g. "$0 OR $1") governs how component signatures are evaluated.
 func RequestRecipientIdentity(context view.Context, policy string, parties []token.Identity, opts ...token.ServiceOption) (token.Identity, error) {
-	return ttx.RequestPolicyIdentity(context, policy, parties, opts...)
+	return ttx.RequestPolicyIdentity(context, policy, ttx.ToViewIdentities(parties), opts...)
 }

@@ -28,7 +28,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -660,7 +659,7 @@ func TestLoad_WithTargets(t *testing.T) {
 		{ID: "alice", Path: "/tmp/alice"},
 	}
 	// target identity matches the one returned by KeyManager
-	targets := []view.Identity{[]byte("id1")}
+	targets := []token.Identity{[]byte("id1")}
 
 	err := lm.Load(ctx, identities, targets)
 	require.NoError(t, err)
@@ -1151,7 +1150,7 @@ func TestLoad_SameNamePriorityOrderFirstRegisteredWinsTies(t *testing.T) {
 		return newTestKeyManager("e"+cfg.URL, id), nil
 	})
 
-	newLM := func(t *testing.T, targets []view.Identity) *membership.LocalMembership {
+	newLM := func(t *testing.T, targets []token.Identity) *membership.LocalMembership {
 		t.Helper()
 		lm, _ := newStoredOnlyMembership(configs, kmp)
 		require.NoError(t, lm.Load(ctx, nil, targets))
@@ -1169,7 +1168,7 @@ func TestLoad_SameNamePriorityOrderFirstRegisteredWinsTies(t *testing.T) {
 		// targets match the typed identity
 		target, err := identity.WrapWithType(identity.Type(99), []byte("target"))
 		require.NoError(t, err)
-		info, err := newLM(t, []view.Identity{target}).GetIdentityInfo(ctx, "shared", nil)
+		info, err := newLM(t, []token.Identity{target}).GetIdentityInfo(ctx, "shared", nil)
 		require.NoError(t, err)
 		assert.Equal(t, "e/tmp/b-target", info.EnrollmentID())
 	})

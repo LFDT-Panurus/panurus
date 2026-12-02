@@ -39,7 +39,7 @@ func TestKeyManager_IdentityPersistsDistinctNymKeys(t *testing.T) {
 		desc, err := km.Identity(t.Context(), nil)
 		require.NoError(t, err)
 		ids[string(desc.Identity)] = true
-		ski, err := crypto.SKIFromIdentity(desc.Identity)
+		ski, err := crypto.SKIFromIdentity([]byte(desc.Identity))
 		require.NoError(t, err)
 		skis = append(skis, ski)
 	}

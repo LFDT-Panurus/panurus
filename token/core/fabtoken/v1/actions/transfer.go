@@ -10,6 +10,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driverv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/protos"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/slices"
 	"github.com/LFDT-Panurus/panurus/token/token"
@@ -77,18 +78,18 @@ type TransferAction struct {
 	// Issuer contains the identity of the issuer to sign the transfer action
 	Issuer driver.Identity
 
-	limits *driver.ResourceLimits
+	limits *utils.ResourceLimits
 }
 
 // SetLimits configures the resource limits enforced by Validate and Deserialize.
-func (t *TransferAction) SetLimits(limits driver.ResourceLimits) {
+func (t *TransferAction) SetLimits(limits utils.ResourceLimits) {
 	t.limits = &limits
 }
 
 // effectiveLimits returns the configured limits, or the defaults if none were set.
-func (t *TransferAction) effectiveLimits() driver.ResourceLimits {
+func (t *TransferAction) effectiveLimits() utils.ResourceLimits {
 	if t.limits == nil {
-		return driver.DefaultResourceLimits()
+		return utils.DefaultResourceLimits()
 	}
 
 	return *t.limits

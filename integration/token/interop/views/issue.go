@@ -64,7 +64,7 @@ func (p *IssueCashView) Call(context view.Context) (any, error) {
 	err = tx.Issue(
 		context.Context(),
 		wallet,
-		recipient,
+		view.Identity(recipient),
 		p.TokenType,
 		p.Quantity,
 	)

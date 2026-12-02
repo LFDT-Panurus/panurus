@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -215,7 +216,7 @@ func TestValidatorDriverService_NewDefaultValidator(t *testing.T) {
 
 	driverMock := &mock.ValidatorDriver{}
 	service := core.NewValidatorDriverService(
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		core.NamedFactory[driver.ValidatorDriver]{
 			Name:   identifier,
 			Driver: driverMock,
@@ -253,7 +254,7 @@ func TestValidatorDriverService_ForwardsConfiguredLimits(t *testing.T) {
 	version := driver.TokenDriverVersion(1)
 	identifier := core.DriverIdentifier(name, version)
 
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxActions = 2
 
 	driverMock := &mock.ValidatorDriver{}

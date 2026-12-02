@@ -277,14 +277,14 @@ func (t *Transaction) Bytes(ctx context.Context, eIDs ...string) ([]byte, error)
 
 // Issue appends a new Issue action to the TokenRequest of this transaction
 func (t *Transaction) Issue(ctx context.Context, wallet *token.IssuerWallet, receiver view.Identity, typ token2.Type, q uint64, opts ...token.IssueOption) error {
-	_, err := t.TokenRequest.Issue(ctx, wallet, receiver, typ, q, opts...)
+	_, err := t.TokenRequest.Issue(ctx, wallet, token.Identity(receiver), typ, q, opts...)
 
 	return err
 }
 
 // Transfer appends a new Transfer action to the TokenRequest of this transaction
 func (t *Transaction) Transfer(ctx context.Context, wallet *token.OwnerWallet, typ token2.Type, values []uint64, owners []view.Identity, opts ...token.TransferOption) error {
-	_, err := t.TokenRequest.Transfer(ctx, wallet, typ, values, owners, opts...)
+	_, err := t.TokenRequest.Transfer(ctx, wallet, typ, values, ToTokenIdentities(owners), opts...)
 
 	return err
 }
@@ -310,7 +310,7 @@ func (t *Transaction) Redeem(ctx context.Context, wallet *token.OwnerWallet, typ
 		return errors.Wrap(err, "failed to get issuer identity")
 	}
 	if !issuerNetworkIdentity.IsNone() {
-		if err := t.EndpointResolver.Bind(ctx, issuerNetworkIdentity, action.GetIssuer()); err != nil {
+		if err := t.EndpointResolver.Bind(ctx, issuerNetworkIdentity, view.Identity(action.GetIssuer())); err != nil {
 			return errors.Wrapf(err, "failed to bind issuer identity [%s]", action.GetIssuer())
 		}
 	}

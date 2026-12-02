@@ -118,7 +118,7 @@ func (a *Service) GetTokenRequest(ctx context.Context, txID string) ([]byte, err
 // record no later check could act on (empty transaction id, endorser or
 // signature). See docs/security/store_integrity_verification.md.
 func (a *Service) AppendTransactionEndorseAck(ctx context.Context, txID string, id view.Identity, sigma []byte) error {
-	return a.ttxStoreService.AddTransactionEndorsementAck(ctx, txID, id, sigma)
+	return a.ttxStoreService.AddTransactionEndorsementAck(ctx, txID, token.Identity(id), sigma)
 }
 
 // GetTransactionEndorsementAcks returns the endorsement acknowledgement

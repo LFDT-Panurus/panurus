@@ -61,7 +61,7 @@ func TestExchangeRecipientRequest_BytesRoundTrip(t *testing.T) {
 		TMSID:    token.TMSID{Network: "net1", Channel: "ch1", Namespace: "ns1"},
 		WalletID: []byte("my-wallet"),
 		RecipientData: &RecipientData{
-			Identity:               view.Identity("alice"),
+			Identity:               token.Identity("alice"),
 			AuditInfo:              []byte("audit-info"),
 			TokenMetadata:          []byte("token-meta"),
 			TokenMetadataAuditInfo: []byte("meta-audit"),
@@ -99,7 +99,7 @@ func TestRecipientRequest_BytesRoundTrip(t *testing.T) {
 		TMSID:    token.TMSID{Network: "net2", Channel: "ch2", Namespace: "ns2"},
 		WalletID: []byte("wallet-id"),
 		RecipientData: &RecipientData{
-			Identity:  view.Identity("bob"),
+			Identity:  token.Identity("bob"),
 			AuditInfo: []byte("bob-audit"),
 		},
 		MultiSig: true,
@@ -145,7 +145,7 @@ func TestGetRecipientData(t *testing.T) {
 
 	t.Run("key present returns recipient data", func(t *testing.T) {
 		rd := &RecipientData{
-			Identity:  view.Identity("alice"),
+			Identity:  token.Identity("alice"),
 			AuditInfo: []byte("audit"),
 		}
 		opts := &token.ServiceOptions{
@@ -269,7 +269,7 @@ func TestRespondRequestRecipientIdentityView_WalletSelector(t *testing.T) {
 }
 
 func TestVerifyRecipientAttestation_EmptySignature(t *testing.T) {
-	rd := &RecipientData{Identity: view.Identity("alice")}
+	rd := &RecipientData{Identity: token.Identity("alice")}
 
 	err := verifyRecipientAttestation(t.Context(), nil, []byte("message"), rd, nil, true)
 	require.NoError(t, err)
@@ -282,7 +282,7 @@ func TestVerifyRecipientAttestation_EmptySignature(t *testing.T) {
 func TestRecipientResponse_JSONRoundTrip_FreshPath(t *testing.T) {
 	original := &RecipientResponse{
 		RecipientData: &RecipientData{
-			Identity:               view.Identity("alice"),
+			Identity:               token.Identity("alice"),
 			AuditInfo:              []byte("audit"),
 			TokenMetadata:          []byte("meta"),
 			TokenMetadataAuditInfo: []byte("meta-audit"),
@@ -316,7 +316,7 @@ func TestRecipientResponse_JSONRoundTrip_EchoPath(t *testing.T) {
 func TestExchangeRecipientResponse_JSONRoundTrip(t *testing.T) {
 	original := &ExchangeRecipientResponse{
 		RecipientData: &RecipientData{
-			Identity:  view.Identity("bob"),
+			Identity:  token.Identity("bob"),
 			AuditInfo: []byte("bob-audit"),
 		},
 		Signature: []byte("exchange-sig"),
@@ -335,4 +335,38 @@ func TestExchangeRecipientResponse_JSONRoundTrip(t *testing.T) {
 func TestRecipientResponse_MalformedJSON(t *testing.T) {
 	decoded := &RecipientResponse{}
 	require.Error(t, json.Unmarshal([]byte("not json {{"), decoded))
+}
+
+// TestAsTokenIdentity pins the type contract between the recipient views, which
+// return token.Identity through an `any`, and the exported wrappers that read it
+// back. token.Identity stopped being an alias of view.Identity, so a view handing
+// back the wrong named []byte type must surface as an error, never as a panic.
+func TestAsTokenIdentity(t *testing.T) {
+	id, err := asTokenIdentity(token.Identity("alice"))
+	require.NoError(t, err)
+	assert.Equal(t, token.Identity("alice"), id)
+
+	for _, boxed := range []any{view.Identity("alice"), []byte("alice"), "alice", nil} {
+		_, err := asTokenIdentity(boxed)
+		assert.Error(t, err, "boxed %T must be rejected, not asserted", boxed)
+	}
+}
+
+// TestAsTokenIdentityPair pins the same contract for the two-identity exchange views.
+func TestAsTokenIdentityPair(t *testing.T) {
+	me, other, err := asTokenIdentityPair([]token.Identity{token.Identity("me"), token.Identity("other")})
+	require.NoError(t, err)
+	assert.Equal(t, token.Identity("me"), me)
+	assert.Equal(t, token.Identity("other"), other)
+
+	for _, boxed := range []any{
+		[]view.Identity{view.Identity("me"), view.Identity("other")},
+		[]token.Identity{token.Identity("me")},
+		[]token.Identity{},
+		token.Identity("me"),
+		nil,
+	} {
+		_, _, err := asTokenIdentityPair(boxed)
+		assert.Error(t, err, "boxed %T must be rejected, not asserted", boxed)
+	}
 }

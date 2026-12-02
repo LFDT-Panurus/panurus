@@ -2,9 +2,15 @@
 checks: checks-fast checks-heavy
 
 .PHONY: checks-fast
-# fast, purely textual checks (no compilation) — cheap enough to gate the
-# integration-test matrix on. Run in CI's 'checks' job.
-checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check pr-issue-check-test
+# fast checks — textual, plus the token-api guard's import-graph walk. Cheap enough
+# to gate the integration-test matrix on. Run in CI's 'checks' job.
+checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check pr-issue-check-test
+
+.PHONY: token-api-no-fsc-check
+# check that token, token/token and token/driver carry no fabric-smart-client
+# reference, directly or transitively (issue #2890)
+token-api-no-fsc-check:
+	@./ci/scripts/token-api-no-fsc-check.sh
 
 .PHONY: pr-issue-check-test
 # offline test of ci/scripts/pr-issue-check.sh (PR metadata workflow)
@@ -22,7 +28,7 @@ checks-heavy: govet gofix staticcheck govulncheck
 # same as 'checks' but without tidy-check; for use after a workflow step that
 # already rewrote go.mod/go.sum to a new dependency version and ran 'make tidy'
 # itself, where tidy-check's git-diff-against-HEAD heuristic would always fail
-checks-no-tidy: licensecheck gofmt goimports govet gofix misspell ineffassign staticcheck govulncheck protos-lint buf-format
+checks-no-tidy: licensecheck gofmt goimports govet gofix misspell ineffassign staticcheck govulncheck protos-lint buf-format token-api-no-fsc-check
 
 .PHONY: licensecheck
 licensecheck:

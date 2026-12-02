@@ -87,7 +87,7 @@ func TestAuditInfoDeserializer_CommonEnrollmentID(t *testing.T) {
 			name: "depth limit", members: 1, infos: [][]byte{[]byte("alice")},
 			ctx: func(ctx context.Context) context.Context {
 				// one level allowed and already consumed by an enclosing composite
-				ctx, err := driver.EnterCompositeIdentity(driver.WithIdentityNestingLimits(ctx, 1, 8))
+				ctx, err := driver2.EnterCompositeIdentity(driver2.WithIdentityNestingLimits(ctx, 1, 8))
 				require.NoError(t, err)
 
 				return ctx
@@ -96,7 +96,7 @@ func TestAuditInfoDeserializer_CommonEnrollmentID(t *testing.T) {
 		},
 		{
 			name: "too many members", members: 3, infos: [][]byte{[]byte("alice"), []byte("alice"), []byte("alice")},
-			ctx:     func(ctx context.Context) context.Context { return driver.WithIdentityNestingLimits(ctx, 4, 2) },
+			ctx:     func(ctx context.Context) context.Context { return driver2.WithIdentityNestingLimits(ctx, 4, 2) },
 			wantErr: "invalid multisig identity",
 		},
 	}
