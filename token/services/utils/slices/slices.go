@@ -20,6 +20,7 @@ func GetFirst[V any](v []V) V {
 	return v[0]
 }
 
+// GenericSliceOfPointers is copied in token/driver/internal/util; keep the copies in sync.
 func GenericSliceOfPointers[T any](size int) []*T {
 	slice := make([]*T, size)
 	for i := range slice {

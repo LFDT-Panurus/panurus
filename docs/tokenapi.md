@@ -128,12 +128,15 @@ shaped so an FSC value satisfies it as is.
 
 `make checks` enforces this via `make token-api-no-fsc-check`
 ([script](../ci/scripts/token-api-no-fsc-check.sh)): it fails if a file in the three
-packages imports an FSC path, or if `go list -deps` reaches FSC from them.
+packages imports an FSC path, or if `go list -deps` reaches FSC from them. It also fails if
+the graph reaches zap, `cockroachdb/errors`, mathlib, `token/services` or `token/core`; the
+generated `protos-go` packages of the last two are exempt.
 
 Beyond FSC, the three packages import only the standard library, `google.golang.org/protobuf`
 and their own `protos-go` packages. They use the standard `errors` and `fmt` packages for
 errors. A host logger can opt in to the debug-only self-checks by implementing
-`token.DebugEnabler`; the SDK wraps its zap-backed logger to do so.
+`token.DebugEnabler`; `logging.DebugLogger` (package `token/services/logging`) does so
+for a zap-backed logger, and `logging.TokenAPILogger` returns one named from the `panurus` root.
 
 Two consequences worth knowing:
 

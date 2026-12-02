@@ -15,8 +15,8 @@ var (
 	// token or token/core, so that both can expose the same sentinel without the
 	// public API facade importing a driver implementation package.
 	ErrTMSNotFound = errors.New("tms not found")
-)
 
-// ErrEmptyIdentity signals that an empty identity was supplied where a non-empty one is required.
-// It is declared here so the token API can report it without depending on a storage package.
-var ErrEmptyIdentity = errors.New("empty identity")
+	// ErrEmptyIdentity signals that an empty identity was supplied where a non-empty one is required.
+	// It is declared here so the token API can report it without depending on a storage package.
+	ErrEmptyIdentity = errors.New("empty identity")
+)

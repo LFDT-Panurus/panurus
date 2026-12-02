@@ -183,6 +183,13 @@ func TestIdentityConfigurationUniqueID_HashesCompositeKey(t *testing.T) {
 	assert.Equal(t, base64.StdEncoding.EncodeToString(sum[:]), c.UniqueID())
 }
 
+// TestIdentityConfigurationUniqueID_Golden pins the persisted conf_id format. The value was
+// produced by utils.Hashable(CompositeKey()).String(), the implementation UniqueID replaced.
+func TestIdentityConfigurationUniqueID_Golden(t *testing.T) {
+	c := IdentityConfiguration{ID: "alice", Type: "x509", URL: "/msp/alice"}
+	assert.Equal(t, "i8rAfBN01H5kWZz1JlVkKzOWeBxezW8VPGMjsW6uVXA=", c.UniqueID())
+}
+
 // FuzzIdentityConfigurationUniqueIDInjective asserts the property the fix exists to provide:
 // two identity configurations share a conf_id if and only if they are the same (ID, Type, URL)
 // tuple. Injectivity over arbitrary field contents is the whole invariant, so it is checked as

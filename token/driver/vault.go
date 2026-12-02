@@ -8,10 +8,9 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"time"
-
-	"errors"
 
 	"github.com/LFDT-Panurus/panurus/token/token"
 )

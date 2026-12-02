@@ -17,6 +17,7 @@ func IdentityFunc[T any]() func(T) T {
 }
 
 // IsNil returns true for nil values and interfaces containing typed nil values.
+// Copies live in token/util.go and token/driver/internal/util; keep them in sync.
 func IsNil(value any) bool {
 	if value == nil {
 		return true

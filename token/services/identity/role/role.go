@@ -101,8 +101,9 @@ func (r *Role) Done() error {
 }
 
 // MapToIdentity returns the identity for the given WalletLookupID argument.
-// The WalletLookupID can be a string (label), []byte or driver.Identity. The
-// method dispatches to helper functions that implement the mapping logic.
+// The WalletLookupID can be a string (label), []byte, driver.Identity, or any
+// other named []byte type such as FSC's view.Identity (see driver.AsIdentity).
+// The method dispatches to helper functions that implement the mapping logic.
 func (r *Role) MapToIdentity(ctx context.Context, v driver.WalletLookupID) (driver.Identity, string, error) {
 	if label, ok := v.(string); ok {
 		return r.mapStringToID(ctx, label)

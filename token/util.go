@@ -9,6 +9,7 @@ package token
 import "reflect"
 
 // isNil returns true for nil values and interfaces containing typed nil values.
+// It copies token/services/utils.IsNil, which the token API cannot import; keep them in sync.
 func isNil(value any) bool {
 	if value == nil {
 		return true

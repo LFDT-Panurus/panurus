@@ -22,6 +22,8 @@
 set -euo pipefail
 
 FSC='/fabric-smart-client'
+# packages the token API dropped together with FSC, matched as import-graph paths
+OTHER='^(go\.uber\.org/zap|github\.com/cockroachdb/errors|github\.com/IBM/mathlib|github\.com/LFDT-Panurus/panurus/token/(services|core))(/|$)'
 
 # the packages whose API must stay FSC-free. Their sub-directories (token/driver/mock,
 # the generated protos) are separate packages and out of scope.
@@ -40,6 +42,14 @@ if ! graph=$(go list -deps -test "${PKGS[@]}" 2>&1); then
 fi
 if hits=$(printf '%s\n' "${graph}" | grep "${FSC}" | sort -u); then
 	echo "The token API reaches fabric-smart-client:"
+	echo "${hits}" | sed 's/^/  /'
+	rc=1
+fi
+# the other dependencies the token API dropped with FSC. The generated protos-go
+# packages of token/core and token/services are protobuf leaves; a registry test
+# imports them, so they are exempt.
+if hits=$(printf '%s\n' "${graph}" | grep -E "${OTHER}" | grep -v '/protos-go/' | sort -u); then
+	echo "The token API reaches a dependency it must not carry:"
 	echo "${hits}" | sed 's/^/  /'
 	rc=1
 fi
@@ -64,8 +74,9 @@ if [ "${rc}" -ne 0 ]; then
 	echo "The token API (token, token/token, token/driver) must not reference the"
 	echo "Fabric Smart Client, in source or in tests, directly or through any package"
 	echo "it imports. Declare the behaviour you need as a local interface instead of"
-	echo "aliasing an FSC type, and keep FSC in token/services."
+	echo "aliasing an FSC type, and keep FSC in token/services. The same holds for"
+	echo "zap, cockroachdb/errors, mathlib, token/services and token/core."
 	exit 1
 fi
 
-echo "✓ The token API packages carry no fabric-smart-client reference."
+echo "✓ The token API packages carry no fabric-smart-client reference, nor any other forbidden dependency."

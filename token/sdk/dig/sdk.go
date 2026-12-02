@@ -157,15 +157,7 @@ func (p *SDK) Install() error {
 		}, dig.As(new(simple.LockerProvider))),
 		p.Container().Provide(selectorProviders[sdriver.Driver(p.ConfigService().GetString("token.selector.driver"))], dig.As(new(token.SelectorManagerProvider))),
 		p.Container().Provide(network2.NewCertificationClientProvider, dig.As(new(token.CertificationClientProvider))),
-		p.Container().Provide(func() token.LoggerFactory {
-			return func(name string) token.Logger {
-				if len(name) == 0 {
-					return debugLogger{logging.MustGetLogger()}
-				}
-
-				return debugLogger{logging.MustGetLogger(name)}
-			}
-		}),
+		p.Container().Provide(func() token.LoggerFactory { return tokenLoggerFactory }),
 		p.Container().Provide(token.NewManagementServiceProvider),
 		p.Container().Provide(tms.NewTMSNormalizer, dig.As(new(token.TMSNormalizer))),
 		p.Container().Provide(
@@ -380,3 +372,7 @@ func registerNetworkDrivers(in struct {
 		in.NetworkProvider.RegisterDriver(d)
 	}
 }
+
+// tokenLoggerFactory names the token API loggers from the "panurus" root, e.g.
+// "panurus.<network>.<channel>.<namespace>" for a TMS.
+func tokenLoggerFactory(name string) token.Logger { return logging.TokenAPILogger(name) }

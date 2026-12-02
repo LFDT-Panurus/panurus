@@ -21,6 +21,7 @@ type ProtoDestination[T any] interface {
 	FromProtos(*T) error
 }
 
+// ToProtosSlice is copied in token/driver/internal/util; keep the copies in sync.
 func ToProtosSlice[T any, S ProtoSource[T]](s []S) ([]*T, error) {
 	if len(s) == 0 {
 		return nil, nil
@@ -65,6 +66,7 @@ func ToProtosSliceFunc[T any, S any](s []S, convert func(S) (*T, error)) ([]*T, 
 	return res, nil
 }
 
+// FromProtosSlice is copied in token/driver/internal/util; keep the copies in sync.
 func FromProtosSlice[T any, S ProtoDestination[T]](t []*T, s []S) error {
 	if len(t) != len(s) {
 		return errors.Errorf("mismatched slice lengths: expected [%d], got [%d]", len(s), len(t))
