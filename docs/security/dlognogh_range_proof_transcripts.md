@@ -11,7 +11,7 @@ selected per public-parameters set via `rp.ProofType`:
 Both are non-interactive via the Fiat-Shamir transform: every verifier challenge is derived
 by hashing the statement and the prover's prior messages instead of being sent by an
 interactive verifier. Both share one implementation of that hashing, `common.Transcript`
-(`token/core/zkatdlog/nogh/v1/crypto/common/transcript.go`) — an `Absorb`/`Squeeze` running
+(`token/core/common/crypto/fiatshamir/transcript.go`, aliased as `common.Transcript` in `token/core/zkatdlog/nogh/v1/crypto/common`) — an `Absorb`/`Squeeze` running
 SHA-256 state, seeded by a protocol-specific domain separator. This page documents the exact
 absorb/squeeze order each system relies on, and why it must be followed exactly.
 
