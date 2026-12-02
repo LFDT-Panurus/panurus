@@ -10,7 +10,8 @@
 #
 # Usage: license-check.sh [-p POLICY] SBOM_DIR_OR_FILE...
 #
-# A dependency passes when its license is allowed, or when the policy has a disposition for it.
+# A dependency passes when its license is allowed. A disposition passes only the licenses it lists
+# (UNDETECTED for no license); any other license of the module is evaluated normally.
 # Anything else is a finding: FAIL for shipped modules, WARN for the modules in the policy's
 # warnOnlySbomModules (integration, tools). A SPDX expression passes on OR when any option is
 # allowed, and on AND when all are. A module with several license files counts as AND.
@@ -44,8 +45,47 @@ for a in "$@"; do
 done
 [[ ${#files[@]} -gt 0 ]] || { echo "license-check.sh: no SBOM (*.cdx.json) found" >&2; exit 2; }
 
-if ! out=$(jq -r -s --slurpfile policy "$policy" -f "$here/lib/license-check.jq" "${files[@]}"); then
-    echo "license-check.sh: invalid policy or SBOM" >&2
+# Validate the policy up front, so that a malformed policy is a clear message and exit 2.
+# shellcheck disable=SC2016
+validate='
+  def strs: type == "array" and all(.[]; type == "string" and length > 0);
+  def date: type == "string" and ((try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d")) catch null) == .);
+  if type != "object" then "the top level must be an object" else
+  . as $p
+  | ( ["allowed", "reviewRequired", "denied", "ignoreModulePrefixes", "warnOnlySbomModules"][]
+      | select(($p[.] | strs) | not) | "\(.) must be an array of non-empty strings" ),
+    ( if ($p.dispositions | type) != "array" then "dispositions must be an array" else
+      ( $p.dispositions | to_entries[] | .key as $i | .value as $d
+        | if ($d | type) != "object" then "dispositions[\($i)] must be an object" else
+          ( if ($d.module | type) != "string" or ($d.module | length) == 0 then "dispositions[\($i)]: module must be a non-empty string" else empty end ),
+          ( if ($d.reason | type) != "string" or ($d.reason | gsub("\\s"; "") | length) == 0 then "dispositions[\($i)] (\($d.module)): reason must be a non-empty string" else empty end ),
+          ( if ($d.licenses | type) != "array" or ($d.licenses | length) == 0 or ($d.licenses | strs | not)
+            then "dispositions[\($i)] (\($d.module)): licenses must be a non-empty array of SPDX ids or expressions (or UNDETECTED)" else empty end ),
+          ( if ($d | has("version")) and (($d.version | type) != "string" or ($d.version | length) == 0)
+            then "dispositions[\($i)] (\($d.module)): version must be a non-empty string" else empty end ),
+          ( if ($d | has("reviewed")) and (($d.reviewed | date) | not)
+            then "dispositions[\($i)] (\($d.module)): reviewed must be a date YYYY-MM-DD" else empty end )
+        end ),
+      ( [ $p.dispositions[] | select(type == "object") | [.module, (.version // "")] ] | group_by(.) | .[] | select(length > 1)
+        | "duplicate disposition for \(.[0][0]) \(.[0][1])" )
+      end ),
+    ( [ $p.allowed[]?, $p.reviewRequired[]?, $p.denied[]? ] | group_by(.) | .[] | select(length > 1)
+      | "SPDX id \(.[0]) is in more than one list" )
+  end'
+if ! problems=$(jq -r "$validate" "$policy" 2>/dev/null); then
+    echo "license-check.sh: $policy is not valid JSON" >&2
+    exit 2
+fi
+if [[ -n $problems ]]; then
+    echo "license-check.sh: invalid policy $policy:" >&2
+    sed 's/^/  - policy: /' <<<"$problems" >&2
+    exit 2
+fi
+
+errf=$(mktemp)
+trap 'rm -f "$errf"' EXIT
+if ! out=$(jq -r -s --slurpfile policy "$policy" -f "$here/lib/license-check.jq" "${files[@]}" 2>"$errf"); then
+    echo "license-check.sh: invalid SBOM: $(head -n 1 "$errf")" >&2
     exit 2
 fi
 
