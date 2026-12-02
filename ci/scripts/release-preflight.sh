@@ -26,7 +26,8 @@ readonly LABELS=("$RELEASE_LABEL" "$RELEASE_BREAKING_LABEL")
 readonly ENVIRONMENT="$RELEASE_ENVIRONMENT"
 # The release tooling that must be on main before the first release.
 readonly TOOLING=(ci/scripts/release.sh ci/scripts/changelog.sh ci/scripts/api-report.sh ci/scripts/gomod-requires-check.sh
-    ci/scripts/lib/release-common.sh .github/workflows/release.yml .github/workflows/apidiff.yml .goreleaser.yaml)
+    ci/scripts/lib/release-common.sh .github/workflows/release.yml .github/workflows/apidiff.yml .goreleaser.yaml
+    ci/scripts/license-check.sh ci/scripts/lib/license-check.jq ci/scripts/sbom-generate.sh docs/development/license-policy.json)
 
 if [[ $# -gt 0 ]]; then
     echo "usage: $0" >&2
@@ -168,6 +169,36 @@ else
 fi
 
 manual "a second maintainer is available to approve the release PR"
+
+echo
+echo "Dependency licenses:"
+
+# Gate of OSPS-VM-05.02: the licenses of every dependency must meet the policy. The scan needs the
+# network, cyclonedx-gomod and about two minutes. sbom-generate.sh restores the go.mod files it edits.
+# SBOM_DIR=<dir> reuses SBOMs, for example the bom.yml artifact, and skips the scan.
+sboms=${SBOM_DIR:-}
+if [[ -z $sboms ]]; then
+    if ! command -v cyclonedx-gomod >/dev/null 2>&1; then
+        notok "license policy" "cyclonedx-gomod is not on PATH; run go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0"
+    else
+        sboms=$(mktemp -d)
+        if ! "$scripts/sbom-generate.sh" "$sboms" >"$sboms/generate.log" 2>&1; then
+            notok "license policy" "ci/scripts/sbom-generate.sh failed; see $sboms/generate.log"
+            sboms=
+        else
+            tmp_sboms=$sboms
+        fi
+    fi
+fi
+if [[ -n $sboms ]]; then
+    if report=$("$scripts/license-check.sh" "$sboms" 2>&1); then
+        ok "license policy: $(tail -n 1 <<<"$report")"
+    else
+        notok "license policy" "make license-policy-check fails (docs/development/license-policy.md):"
+        grep '^FAIL' <<<"$report" | sed 's/^/        /' || true
+    fi
+    [[ -z ${tmp_sboms:-} ]] || rm -rf "$tmp_sboms"
+fi
 
 echo
 echo "First-release setup:"

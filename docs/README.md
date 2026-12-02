@@ -41,6 +41,7 @@ If you are developing *using* Panurus or contributing *to* Panurus, check out th
 
 *   [General Guidelines](development/general.md)
 *   [Idiomatic Go](development/idiomatic.md)
+*   [Dependency License Policy](development/license-policy.md)
 *   [Dependency License Dispositions](development/license-dispositions.md)
 *   [Testing](development/testing.md)
 *   [Releasing a Version: Step by Step](development/release-guide.md)

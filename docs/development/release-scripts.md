@@ -180,6 +180,7 @@ Each target runs the script of the same name in `ci/scripts/`. `release-prefligh
 - It checks `user.signingkey` and `gpg.format`, and signs a throwaway tag with them. For `gpg.format=ssh` it is NOT OK when that tag does not verify against `docs/development/allowed_signers`, and CHECK when `gpg.ssh.allowedSignersFile` is unset.
 - It checks that the release tooling, the lib included, and `tests.yml` are on `origin/main`. The `tests.yml` check is a text match. It reads `origin/main` as fetched; run `git fetch origin` first.
 - 2FA is a CHECK item unless the caller is an organization owner.
+- It runs the dependency [license policy](license-policy.md) check: it builds the SBOMs with `ci/scripts/sbom-generate.sh` and runs `ci/scripts/license-check.sh`. This needs the network and `cyclonedx-gomod`, and takes about two minutes. A finding, or a missing `cyclonedx-gomod`, is NOT OK. `release.yml` needs the same step ([Release gate](license-policy.md#4-release-gate)).
 
 ### 2.5 Exit codes
 
