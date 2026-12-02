@@ -29,7 +29,7 @@ func deriveBlindingFactor(c *math.Curve, tokenType token.Type, value, r *math.Zr
 		return nil, errors.New("cannot derive blinding factor: nil input")
 	}
 	h := make([]byte, 0, 2*sha256.Size)
-	for i := byte(0); i < 2; i++ {
+	for i := range byte(2) {
 		d := sha256.New()
 		_, _ = d.Write([]byte{i}) // hash.Hash.Write never returns an error
 		writeField(d, []byte(blindingDomain))
