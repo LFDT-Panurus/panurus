@@ -26,7 +26,7 @@ abbreviated; the authoritative text is the
 | `OSPS-BR-02.01` | Every official release is assigned a unique version identifier | **Met** | Semantic version tags, most recently `v0.17.0` (2026-08-12), with matching per-module tags such as `cmd/tokengen/v0.17.0`. Conventions are documented in [versioning](../development/versioning.md). |
 | `OSPS-BR-04.01` | Each release contains a descriptive log of functional and security modifications | **Met** | GitHub release notes for `v0.17.0` list every merged pull request plus a full-changelog comparison link (`gh release view v0.17.0`). |
 | `OSPS-BR-05.01` | The build and release pipeline ingests dependencies with standardized tooling | **Met** | Go modules throughout; `make tidy` and the `tidy-check` target in [checks.mk](https://github.com/LFDT-Panurus/panurus/blob/main/checks.mk) keep `go.mod`/`go.sum` authoritative across all modules. |
-| `OSPS-BR-06.01` | Each release is signed, or covered by a signed manifest containing asset hashes | **Not Met** | `v0.17.0` publishes no release assets beyond GitHub's auto-generated source archives, there is no checksum manifest, and the release tags are lightweight tags rather than signed tag objects (`git cat-file -t v0.17.0` returns `commit`). Consumers verifying a module still get `go.sum` checksum protection, but the release itself is unsigned. |
+| `OSPS-BR-06.01` | Each release is signed, or covered by a signed manifest containing asset hashes | **Partially Met** | [release.yml](../../.github/workflows/release.yml) signs `checksums.txt` (archives and SBOMs) keyless with cosign, verifies the bundle before the upload and attests the build provenance. [Verifying a Release](../development/verifying-releases.md) gives the steps. Remaining: no release has run this workflow yet (`v0.17.0` has no assets), and the release tags are signed only after the maintainers publish their keys in `docs/development/allowed_signers`. Move to Met after the first signed release verifies. |
 
 ## Documentation
 
@@ -77,13 +77,12 @@ abbreviated; the authoritative text is the
 | Status | Count |
 |--------|------:|
 | Met | 13 |
-| Partially Met | 3 |
-| Not Met | 2 |
+| Partially Met | 4 |
+| Not Met | 1 |
 | Unverified | 1 |
 | **Total** | **19** |
 
-Closing Level 2 requires, in rough order of effort: signing releases or publishing a signed checksum
-manifest (`OSPS-BR-06.01`), producing a security assessment (`OSPS-SA-03.01`), documenting the
+Closing Level 2 requires, in rough order of effort: cutting the first signed release (`OSPS-BR-06.01`), producing a security assessment (`OSPS-SA-03.01`), documenting the
 dependency selection policy (`OSPS-DO-06.01`), enforcing CI status checks on `main`
 (`OSPS-QA-03.01`), and describing maintainer responsibilities (`OSPS-GV-01.02`). Declaring
 `permissions:` on every workflow (`OSPS-AC-04.01`) and stating a concrete disclosure timeframe

@@ -118,6 +118,21 @@ if command -v go >/dev/null 2>&1; then
     fi
 fi
 
+# release.sh signs the tags with git tag -s.
+if [[ -z $(git config --get user.signingkey) ]]; then
+    notok "tag signing key" "git config user.signingkey is unset; set it, and gpg.format=ssh for an SSH key (release-guide.md, section 1)"
+else
+    fmt=$(git config --get gpg.format) || fmt=openpgp
+    ok "tag signing key: user.signingkey set, gpg.format $fmt"
+    if [[ $fmt == ssh ]]; then
+        if [[ -n $(git config --get gpg.ssh.allowedSignersFile) ]]; then
+            ok "gpg.ssh.allowedSignersFile is set"
+        else
+            manual "gpg.ssh.allowedSignersFile is unset; git tag -v needs it to verify an SSH-signed tag (docs/development/verifying-releases.md)"
+        fi
+    fi
+fi
+
 manual "a second maintainer is available to approve the release PR"
 
 echo

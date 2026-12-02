@@ -32,8 +32,8 @@ authoritative text is the
 
 | Control | Requirement | Status | Evidence / notes |
 |---------|-------------|--------|------------------|
-| `OSPS-DO-03.01` | Instructions to verify the integrity and authenticity of release assets | **Not Met** | No such instructions exist, and there is nothing to verify against today (see `OSPS-BR-06.01` in [Level 2](baseline_level_2.md)). Module consumers do get `go.sum` checksum verification, which is not documented as a verification procedure. |
-| `OSPS-DO-03.02` | Instructions to verify the expected identity of the release author | **Not Met** | Release tags are unsigned, so author identity cannot be verified cryptographically and no procedure is documented. |
+| `OSPS-DO-03.01` | Instructions to verify the integrity and authenticity of release assets | **Partially Met** | [Verifying a Release](../development/verifying-releases.md) documents `sha256sum --check`, `cosign verify-blob` (identity `release.yml@refs/heads/main`) and `gh attestation verify`. Remaining: no release carries these assets yet. Module consumers also get `go.sum` verification. |
+| `OSPS-DO-03.02` | Instructions to verify the expected identity of the release author | **Partially Met** | [Verifying a Release](../development/verifying-releases.md) documents `git tag -v` with `docs/development/allowed_signers`, and `release.sh` signs tags. Remaining: the file lists no keys until the maintainers add theirs, and no signed tag exists yet. |
 | `OSPS-DO-04.01` | A descriptive statement about the scope and duration of support for each release | **Not Met** | [versioning](../development/versioning.md) explains SemVer mechanics, but no page states how long any given minor release is supported. |
 | `OSPS-DO-05.01` | A descriptive statement of when releases stop receiving security updates | **Not Met** | No end-of-life or security-support window is documented. |
 
@@ -47,7 +47,7 @@ authoritative text is the
 
 | Control | Requirement | Status | Evidence / notes |
 |---------|-------------|--------|------------------|
-| `OSPS-QA-02.02` | Compiled released assets are delivered with a software bill of materials | **Not Met** | No SBOM is generated or published. Applicability is partly limited because releases currently ship source and Go modules rather than compiled binaries, but the container images and CLI tools built from this repository are not accompanied by an SBOM either. |
+| `OSPS-QA-02.02` | Compiled released assets are delivered with a software bill of materials | **Partially Met** | [release.yml](../../.github/workflows/release.yml) attaches one CycloneDX SBOM per Go module to the release, built by the reusable [sbom.yml](../../.github/workflows/sbom.yml), and lists them in the signed `checksums.txt`. Remaining: no release has run this workflow yet. Container images are out of scope. |
 | `OSPS-QA-04.02` | Subprojects enforce security requirements at least as strict as the primary codebase | **Met** | Panurus is a single repository with no external subprojects. Its Go modules share one set of gates: `checks.mk` and the `lint` target iterate over `$(GO_MODULES)`, and [tests.yml](https://github.com/LFDT-Panurus/panurus/blob/main/.github/workflows/tests.yml) runs them for the whole tree. The auxiliary `tools` module is the one exception — it appears in `TIDY_GO_MODULES` only, so it is tidy-checked but not linted or vetted. |
 | `OSPS-QA-06.02` | Documentation clearly states when and how tests are run | **Met** | [Testing guide](../development/testing.md) covers unit, fuzz, integration and Chaguar tests with the exact commands; [Makefile guide](../development/makefile.md) documents the targets; the nightly fuzz matrix is described alongside [nightly-fuzz.yml](https://github.com/LFDT-Panurus/panurus/blob/main/.github/workflows/nightly-fuzz.yml). |
 | `OSPS-QA-06.03` | A documented policy that major changes add or update automated tests | **Partially Met** | [AGENTS.md](../../AGENTS.md) requires a fuzz target for every new parser of untrusted input and describes the expected unit/integration test practice, and [docs/development/testing.md](../development/testing.md) documents how to add tests. Neither [CONTRIBUTING.md](../../CONTRIBUTING.md) nor [DEVELOPMENT.md](../../DEVELOPMENT.md) states the general rule that a major change must come with tests. |
@@ -75,12 +75,12 @@ authoritative text is the
 | Status | Count |
 |--------|------:|
 | Met | 4 |
-| Partially Met | 5 |
-| Not Met | 12 |
+| Partially Met | 8 |
+| Not Met | 9 |
 | Unverified | 0 |
 | **Total** | **21** |
 
 Level 3 is not a near-term goal. With workflow `permissions:` now declared on every workflow
 (`OSPS-AC-04.02`), the cheapest remaining wins that also help Level 2 are passing the `fsc-version`
 and `fuzztime` inputs through `env:` variables (`OSPS-BR-01.04`) and writing down the SAST/SCA thresholds that CI already
-enforces in practice. Release signing plus SBOM and VEX generation are the substantial items.
+enforces in practice. VEX generation and the first signed release are the substantial items.

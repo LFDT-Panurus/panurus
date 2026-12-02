@@ -136,6 +136,10 @@ func TestPhase0Refusals(t *testing.T) {
 			t.Helper()
 			r.Git("remote", "set-url", "origin", "git@github.com:LFDT-Panurus/panurus-fork.git")
 		}, want: "origin is git@github.com:LFDT-Panurus/panurus-fork.git, not LFDT-Panurus/panurus; release.sh pushes and reads tags on origin"},
+		{name: "no signing key", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.Cmd("", nil, "git", "config", "--global", "--unset", "user.signingkey")
+		}, want: "git config user.signingkey is unset; release.sh signs the tags"},
 		{name: "GOPRIVATE set", env: []string{"GOPRIVATE=example.com"}, want: "GOPRIVATE is set"},
 		{name: "GONOPROXY set", env: []string{"GONOPROXY=example.com"}, want: "GONOPROXY is set"},
 		{name: "GOINSECURE set", env: []string{"GOINSECURE=example.com"}, want: "GOINSECURE is set"},
@@ -904,6 +908,7 @@ func TestE2E(t *testing.T) {
 	for _, tag := range scripttest.TagSet(rc1) {
 		require.Contains(t, refs, "refs/tags/"+tag)
 		assert.Equal(t, "tag", r.Cmd("", nil, "git", "--git-dir", r.Origin, "cat-file", "-t", "refs/tags/"+tag)[:3])
+		assert.Contains(t, r.Cmd("", nil, "git", "--git-dir", r.Origin, "cat-file", "-p", "refs/tags/"+tag), "BEGIN SSH SIGNATURE", "tag %s is unsigned", tag)
 		assert.Equal(t, mergedC, strings.TrimSpace(r.Cmd("", nil, "git", "--git-dir", r.Origin, "rev-parse", tag+"^{commit}")))
 	}
 	assert.Len(t, r.GH.WriteCalls(), 3, "Phase 4 watched the queued run without a dispatch")

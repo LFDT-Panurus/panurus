@@ -256,6 +256,8 @@ every_run_checks() {
     [[ $url =~ $RELEASE_ORIGIN_RE ]] ||
         die "origin is $url, not $REPO; release.sh pushes and reads tags on origin"
     git fetch -q --prune --tags origin || die "git fetch --prune --tags origin failed"
+    [[ -n $(git config --get user.signingkey) ]] ||
+        die "git config user.signingkey is unset; release.sh signs the tags (release-guide.md, section 1)"
     for name in GOFLAGS GOPRIVATE GONOPROXY GONOSUMDB GOINSECURE; do
         v=$(go env "$name") || die "go env $name failed"
         [[ -z $v ]] || die "$name is set to '$v'; unset it in the environment and in go env -w"
@@ -611,7 +613,7 @@ phase3() {
         exit 0
     fi
     for t in $tags; do
-        git tag -a "$t" -m "$t" "$mc" || die "git tag $t failed"
+        git tag -s "$t" -m "$t" "$mc" || die "git tag -s $t failed; check user.signingkey and gpg.format"
         LOCAL_TAGS+=("$t")
     done
     say "tag set:$tags"

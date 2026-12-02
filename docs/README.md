@@ -46,6 +46,7 @@ If you are developing *using* Panurus or contributing *to* Panurus, check out th
 *   [Releasing a Version: Step by Step](development/release-guide.md)
 *   [Release Process](development/release-process.md)
 *   [Release Scripts and Workflows](development/release-scripts.md)
+*   [Verifying a Release](development/verifying-releases.md)
 *   Release examples: [v0.29.0 without an RC](development/release-examples/v0.29.0.md), [v0.30.0 through rc.1](development/release-examples/v0.30.0-rc.1.md) and [v1.0.0 without an RC](development/release-examples/v1.0.0.md)
 *   [Versioning towards v1.0](development/v1-roadmap.md)
 *   [Monitoring](development/monitoring.md), the [Metrics Reference](development/metrics.md) and the

@@ -55,6 +55,7 @@ Run `make release-preflight`. It prints `OK`, `NOT OK` with the fix, or `CHECK` 
 - `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset, in the shell and in `go env -w`. If a shell rc file sets one, every new shell sets it again. Remove it there, or run each release command with `env -u <name>`, for example `env -u GOPRIVATE make release VERSION=vX`. Type the `env -u` prefix in the command. Do not store it in a variable (`E="env -u GOPRIVATE"; $E make release ...`): zsh does not split the variable into words, and the command fails.
 - The tools are installed: `make install-tools`.
 - A second maintainer is available to approve the release PR.
+- You can sign tags: `user.signingkey` is set, and `gpg.format` is `ssh` for an SSH key. Your public key is in `docs/development/allowed_signers` ([Verifying a Release](verifying-releases.md#2-verify-the-tag-author)).
 
 Its second group, "First-release setup", checks the one-time Admin setup of [One-time setup](release-process.md#124-one-time-setup). If an item there is NOT OK, ask an Admin. You do not fix it during a release.
 

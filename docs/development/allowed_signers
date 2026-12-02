@@ -1,0 +1,4 @@
+# Release tag signers (git allowed signers file, ssh-keygen(1) ALLOWED SIGNERS).
+# One line per maintainer key: <email> namespaces="git" <key-type> <public-key>
+# A maintainer adds a line by PR before the first signed release.
+# See docs/development/verifying-releases.md.

@@ -163,7 +163,11 @@ func New(t *testing.T) *Repo {
 		"RELEASE_PROXY=" + r.ProxyURL(),
 		"RELEASE_SUMDB=off",
 	}
+	// release.sh signs tags: an SSH key without a passphrase, so no prompt.
+	signKey := filepath.Join(home, "signing_key")
+	r.cmd("", "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "scripttest", "-f", signKey)
 	writeFile(t, filepath.Join(home, ".gitconfig"), "[user]\n\tname = Script Test\n\temail = scripttest@example.com\n"+
+		"\tsigningkey = "+filepath.ToSlash(signKey)+".pub\n[gpg]\n\tformat = ssh\n"+
 		"[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n")
 
 	// Stub FSC module, served by the proxy.

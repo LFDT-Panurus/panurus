@@ -118,6 +118,8 @@ func TestAllOK(t *testing.T) {
 		"OK      gh scopes: repo, workflow, project",
 		"OK      repository role: Maintain",
 		"OK      origin is LFDT-Panurus/panurus",
+		"OK      tag signing key: user.signingkey set, gpg.format ssh",
+		"CHECK   gpg.ssh.allowedSignersFile is unset",
 		"OK      go env:",
 		"OK      make gomod-requires-check passes",
 		"OK      make checks runs gomod-requires-check",
@@ -180,6 +182,11 @@ func TestNotOK(t *testing.T) {
 
 			return env
 		}, want: "NOT OK  origin: origin is https://github.com/someone/fork.git"},
+		{name: "no signing key", setup: func(r *scripttest.Repo, env []string) []string {
+			r.Cmd("", nil, "git", "config", "--global", "--unset", "user.signingkey")
+
+			return env
+		}, want: "NOT OK  tag signing key: git config user.signingkey is unset"},
 		{name: "go env set", setup: func(_ *scripttest.Repo, env []string) []string {
 			return append(env, "GONOSUMDB=example.com")
 		}, want: "NOT OK  go env: set: GONOSUMDB=example.com"},
