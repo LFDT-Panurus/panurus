@@ -68,7 +68,7 @@ release-signing, SBOM, VEX and threat-modeling work that has not started.
 |-------|---------:|----:|--------------:|--------:|-----------:|
 | [Level 1](baseline_level_1.md) | 24 | 20 | 2 | 0 | 2 |
 | [Level 2](baseline_level_2.md) | 19 | 13 | 3 | 2 | 1 |
-| [Level 3](baseline_level_3.md) | 21 | 4 | 5 | 12 | 0 |
+| [Level 3](baseline_level_3.md) | 21 | 4 | 7 | 10 | 0 |
 
 Status values used in the per-level tables:
 

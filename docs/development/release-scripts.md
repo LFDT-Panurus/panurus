@@ -178,6 +178,7 @@ Each target runs the script of the same name in `ci/scripts/`. `release-prefligh
 - It checks the labels `release` and `breaking-change`, and `backport/release-M.N` for each `release-M.N` branch on origin.
 - It checks that the release tooling, the lib included, and `tests.yml` are on `origin/main`. The `tests.yml` check is a text match. It reads `origin/main` as fetched; run `git fetch origin` first.
 - 2FA is a CHECK item unless the caller is an organization owner.
+- It runs the dependency [license policy](license-policy.md) check: it builds the SBOMs with `ci/scripts/sbom-generate.sh` and runs `ci/scripts/license-check.sh`. This needs the network and `cyclonedx-gomod`, and takes about two minutes. A finding, or a missing `cyclonedx-gomod`, is NOT OK. `release.yml` needs the same step ([Release gate](license-policy.md#4-release-gate)).
 
 ### 2.5 Exit codes
 

@@ -1,0 +1,73 @@
+name: License policy
+
+# Checks the license of every dependency against docs/development/license-policy.json.
+# See docs/development/license-policy.md. The check reads the SBOMs that
+# ci/scripts/sbom-generate.sh builds, the same ones bom.yml uploads.
+#
+# Make the "License policy" check required on main to block a merge on a failure.
+
+on:
+  pull_request:
+    branches: [ main, 'release-*' ]
+    paths:
+      - '.github/workflows/license-policy.yml'
+      - 'ci/scripts/license-check.sh'
+      - 'ci/scripts/sbom-generate.sh'
+      - 'ci/scripts/lib/license-check.jq'
+      - 'docs/development/license-policy.json'
+      - '**/go.mod'
+      - '**/go.sum'
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  license-policy:
+    name: License policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CYCLONEDX_GOMOD_VERSION: v1.12.0
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: "go.mod"
+          cache-dependency-path: "**/*.sum"
+
+      - name: Install cyclonedx-gomod
+        run: |
+          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${CYCLONEDX_GOMOD_VERSION}"
+          cyclonedx-gomod version
+
+      - name: Test the check
+        run: make license-policy-check-test
+
+      - name: Generate one SBOM per Go module
+        run: ci/scripts/sbom-generate.sh sbom
+
+      - name: Check dependency licenses
+        run: |
+          rc=0
+          ci/scripts/license-check.sh sbom >license-check.txt 2>&1 || rc=$?
+          cat license-check.txt
+          {
+            echo "### Dependency license policy"
+            echo
+            echo '```'
+            cat license-check.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"

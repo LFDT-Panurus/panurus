@@ -4,13 +4,31 @@ checks: checks-fast checks-heavy
 .PHONY: checks-fast
 # fast checks — textual, plus the token-api guard's import-graph walk. Cheap enough
 # to gate the integration-test matrix on. Run in CI's 'checks' job.
-checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check module-graph-check-test pr-issue-check-test
+checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check module-graph-check-test pr-issue-check-test license-policy-check-test
 
 .PHONY: token-api-no-fsc-check
 # check that token, token/token and token/driver carry no fabric-smart-client
 # reference, directly or transitively (issue #2890)
 token-api-no-fsc-check:
 	@./ci/scripts/token-api-no-fsc-check.sh
+
+.PHONY: license-policy-check-test
+# offline test of ci/scripts/license-check.sh (dependency license policy)
+license-policy-check-test:
+	@./ci/scripts/license-check-test.sh
+
+.PHONY: license-policy-check
+# check dependency licenses against docs/development/license-policy.json. Builds one CycloneDX SBOM
+# per Go module (needs network and cyclonedx-gomod: go install
+# github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0), then runs the check. Not part
+# of 'checks': it is slow. CI runs it in license-policy.yml. Set SBOM_DIR to reuse existing SBOMs.
+license-policy-check:
+	@dir="$(SBOM_DIR)"; \
+	if [ -z "$$dir" ]; then \
+		dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+		./ci/scripts/sbom-generate.sh "$$dir" >/dev/null || exit 1; \
+	fi; \
+	./ci/scripts/license-check.sh "$$dir"
 
 .PHONY: pr-issue-check-test
 # offline test of ci/scripts/pr-issue-check.sh (PR metadata workflow)
