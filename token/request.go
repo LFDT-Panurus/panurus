@@ -1667,93 +1667,37 @@ func (r *Request) parseInputIDs(ctx context.Context, inputs []*token.ID) ([]*tok
 		}
 	}
 
-	if err := r.checkSingleInputEID(ctx, inputTokens); err != nil {
-		return nil, nil, "", err
-	}
-
 	return inputs, sum, typ, nil
 }
 
-// checkSingleInputEID ensures explicitly passed input tokens resolve to at most one enrollment ID.
-func (r *Request) checkSingleInputEID(ctx context.Context, inputTokens []*token.Token) error {
-	if len(inputTokens) <= 1 {
-		return nil
-	}
-	wm := r.TokenService.WalletManager()
-	if wm == nil || wm.walletService == nil {
-		return nil
-	}
-	var checker driver.SingleEIDChecker
-	for i, tok := range inputTokens {
-		if tok == nil || len(tok.Owner) == 0 {
-			r.debugf(ctx, "skipping input token [%d] in single-EID check: empty owner", i)
-
-			continue
-		}
-		eID, _, err := wm.GetEIDAndRH(ctx, tok.Owner, nil)
-		first, second, checkErr := checker.Observe(ctx, eID, err)
-		if checkErr != nil {
-			if errors.Is(checkErr, driver.ErrMultipleSenderEIDs) {
-				return errors.Wrapf(checkErr, "tokens belong to multiple enrollment IDs ([%s] and [%s])", first, second)
-			}
-
-			return errors.Wrapf(checkErr, "failed getting enrollment id for input token [%d]", i)
-		}
-		if err != nil {
-			r.debugf(ctx, "skipping input token [%d] in single-EID check: unresolvable owner (%v)", i, err)
-		} else if eID == "" {
-			r.debugf(ctx, "skipping input token [%d] in single-EID check: empty enrollment ID", i)
-		}
-	}
-
-	return nil
-}
-
-// checkSingleTransferMetadataEID ensures generated sender metadata resolves to at most one enrollment ID,
-// catching composite owners whose audit info is synthesized during TransferService.Transfer.
+// checkSingleTransferMetadataEID ensures the senders of the generated transfer metadata resolve to
+// at most one enrollment ID. It covers composite owners, whose audit info TransferService.Transfer synthesizes.
 func (r *Request) checkSingleTransferMetadataEID(ctx context.Context, meta *driver.TransferMetadata) error {
-	if meta == nil || len(meta.Inputs) <= 1 {
-		return nil
-	}
 	wm := r.TokenService.WalletManager()
-	if wm == nil || wm.walletService == nil {
+	if meta == nil || wm == nil {
 		return nil
 	}
-	var checker driver.SingleEIDChecker
-	for i, in := range meta.Inputs {
+	var senders []*driver.AuditableIdentity
+	for _, in := range meta.Inputs {
 		if in == nil {
 			continue
 		}
 		for _, sender := range in.Senders {
-			if sender == nil || len(sender.Identity) == 0 {
-				r.debugf(ctx, "skipping transfer input [%d] in single-EID check: empty sender identity", i)
-
-				continue
-			}
-			eID, _, err := wm.GetEIDAndRH(ctx, sender.Identity, sender.AuditInfo)
-			first, second, checkErr := checker.Observe(ctx, eID, err)
-			if checkErr != nil {
-				if errors.Is(checkErr, driver.ErrMultipleSenderEIDs) {
-					return errors.Wrapf(checkErr, "tokens belong to multiple enrollment IDs ([%s] and [%s])", first, second)
-				}
-
-				return errors.Wrapf(checkErr, "failed getting enrollment id for transfer input [%d]", i)
-			}
-			if err != nil {
-				r.debugf(ctx, "skipping transfer input [%d] in single-EID check: unresolvable sender (%v)", i, err)
-			} else if eID == "" {
-				r.debugf(ctx, "skipping transfer input [%d] in single-EID check: empty enrollment ID", i)
+			if sender != nil && len(sender.Identity) != 0 {
+				senders = append(senders, sender)
 			}
 		}
 	}
-
-	return nil
-}
-
-func (r *Request) debugf(ctx context.Context, format string, args ...any) {
-	if r.TokenService != nil && r.TokenService.logger != nil {
-		r.TokenService.logger.DebugfContext(ctx, format, args...)
+	if len(senders) <= 1 {
+		return nil
 	}
+	err := driver.CheckSingleSenderEID(ctx, len(senders), func(i int) (string, error) {
+		eID, _, err := wm.GetEIDAndRH(ctx, senders[i].Identity, senders[i].AuditInfo)
+
+		return eID, err
+	})
+
+	return errors.WithMessage(err, "invalid transfer senders")
 }
 
 func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *OwnerWallet, tokenType token.Type, values []uint64, owners []Identity, transferOpts *TransferOptions) ([]*token.ID, []*token.Token, error) {

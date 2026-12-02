@@ -537,8 +537,8 @@ func TestCompleteInputsWithEmptyEID_CompositeUpgradeSpanningEIDsFailsAudit(t *te
 	err := rw.completeInputsWithEmptyEID(context.Background(), record)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "composite owner")
-	assert.Contains(t, err.Error(), "alice")
-	assert.Contains(t, err.Error(), "bob")
+	assert.NotContains(t, err.Error(), "alice")
+	assert.NotContains(t, err.Error(), "bob")
 }
 
 // Issued outputs that only partly resolve fail the audit: here a composite
@@ -893,10 +893,10 @@ func TestRejectMultiOwnerActions(t *testing.T) {
 			}, 0),
 		}
 		err := rejectMultiOwnerActions(record)
-		require.Error(t, err)
+		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
 		assert.Contains(t, err.Error(), "spends tokens of multiple enrollment IDs")
-		assert.Contains(t, err.Error(), "alice")
-		assert.Contains(t, err.Error(), "bob")
+		assert.NotContains(t, err.Error(), "alice")
+		assert.NotContains(t, err.Error(), "bob")
 		assert.Contains(t, err.Error(), "action [0]")
 	})
 	t.Run("composite members sharing an enrollment ID pass", func(t *testing.T) {
