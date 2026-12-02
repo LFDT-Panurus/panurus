@@ -79,28 +79,9 @@ jobs:
             esac
             echo "::group::${dir} -> sbom/${name}.cdx.json (${type})"
 
-            # Some modules require a sibling module at a placeholder version
-            # (v0.0.0) without replacing it, so their full module graph does
-            # not resolve on its own even though they build. For those, point
-            # every in-repo module at this checkout, in the job's copy of
-            # go.mod only, and record that it was done.
-            if ! (cd "$dir" && go list -mod=readonly -m all >/dev/null 2>list.err); then
-              echo "::warning file=${modfile}::Module graph does not resolve as committed: $(head -n 1 "$dir/list.err")"
-              echo "Using this checkout for in-repo modules."
-              for other in $mods; do
-                odir=$(dirname "$other")
-                [ "$odir" = "$dir" ] && continue
-                opath=$(awk '$1 == "module" { print $2; exit }' "$other")
-                # No "/." for the root module: cyclonedx-gomod hashes a
-                # replaced module's directory and mangles file names when
-                # the path does not end in a directory name.
-                target="${GITHUB_WORKSPACE}"
-                [ "$odir" = "." ] || target="${GITHUB_WORKSPACE}/${odir}"
-                (cd "$dir" && go mod edit -replace "${opath}=${target}")
-              done
-              printf '%s\n' "$dir" >> sbom/go-mod-amended.txt
-            fi
-            rm -f "$dir/list.err"
+            # 'make module-graph-check' keeps every module graph resolvable;
+            # fail here too rather than build an SBOM from a broken graph.
+            (cd "$dir" && go list -mod=readonly -m all >/dev/null)
 
             # License detection reads each dependency's source from the module
             # cache, so fetch it first; a download failure is then reported by
@@ -125,13 +106,6 @@ jobs:
             for f in sbom/*.cdx.json; do
               echo "| \`$(basename "$f")\` | $(jq '.components | length' "$f") | $(jq "[.components[] | select(($lic | length) == 0)] | length" "$f") |"
             done
-            if [ -f sbom/go-mod-amended.txt ]; then
-              echo
-              echo "These modules do not resolve as committed, so their SBOM was"
-              echo "built with in-repo modules pointed at this checkout:"
-              echo
-              while read -r m; do printf -- "- \`%s\`\n" "$m"; done < sbom/go-mod-amended.txt
-            fi
             echo
             echo "| License | Distinct dependency versions |"
             echo "| --- | ---: |"
