@@ -724,8 +724,8 @@ func issuedToEIDAndRH(outputs *token.OutputStream, actionIndex int) (string, str
 		}
 		if eID, ok := eIDByIndex[output.Index]; ok && eID != output.EnrollmentID {
 			return "", "", errors.Errorf(
-				"output [%d] of action [%d] is issued to a composite owner whose members span enrollment IDs ([%s] and [%s]): no single enrollment ID to attribute its input to",
-				output.Index, actionIndex, eID, output.EnrollmentID,
+				"output [%d] of action [%d] is issued to a composite owner whose members span enrollment IDs: no single enrollment ID to attribute its input to",
+				output.Index, actionIndex,
 			)
 		}
 		eIDByIndex[output.Index] = output.EnrollmentID

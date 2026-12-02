@@ -537,8 +537,8 @@ func TestCompleteInputsWithEmptyEID_CompositeUpgradeSpanningEIDsFailsAudit(t *te
 	err := rw.completeInputsWithEmptyEID(context.Background(), record)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "composite owner")
-	assert.Contains(t, err.Error(), "alice")
-	assert.Contains(t, err.Error(), "bob")
+	assert.NotContains(t, err.Error(), "alice")
+	assert.NotContains(t, err.Error(), "bob")
 }
 
 // Issued outputs that only partly resolve fail the audit: here a composite
