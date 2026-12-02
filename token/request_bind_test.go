@@ -39,6 +39,7 @@ func transferWith(sender, receiver string) *driver.ActionMetadataEntry {
 }
 
 func newBindRequest(t *testing.T, local string, actions ...*driver.ActionMetadataEntry) *Request {
+	t.Helper()
 	ws := &driver2.WalletService{}
 	ws.WalletCalls(func(_ context.Context, id driver.Identity) driver.Wallet {
 		if string(id) == local {
