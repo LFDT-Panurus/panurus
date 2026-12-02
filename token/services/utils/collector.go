@@ -10,9 +10,9 @@ package utils
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"time"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // DefaultAnswersCollectorTimeout is applied by NewAnswersCollector when the caller
@@ -81,9 +81,9 @@ func (c *AnswersCollector[K, T]) Collect(ctx context.Context, count int) ([]Answ
 		case a := <-c.answers:
 			answers = append(answers, a)
 		case <-ctx.Done():
-			return answers, errors.Join(ErrAnswersCollectorCanceled, fmt.Errorf("%w: %d of %d answers received", ctx.Err(), len(answers), count))
+			return answers, errors.Join(ErrAnswersCollectorCanceled, errors.WithMessagef(ctx.Err(), "%d of %d answers received", len(answers), count))
 		case <-timer.C:
-			return answers, fmt.Errorf("after %s: %d of %d answers received: %w", c.timeout, len(answers), count, ErrAnswersCollectorTimeout)
+			return answers, errors.Wrapf(ErrAnswersCollectorTimeout, "after %s: %d of %d answers received", c.timeout, len(answers), count)
 		}
 	}
 

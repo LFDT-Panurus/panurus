@@ -1064,7 +1064,7 @@ func (m *TokenRequestMetadata) ToProtos() (*request.TokenRequestMetadata, error)
 
 	for _, action := range m.Actions {
 		if action == nil {
-			return nil, fmt.Errorf("nil action metadata found")
+			return nil, errors.New("nil action metadata found")
 		}
 
 		if action.IssueMetadata != nil {
@@ -1090,7 +1090,7 @@ func (m *TokenRequestMetadata) ToProtos() (*request.TokenRequestMetadata, error)
 				},
 			})
 		} else {
-			return nil, fmt.Errorf("action metadata must have either IssueMetadata or TransferMetadata, but it is nil")
+			return nil, errors.New("action metadata must have either IssueMetadata or TransferMetadata, but it is nil")
 		}
 	}
 
@@ -1136,7 +1136,7 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 			continue
 		}
 
-		return fmt.Errorf("failed unmarshalling metadata, type not recognized")
+		return errors.New("failed unmarshalling metadata, type not recognized")
 	}
 
 	return nil

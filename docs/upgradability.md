@@ -801,7 +801,9 @@ the contract. What breaks downstream:
 | `token.ErrTMSNotFound` | `driver.ErrTMSNotFound`, re-exported from `token` and `token/core` | nothing — `errors.Is` works against either name |
 | FSC's `errors` pass-through inside the three packages | the standard library: `errors.New`, `fmt.Errorf` with `%w` | nothing — `errors.Is` and `errors.As` still match; errors no longer carry a stack trace |
 | `IsEnabledFor(zapcore.Level)` as the debug probe | optional `token.DebugEnabler` (`DebugEnabled() bool`) | a logger handed to `token` directly must implement it to keep the debug-only self-checks (e.g. `VerifyTransfer`); the SDK's logger already does. Without it they are skipped |
-| `services/utils.ResourceLimits`, `ResourceLimitsProvider`, `StaticResourceLimits`, `DefaultResourceLimits` | defined in `token/token`; `services/utils` keeps aliases | nothing for `utils.X` callers. A reflect or `%T` type-name match changes from `*utils.ResourceLimitsProvider` to `*token.ResourceLimitsProvider` |
+| `driver.ResourceLimits`, `ResourceLimitsProvider`, `StaticResourceLimits`, `DefaultResourceLimits` | moved to `token/token`; `services/utils` also exposes them as aliases | change `driver.X` to `token.X` (package `token/token`) or `utils.X`. A reflect or `%T` type-name match changes from `driver.` to `token.` |
+| `driver.WithIdentityNestingLimits`, `EnterCompositeIdentity`, `MaxIdentityComponentsFrom`, `ErrIdentityNestingTooDeep`, `ErrTooManyIdentityComponents` | moved to `token/services/identity/driver` | change the import path; the names are unchanged |
+| `driver.CheckSingleSenderEID`, `driver.ErrMultipleSenderEIDs` | moved to `token` | change `driver.X` to `token.X` |
 | `ToProtoIdentitySlice`, `FromProtoIdentitySlice`, `ToProtoAuditableIdentitySlice`, `FromProtoAuditableIdentitySlice` in `token/driver` | removed | nothing — they had no caller. Convert with a loop over `driver.Identity` |
 | `driver.TypedAction` | alias of an internal type with the same fields (`Type`, `Raw`) | nothing — composite literals and field access still compile |
 | `integrity.ErrEmptyIdentity` | same value as `driver.ErrEmptyIdentity` | nothing — `errors.Is` matches either |

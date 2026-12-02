@@ -9,7 +9,6 @@ package token
 import (
 	"context"
 	"errors"
-	"fmt"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -128,7 +127,7 @@ func (m *mockTokenManagerServiceProvider) Update(opts driver.ServiceOptions) err
 }
 
 func (m *mockTokenManagerServiceProvider) ConfigurationFor(network, channel, namespace string) (driver.Configuration, error) {
-	return nil, fmt.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 // mockVaultProvider mocks VaultProvider interface
@@ -250,7 +249,7 @@ func TestManagementServiceProvider_GetManagementService_TMSNotFound(t *testing.T
 	}))
 
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrTMSNotFound))
+	assert.ErrorIs(t, err, ErrTMSNotFound)
 }
 
 // TestManagementServiceProvider_Update_Error verifies error handling
@@ -314,7 +313,7 @@ func (h *hookTMSProvider) Update(opts driver.ServiceOptions) error {
 }
 
 func (h *hookTMSProvider) ConfigurationFor(network, channel, namespace string) (driver.Configuration, error) {
-	return nil, fmt.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 // newHookProvider returns a ManagementServiceProvider over h whose management services can be built.

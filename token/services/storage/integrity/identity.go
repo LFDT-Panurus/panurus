@@ -8,10 +8,9 @@ package integrity
 
 import (
 	"bytes"
-	"errors"
-	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var (
@@ -63,7 +62,7 @@ func CheckIdentityMatch(requested []byte, stored []byte) error {
 		return ErrEmptyIdentity
 	}
 	if !bytes.Equal(requested, stored) {
-		return fmt.Errorf("requested identity of %d bytes, stored identity of %d bytes: %w", len(requested), len(stored), ErrIdentityMismatch)
+		return errors.Wrapf(ErrIdentityMismatch, "requested identity of %d bytes, stored identity of %d bytes", len(requested), len(stored))
 	}
 
 	return nil

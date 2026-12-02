@@ -198,7 +198,8 @@ single recursive step doing unbounded work), and fan-out alone does not bound de
 nest 2–3 levels — a policy over a multisig over x509 — comfortably inside the default.
 
 The depth budget is carried in `context.Context` (`../../token/services/identity/driver/identity_nesting.go`), which is
-already the first parameter of every method in the recursion. `driver.EnterCompositeIdentity(ctx)`
+already the first parameter of every method in the recursion. Here `driver` is that package,
+not `token/driver`. `driver.EnterCompositeIdentity(ctx)`
 accounts for one level and returns the context to pass to the components; it returns an error
 wrapping `driver.ErrIdentityNestingTooDeep` past the limit. Exceeding `MaxIdentityComponents` returns
 `driver.ErrTooManyIdentityComponents`. Because the count rides in the context, it is **per-path**:

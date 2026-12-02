@@ -58,10 +58,10 @@ type CertificationClientProvider interface {
 	New(ctx context.Context, tms *ManagementService) (driver.CertificationClient, error)
 }
 
-// ManagementServiceProvider provides instances of the management service
 // providerLoggerName is the sub-component name the provider logs under.
 const providerLoggerName = "tms"
 
+// ManagementServiceProvider provides instances of the management service
 type ManagementServiceProvider struct {
 	loggerFactory               LoggerFactory
 	logger                      Logger

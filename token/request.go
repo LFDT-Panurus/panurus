@@ -303,13 +303,13 @@ func (r *Request) log() Logger {
 func (r *Request) Issue(ctx context.Context, wallet *IssuerWallet, receiver Identity, typ token.Type, q uint64, opts ...IssueOption) (*IssueAction, error) {
 	r.log().DebugfContext(ctx, "Start issue")
 	if wallet == nil {
-		return nil, fmt.Errorf("wallet is nil")
+		return nil, errors.New("wallet is nil")
 	}
 	if typ == "" {
-		return nil, fmt.Errorf("type is empty")
+		return nil, errors.New("type is empty")
 	}
 	if q == 0 {
-		return nil, fmt.Errorf("q is zero")
+		return nil, errors.New("q is zero")
 	}
 	maxTokenValue := r.TokenService.PublicParametersManager().PublicParameters().MaxTokenValue()
 	if q > maxTokenValue {
@@ -317,7 +317,7 @@ func (r *Request) Issue(ctx context.Context, wallet *IssuerWallet, receiver Iden
 	}
 
 	if receiver.IsNone() {
-		return nil, fmt.Errorf("all recipients should be defined")
+		return nil, errors.New("all recipients should be defined")
 	}
 
 	id, err := wallet.GetIssuerIdentity(typ)
@@ -371,7 +371,7 @@ func (r *Request) Issue(ctx context.Context, wallet *IssuerWallet, receiver Iden
 // Additional options can be passed to customize the action.
 func (r *Request) Transfer(ctx context.Context, wallet *OwnerWallet, typ token.Type, values []uint64, owners []Identity, opts ...TransferOption) (*TransferAction, error) {
 	if slices.Contains(values, 0) {
-		return nil, fmt.Errorf("value is zero")
+		return nil, errors.New("value is zero")
 	}
 	opt, err := CompileTransferOptions(opts...)
 	if err != nil {
@@ -503,10 +503,10 @@ func (r *Request) Upgrade(
 	opts ...IssueOption,
 ) (*IssueAction, error) {
 	if wallet == nil {
-		return nil, fmt.Errorf("wallet is nil")
+		return nil, errors.New("wallet is nil")
 	}
 	if len(tokens) == 0 {
-		return nil, fmt.Errorf("tokens is empty")
+		return nil, errors.New("tokens is empty")
 	}
 
 	opt, err := compileIssueOptions(opts...)
@@ -562,7 +562,7 @@ func (r *Request) outputs(ctx context.Context, failOnMissing bool) (*OutputStrea
 	tms := r.TokenService.tms
 	pp := tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, fmt.Errorf("public paramenters not set")
+		return nil, errors.New("public paramenters not set")
 	}
 
 	meta, err := r.GetMetadata()
@@ -660,7 +660,7 @@ func (r *Request) extractIssueOutputs(ctx context.Context, i int, counter uint64
 	tms := r.TokenService.tms
 	pp := tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, 0, fmt.Errorf("public paramenters not set")
+		return nil, 0, errors.New("public paramenters not set")
 	}
 	precision := pp.Precision()
 	var outputs []*Output
@@ -1523,7 +1523,7 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 	// populate type and quantity
 	pp := r.TokenService.tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, fmt.Errorf("public paramenters not set")
+		return nil, errors.New("public paramenters not set")
 	}
 	precision := pp.Precision()
 	for i := range ids {
@@ -1654,7 +1654,7 @@ func (r *Request) parseInputIDs(ctx context.Context, inputs []*token.ID) ([]*tok
 	var typ token.Type
 	pp := r.TokenService.tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, nil, "", fmt.Errorf("public parameters not set")
+		return nil, nil, "", errors.New("public parameters not set")
 	}
 	precision := pp.Precision()
 	sum := token.NewZeroQuantity(precision)
@@ -1731,7 +1731,7 @@ func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *Owne
 	}
 
 	if tokenType == "" {
-		return nil, nil, fmt.Errorf("type is empty")
+		return nil, nil, errors.New("type is empty")
 	}
 
 	// Compute output tokens
@@ -1772,10 +1772,10 @@ func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *Owne
 func checkTransferOwners(redeem bool, owners []Identity) error {
 	for _, owner := range owners {
 		if redeem && !owner.IsNone() {
-			return fmt.Errorf("all recipients must be nil")
+			return errors.New("all recipients must be nil")
 		}
 		if !redeem && owner.IsNone() {
-			return fmt.Errorf("all recipients should be defined")
+			return errors.New("all recipients should be defined")
 		}
 	}
 

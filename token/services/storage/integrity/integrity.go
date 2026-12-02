@@ -30,12 +30,11 @@ package integrity
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
-	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -97,10 +96,10 @@ func CheckTokenRequestForStorage(txID string, raw []byte, ppHash driver.PPHash) 
 		return ErrEmptyTxID
 	}
 	if len(raw) == 0 {
-		return fmt.Errorf("refusing to store token request for [%s]: %w", txID, ErrEmptyTokenRequest)
+		return errors.Wrapf(ErrEmptyTokenRequest, "refusing to store token request for [%s]", txID)
 	}
 	if len(ppHash) == 0 {
-		return fmt.Errorf("refusing to store token request for [%s]: %w", txID, ErrEmptyPublicParamsHash)
+		return errors.Wrapf(ErrEmptyPublicParamsHash, "refusing to store token request for [%s]", txID)
 	}
 
 	return nil
@@ -129,18 +128,18 @@ func CheckStoredTokenRequest(txID string, raw []byte) error {
 		return ErrEmptyTxID
 	}
 	if len(raw) == 0 {
-		return fmt.Errorf("token request for [%s]: %w", txID, ErrEmptyTokenRequest)
+		return errors.Wrapf(ErrEmptyTokenRequest, "token request for [%s]", txID)
 	}
 
 	requestWithMetadata := &request.TokenRequestWithMetadata{}
 	if err := proto.Unmarshal(raw, requestWithMetadata); err != nil {
-		return fmt.Errorf("failed unmarshalling token request for [%s]: %v: %w", txID, err, ErrMalformedTokenRequest)
+		return errors.Wrapf(ErrMalformedTokenRequest, "failed unmarshalling token request for [%s]: %v", txID, err)
 	}
 	if requestWithMetadata.Version != driver.ProtocolV1 {
-		return fmt.Errorf("token request for [%s] declares version [%d], expected [%d]: %w", txID, requestWithMetadata.Version, driver.ProtocolV1, ErrUnsupportedTokenRequestVersion)
+		return errors.Wrapf(ErrUnsupportedTokenRequestVersion, "token request for [%s] declares version [%d], expected [%d]", txID, requestWithMetadata.Version, driver.ProtocolV1)
 	}
 	if requestWithMetadata.Anchor != txID {
-		return fmt.Errorf("token request stored under [%s] is anchored to [%s]: %w", txID, requestWithMetadata.Anchor, ErrAnchorMismatch)
+		return errors.Wrapf(ErrAnchorMismatch, "token request stored under [%s] is anchored to [%s]", txID, requestWithMetadata.Anchor)
 	}
 
 	return nil
@@ -169,10 +168,10 @@ func CheckTokenRequestActions(raw []byte) error {
 	tokenRequest := &driver.TokenRequest{}
 	if err := tokenRequest.FromBytes(raw); err != nil {
 		if errors.Is(err, driver.ErrUnsupportedVersion) {
-			return fmt.Errorf("%v: %w", err, ErrUnsupportedTokenRequestVersion)
+			return errors.Wrapf(ErrUnsupportedTokenRequestVersion, "%v", err)
 		}
 
-		return fmt.Errorf("failed unmarshalling token request actions: %v: %w", err, ErrMalformedTokenRequest)
+		return errors.Wrapf(ErrMalformedTokenRequest, "failed unmarshalling token request actions: %v", err)
 	}
 	if len(tokenRequest.Actions) == 0 {
 		return ErrNoActions
@@ -236,9 +235,9 @@ func CheckPublicParamsHash(rawHash driver.PPHash, raw []byte) error {
 		return nil
 	}
 	if computed := utils.Hashable(raw).Raw(); !bytes.Equal(computed, rawHash) {
-		return fmt.Errorf(
-			"%w: public parameters stored under hash [%s] hash to [%s]",
+		return errors.Wrapf(
 			ErrPublicParamsHashMismatch,
+			"public parameters stored under hash [%s] hash to [%s]",
 			base64.StdEncoding.EncodeToString(rawHash),
 			base64.StdEncoding.EncodeToString(computed),
 		)
