@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package fiatshamir
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"math"
@@ -44,16 +45,23 @@ type Transcript struct {
 	Curve   *mathlib.Curve
 }
 
-// NewSystemTranscript returns the root transcript of a top-level NIZK. It is
-// seeded with the fixed SystemDomain and then absorbs ppHash, the hash of the
-// published public parameters, under the label "pp".
+// NewSystemTranscript returns a root transcript. It is seeded with the fixed
+// SystemDomain and then absorbs ppHash, the hash of the published public
+// parameters, under the label "pp".
 //
-// It is the only constructor that seeds a transcript. Each top-level NIZK creates
-// its own root with it and then absorbs its own label and statement. A top-level
-// NIZK is either an action's proof (issue, transfer) or an independent proof
-// carried in the same payload, such as the range proof of one token. Every
-// sub-protocol a top-level NIZK invokes continues that root and never creates
-// or seeds a transcript itself.
+// It is the only constructor that seeds a transcript, and only the code that
+// invokes a NIZK calls it, never the NIZK itself:
+//   - a standalone NIZK is given a root created directly with NewSystemTranscript;
+//   - an aggregator, a protocol whose proof bundles several NIZKs (such as a
+//     transfer: TypeAndSum plus one range proof per output), gives each NIZK it
+//     invokes its own fresh root: NewSystemTranscript followed by the
+//     aggregator's own context (its label and statement). The NIZKs are
+//     siblings: none continues another's transcript, so they can run in parallel.
+//
+// The NIZK then absorbs its own label and statement into the root it was given,
+// and every sub-protocol it invokes (e.g. the inner-product argument of a range
+// proof) continues that same transcript and never creates or seeds one itself.
+// The same NIZK code therefore works standalone or inside any aggregator.
 //
 // Because the root binds ppHash, a protocol may leave out the parts of its
 // statement that come from the public parameters (e.g. generators). By
@@ -102,8 +110,6 @@ func (tr *Transcript) Absorb(hashBytes []byte) {
 	tr.fsState = newHash[:]
 }
 
-// State returns the current transcript state. The returned slice is never
-// mutated by later Absorb calls.
 // AbsorbLabeled absorbs label and parts as a single message:
 //
 //	be32(len(label)) || label || be32(len(parts)) || be32(len(p0)) || p0 || ...
@@ -145,8 +151,26 @@ func appendLen(dst []byte, n int) []byte {
 	return binary.BigEndian.AppendUint32(dst, uint32(n)) // #nosec G115 -- bounded above
 }
 
+// State returns the current transcript state. The returned slice is never
+// mutated by later Absorb calls.
 func (tr *Transcript) State() []byte {
 	return tr.fsState
+}
+
+// Clone returns an independent copy of the transcript: it has the same state and
+// curve, and absorbing into or squeezing from either one never affects the other.
+//
+// Prefer handing each NIZK a freshly built root (see NewSystemTranscript). Use Clone
+// only where that is not possible, e.g. when a protocol must derive one transcript
+// per independent sub-proof from a single root it was given, without knowing how that
+// root was built. Each clone must then absorb something that tells it apart from its
+// siblings (such as its index) before its first challenge, and the original must not
+// be absorbed into or squeezed from after it has been cloned.
+//
+// Clone only reads tr, so several goroutines may clone the same transcript as long as
+// none of them changes it.
+func (tr *Transcript) Clone() *Transcript {
+	return &Transcript{fsState: bytes.Clone(tr.fsState), Curve: tr.Curve}
 }
 
 // SetState restores a previously saved transcript state (see State), or seeds the
