@@ -88,6 +88,7 @@ func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*
 			Type:           i.Type,
 			Value:          tw[j].Value,
 			BlindingFactor: tw[j].BlindingFactor,
+			Randomness:     tw[j].Randomness,
 			Issuer:         signerRaw,
 		}
 	}

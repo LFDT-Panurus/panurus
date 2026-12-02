@@ -35,8 +35,11 @@ type Metadata struct {
 	Type token2.Type
 	// Value is the de-obfuscated quantity of the token, represented as a scalar (math.Zr).
 	Value *math.Zr
-	// BlindingFactor is the randomness used to create the Pedersen commitment.
+	// BlindingFactor is the blinding factor y used to create the Pedersen commitment.
+	// If Randomness is set, it is derived as H(type, value, Randomness).
 	BlindingFactor *math.Zr
+	// Randomness is r, used in hashed mode. It is nil in direct mode, where BlindingFactor is free.
+	Randomness *math.Zr
 	// Issuer is the serialized identity of the token issuer, if applicable.
 	Issuer []byte
 }

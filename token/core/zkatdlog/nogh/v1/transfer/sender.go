@@ -82,6 +82,7 @@ func (s *Sender) GenerateZKTransfer(ctx context.Context, values []uint64, owners
 			Value:          s.InputInformation[i].Value,
 			Type:           s.InputInformation[i].Type,
 			BlindingFactor: s.InputInformation[i].BlindingFactor,
+			Randomness:     s.InputInformation[i].Randomness,
 		}
 	}
 	logger.DebugfContext(ctx, "Get tokens with witness")
@@ -111,6 +112,7 @@ func (s *Sender) GenerateZKTransfer(ctx context.Context, values []uint64, owners
 			Type:           s.InputInformation[0].Type,
 			Value:          outtw[i].Value,
 			BlindingFactor: outtw[i].BlindingFactor,
+			Randomness:     outtw[i].Randomness,
 		}
 	}
 

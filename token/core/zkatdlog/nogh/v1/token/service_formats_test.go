@@ -19,8 +19,8 @@ import (
 // newFormatsTestPP returns public parameters at the passed precision whose Pedersen
 // generators are derived from seed, so that two calls with different seeds model a public
 // parameters regeneration that changed the bases.
-func newFormatsTestPP(t *testing.T, precision uint64, seed string) *noghv1.PublicParams {
-	t.Helper()
+func newFormatsTestPP(tb testing.TB, precision uint64, seed string) *noghv1.PublicParams {
+	tb.Helper()
 	curveID := math.BN254
 	c := math.Curves[curveID]
 
