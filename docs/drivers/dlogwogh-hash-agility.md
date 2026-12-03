@@ -14,7 +14,8 @@ See also [Public Parameters](dlogwogh.md#4-public-parameters) and [Public Parame
 | `HASH_ID_SHA2_256` | SHA2-256 |
 | `HASH_ID_SHA3_256` | SHA3-256 |
 
-Any other value is rejected by `PublicParams.Validate`.
+Any other value is rejected by `PublicParams.Validate` and by deserialization.
+Deserialization rejects an unknown ID too, so loaded parameters never carry one. Provers and verifiers do not re-check the ID.
 An unset `HashID` keeps the serialization of existing PP unchanged.
 `HASH_ID_SHA2_256` is serialized as unset, so both forms give the same PP bytes and hash.
 After you change `HashID` in memory, call `Validate`. It rebuilds the CSP transcript header.

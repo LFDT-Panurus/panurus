@@ -21,15 +21,12 @@ type BulletProofVerifier struct {
 	RangeCorrectness *bulletproof.RangeCorrectnessVerifier
 	// curveID is the curve the proof elements are expected to belong to.
 	curveID math.CurveID
-	// suiteErr records a failure to resolve the hash suite of the public parameters.
-	suiteErr error
 }
 
 // NewBulletProofVerifier instantiates a BulletProofVerifier for the given token commitments and public parameters.
 func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
 	v := &BulletProofVerifier{curveID: pp.Curve}
-	suite, suiteErr := pp.HashSuite()
-	v.suiteErr = suiteErr
+	suite := pp.HashSuite()
 	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve]).WithHashSuite(suite)
 	v.RangeCorrectness = bulletproof.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
@@ -49,9 +46,6 @@ func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProof
 // Verify checks the validity of the zero-knowledge proof for an issue action.
 // It verifies both the same-type property and the range correctness of the issued tokens.
 func (v *BulletProofVerifier) Verify(proof []byte) error {
-	if v.suiteErr != nil {
-		return errors.Wrap(v.suiteErr, "invalid hash suite in public parameters")
-	}
 	tp := &BulletProof{}
 	// Unmarshal the proof.
 	err := tp.Deserialize(proof, v.curveID)

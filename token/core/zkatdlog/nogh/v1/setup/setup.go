@@ -616,6 +616,9 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 		p.ExtraData = driver.Extras{}
 	}
 	p.GeneratorDomain = publicParams.GeneratorDomain
+	if _, err := hashsuite.FromID(publicParams.HashId); err != nil {
+		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", publicParams.HashId)
+	}
 	// Canonical form: an explicit SHA2-256 on the wire is read as unspecified.
 	p.HashID = normalizeHashID(publicParams.HashId)
 
@@ -748,8 +751,15 @@ func (p *PublicParams) SetAuditors(ids []driver.Identity) error {
 }
 
 // HashSuite returns the hash suite selected by the public parameters.
-func (p *PublicParams) HashSuite() (hashsuite.Suite, error) { //nolint:ireturn // factory for the hash suite abstraction
-	return hashsuite.FromID(p.HashID)
+// Deserialize and Validate reject unknown hash IDs, so parameters obtained from either never carry one.
+// HashSuite panics only on parameters whose HashID was set to an unknown value in code and never validated.
+func (p *PublicParams) HashSuite() hashsuite.Suite { //nolint:ireturn // factory for the hash suite abstraction
+	s, err := hashsuite.FromID(p.HashID)
+	if err != nil {
+		panic(errors.Wrapf(err, "public parameters not validated, hash id [%d]", p.HashID))
+	}
+
+	return s
 }
 
 // ComputeHash returns the SHA2-256 digest of the serialized public parameters.
@@ -796,7 +806,7 @@ func (p *PublicParams) initCSPTranscriptHeader() error {
 	if p.CSPRangeProofParams == nil {
 		return nil
 	}
-	suite, err := p.HashSuite()
+	suite, err := hashsuite.FromID(p.HashID)
 	if err != nil {
 		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
 	}

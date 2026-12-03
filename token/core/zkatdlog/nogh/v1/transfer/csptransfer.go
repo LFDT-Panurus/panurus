@@ -76,10 +76,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 		return nil, errors.Wrap(ErrInvalidInputs, "cannot create CSP-based prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
-	suite, suiteErr := pp.HashSuite()
-	if suiteErr != nil {
-		return nil, errors.Wrap(suiteErr, "invalid hash suite in public parameters")
-	}
+	suite := pp.HashSuite()
 	p := &CSPBasedProver{}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
@@ -178,14 +175,13 @@ func (p *CSPBasedProver) RangeProofType() rp.ProofType {
 // CSPVerifier verifies if a Transfer Action is valid.
 type CSPVerifier struct {
 	PP               *v1.PublicParams
-	suiteErr         error
 	TypeAndSum       *TypeAndSumVerifier
 	RangeCorrectness *csp.RangeCorrectnessVerifier
 }
 
 // NewCSPVerifier returns a new CSPVerifier instance.
 func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifier {
-	suite, suiteErr := pp.HashSuite()
+	suite := pp.HashSuite()
 	// check if this is an ownership transfer (1 input, 1 output)
 	// if so, skip range proof as well-formedness proof is sufficient.
 	var rangeCorrectness *csp.RangeCorrectnessVerifier
@@ -202,7 +198,6 @@ func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifie
 
 	return &CSPVerifier{
 		PP:               pp,
-		suiteErr:         suiteErr,
 		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]).WithHashSuite(suite),
 		RangeCorrectness: rangeCorrectness,
 	}
@@ -210,9 +205,6 @@ func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifie
 
 // Verify checks the validity of a serialized Proof.
 func (v *CSPVerifier) Verify(proofRaw []byte) error {
-	if v.suiteErr != nil {
-		return errors.Wrap(v.suiteErr, "invalid hash suite in public parameters")
-	}
 	proof := CSPProof{}
 	err := proof.Deserialize(proofRaw, v.PP.Curve)
 	if err != nil {

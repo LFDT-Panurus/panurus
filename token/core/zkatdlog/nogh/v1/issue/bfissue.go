@@ -72,10 +72,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		}
 	}
 	c := math.Curves[pp.Curve]
-	suite, suiteErr := pp.HashSuite()
-	if suiteErr != nil {
-		return nil, errors.Wrap(suiteErr, "invalid hash suite in public parameters")
-	}
+	suite := pp.HashSuite()
 	p := &BulletProofProver{}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)

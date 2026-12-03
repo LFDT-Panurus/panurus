@@ -40,9 +40,13 @@ func TestHashIDRoundTrip(t *testing.T) {
 		require.NoError(t, q.Deserialize(raw))
 		assert.Equal(t, normalizeHashID(id), q.HashID)
 		require.NoError(t, q.Validate())
-		_, err = q.HashSuite()
-		require.NoError(t, err)
+		require.NotNil(t, q.HashSuite())
 	}
+}
+
+func TestHashSuitePanicsOnUnvalidatedUnknownID(t *testing.T) {
+	p := &PublicParams{HashID: ppproto.HashID(99)}
+	require.Panics(t, func() { p.HashSuite() })
 }
 
 func TestHashIDUnknownRejected(t *testing.T) {
@@ -71,7 +75,7 @@ func TestHashIDUnsetKeepsEncoding(t *testing.T) {
 	assert.Len(t, h1, 32)
 }
 
-// A serialized PP carrying an unknown hash ID must not pass deserialize+validate.
+// A serialized PP carrying an unknown hash ID must not deserialize.
 func TestHashIDUnknownRejectedAfterDeserialize(t *testing.T) {
 	p, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
 	require.NoError(t, err)
@@ -90,10 +94,7 @@ func TestHashIDUnknownRejectedAfterDeserialize(t *testing.T) {
 	require.NoError(t, err)
 
 	q := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1}
-	require.NoError(t, q.Deserialize(patched))
-	require.Error(t, q.Validate())
-	_, err = q.HashSuite()
-	require.Error(t, err)
+	require.ErrorContains(t, q.Deserialize(patched), "hash id [99]")
 }
 
 func TestHashIDSHA2ExplicitEqualsUnset(t *testing.T) {
