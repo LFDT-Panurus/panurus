@@ -14,7 +14,7 @@ import (
 
 // Transcript is a Fiat-Shamir transcript. Its hash function is chosen by Suite.
 type Transcript struct {
-	// Suite is the hash suite. A nil Suite means hashsuite.Default() (SHA2-256).
+	// Suite is the hash suite. A nil Suite means hashsuite.SHA2_256() (SHA2-256).
 	Suite   hashsuite.Suite
 	fsState []byte
 	// scratch is a reused input buffer for Absorb's fsState||hashBytes
@@ -27,7 +27,7 @@ type Transcript struct {
 }
 
 // NewTranscript returns a transcript over curve using suite.
-// A nil suite selects hashsuite.Default().
+// A nil suite selects hashsuite.SHA2_256().
 func NewTranscript(curve *mathlib.Curve, suite hashsuite.Suite) *Transcript {
 	return &Transcript{Curve: curve, Suite: suite}
 }

@@ -37,11 +37,10 @@ func (sha2Suite) ID() pp.HashID { return pp.HashID_HASH_ID_SHA2_256 }
 
 func (sha2Suite) New() hash.Hash { return sha256.New() }
 
-// HashToZr is byte-identical to mathlib's Curve.HashToZr: SHA2-256 reduced modulo the group order.
+// HashToZr delegates to mathlib's Curve.HashToZr, which is SHA2-256 reduced modulo the group order.
+// Delegating keeps the legacy behavior identical on every curve.
 func (sha2Suite) HashToZr(curve *math.Curve, data []byte) *math.Zr {
-	d := sha256.Sum256(data)
-
-	return reduce(curve, d[:])
+	return curve.HashToZr(data)
 }
 
 type sha3Suite struct{}
@@ -71,19 +70,16 @@ func reduce(curve *math.Curve, b []byte) *math.Zr {
 	return curve.NewZrFromBigInt(x)
 }
 
-// SHA2_256 returns the SHA2-256 suite. It is the default.
+// SHA2_256 returns the SHA2-256 suite. It is the default when the public parameters set no hash ID.
 func SHA2_256() Suite { return sha2Suite{} } //nolint:ireturn // factory for the hash suite abstraction
 
 // SHA3_256 returns the SHA3-256 suite.
 func SHA3_256() Suite { return sha3Suite{} } //nolint:ireturn // factory for the hash suite abstraction
 
-// Default returns the suite used when the public parameters set no hash ID.
-func Default() Suite { return sha2Suite{} } //nolint:ireturn // factory for the hash suite abstraction
-
-// OrDefault returns s, or Default() when s is nil.
+// OrDefault returns s, or SHA2_256() when s is nil.
 func OrDefault(s Suite) Suite { //nolint:ireturn // factory for the hash suite abstraction
 	if s == nil {
-		return Default()
+		return SHA2_256()
 	}
 
 	return s
@@ -94,9 +90,9 @@ func OrDefault(s Suite) Suite { //nolint:ireturn // factory for the hash suite a
 func FromID(id pp.HashID) (Suite, error) { //nolint:ireturn // factory for the hash suite abstraction
 	switch id {
 	case pp.HashID_HASH_ID_UNSPECIFIED, pp.HashID_HASH_ID_SHA2_256:
-		return sha2Suite{}, nil
+		return SHA2_256(), nil
 	case pp.HashID_HASH_ID_SHA3_256:
-		return sha3Suite{}, nil
+		return SHA3_256(), nil
 	default:
 		return nil, errors.Errorf("unsupported hash id [%d]", int32(id))
 	}

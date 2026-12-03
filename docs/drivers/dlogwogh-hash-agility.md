@@ -64,3 +64,8 @@ Nothing forbids a PP update from going back from SHA3-256 to SHA2-256.
 `TMSProvider.Update` only compares the digest of the new PP with the current one.
 No hook compares the old and the new PP.
 Operators must not publish a PP with a weaker `HashID` than the current one.
+
+## Identity hash
+
+`PublicParams.ComputeHash` stays on SHA2-256 for every `HashID`.
+It identifies the PP version, so it must not change with the hash switch.
