@@ -137,6 +137,7 @@ make integration-tests-dlog-fabric TEST_FILTER="T1"
 - **Globals**: Avoid global variables for testability
 - **Secret Keys**: Never cache private keys; load them only when needed so they don't linger in memory ([details](docs/services/identity.md#key-handling))
 - **Documentation**: All exported functions MUST have Godoc comments
+- **Fiat-Shamir transcripts**: ZK protocols never seed their own transcript; they receive one from their caller (rooted in `fiatshamir.NewSystemTranscript`) and absorb a versioned label and their statement first. Follow the rules in [ZK-ATDLOG Fiat-Shamir Transcripts](docs/security/dlognogh_range_proof_transcripts.md#adding-or-changing-a-protocol).
 
 ### Git Workflow
 - **DCO Sign-off**: All commits MUST be signed off (`git commit -s`)
