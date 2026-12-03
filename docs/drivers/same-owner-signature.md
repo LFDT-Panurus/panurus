@@ -7,6 +7,9 @@ The feature is optional. By default each input owner signs.
 The owner signs once only if the transfer asks for it (`token.WithSameOwnerSignature()`) and the
 driver supports it. Today only `zkatdlognogh` supports it. The public parameters do not gate it:
 validators accept it on every `zkatdlognogh` network.
+Enable it only if the identity issuer computes the enrollment IDs as hashes of some input.
+The combined owner is sound only if the user cannot choose the committed enrollment ID. Idemix
+hashes the enrollment ID again before it commits to it (see [Idea](#idea)).
 The contracts (`SignatureAttribute`, `SignerDeriver`, `OwnerSignersResolver`, `SignedAction`) live in
 package `token/driver/sameowner`.
 
