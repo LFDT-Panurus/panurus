@@ -69,6 +69,13 @@ func TestTransferHashAgility(t *testing.T) {
 			// (c) no hash confusion: the verifier takes the hash from the PP only.
 			require.Error(t, verify(sha3PP, sha2Proof))
 			require.Error(t, verify(sha2PP, sha3Proof))
+
+			// An unknown hash ID fails closed: a proof valid under SHA2-256 is not verified under it.
+			unknownPP := withHash(sha2PP, ppproto.HashID(99))
+			v, err := transfer.NewVerifier(in, out, unknownPP, pt.typ)
+			if err == nil {
+				require.Error(t, v.Verify(sha2Proof))
+			}
 		})
 	}
 }

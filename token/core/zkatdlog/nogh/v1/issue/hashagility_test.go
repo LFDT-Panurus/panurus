@@ -59,6 +59,10 @@ func TestIssueHashAgility(t *testing.T) {
 			require.NoError(t, verify(sha3PP, p3))
 			require.Error(t, verify(sha3PP, p2))
 			require.Error(t, verify(sha2PP, p3))
+
+			// An unknown hash ID fails closed: a proof valid under SHA2-256 is not verified under it.
+			c.HashID = ppproto.HashID(99)
+			require.Error(t, verify(&c, p2))
 		})
 	}
 }
