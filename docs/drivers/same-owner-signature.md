@@ -12,8 +12,15 @@ package `token/driver/sameowner`.
 
 ## Idea
 
-An `idemixnym` owner is a Pedersen commitment to the enrollment ID (EID):
-$N_i = H_{eid}^{eid} \cdot H_{rand}^{r_i}$.
+An `idemixnym` owner is the NymEID: a Pedersen commitment to the enrollment ID (EID), with
+no secret key term: $N_i = H_{eid}^{eid} \cdot H_{rand}^{r_i}$.
+
+An idemix nym signature for a NymEID $N$ has two parts:
+
+- A credential proof with a fresh pseudonym $Nym = H_{sk}^{sk} \cdot H_{rand}^{s}$. It shows that
+  the signer has a credential for $sk$ and $eid$, and that $N$ opens to that $eid$
+  (a Schnorr proof of the opening of $N$).
+- A signature of the message under $Nym$.
 
 For the inputs $N_0, \dots, N_{n-1}$ of an action, both sender and validator compute the
 combined owner:
@@ -22,12 +29,20 @@ $$C = \sum_i \lambda_i N_i, \qquad \lambda_i = H(\text{domain}, n, N_0, \dots, N
 
 `bind` encodes the IDs of the spent tokens (`transfer.SameOwnerBinding`).
 If all $N_i$ commit to the same EID, $C$ commits to it too, with randomness $\sum_i \lambda_i r_i$.
-The owner knows this opening and produces one idemix nym signature for $C$.
+The owner knows this opening and produces one idemix nym signature for $C$: the same proof as
+for one input, with $C$ in place of $N$. There is no new proof, and the pseudonyms of the
+inputs are not combined.
 The validator verifies that signature against $C$ with the usual nym verifier.
 
 The prover cannot choose the weights.
 So a signature for $C$ does not exist unless all $N_i$ commit to the signer's EID.
 This holds also for a party that knows all the openings, such as an auditor.
+
+The check is on the EID, not on the secret key. Two credentials with the same EID and
+different secret keys (for example after a re-enrollment) can sign for $C$. This is the
+ownership rule of `idemixnym` for one input too. The signing credential must have the
+revocation handle of the first input, because the reference audit info of $C$ takes it from
+that input.
 
 ## Wire format and flags
 
