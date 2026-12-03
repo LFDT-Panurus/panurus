@@ -56,11 +56,13 @@ func registerAuditorView(registry interface {
 	defer registerAuditorMu.Unlock()
 
 	if existing, err := registry.GetResponder(&AuditingViewInitiator{}); err == nil {
-		if d, ok := existing.(*auditorDispatcher); ok {
-			d.add(tmsID, auditView)
-
-			return nil
+		d, ok := existing.(*auditorDispatcher)
+		if !ok {
+			return errors.Errorf("an auditor responder [%T] is already registered", existing)
 		}
+		d.add(tmsID, auditView)
+
+		return nil
 	}
 	d := &auditorDispatcher{views: map[token.TMSID]view.View{}}
 	d.add(tmsID, auditView)

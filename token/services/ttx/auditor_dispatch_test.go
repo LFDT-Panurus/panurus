@@ -256,3 +256,18 @@ func TestAuditorDispatcher_Call_UnknownTMS(t *testing.T) {
 	assert.Contains(t, err.Error(), "no auditor registered")
 	assert.Equal(t, 0, ctx.RunViewCallCount())
 }
+
+func TestRegisterAuditorView_ForeignResponder(t *testing.T) {
+	t.Parallel()
+	reg := fscview.NewRegistry()
+	require.NoError(t, reg.RegisterResponder(&namedView{name: "custom"}, &ttx.AuditingViewInitiator{}))
+
+	err := ttx.RegisterAuditorViewForTest(reg, auditTMSA, &namedView{name: "A"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "already registered")
+
+	// the custom responder is kept
+	got, err := reg.GetResponder(&ttx.AuditingViewInitiator{})
+	require.NoError(t, err)
+	assert.Equal(t, "custom", got.(*namedView).name)
+}
