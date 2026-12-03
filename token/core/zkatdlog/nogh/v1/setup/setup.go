@@ -291,6 +291,8 @@ type PublicParams struct {
 	// HashID selects the hash of the Fiat-Shamir transcripts. The zero value means SHA2-256.
 	// Token types, generators and blinding factors always use SHA2-256, so changing HashID
 	// does not affect tokens created earlier.
+	// After changing HashID, call Validate: it rebuilds the CSP transcript header.
+	// HASH_ID_SHA2_256 is serialized as unspecified, so both encode identically.
 	HashID pp.HashID
 	// ExecutorProvider is a runtime-only field (not serialized) that controls
 	// how independent range proofs are executed. If nil, SerialProvider is used.
@@ -390,7 +392,9 @@ func NewWith(params SetupParams) (*PublicParams, error) {
 		return nil, errors.Errorf("unrecognized range proof type: %d", params.ProofType)
 	}
 
-	pp.initCSPTranscriptHeader()
+	if err := pp.initCSPTranscriptHeader(); err != nil {
+		return nil, err
+	}
 	pp.MaxToken = pp.ComputeMaxTokenValue()
 
 	return pp, nil
@@ -496,7 +500,7 @@ func (p *PublicParams) Serialize() ([]byte, error) {
 		QuantityPrecision:      p.QuantityPrecision,
 		Metadata:               p.ExtraData,
 		GeneratorDomain:        p.GeneratorDomain,
-		HashId:                 p.HashID,
+		HashId:                 normalizeHashID(p.HashID),
 	}
 	raw, err := proto.Marshal(publicParams)
 	if err != nil {
@@ -612,6 +616,7 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 		p.ExtraData = driver.Extras{}
 	}
 	p.GeneratorDomain = publicParams.GeneratorDomain
+	// Serialize writes SHA2-256 as unspecified. An explicit SHA2-256 on the wire is kept as is.
 	p.HashID = publicParams.HashId
 
 	return nil
@@ -717,9 +722,7 @@ func (p *PublicParams) GenerateCSPRangeProofParameters(bitLength uint64) error {
 	// Populate RPTranscriptHeader immediately rather than leaving it for the next
 	// Validate() call: a caller that generates CSP params and then proves/verifies
 	// without an intervening Validate() would otherwise see a nil header.
-	p.initCSPTranscriptHeader()
-
-	return nil
+	return p.initCSPTranscriptHeader()
 }
 
 func (p *PublicParams) AddAuditor(auditor driver.Identity) {
@@ -789,12 +792,14 @@ func (p *PublicParams) ComputeMaxTokenValue() uint64 {
 // it), so every loader of a *PublicParams must call this explicitly before any CSP range
 // proof is produced or verified; NewWith and Validate below are the only two paths that do so.
 // It is idempotent and a no-op when p.CSPRangeProofParams is nil.
-func (p *PublicParams) initCSPTranscriptHeader() {
+func (p *PublicParams) initCSPTranscriptHeader() error {
 	if p.CSPRangeProofParams == nil {
-		return
+		return nil
 	}
-	// An unknown HashID yields a nil suite, i.e. SHA2-256. Validate rejects such parameters.
-	suite, _ := p.HashSuite()
+	suite, err := p.HashSuite()
+	if err != nil {
+		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
+	}
 	tr := common.NewTranscript(mathlib.Curves[p.Curve], suite)
 	tr.InitHasher()
 	for _, g := range p.PedersenGenerators {
@@ -809,6 +814,17 @@ func (p *PublicParams) initCSPTranscriptHeader() {
 	n := p.CSPRangeProofParams.BitLength
 	tr.Absorb(new(big.Int).SetUint64(n).Bytes())
 	p.CSPRangeProofParams.RPTranscriptHeader = tr.State()
+
+	return nil
+}
+
+// normalizeHashID maps HASH_ID_SHA2_256 to the unspecified value, so equal parameters serialize equally.
+func normalizeHashID(id pp.HashID) pp.HashID {
+	if id == pp.HashID_HASH_ID_SHA2_256 {
+		return pp.HashID_HASH_ID_UNSPECIFIED
+	}
+
+	return id
 }
 
 func (p *PublicParams) String() string {
@@ -850,7 +866,7 @@ func (p *PublicParams) validateRangeProofParams() error {
 		return errors.Errorf("invalid bit length [%d], should be one of [%v]", bitLength, supportedPrecisions.ToSlice())
 	}
 	if err := p.RangeProofParams.Validate(p.Curve); err != nil {
-		return errors.Wrap(err, "invalid public parameters")
+		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
 	}
 	if p.QuantityPrecision != p.RangeProofParams.BitLength {
 		return errors.Errorf("invalid public parameters: quantity precision should be [%d] instead it is [%d]", p.RangeProofParams.BitLength, p.QuantityPrecision)
@@ -871,7 +887,7 @@ func (p *PublicParams) validateCSPRangeProofParams() error {
 		return errors.Errorf("invalid bit length [%d], should be one of [%v]", bitLength, supportedPrecisions.ToSlice())
 	}
 	if err := p.CSPRangeProofParams.Validate(p.Curve); err != nil {
-		return errors.Wrap(err, "invalid public parameters")
+		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
 	}
 	if p.QuantityPrecision != p.CSPRangeProofParams.BitLength {
 		return errors.Errorf("invalid public parameters: quantity precision should be [%d] instead it is [%d]", p.CSPRangeProofParams.BitLength, p.QuantityPrecision)
@@ -897,7 +913,7 @@ func (p *PublicParams) Validate() error {
 		return err
 	}
 	if _, err := hashsuite.FromID(p.HashID); err != nil {
-		return errors.Wrap(err, "invalid public parameters")
+		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
 	}
 	if err := math.CheckElements(p.PedersenGenerators, p.Curve, 3); err != nil {
 		return errors.Wrapf(err, "invalid pedersen generators")
@@ -917,7 +933,9 @@ func (p *PublicParams) Validate() error {
 		return err
 	}
 
-	p.initCSPTranscriptHeader()
+	if err := p.initCSPTranscriptHeader(); err != nil {
+		return err
+	}
 	maxToken := p.ComputeMaxTokenValue()
 	if maxToken != p.MaxToken {
 		return errors.Errorf("invalid max token, [%d]!=[%d]", maxToken, p.MaxToken)

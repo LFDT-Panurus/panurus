@@ -38,7 +38,7 @@ func TestHashIDRoundTrip(t *testing.T) {
 		require.NoError(t, err)
 		q := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1}
 		require.NoError(t, q.Deserialize(raw))
-		assert.Equal(t, id, q.HashID)
+		assert.Equal(t, normalizeHashID(id), q.HashID)
 		require.NoError(t, q.Validate())
 		_, err = q.HashSuite()
 		require.NoError(t, err)
@@ -94,4 +94,52 @@ func TestHashIDUnknownRejectedAfterDeserialize(t *testing.T) {
 	require.Error(t, q.Validate())
 	_, err = q.HashSuite()
 	require.Error(t, err)
+}
+
+func TestHashIDSHA2ExplicitEqualsUnset(t *testing.T) {
+	a, err := newWithHash(t, ppproto.HashID_HASH_ID_UNSPECIFIED)
+	require.NoError(t, err)
+	b, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA2_256)
+	require.NoError(t, err)
+	b.PedersenGenerators, b.RangeProofParams = a.PedersenGenerators, a.RangeProofParams
+	b.MaxToken = a.MaxToken
+	ra, err := a.Serialize()
+	require.NoError(t, err)
+	rb, err := b.Serialize()
+	require.NoError(t, err)
+	assert.Equal(t, ra, rb)
+}
+
+func newCSPWithHash(t *testing.T, id ppproto.HashID) *PublicParams {
+	t.Helper()
+	issuerPK, err := os.ReadFile("testdata/idemix/msp/IssuerPublicKey")
+	require.NoError(t, err)
+	p, err := NewWith(SetupParams{
+		DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1, BitLength: 32,
+		IdemixIssuerPK: issuerPK, CurveID: math3.BN254, ProofType: rp.CSPRangeProofType, HashID: id,
+	})
+	require.NoError(t, err)
+
+	return p
+}
+
+func TestInitCSPTranscriptHeaderUnknownHash(t *testing.T) {
+	p := newCSPWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
+	p.HashID = ppproto.HashID(99)
+	require.Error(t, p.GenerateCSPRangeProofParameters(32))
+	require.Error(t, p.Validate())
+}
+
+func TestValidateRebuildsCSPTranscriptHeader(t *testing.T) {
+	p := newCSPWithHash(t, ppproto.HashID_HASH_ID_SHA2_256)
+	before := append([]byte(nil), p.CSPRangeProofParams.RPTranscriptHeader...)
+	require.NotEmpty(t, before)
+
+	p.HashID = ppproto.HashID_HASH_ID_SHA3_256
+	require.NoError(t, p.Validate())
+	assert.NotEqual(t, before, p.CSPRangeProofParams.RPTranscriptHeader)
+
+	p.HashID = ppproto.HashID_HASH_ID_SHA2_256
+	require.NoError(t, p.Validate())
+	assert.Equal(t, before, p.CSPRangeProofParams.RPTranscriptHeader)
 }

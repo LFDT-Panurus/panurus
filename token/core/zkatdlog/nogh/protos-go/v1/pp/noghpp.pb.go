@@ -337,7 +337,7 @@ type PublicParameters struct {
 	CspRangeProofParams *CSPRangeProofParams `protobuf:"bytes,12,opt,name=csp_range_proof_params,json=cspRangeProofParams,proto3" json:"csp_range_proof_params,omitempty"`
 	// generator_domain, if not empty, replaces the default domain from which all generators are derived.
 	GeneratorDomain string `protobuf:"bytes,13,opt,name=generator_domain,json=generatorDomain,proto3" json:"generator_domain,omitempty"`
-	// hash_id selects the hash function of the Fiat-Shamir transcript and public parameters digest.
+	// hash_id selects the hash function of the Fiat-Shamir transcripts.
 	// The default (unset) value is SHA2-256.
 	HashId        HashID `protobuf:"varint,14,opt,name=hash_id,json=hashId,proto3,enum=panurus.token.zkatdlog.v1.HashID" json:"hash_id,omitempty"`
 	unknownFields protoimpl.UnknownFields

@@ -16,6 +16,8 @@ See also [Public Parameters](dlogwogh.md#4-public-parameters) and [Public Parame
 
 Any other value is rejected by `PublicParams.Validate`.
 An unset `HashID` keeps the serialization of existing PP unchanged.
+`HASH_ID_SHA2_256` is serialized as unset, so both forms give the same PP bytes and hash.
+After you change `HashID` in memory, call `Validate`. It rebuilds the CSP transcript header.
 
 The hash covers:
 - The Fiat-Shamir challenges of the type-and-sum proof and the same-type proof.
@@ -43,6 +45,12 @@ After the update:
 - Old tokens stay spendable.
 - A transaction may spend inputs created under SHA2-256 and prove under SHA3-256 (mixed transaction).
 - Each transaction is validated with the PP in force. Old proofs verify only under the old PP.
+
+## Rollout
+
+Nodes that predate this field ignore `hash_id` and keep verifying with SHA2-256.
+Upgrade every validator before you publish a PP with `HASH_ID_SHA3_256`.
+Otherwise peers disagree on the validity of the same transaction.
 
 ## Downgrade protection
 

@@ -94,7 +94,7 @@ message PublicParameters {
   CSPRangeProofParams csp_range_proof_params = 12;
   // generator_domain, if not empty, replaces the default domain from which all generators are derived.
   string generator_domain = 13;
-  // hash_id selects the hash function of the Fiat-Shamir transcript and public parameters digest.
+  // hash_id selects the hash function of the Fiat-Shamir transcripts.
   // The default (unset) value is SHA2-256.
   HashID hash_id = 14;
 }
