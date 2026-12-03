@@ -171,7 +171,7 @@ func execInTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error
 	}
 	defer func() {
 		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
+			if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
 				logger.Errorf("error rolling back transaction: %s", rbErr.Error())
 			}
 		}
@@ -323,6 +323,9 @@ func buildUnspentTokensIteratorByQuery(db *TokenStore, walletID string, tokenTyp
 	// unambiguously to ownership.wallet_id.
 	branch2Conds := []cond.Condition{
 		cond.Eq("owner", true),
+		// Keep is_deleted = false: re-storing a deleted token can add a new
+		// ownership row with default spent = false, and un-backfilled upgrades
+		// leave historical spent rows at spent = false.
 		cond.Eq("is_deleted", false),
 		cond.Eq("wallet_id", walletID),
 		unspentOwnershipCond(),

@@ -34,7 +34,8 @@ func hasTokens(colTxID, colIdx common.Field, ids ...*token.ID) cond.Condition {
 
 // unspentOwnershipCond emits a literal `spent = false` predicate rather than a
 // bound parameter so PostgreSQL generic plans on prepared statements can prove
-// the `WHERE spent = false` partial index applies.
+// the `WHERE spent = false` partial index is eligible (final index selection
+// remains cost-based).
 func unspentOwnershipCond() cond.Condition {
 	return cond.Cmp(common.FieldName("spent"), "=", common.FieldName("false"))
 }
