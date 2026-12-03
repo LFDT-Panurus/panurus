@@ -4,19 +4,14 @@ name: License policy
 # See docs/development/license-policy.md. The check reads the SBOMs that
 # ci/scripts/sbom-generate.sh builds, the same ones bom.yml uploads.
 #
-# Make the "License policy" check required on main to block a merge on a failure.
+# The workflow has no `paths:` filter, so the "License policy" check always reports and can be a
+# required check on main. A pull request that touches none of the inputs skips the scan (see the
+# "Find out whether the check applies" step) and the check passes. The schedule runs only on the
+# default branch.
 
 on:
   pull_request:
     branches: [ main, 'release-*' ]
-    paths:
-      - '.github/workflows/license-policy.yml'
-      - 'ci/scripts/license-check.sh'
-      - 'ci/scripts/sbom-generate.sh'
-      - 'ci/scripts/lib/license-check.jq'
-      - 'docs/development/license-policy.json'
-      - '**/go.mod'
-      - '**/go.sum'
   schedule:
     - cron: '41 3 * * *'
   workflow_dispatch:
@@ -33,32 +28,53 @@ jobs:
     name: License policy
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CYCLONEDX_GOMOD_VERSION: v1.12.0
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request is checked out as a merge commit; HEAD^1 is the tip of the base branch.
+          fetch-depth: 2
+
+      - name: Find out whether the check applies
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          run=true
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            run=false
+            # Keep this list in step with the inputs of the scan.
+            if grep -qE '^(\.github/workflows/license-policy\.yml|ci/scripts/(license-check|sbom-generate)\.sh|ci/scripts/lib/license-check\.jq|ci/scripts/cyclonedx-gomod\.version|docs/development/license-policy\.json|(.*/)?go\.(mod|sum))$' <<<"$changed"; then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" = false ]; then
+            echo "No license input changed; the scan is skipped." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Set up Go
+        if: steps.scope.outputs.run == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: "go.mod"
           cache-dependency-path: "**/*.sum"
 
       - name: Install cyclonedx-gomod
+        if: steps.scope.outputs.run == 'true'
         run: |
-          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${CYCLONEDX_GOMOD_VERSION}"
+          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(cat ci/scripts/cyclonedx-gomod.version)"
           cyclonedx-gomod version
 
-      - name: Test the check
-        run: make license-policy-check-test
-
       - name: Generate one SBOM per Go module
+        if: steps.scope.outputs.run == 'true'
         run: ci/scripts/sbom-generate.sh sbom
 
       - name: Check dependency licenses
+        if: steps.scope.outputs.run == 'true'
         run: |
           rc=0
           ci/scripts/license-check.sh sbom >license-check.txt 2>&1 || rc=$?

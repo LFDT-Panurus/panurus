@@ -50,6 +50,9 @@ jobs:
       - name: Set up tools
         run: make install-tools
 
+      - name: Set up shellcheck
+        run: command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
+
       - name: Run checks
         run: make checks-fast
 

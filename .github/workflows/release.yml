@@ -129,6 +129,22 @@ jobs:
           tar -xzf "$dl/goreleaser.tar.gz" -C "$bin" goreleaser
           echo "$bin" >> "$GITHUB_PATH"
 
+      # The license policy of the tag. A release branch that lacks the scripts needs the backport.
+      - name: Check dependency licenses
+        env:
+          GOFLAGS: ''
+        run: |
+          set -euo pipefail
+          for f in ci/scripts/sbom-generate.sh ci/scripts/license-check.sh ci/scripts/cyclonedx-gomod.version docs/development/license-policy.json; do
+            if [ ! -f "$f" ]; then
+              echo "::error::tag $VERSION has no $f. Backport the license policy to the release branch before you tag it"
+              exit 1
+            fi
+          done
+          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(cat ci/scripts/cyclonedx-gomod.version)"
+          ci/scripts/sbom-generate.sh "$RUNNER_TEMP/sbom"
+          ci/scripts/license-check.sh "$RUNNER_TEMP/sbom"
+
       - name: Build with goreleaser
         env:
           GORELEASER_CURRENT_TAG: ${{ inputs.version }}

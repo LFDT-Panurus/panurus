@@ -23,20 +23,25 @@ import (
 )
 
 var (
-	headers  = []string{"Releaser's machine:", "First-release setup:"}
+	headers  = []string{"Releaser's machine:", "Dependency licenses:", "First-release setup:"}
 	itemLine = regexp.MustCompile(`^(OK      \S.*|NOT OK  [^:]+: \S.*|CHECK   \S.*)$`)
 )
 
 // envPath returns the PATH entry of env, or "".
 func envPath(env []string) string {
-	p := ""
+	return envValue(env, "PATH")
+}
+
+// envValue returns the value of key in env; the last entry wins.
+func envValue(env []string, key string) string {
+	v := ""
 	for _, e := range env {
-		if v, ok := strings.CutPrefix(e, "PATH="); ok {
-			p = v
+		if x, ok := strings.CutPrefix(e, key+"="); ok {
+			v = x
 		}
 	}
 
-	return p
+	return v
 }
 
 // pathWithout returns path with tool hidden: each directory that holds tool is replaced

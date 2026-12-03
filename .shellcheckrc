@@ -1,0 +1,4 @@
+# Options of shellcheck (make shellcheck). See https://www.shellcheck.net/wiki/
+# Follow `source` to the files that the scripts load.
+external-sources=true
+source-path=SCRIPTDIR

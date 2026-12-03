@@ -76,109 +76,11 @@
       "reason": "No license detected. LICENSE is MIT. Verified v1.8.1."
     },
     {
-      "module": "golang.org/x/arch",
+      "module": "golang.org/x/*",
       "licenses": [
         "BSD-Source-Code"
       ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/crypto",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/exp",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/exp/typeparams",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/mod",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/net",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/perf",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/sync",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/sys",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/telemetry",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/term",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/text",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/time",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/tools",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
-    },
-    {
-      "module": "golang.org/x/vuln",
-      "licenses": [
-        "BSD-Source-Code"
-      ],
-      "reason": "Go Authors LICENSE is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
+      "reason": "The Go Authors LICENSE of every golang.org/x module is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
     },
     {
       "module": "github.com/hashicorp/errwrap",

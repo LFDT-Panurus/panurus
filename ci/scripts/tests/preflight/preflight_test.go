@@ -178,8 +178,8 @@ func TestNotOK(t *testing.T) {
 		want  string
 	}{
 		{name: "license policy fails", setup: func(r *scripttest.Repo, env []string) []string {
-			dir, ok := strings.CutPrefix(env[len(env)-1], "SBOM_DIR=")
-			require.True(t, ok)
+			dir := envValue(env, "SBOM_DIR")
+			require.NotEmpty(t, dir)
 			writeSBOM(t, dir, "GPL-3.0-only")
 
 			return env
