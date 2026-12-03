@@ -4,11 +4,12 @@ This page lists the cryptography that the Panurus token drivers and identity ser
 It supports post-quantum (PQ) migration planning.
 
 > **Keep this page current.** When a cryptographic dependency changes, update this page in the same PR.
-> This covers a version bump of `IBM/mathlib`, `IBM/idemix`, `consensys/gnark-crypto`,
-> `consensys/gnark` or `golang.org/x/crypto`, a new dependency, and a new curve, hash or signature scheme.
+> This covers a version bump of `IBM/mathlib`, `IBM/idemix`, `consensys/gnark-crypto`
+> or `golang.org/x/crypto`, a new dependency, and a new curve, hash or signature scheme.
 > Re-check the versions, curve identifiers and file references below.
 
-Facts on this page come from the code and the `go.mod` files at the time of writing (Panurus `main` at commit `56856528f`; the `go.mod` files declare `go 1.27.4`).
+Facts on this page come from the code and the `go.mod` files at the time of writing (Panurus `main` at commit `56856528f`, last verified 2026-12-03; the `go.mod` files declare `go 1.27.4`).
+The zkatsnark driver is not part of Panurus. It lives in `panurus-labs`, so this page does not cover it.
 Statements about security assumptions and post-quantum status come from the literature, not from the code.
 They are marked **(literature)**.
 
@@ -16,11 +17,11 @@ They are marked **(literature)**.
 
 | Library | Version | Used for |
 |---------|---------|----------|
-| `github.com/IBM/mathlib` | v0.4.0 (`go.mod:8`) | Pairing-friendly curve groups G1, G2, Gt and scalars Zr. Used by zkatdlog and Idemix. It is also imported in `token/core/common/encoding/asn1`, `token/services/utils` and `token/services/tokens/core/comm`. |
-| `github.com/consensys/gnark-crypto` | v0.22.0 (`go.mod:9`) | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
-| `github.com/IBM/idemix` | v0.4.0 (`go.mod:7`) | Anonymous credentials (Idemix). |
+| `github.com/IBM/mathlib` | v0.4.0 | Pairing-friendly curve groups G1, G2, Gt and scalars Zr. Used by zkatdlog and Idemix. It is also imported in `token/core/common/encoding/asn1`, `token/services/utils` and `token/services/tokens/core/comm`. |
+| `github.com/consensys/gnark-crypto` | v0.22.0 | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
+| `github.com/IBM/idemix` | v0.4.0 | Anonymous credentials (Idemix). |
 | Go standard library (`crypto/*`) | go directive 1.27.4 | ECDSA, ML-DSA, SHA-2, X.509, random numbers. |
-| `golang.org/x/crypto` | v0.59.0 (`go.mod:33`) | SHA-3, ChaCha20. |
+| `golang.org/x/crypto` | v0.59.0 | SHA-3, ChaCha20. |
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
 
@@ -89,38 +90,16 @@ The regression test data of the validation service uses `BLS12_381_BBS_GURVY` (`
 
 **Security assumptions (literature).**
 
-* Pedersen commitments: binding rests on the discrete-logarithm (DL) assumption in G1. The blinding factor is not uniform. It is `y = SHA-256(domain, type, value, r)`, so hiding rests on SHA-256 behaving as a random oracle, not on information-theoretic hiding. This was not checked against the zkatdlog security proof.
-* Sigma protocols and Bulletproof or CSP range proofs: soundness rests on DL in G1 in the random-oracle model. Non-interactivity uses the Fiat-Shamir transform with SHA-256. The code states no assumption for CSP, and this page did not re-read the cited papers. Not verified.
+* Pedersen commitments: binding rests on the discrete-logarithm (DL) assumption in G1. The blinding factor is not uniform. It is `y = SHA-256(domain, type, value, r)`, so hiding rests on SHA-256 behaving as a random oracle, not on information-theoretic hiding. See [Open points](#open-points).
+* Sigma protocols and Bulletproof or CSP range proofs: soundness rests on DL in G1 in the random-oracle model. Non-interactivity uses the Fiat-Shamir transform with SHA-256. The code states no assumption for CSP. See [Open points](#open-points).
 * The pairing is not used for these proofs. The pairing curves are chosen for the shared mathlib interface and for Idemix.
 
 **Post-quantum status (literature).** Not PQ-safe.
 Shor's algorithm breaks DL in G1, so a quantum adversary can open or forge commitments (binding fails) and forge range proofs.
-Hiding rests on SHA-256 as a random oracle. Shor's algorithm does not break that assumption, so hiding is expected to survive. This was not checked against the zkatdlog security proof. Binding does not survive.
+Binding does not survive. The effect on hiding is not established (see [Open points](#open-points)).
 Issue [panurus#2543](https://github.com/LFDT-Panurus/panurus/issues/2543) tracks a lattice-based primitive.
 
-**Security level (literature).** `BN254` and `FP256BN_AMCL*` are Barreto-Naehrig (BN) curves. Their security margins shrank after the tower-number-field-sieve (TNFS) attacks. BLS12-381 is preferred. mathlib's own comment says BN254 has "tighter security margins than BLS12-381" (`mathlib@v0.4.0/math.go`). This page states no bit figure.
-
-### zkatsnark (pending merge)
-
-> **Pending merge.** The driver is not on `main`.
-> It lives on the branch `feature/zkat-snark-driver`, under `x/token/core/zkatsnark` (a separate Go module).
-> Everything in this section was read from `origin/feature/zkat-snark-driver` at commit `3508858fa`.
-> Re-verify it when the driver merges.
-
-| Item | Value (from the branch) |
-|------|--------------------------|
-| Module | `x/token/core/zkatsnark/go.mod`: `consensys/gnark v0.16.4`, `consensys/gnark-crypto v0.22.0`, `IBM/mathlib v0.3.2`. |
-| Proof systems | `groth16`, `plonk` and `plonkfri` (`nogh/v1/crypto/backend/backend.go`, `NewProofSystemBackend`). Default `groth16` (`crypto/params/params.go`). |
-| Outer curve | `ecc.BLS12_381` by default (`DefaultCurve`). `plonkfri` is BN254 only. |
-| Commitments and signatures | Value commitments and Schnorr signatures over twisted Edwards curves embedded in the proof system's scalar field: Jubjub (BLS12-381) and Baby Jubjub (BN254) (`crypto/edwards/curves.go`). |
-| Hash in circuits | MiMC over the BLS12-381 scalar field (`crypto/mimc/hash.go`) and over the BN254 scalar field (`crypto/mimc/bn254/hash.go`). |
-| Hash outside circuits | `crypto/sha256` is imported in `crypto/edwards/schnorr.go`, `crypto/edwards/curve.go`, `crypto/mimc/curve.go`, and in the `plonkfri` `setup.go` and `marshal.go`. Schnorr hashes the message with SHA-256 before it enters MiMC (`schnorr.go`, `challenge`). The `plonkfri` setup hashes with SHA-256 (`setup.go`). |
-| Value bit width | `DefaultMaxBits = 64` (`crypto/params/params.go`). |
-| Trusted setup | Groth16 needs a circuit-specific trusted setup. KZG-based PLONK needs a structured reference string. The backend can create one with gnark's `unsafekzg` when none is supplied. Its comment calls this a test-only path (`backend.go`). `plonkfri` is transparent (no trusted setup). |
-| Review status | The `plonkfri` package says it is research code that has not been externally reviewed (`crypto/internal/plonkfri/bn254/doc.go`). |
-
-Security assumptions (literature): Groth16 and KZG-PLONK rest on pairing-based knowledge-of-exponent style assumptions and on the setup being honest. PLONK-FRI rests on hash and Reed-Solomon proximity assumptions. Post-quantum status (literature): Groth16 and KZG-PLONK are not PQ-safe. The Jubjub and Baby Jubjub Schnorr signatures and value commitments are not PQ-safe.
-The driver is pre-release; the set of shipped proof systems is not decided.
+**Security level (literature).** `BN254` and `FP256BN_AMCL*` are Barreto-Naehrig (BN) curves. Their security margins shrank after the tower-number-field-sieve (TNFS) attacks. BLS12-381 is preferred. mathlib's own comment says BN254 has "tighter security margins than BLS12-381" (`mathlib@v0.4.0/math.go`).
 
 ## Identity services
 
@@ -147,8 +126,8 @@ Identity code lives in `token/services/identity`.
 | Schemes | The legacy dlog scheme and the Aries (BBS+) scheme. `IBM/idemix` picks the scheme from the key material (`idemix@v0.4.0/README.md`, "Behavior notes"). Panurus selects Aries when the curve is `BLS12_381_BBS_GURVY` or `BLS12_381_BBS_GURVY_FAST_RNG` (the curve switch in `.../idemix/crypto/bccsp.go`). |
 | Curves accepted by Panurus | `BN254`, `BLS12_377_GURVY`, `FP256BN_AMCL`, `FP256BN_AMCL_MIRACL`, `BLS12_381_BBS_GURVY`, `BLS12_381_BBS_GURVY_FAST_RNG`. `BLS12_381_BBS` is rewritten to `BLS12_381_BBS_GURVY` (the same switch). Any other ID is rejected. |
 | Pseudonym SKI | SHA-256 of the pseudonym public key (`.../idemix/crypto/ski.go`). |
-| Security assumptions (literature) | Aries/BBS+: the BBS+ signature is usually analyzed under a q-type strong-Diffie-Hellman (q-SDH) assumption in the pairing groups, with Fiat-Shamir proofs. Legacy dlog scheme: no assumption is stated in the `IBM/idemix` v0.4.0 sources or README. Not verified. |
-| Post-quantum status (literature) | Not PQ-safe for unforgeability: Shor's algorithm breaks DL and q-SDH in the pairing groups. Whether unlinkability of past presentations survives is not verified. `IBM/idemix` v0.4.0 makes no post-quantum claim. |
+| Security assumptions (literature) | Aries/BBS+: the BBS+ signature is usually analyzed under a q-type strong-Diffie-Hellman (q-SDH) assumption in the pairing groups, with Fiat-Shamir proofs. Legacy dlog scheme: no assumption is stated in the `IBM/idemix` v0.4.0 sources or README. |
+| Post-quantum status (literature) | Not PQ-safe for unforgeability: Shor's algorithm breaks DL and q-SDH in the pairing groups. The effect on unlinkability of past presentations is not established. `IBM/idemix` v0.4.0 makes no post-quantum claim. |
 | Curve security | `BN254` and `FP256BN_AMCL*` are BN curves with reduced margins after TNFS. `BLS12_381_BBS_GURVY` is preferred. |
 
 ### Boolean policy
@@ -185,3 +164,6 @@ The network backends (Fabric, Chaguar) bring their own cryptography, for example
 ## Open points
 
 * No hand-written CBOM fragment exists yet for `IBM/mathlib`, `IBM/idemix` and `consensys/gnark-crypto`. The tracking issue is [panurus-labs#8](https://github.com/LFDT-Panurus/panurus-labs/issues/8).
+* Pedersen hiding with the SHA-256-derived blinding factor: the hiding argument and its post-quantum behaviour are not checked against the zkatdlog security proof.
+* CSP range proof: the assumptions are not checked against the cited paper.
+* Legacy Idemix dlog scheme: the assumptions are not documented upstream. Unlinkability of past presentations under a quantum adversary is not analysed.
