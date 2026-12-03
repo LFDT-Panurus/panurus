@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package regression_test
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"io/fs"
 	"path"
@@ -191,8 +192,16 @@ func listModeSets(t *testing.T, dir, mode string) []generatedSet {
 	return sets
 }
 
-func loadSet(t *testing.T, set generatedSet) (*benchmark.SetupConfigurations, *setup.PublicParams) {
+// loadSet loads a stored set and also returns the published parameter bytes (params.txt,
+// decoded). Verifiers must be built from those bytes, not from a re-serialization: proofs bind the
+// hash of the published bytes (PublicParams.Hash), and a re-serialization need not reproduce them.
+func loadSet(t *testing.T, set generatedSet) (*benchmark.SetupConfigurations, *setup.PublicParams, []byte) {
 	t.Helper()
+
+	paramsData, err := testDataFS.ReadFile(path.Join(set.dir, "params.txt"))
+	require.NoError(t, err)
+	ppRaw, err := base64.StdEncoding.DecodeString(string(paramsData))
+	require.NoError(t, err)
 
 	configurations, err := benchmark.LoadSetupConfigurations(testDataFS, set.dir, benchmark.SetupParams{
 		IdemixTestdataPath: idemixTestdataPath,
@@ -201,10 +210,16 @@ func loadSet(t *testing.T, set generatedSet) (*benchmark.SetupConfigurations, *s
 	require.NoError(t, err)
 	require.Len(t, configurations.Configurations, 1)
 	for _, cfg := range configurations.Configurations {
-		return configurations, cfg.PP
+		// the provers use cfg.PP: it must bind the same bytes the verifiers are built from
+		h, err := cfg.PP.Hash()
+		require.NoError(t, err)
+		want := sha256.Sum256(ppRaw)
+		require.Equal(t, want[:], []byte(h), "loaded pp must hash to the published params.txt bytes")
+
+		return configurations, cfg.PP, ppRaw
 	}
 
-	return nil, nil
+	return nil, nil, nil
 }
 
 // testGeneratedPublicParams loads the stored public-parameter sets (testdata/generated), with the
@@ -237,12 +252,9 @@ func testGeneratedPublicParams(t *testing.T) {
 func testGenerated(t *testing.T, set generatedSet) {
 	t.Helper()
 
-	configurations, pp := loadSet(t, set)
+	configurations, pp, ppRaw := loadSet(t, set)
 	checkGeneratorProperty(t, set, pp)
 	bits, curveID := bitLength(pp), pp.Curve
-
-	ppRaw, err := pp.Serialize()
-	require.NoError(t, err)
 
 	if set.proof == "open-policy" {
 		openEnv, err := testing2.NewOpenPolicyEnv(&sbenchmark.Case{Bits: bits, CurveID: curveID, NumInputs: 1, NumOutputs: 2}, configurations)
@@ -288,14 +300,12 @@ func testDomainChangedAfterGeneration(t *testing.T) {
 		proof:  "ipa",
 		config: "32-BN254",
 	}
-	configurations, pp := loadSet(t, set)
+	configurations, pp, ppRaw := loadSet(t, set)
 	env, err := testing2.NewEnv(&sbenchmark.Case{Bits: bitLength(pp), CurveID: pp.Curve, NumInputs: 1, NumOutputs: 1}, configurations)
 	require.NoError(t, err)
 	cases := map[string]testing2.TestCase{}
 	addCase(t, cases, "transfers_i1_o1_0", env.TransferToTestCase)
 
-	ppRaw, err := pp.Serialize()
-	require.NoError(t, err)
 	verifyTestCases(t, ppRaw, cases)
 
 	_, _, err = tokenServicesFactory(withGeneratorDomain(t, ppRaw, "other"))
