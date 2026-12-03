@@ -39,15 +39,18 @@ $policy[0] as $p
     try (gsub("\\("; " ( ") | gsub("\\)"; " ) ") | split(" ") | map(select(length > 0)) | pe
          | if (.rest | length) > 0 then error("trailing tokens") else .v end)
     catch 1;
-  def lics: (.licenses // .evidence.licenses // []);
+  # The declared licenses, else the evidence ones. An empty array counts as missing.
+  def lics: ([.licenses, .evidence.licenses] | map(select(type == "array" and length > 0)) | first // []);
   def licstr: lics | map(.license.id // .license.name // .expression) | join(" AND ");
   def entry: (.license.id // .license.name // .expression);
   # $dl: the licenses that dispositions cover. A covered entry passes; any other is evaluated.
   def licscore($dl):
     lics | if length == 0 then (if ($dl | index("UNDETECTED")) then 3 else -1 end)
       else map(entry as $e | if ($dl | index($e)) then 3 else ($e | exprscore) end) | min end;
+  # A disposition module is exact, or ends in /* to cover every module below that path.
+  def modmatch($m; $name): if ($m | endswith("/*")) then ($name | startswith($m[:-1])) else $name == $m end;
   def dlics($name; $ver):
-    [ $p.dispositions[] | select(.module == $name and ((.version // "") == "" or .version == $ver)) | .licenses[] ];
+    [ $p.dispositions[] | select(modmatch(.module; $name) and ((.version // "") == "" or .version == $ver)) | .licenses[] ];
   def whytext: {"-1": "no license detected", "0": "denied license", "1": "license not in the policy", "2": "review-required license"};
   [
     .[]

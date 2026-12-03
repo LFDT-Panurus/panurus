@@ -68,7 +68,8 @@ repository).
 
 `cyclonedx-gomod` reports `BSD-Source-Code` for the Go Authors `LICENSE`. Its
 text is BSD-3-Clause. The policy lists `BSD-Source-Code` as review-required, and
-`license-policy.json` has one disposition per `golang.org/x` module in the graph.
+`license-policy.json` has one disposition, `golang.org/x/*`, for every `golang.org/x` module. Verified in the
+module cache: the `LICENSE` of each one is the BSD-3-Clause text of the Go Authors.
 
 ### MPL-2.0 Go modules — retained
 
@@ -79,8 +80,8 @@ vendors none of their files. `license-policy.json` has one disposition each.
 ### `go-sqlmock`, `flynn/noise`, `tidwall/btree` — undetected
 
 No license detected by the scanner. Verified in the module cache: `go-sqlmock`
-and `flynn/noise` are BSD-3-Clause, `tidwall/btree` is MIT. Each has a
-disposition.
+(its own wording of the three-clause BSD license) and `flynn/noise` (BSD-3-Clause)
+are BSD-style, `tidwall/btree` is MIT. Each has a disposition.
 
 ### License undetected — recorded as a scanner detection gap
 

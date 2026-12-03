@@ -130,7 +130,7 @@ echo "Dependency licenses:"
 sboms=${SBOM_DIR:-}
 if [[ -z $sboms ]]; then
     if ! command -v cyclonedx-gomod >/dev/null 2>&1; then
-        notok "license policy" "cyclonedx-gomod is not on PATH; run go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0"
+        notok "license policy" "cyclonedx-gomod is not on PATH; run go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(cat "$scripts/cyclonedx-gomod.version")"
     else
         sboms=$(mktemp -d)
         if ! "$scripts/sbom-generate.sh" "$sboms" >"$sboms/generate.log" 2>&1; then
@@ -212,9 +212,10 @@ if [[ $have_gh == 1 ]]; then
     # A backport label for each release-M.N branch on origin.
     backports=()
     if heads=$(git ls-remote --heads origin 'refs/heads/release-*' 2>/dev/null); then
-        for b in $(awk '{ sub(/^refs\/heads\//, "", $2); print $2 }' <<<"$heads"); do
+        while read -r _ ref; do
+            b=${ref#refs/heads/}
             [[ ! $b =~ ^release-[0-9]+\.[0-9]+$ ]] || backports+=("$RELEASE_BACKPORT_LABEL_PREFIX$b")
-        done
+        done <<<"$heads"
     else
         notok "backport labels" "git ls-remote --heads origin failed"
     fi

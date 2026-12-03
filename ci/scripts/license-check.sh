@@ -78,7 +78,7 @@ if ! problems=$(jq -r "$validate" "$policy" 2>/dev/null); then
 fi
 if [[ -n $problems ]]; then
     echo "license-check.sh: invalid policy $policy:" >&2
-    sed 's/^/  - policy: /' <<<"$problems" >&2
+    while IFS= read -r line; do echo "  - policy: $line" >&2; done <<<"$problems"
     exit 2
 fi
 

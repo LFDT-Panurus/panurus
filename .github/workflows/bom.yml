@@ -23,6 +23,8 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/bom.yml'
+      - 'ci/scripts/sbom-generate.sh'
+      - 'ci/scripts/cyclonedx-gomod.version'
       - '**/go.mod'
       - '**/go.sum'
   workflow_dispatch:
@@ -40,8 +42,6 @@ jobs:
     name: SBOM (CycloneDX, Go modules)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CYCLONEDX_GOMOD_VERSION: v1.12.0
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,7 +56,7 @@ jobs:
 
       - name: Install cyclonedx-gomod
         run: |
-          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${CYCLONEDX_GOMOD_VERSION}"
+          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(cat ci/scripts/cyclonedx-gomod.version)"
           cyclonedx-gomod version
 
       - name: Generate one SBOM per Go module

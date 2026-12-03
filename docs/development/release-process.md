@@ -434,7 +434,7 @@ The process depends on these GitHub and CI settings. `release-*` branches get at
     - `make release-preflight` checks the `release-*` trigger, the `tests-ok` job and `make checks-fast` by a text match.
 - **`apidiff.yml`** runs the apidiff PR check ([Gates](#92-gates)).
 - **`codeql-analysis.yml`** runs on `main` and `release-*`. Its job `Analyze` is a required check.
-- **`bom.yml`** builds one SBOM per module, with the detected license of every dependency, on pushes to `main`, on `go.mod` PRs into `main`, and on the Phase 4 dispatch. [Dependency License Dispositions](license-dispositions.md) records the decision on each flagged license. `ci/scripts/depscan.sh` lists archived or stale GitHub dependencies. [License Policy](license-policy.md) defines the allowed licenses. `license-policy.yml` checks them on `go.mod` PRs and nightly, and `make release-preflight` checks them before a release. `release.sh` runs no license scan of its own, and `make govulncheck` checks vulnerabilities ([Release vX](release-guide.md#4-release-vx)).
+- **`bom.yml`** builds one SBOM per module, with the detected license of every dependency, on pushes to `main`, on `go.mod` PRs into `main`, and on the Phase 4 dispatch. [Dependency License Dispositions](license-dispositions.md) records the decision on each flagged license. `ci/scripts/depscan.sh` lists archived or stale GitHub dependencies. [License Policy](license-policy.md) defines the allowed licenses. `license-policy.yml` checks them on `go.mod` PRs and nightly, and `make release-preflight` and `release.yml` check them before a release. `release.sh` runs no license scan of its own, and `make govulncheck` checks vulnerabilities ([Release vX](release-guide.md#4-release-vx)).
 
 ### 12.4 One-time setup
 
