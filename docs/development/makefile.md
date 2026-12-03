@@ -24,7 +24,7 @@ The unit-test targets live in [unit-tests.mk](../../unit-tests.mk). There is one
 | :--- | :--- |
 | `make unit-tests` | Runs every target below, one after the other. |
 | `make unit-tests-race` | Same as `make unit-tests RACE=1`. |
-| `make unit-tests-main` | The main module. The regression packages run in a second `go test` call without the test timeout. Most selector and storage tests start Postgres or Vault containers; needs `make testing-docker-images`. |
+| `make unit-tests-main` | The main module. The other packages run with `-timeout $(UNIT_TEST_TIMEOUT)` (30m): `ci/scripts/tests/release` takes about 12m. The regression packages run in a second `go test` call without the test timeout. Most selector and storage tests start Postgres or Vault containers; needs `make testing-docker-images`. |
 | `make unit-tests-hashicorp` | The `token/services/storage/db/kvs/hashicorp` module. Starts a Vault container. |
 | `make unit-tests-evm` | The `x/token/services/network/evm` module. The anvil e2e suite needs Foundry. |
 | `make unit-tests-integration` | The `integration` module packages whose tests do not import Ginkgo. The Ginkgo suites are integration tests. |
