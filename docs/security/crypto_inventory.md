@@ -8,7 +8,7 @@ It supports post-quantum (PQ) migration planning.
 > or `golang.org/x/crypto`, a new dependency, and a new curve, hash or signature scheme.
 > Re-check the versions, curve identifiers and file references below.
 
-Facts on this page come from the code and the `go.mod` files at the time of writing (Panurus `main` at commit `56856528f`, last verified 2026-12-03; the `go.mod` files declare `go 1.27.4`).
+Facts on this page come from the code and the `go.mod` files at the time of writing (branch base `2d519249c`, last verified 2026-12-03; the `go.mod` files declare `go 1.27.4`).
 The zkatsnark driver is not part of Panurus. It lives in `panurus-labs`, so this page does not cover it.
 Statements about security assumptions and post-quantum status come from the literature, not from the code.
 They are marked **(literature)**.
@@ -55,7 +55,7 @@ The driver hides token type and value in Pedersen commitments and proves their v
 
 | Primitive | What it does | Owning package |
 |-----------|--------------|----------------|
-| Pedersen commitment over G1 | Commits to (type hash, value, blinding factor) with three generators. | `token/core/zkatdlog/nogh/v1/token` (`token.go:83-87`), parameters in `.../setup` |
+| Pedersen commitment over G1 | Commits to (type hash, value, blinding factor) with three generators. | `token/core/zkatdlog/nogh/v1/token` (the `commit` call in `token.go`), parameters in `.../setup` |
 | Hashed blinding factor | `y = SHA-256(domain, type, value, r)` expanded to 512 bits and reduced mod the group order. Binds the commitment to type and value. | `deriveBlindingFactor` in `token/core/zkatdlog/nogh/v1/token/blinding.go` |
 | Type-and-sum proof | Sigma protocol: inputs and outputs have the same type and equal total value. | `.../transfer/typeandsum.go` |
 | Same-type proof | Sigma protocol: all issued tokens have the same committed type. | `.../issue/sametype.go` |
@@ -66,27 +66,27 @@ The driver hides token type and value in Pedersen commitments and proves their v
 | Upgrade proof | Signatures over a challenge, to prove ownership of tokens to upgrade. | `.../crypto/upgrade` |
 
 The range-proof type is `rp.RangeProofType` (Bulletproof) or `rp.CSPRangeProofType` (CSP) (`.../crypto/rp/types.go`).
-`tokengen` sets Bulletproof (`cmd/tokengen/cobra/pp/zkatdlognoghv1/gen.go:160`).
-The supported bit lengths are 16, 32 and 64 (`.../setup/setup.go:42`).
+`tokengen` sets Bulletproof (`cmd/tokengen/cobra/pp/zkatdlognoghv1/gen.go`).
+The supported bit lengths are 16, 32 and 64 (`SupportedPrecisions` in `.../setup/setup.go`).
 
 The folders `pssign`, `ps` and `audit/crypto` do not exist under `token/core/zkatdlog/nogh/v1/crypto` on `main`.
 The folders are `common`, `math`, `rp` and `upgrade`.
 The auditor check in `.../audit/auditor.go` opens the commitments (it uses `HashToZr` and commitment equality) and adds no extra primitive.
 
-**Curves.** The curve is a field of the public parameters (`PublicParams.Curve`, `.../setup/setup.go:266`).
+**Curves.** The curve is a field of the public parameters (`PublicParams.Curve`, `.../setup/setup.go`).
 Panurus accepts any mathlib curve ID that exists in `mathlib.Curves` (the curve ID check in `PublicParams.Validate`, `.../setup/setup.go`).
 The named curves in the code are:
 
 | mathlib curve ID | Where it appears |
 |------------------|------------------|
-| `BN254` | `tokengen` default (`gen.go:142`). Native fast path (`DispatchCurve` in `.../crypto/math/native.go`). Precomputed caches (`init` in `.../crypto/math/curves.go`). |
-| `BLS12_381_BBS_GURVY` | `tokengen` with the Aries flag (`gen.go:143-145`). Native fast path. |
+| `BN254` | `tokengen` default (`gen.go`). Native fast path (`DispatchCurve` in `.../crypto/math/native.go`). Precomputed caches (`init` in `.../crypto/math/curves.go`). |
+| `BLS12_381_BBS_GURVY` | `tokengen` with the Aries flag (`gen.go`). Native fast path. |
 | `BLS12_381_BBS`, `BLS12_381_GURVY` | Precomputed caches. Native fast path. `BLS12_381_BBS` is mapped to `BLS12_381_BBS_GURVY` by Idemix (`token/services/identity/idemix/crypto/bccsp.go`). |
 | `BLS12_381_BBS_GURVY_FAST_RNG` | Panurus-defined variant with the ChaCha20 RNG (`token/core/common/crypto/math/curves.go`). |
 
 The range proofs use native gnark-crypto arithmetic for BN254 and BLS12-381 only.
 For other curves they fall back to mathlib (`DispatchCurve` returns neither flag).
-The regression test data of the validation service uses `BLS12_381_BBS_GURVY` (`cmd/token_validation_service/token_validation_service_bench.go:35`).
+The regression test data of the validation service uses `BLS12_381_BBS_GURVY` (`cmd/token_validation_service/token_validation_service_bench.go`, `DefaultTestRoot`).
 
 **Security assumptions (literature).**
 
@@ -141,7 +141,7 @@ Identity code lives in `token/services/identity`.
 
 | Service | Primitives | Owning package |
 |---------|------------|----------------|
-| HTLC scripts | A hash lock: any `crypto.Hash` that the Go binary registers and `HashInfo.Validate` accepts (`HashFunc.Available()`). The default is SHA-256 (`token/services/interop/htlc/transaction.go:187`). The image is hex- or base64-encoded. Signatures come from the sender and recipient identities. | `token/services/interop/htlc`, `token/services/identity/interop/htlc` |
+| HTLC scripts | A hash lock: any `crypto.Hash` that the Go binary registers and `HashInfo.Validate` accepts (`HashFunc.Available()`). The default is SHA-256 (`hashOptionsFromAttributes` in `token/services/interop/htlc/transaction.go`). The image is hex- or base64-encoded. Signatures come from the sender and recipient identities. | `token/services/interop/htlc`, `token/services/identity/interop/htlc` |
 | Multisig identity | No own primitive. It verifies the signature of each member identity, so its strength is that of the members (`token/services/identity/multisig/sig.go`). | `token/services/identity/multisig` |
 
 A hash lock rests on pre-image resistance of the hash. **(literature)** Grover's algorithm halves the security level of a pre-image search. SHA-256 keeps a margin that is usually considered acceptable.
