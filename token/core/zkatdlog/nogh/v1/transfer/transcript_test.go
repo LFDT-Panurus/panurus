@@ -67,3 +67,38 @@ func proofTypeName(proofType rp.ProofType) string {
 func shapeName(in, out uint64) string {
 	return "/" + strconv.FormatUint(in, 10) + "in-" + strconv.FormatUint(out, 10) + "out"
 }
+
+// TestTransferProofIsBoundToTheProofType checks that a transfer proof only verifies as the
+// range-proof type it was produced for, under parameters that support both types (as during a
+// range-proof migration). A 1-in/1-out proof carries no range proof, so its bytes have the same
+// layout for both types: only the proof type absorbed by the transfer root tells them apart.
+func TestTransferProofIsBoundToTheProofType(t *testing.T) {
+	for _, shape := range []struct{ in, out uint64 }{{1, 1}, {2, 2}} {
+		t.Run(shapeName(shape.in, shape.out)[1:], func(t *testing.T) {
+			pp, err := setupWithProofType(TestBits, TestCurve, rp.RangeProofType)
+			require.NoError(t, err)
+			require.NoError(t, pp.GenerateCSPRangeProofParameters(TestBits))
+			require.True(t, pp.SupportsRangeProofType(rp.RangeProofType))
+			require.True(t, pp.SupportsRangeProofType(rp.CSPRangeProofType))
+
+			intw, outtw, in, out, err := prepareInputsForZKTransfer(pp, shape.in, shape.out)
+			require.NoError(t, err)
+			prover, err := transfer.NewBulletProofProver(intw, outtw, in, out, pp)
+			require.NoError(t, err)
+			proof, err := prover.Prove()
+			require.NoError(t, err)
+
+			asBulletproof, err := transfer.NewVerifier(in, out, pp, rp.RangeProofType)
+			require.NoError(t, err)
+			require.NoError(t, asBulletproof.Verify(proof))
+
+			asCSP, err := transfer.NewVerifier(in, out, pp, rp.CSPRangeProofType)
+			require.NoError(t, err)
+			err = asCSP.Verify(proof)
+			require.Error(t, err, "a Bulletproof transfer proof must not verify as CSP")
+			if shape.in == 1 && shape.out == 1 {
+				require.ErrorIs(t, err, transfer.ErrSumAndTypeChallengeMismatch)
+			}
+		})
+	}
+}

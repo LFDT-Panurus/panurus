@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package transfer
 
 import (
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"testing"
 
 	math "github.com/IBM/mathlib"
@@ -67,4 +68,26 @@ func TestNewTransferTranscriptRejectsNilTokens(t *testing.T) {
 	require.ErrorIs(t, err, ErrEmptyInputToken)
 	_, err = newTransferTranscript(pp, rp.RangeProofType, []*math.G1{g}, []*math.G1{nil})
 	require.ErrorIs(t, err, ErrEmptyOutputToken)
+}
+
+// TestNewTransferTranscriptMatchesItsSpecification pins the encoding of the transfer root, which
+// tests in other packages (e.g. the issue/transfer confusion test) rebuild by hand.
+func TestNewTransferTranscriptMatchesItsSpecification(t *testing.T) {
+	pp, err := v1.Setup(32, nil, math.BN254)
+	require.NoError(t, err)
+	c := math.Curves[pp.Curve]
+	in := []*math.G1{c.GenG1}
+	out := []*math.G1{c.GenG1.Mul(c.NewZrFromInt(2)), c.GenG1.Mul(c.NewZrFromInt(3))}
+
+	got, err := newTransferTranscript(pp, rp.RangeProofType, in, out)
+	require.NoError(t, err)
+
+	ppHash, err := pp.Hash()
+	require.NoError(t, err)
+	want, err := fiatshamir.NewSystemTranscript(c, ppHash)
+	require.NoError(t, err)
+	want.AbsorbLabeled("action", []byte("zkatdlog/transfer"), fiatshamir.Uint32(uint32(rp.RangeProofType)))
+	want.AbsorbLabeled("inputs", fiatshamir.G1Bytes(in...)...)
+	want.AbsorbLabeled("outputs", fiatshamir.G1Bytes(out...)...)
+	require.Equal(t, want.State(), got.State())
 }
