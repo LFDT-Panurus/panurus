@@ -1663,7 +1663,7 @@ func (r *Request) parseInputIDs(ctx context.Context, inputs []*token.ID) ([]*tok
 			typ = tok.Type
 		}
 		if typ != tok.Type {
-			return nil, nil, "", fmt.Errorf("tokens must have the same type [%s]!=[%s]: %w", typ, tok.Type, err)
+			return nil, nil, "", fmt.Errorf("tokens must have the same type [%s]!=[%s]", typ, tok.Type)
 		}
 		q, err := token.ToQuantity(tok.Quantity, precision)
 		if err != nil {

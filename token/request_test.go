@@ -1355,3 +1355,61 @@ func newAuditRecordRequest(
 		},
 	}, walletService, rec
 }
+
+// TestRequest_ParseInputIDs_MixedTokenTypes verifies that parseInputIDs and transfer/redeem
+// surface the token type mismatch error instead of dropping it when GetTokens succeeds.
+func TestRequest_ParseInputIDs_MixedTokenTypes(t *testing.T) {
+	ctx := t.Context()
+	ids := []*token.ID{
+		{TxId: "tx1", Index: 0},
+		{TxId: "tx2", Index: 0},
+	}
+
+	newMixedTypeReq := func() *Request {
+		return newTestRequestForInputEID(t, []*token.Token{
+			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
+			{Owner: []byte("alice"), Type: "EUR", Quantity: "0x14"},
+		}, &driver2.WalletService{})
+	}
+
+	t.Run("parseInputIDs returns type mismatch error", func(t *testing.T) {
+		req := newMixedTypeReq()
+		gotIDs, sum, typ, err := req.parseInputIDs(ctx, ids)
+		require.EqualError(t, err, "tokens must have the same type [USD]!=[EUR]")
+		assert.Nil(t, gotIDs)
+		assert.Nil(t, sum)
+		assert.Empty(t, typ)
+	})
+
+	t.Run("parseInputIDs succeeds when all tokens have the same type", func(t *testing.T) {
+		ws := &driver2.WalletService{}
+		ws.GetEIDAndRHReturns("alice", "rh", nil)
+		req := newTestRequestForInputEID(t, []*token.Token{
+			{Owner: []byte("alice"), Type: "USD", Quantity: "0x0a"},
+			{Owner: []byte("alice"), Type: "USD", Quantity: "0x14"},
+		}, ws)
+		gotIDs, sum, typ, err := req.parseInputIDs(ctx, ids)
+		require.NoError(t, err)
+		assert.Equal(t, ids, gotIDs)
+		assert.Equal(t, token.Type("USD"), typ)
+		assert.Equal(t, "30", sum.Decimal())
+	})
+
+	t.Run("Transfer reports type mismatch instead of empty type", func(t *testing.T) {
+		req := newMixedTypeReq()
+		_, err := req.Transfer(ctx, &OwnerWallet{}, "USD", []uint64{30}, []Identity{Identity("bob")}, WithTokenIDs(ids...))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed parsing passed input tokens")
+		assert.Contains(t, err.Error(), "tokens must have the same type [USD]!=[EUR]")
+		assert.NotContains(t, err.Error(), "type is empty")
+	})
+
+	t.Run("Redeem reports type mismatch instead of empty type", func(t *testing.T) {
+		req := newMixedTypeReq()
+		_, err := req.Redeem(ctx, &OwnerWallet{}, "USD", 30, WithTokenIDs(ids...))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed parsing passed input tokens")
+		assert.Contains(t, err.Error(), "tokens must have the same type [USD]!=[EUR]")
+		assert.NotContains(t, err.Error(), "type is empty")
+	})
+}
