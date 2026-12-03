@@ -48,8 +48,8 @@ components are bound without being absorbed again.
 
 The other components (issuers, auditors, idemix issuer keys, quantity precision, `ExtraData`) are
 not covered. Changing them, for example rotating an issuer, does not invalidate proofs. So
-`ZKHash()` is not `PublicParams.Hash()`, the hash of the published parameters that
-`PublicParamsManager.PublicParamsHash()` also returns. It is computed from the fields on every
+`ZKHash()` is not the hash of the published parameters that
+`PublicParamsManager.PublicParamsHash()` returns. It is computed from the fields on every
 call, so parameters loaded from bytes and the same parameters built in memory give the same value.
 
 ## Roles
