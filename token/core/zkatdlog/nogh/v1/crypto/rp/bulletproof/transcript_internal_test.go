@@ -11,6 +11,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	"github.com/stretchr/testify/require"
 )
@@ -137,4 +138,27 @@ func TestRangeCorrectnessIsIndependentOfTheExecutor(t *testing.T) {
 			require.NoError(t, e.verifier(v, e.coms).WithTranscript(testRoot(e.curve)).Verify(rc), "prove %s, verify %s", pn, vn)
 		}
 	}
+}
+
+func TestIPAAbsorbsItsDomainLabel(t *testing.T) {
+	c := math.Curves[math.BN254]
+	g := []*math.G1{c.GenG1, c.GenG1.Mul(c.NewZrFromInt(2))}
+	h := []*math.G1{c.GenG1.Mul(c.NewZrFromInt(3)), c.GenG1.Mul(c.NewZrFromInt(4))}
+	Q, com, ip := c.GenG1.Mul(c.NewZrFromInt(5)), c.GenG1.Mul(c.NewZrFromInt(6)), c.NewZrFromInt(7)
+
+	labeled := testRoot(c)
+	require.NoError(t, absorbIPAStatement(labeled, h, g, Q, com, ip))
+
+	// The same statement without the label (the previous encoding) gives a different state.
+	unlabeled := testRoot(c)
+	genBytes, err := common.GetG1Array(h, g, []*math.G1{Q, com}).Bytes()
+	require.NoError(t, err)
+	unlabeled.Absorb(genBytes)
+	unlabeled.Absorb(ip.Bytes())
+	require.NotEqual(t, unlabeled.State(), labeled.State())
+
+	// And the statement is still bound: another commitment gives another state.
+	other := testRoot(c)
+	require.NoError(t, absorbIPAStatement(other, h, g, Q, c.GenG1, ip))
+	require.NotEqual(t, labeled.State(), other.State())
 }

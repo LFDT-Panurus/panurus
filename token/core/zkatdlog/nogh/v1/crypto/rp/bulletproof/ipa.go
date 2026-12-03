@@ -23,6 +23,29 @@ import (
 // bulletproof.TranscriptDomain, into the IPA — see rangeProver.Prove/rangeVerifier.Verify).
 const StandaloneIPATranscriptDomain = "Bulletproof-IPA-v1"
 
+// IPADomain is the Fiat-Shamir domain label of the inner-product argument, absorbed into the
+// transcript it continues before its statement.
+const IPADomain = "IPA-v1"
+
+// absorbIPAStatement absorbs the IPA's label and statement into tr, the transcript it continues,
+// before any prover message. Prover and verifier both call it, so their transcripts cannot diverge.
+//
+// The statement is the generator basis, Q, the folded commitment and the claimed inner product.
+// Inside a range proof the generators are also bound otherwise (the left ones by the pp hash in
+// the root, the right ones by the range proof's challenge y); they are absorbed anyway so the IPA
+// binds its own statement whatever transcript it is given.
+func absorbIPAStatement(tr *common.Transcript, rightGenerators, leftGenerators []*mathlib.G1, Q, commitment *mathlib.G1, innerProduct *mathlib.Zr) error {
+	genBytes, err := common.GetG1Array(rightGenerators, leftGenerators, []*mathlib.G1{Q, commitment}).Bytes()
+	if err != nil {
+		return err
+	}
+	tr.AbsorbLabeled(IPADomain)
+	tr.Absorb(genBytes)
+	tr.Absorb(innerProduct.Bytes())
+
+	return nil
+}
+
 // IPA contains the proof for the inner product argument.
 type IPA struct {
 	// Left is the final reduced scalar from the left vector.
@@ -202,15 +225,12 @@ func (p *ipaProver) Prove() (*IPA, error) {
 	if p.Transcript == nil {
 		return nil, errors.New("invalid IPA prover: nil transcript")
 	}
-	// Bind the first challenge to the generator basis, Q, the folded commitment and the
-	// claimed inner product, via the running transcript so it also carries forward
-	// anything absorbed by an enclosing proof (e.g. the range proof's y, z, x, T1, T2).
-	genBytes, err := common.GetG1Array(p.RightGenerators, p.LeftGenerators, []*mathlib.G1{p.Q, p.Commitment}).Bytes()
-	if err != nil {
+	// Bind the first challenge to the IPA's label and statement, via the running transcript so
+	// it also carries forward anything absorbed by an enclosing proof (e.g. the range proof's
+	// y, z, x, T1, T2).
+	if err := absorbIPAStatement(p.Transcript, p.RightGenerators, p.LeftGenerators, p.Q, p.Commitment, p.InnerProduct); err != nil {
 		return nil, err
 	}
-	p.Transcript.Absorb(genBytes)
-	p.Transcript.Absorb(p.InnerProduct.Bytes())
 	x, err := p.Transcript.Squeeze()
 	if err != nil {
 		return nil, err
@@ -409,12 +429,9 @@ func (v *ipaVerifier) Verify(proof *IPA) error {
 		return errors.New("invalid IPA verifier: nil inner product")
 	}
 	// compute the first challenge x — mirrors ipaProver.Prove exactly
-	genBytes, err := common.GetG1Array(v.RightGenerators, v.LeftGenerators, []*mathlib.G1{v.Q, v.Commitment}).Bytes()
-	if err != nil {
+	if err := absorbIPAStatement(v.Transcript, v.RightGenerators, v.LeftGenerators, v.Q, v.Commitment, v.InnerProduct); err != nil {
 		return err
 	}
-	v.Transcript.Absorb(genBytes)
-	v.Transcript.Absorb(v.InnerProduct.Bytes())
 	x, err := v.Transcript.Squeeze()
 	if err != nil {
 		return err
