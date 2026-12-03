@@ -4,7 +4,7 @@ checks: checks-fast checks-heavy
 .PHONY: checks-fast
 # fast checks — textual, plus the token-api guard's import-graph walk. Cheap enough
 # to gate the integration-test matrix on. Run in CI's 'checks' job.
-checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check pr-issue-check-test
+checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check module-graph-check-test pr-issue-check-test
 
 .PHONY: token-api-no-fsc-check
 # check that token, token/token and token/driver carry no fabric-smart-client
@@ -209,15 +209,16 @@ gomod-requires-check-test:
 	@./ci/scripts/gomod-requires-check-test.sh
 
 .PHONY: module-graph-check
-# check that the module graph resolves in every module ('go list -m all' exits 0
-# even when it cannot resolve a module, so fail on its error output)
+# check that the module graph resolves in every tracked go.mod ('go list -m all' exits 0
+# even when it cannot resolve a module, so the script fails on its error output)
 module-graph-check:
 	@echo "Checking module graphs resolve..."
-	@for dir in $(TIDY_GO_MODULES); do \
-		echo "  Checking module: $$dir"; \
-		err=$$(cd $$dir && go list -mod=readonly -m all 2>&1 >/dev/null) || { echo "$$err"; exit 1; }; \
-		if [ -n "$$err" ]; then echo "$$err"; exit 1; fi; \
-	done
+	@./ci/scripts/module-graph-check.sh
+
+.PHONY: module-graph-check-test
+# test ci/scripts/module-graph-check.sh
+module-graph-check-test:
+	@./ci/scripts/module-graph-check-test.sh
 
 .PHONY: tidy-check
 # check that go modules are tidy (run 'make tidy' to fix)
