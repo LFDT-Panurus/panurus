@@ -16,3 +16,18 @@ make lint
 
 To change the configuration of the linter, check the `.golangci.yml` (To be included soon).
 This configuration is also used by our CI.
+
+## Python
+
+The Python scripts (`cmd/benchmarking`) are linted with [Ruff](https://docs.astral.sh/ruff/).
+The configuration is in `ruff.toml`. The pinned version, with hashes, is in `ci/requirements-ruff.txt`.
+
+```bash
+pip install --require-hashes -r ci/requirements-ruff.txt
+make ruff       # check
+make ruff-fix   # apply the safe fixes
+```
+
+CI runs `make ruff` in the `python-lint` job of the `Tests` workflow.
+To upgrade Ruff, edit `ci/requirements-ruff.in` and run
+`uv pip compile requirements-ruff.in --generate-hashes -o requirements-ruff.txt` from `ci/`.

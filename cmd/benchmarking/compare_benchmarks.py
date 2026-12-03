@@ -28,7 +28,6 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-
 from bench_parse import simple_parser
 
 # Exit code used by ``main`` when the report contains at least one regression.
@@ -204,7 +203,7 @@ def build_report(base: pd.DataFrame, pr: pd.DataFrame, delta: float = _DEFAULT_D
         b, p = base_by_key[key], pr_by_key[key]
         variant, bench, workers, *param_vals = key
         params = ", ".join(
-            f"{c}={v}" for c, v in zip(param_cols, param_vals) if v is not None
+            f"{c}={v}" for c, v in zip(param_cols, param_vals, strict=False) if v is not None
         ) or "—"
 
         cells = [variant, bench, params, str(workers)]

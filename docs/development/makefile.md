@@ -74,6 +74,8 @@ These targets help keep your project clean and tidy.
 | `make clean-all-containers` | Removes all running and stopped Docker containers. |
 | `make clean-fabric-peer-images` | Removes Docker images related to Fabric peers. |
 | `make lint` | Runs `golangci-lint` to check code quality. |
+| `make ruff` | Runs Ruff on the Python code. |
+| `make ruff-fix` | Runs Ruff and applies the safe fixes. |
 | `make lint-auto-fix` | Runs `golangci-lint` and automatically fixes issues where possible. |
 | `make api-report [BASE=...] [FORMAT=md\|json]` | Reports the API changes of each module since `BASE`, with apidiff. See [API Compatibility Report](./api-compatibility.md). |
 | `make govulncheck` | Scans dependencies for known, reachable vulnerabilities with `govulncheck`. Findings listed in `ci/govulncheck-allowlist.txt` don't fail the build. |

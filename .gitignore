@@ -16,6 +16,7 @@ cmd/node/node
 coverage.out
 /.codex/
 plan.md
+.ruff_cache/
 x/BUG_HUNT_PROMPT.md
 
 # Every fungible integration suite generates its FSC node mains under out/ (out/cmd/<node>/main.go),

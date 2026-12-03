@@ -90,6 +90,25 @@ jobs:
       - name: Run linter
         run: make lint
 
+  # Python lint (Ruff, version pinned with hashes in ci/requirements-ruff.txt).
+  python-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Ruff
+        run: pip install --require-hashes -r ci/requirements-ruff.txt
+
+      - name: Run Ruff
+        run: make ruff
+
   # Protobuf backward-compatibility gate. PR-only: it diffs the proto modules in
   # buf.yaml's workspace against the PR's base branch using the `breaking:` ruleset.
   # A plain push has no base ref to compare against, so this is meaningless there.
@@ -478,7 +497,7 @@ jobs:
   # by design (proto-breaking on push, itest outside main and release-*), or because
   # a job they need failed, and that job then fails this one.
   tests-ok:
-    needs: [ checks, lint, proto-breaking, utest, unit-tests, itest, publish-coverage, bench-check, cgo-check ]
+    needs: [ checks, lint, python-lint, proto-breaking, utest, unit-tests, itest, publish-coverage, bench-check, cgo-check ]
     if: always()
     runs-on: ubuntu-latest
     steps:

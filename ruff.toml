@@ -1,0 +1,17 @@
+# Ruff lint configuration for the Python tooling in cmd/benchmarking.
+# The pinned version lives in ci/requirements-ruff.txt.
+target-version = "py310"
+line-length = 120
+extend-exclude = [".claude", "fabric-smart-client", "fabric-samples"]
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+]
+# Long regexes and aligned argparse calls are intentional.
+ignore = ["E501"]
