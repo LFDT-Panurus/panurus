@@ -15,6 +15,17 @@ package `token/driver/sameowner`.
 An `idemixnym` owner is the NymEID: a Pedersen commitment to the enrollment ID (EID), with
 no secret key term: $N_i = H_{eid}^{eid} \cdot H_{rand}^{r_i}$.
 
+The committed value $eid$ is not the raw enrollment ID string. It is a hash of the enrollment ID
+mapped to the scalar field $\mathbb{Z}_q$:
+
+- BBS (aries) idemix, for example BLS12-381: $eid = \mathrm{FrFromOKM}(\text{enrollmentID})$, which is
+  BLAKE2b-384 reduced to $\mathbb{Z}_q$ (`bbs.FrFromOKM` in `github.com/IBM/idemix`).
+- Amcl (dlog) idemix, BN254: $eid = \text{curve.HashToZr}(\text{enrollmentID})$.
+
+The credential attribute, the signing proof, and the audit all use the same hash. Two NymEIDs
+commit to the same $eid$ if and only if their enrollment IDs are equal, up to hash collisions.
+`TestNymEIDCommitsToHashOfEnrollmentID` and `TestNymEIDAttributeBindsEnrollmentID` check this.
+
 An idemix nym signature for a NymEID $N$ has two parts:
 
 - A credential proof with a fresh pseudonym $Nym = H_{sk}^{sk} \cdot H_{rand}^{s}$. It shows that
