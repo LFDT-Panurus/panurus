@@ -20,9 +20,13 @@ import (
 	imsp "github.com/IBM/idemix/msp"
 	"github.com/IBM/idemix/tools/idemixgen/idemixca"
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/deserializer"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
 )
@@ -210,4 +214,59 @@ func newAriesUserConfig(t *testing.T, enrollmentID, revocationHandle string) *cr
 	require.NoError(t, err)
 
 	return conf
+}
+
+// TestCombinedSignerOfFirstInputCredential checks the revocation handle rule with two local
+// credentials of one enrollment ID. Only the credential of the first input derives the signer
+// for C, and the node finds it whatever the registration order. One signature per input needs
+// the credential of every input instead.
+func TestCombinedSignerOfFirstInputCredential(t *testing.T) {
+	curveID := math.BLS12_381_BBS_GURVY
+	conf1 := loadDirConfig(ariesUserDir)(t)
+	u1 := newSameOwnerUser(t, conf1, curveID)
+	u2 := newSameOwnerUser(t, newAriesUserConfig(t, conf1.Signer.EnrollmentId, "151"), curveID)
+	n1, n2 := u1.newNym(t), u2.newNym(t)
+	owners, ais := statementOf([]*nymOpening{n1, n2})
+	C, ref, err := CombinedReferenceAuditInfo(u1.curve, owners, ais, []byte("bind"))
+	require.NoError(t, err)
+
+	_, err = u2.km.DeriveSigner(t.Context(), C, ref)
+	require.ErrorContains(t, err, "attribute supplied in metadata differs from signed")
+
+	// the second credential is registered first: the node skips it
+	m := deserializer.NewTypedSignerDeserializerMultiplex()
+	for _, u := range []*sameOwnerUser{u2, u1} {
+		m.AddTypedSignerDeserializer(IdentityType, &membership.TypedSignerDeserializer{KeyManager: u.km})
+	}
+	typedC, err := identity.WrapWithType(IdentityType, C)
+	require.NoError(t, err)
+	signer, err := m.DeriveSigner(t.Context(), typedC, ref)
+	require.NoError(t, err)
+	sigma, err := signer.Sign([]byte("msg"))
+	require.NoError(t, err)
+	v, err := u1.km.DeserializeVerifier(t.Context(), C)
+	require.NoError(t, err)
+	require.NoError(t, v.Verify([]byte("msg"), sigma))
+
+	// one signature per input: the stored signer of an input needs the credential that made it
+	for _, c := range []struct {
+		u       *sameOwnerUser
+		input   *nymOpening
+		success bool
+	}{
+		{u1, n1, true},
+		{u2, n2, true},
+		{u2, n1, false},
+		{u1, n2, false},
+	} {
+		store, ok := c.u.km.identityStoreService.(*mock.IdentityStoreService)
+		require.True(t, ok)
+		store.GetSignerInfoReturns(c.input.auditInfo, nil)
+		_, err := c.u.km.DeserializeSigner(t.Context(), c.input.nymEID)
+		if c.success {
+			require.NoError(t, err)
+		} else {
+			require.Error(t, err)
+		}
+	}
 }

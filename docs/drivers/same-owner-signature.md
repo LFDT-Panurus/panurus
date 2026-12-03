@@ -42,7 +42,8 @@ The check is on the EID, not on the secret key. Two credentials with the same EI
 different secret keys (for example after a re-enrollment) can sign for $C$. This is the
 ownership rule of `idemixnym` for one input too. The signing credential must have the
 revocation handle of the first input, because the reference audit info of $C$ takes it from
-that input.
+that input. The node tries each local credential until one derives the signer.
+One signature per input is stricter: it needs the credential of every input.
 
 ## Wire format and flags
 
