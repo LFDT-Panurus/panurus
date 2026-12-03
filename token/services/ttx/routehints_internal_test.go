@@ -148,14 +148,21 @@ func (f *routingFixture) hint(node view.Identity, ids ...view.Identity) {
 	_ = f.view.tx.hints.Bind(context.Background(), token.Identity(node), tids...)
 }
 
-func TestRouteHints_FirstHintWins(t *testing.T) {
+func TestRouteHints_ConflictFailsClosed(t *testing.T) {
 	var h routeHints
 	require.NoError(t, h.Bind(t.Context(), token.Identity("node-1"), token.Identity("x")))
-	require.NoError(t, h.Bind(t.Context(), token.Identity("node-2"), token.Identity("x"), token.Identity("y")))
-
+	require.NoError(t, h.Bind(t.Context(), token.Identity("node-1"), token.Identity("x")))
 	n, ok := h.get(view.Identity("x"))
-	require.True(t, ok)
-	assert.Equal(t, view.Identity("node-1"), n, "a second counterparty must not take over a hinted identity")
+	require.True(t, ok, "the same node claiming twice is not a conflict")
+	assert.Equal(t, view.Identity("node-1"), n)
+
+	require.NoError(t, h.Bind(t.Context(), token.Identity("node-2"), token.Identity("x"), token.Identity("y")))
+	_, ok = h.get(view.Identity("x"))
+	assert.False(t, ok, "two nodes claiming one identity must leave it unroutable")
+	// a later claim must not revive a conflicted identity
+	require.NoError(t, h.Bind(t.Context(), token.Identity("node-3"), token.Identity("x")))
+	_, ok = h.get(view.Identity("x"))
+	assert.False(t, ok)
 	n, _ = h.get(view.Identity("y"))
 	assert.Equal(t, view.Identity("node-2"), n)
 	_, ok = h.get(view.Identity("z"))

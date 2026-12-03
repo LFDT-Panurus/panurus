@@ -107,6 +107,13 @@ func RequestTokensUpgradeForRecipient(
 func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 	logger.DebugfContext(context.Context(), "Respond request recipient identity using wallet [%s]", r.Wallet)
 
+	// fail before any proof or session work when caller-supplied recipient data cannot be attested
+	if r.RecipientData != nil {
+		if _, ok := r.Signers[r.Wallet]; !ok {
+			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
+		}
+	}
+
 	s, err := jsession.NewTypedSessionForCaller(context, context.Initiator(), r.Issuer)
 	if err != nil {
 		logger.Errorf("failed to get session to [%s]: [%s]", r.Issuer, err)
