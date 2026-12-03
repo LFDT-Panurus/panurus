@@ -84,15 +84,36 @@ func (d *auditorDispatcher) add(tmsID token.TMSID, v view.View) {
 }
 
 // viewFor returns the auditor view registered for tmsID.
+// An exact match wins. Otherwise a registration whose empty fields are wildcards may match,
+// so a view registered without a TMS ID serves the node's TMS. Several wildcard matches are ambiguous.
 func (d *auditorDispatcher) viewFor(tmsID token.TMSID) (view.View, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	v, ok := d.views[tmsID]
-	if !ok {
+	if v, ok := d.views[tmsID]; ok {
+		return v, nil
+	}
+	var found view.View
+	for id, v := range d.views {
+		if !matches(id, tmsID) {
+			continue
+		}
+		if found != nil {
+			return nil, errors.Errorf("several auditors match [%s]", tmsID)
+		}
+		found = v
+	}
+	if found == nil {
 		return nil, errors.Errorf("no auditor registered for [%s]", tmsID)
 	}
 
-	return v, nil
+	return found, nil
+}
+
+// matches reports whether the registered ID covers id: each set field must be equal.
+func matches(registered, id token.TMSID) bool {
+	return (registered.Network == "" || registered.Network == id.Network) &&
+		(registered.Channel == "" || registered.Channel == id.Channel) &&
+		(registered.Namespace == "" || registered.Namespace == id.Namespace)
 }
 
 // Call serves a remote audit request. It reads the first message to learn the TMS ID,

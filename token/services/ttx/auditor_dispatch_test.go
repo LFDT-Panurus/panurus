@@ -282,3 +282,40 @@ func TestRegisterAuditorView_LookupErrorIsReturned(t *testing.T) {
 	err := ttx.RegisterAuditorViewForTest(&failingRegistry{err: assert.AnError}, auditTMSA, &namedView{name: "A"})
 	require.ErrorIs(t, err, assert.AnError)
 }
+
+func TestRegisterAuditorView_Wildcards(t *testing.T) {
+	t.Parallel()
+	reg := fscview.NewRegistry()
+	def, exact := &namedView{name: "default"}, &namedView{name: "B"}
+	require.NoError(t, ttx.RegisterAuditorViewForTest(reg, token.TMSID{}, def))
+
+	// a view registered without a TMS ID serves any TMS
+	got, err := ttx.LocalAuditorViewForTest(reg, auditTMSA)
+	require.NoError(t, err)
+	assert.Same(t, def, got)
+
+	// an exact registration wins over the wildcard
+	require.NoError(t, ttx.RegisterAuditorViewForTest(reg, auditTMSB, exact))
+	got, err = ttx.LocalAuditorViewForTest(reg, auditTMSB)
+	require.NoError(t, err)
+	assert.Same(t, exact, got)
+
+	// a partial ID (no channel) matches the full ID of the request
+	reg = fscview.NewRegistry()
+	require.NoError(t, ttx.RegisterAuditorViewForTest(reg, token.TMSID{Network: "n", Namespace: "A"}, def))
+	got, err = ttx.LocalAuditorViewForTest(reg, auditTMSA)
+	require.NoError(t, err)
+	assert.Same(t, def, got)
+	_, err = ttx.LocalAuditorViewForTest(reg, auditTMSB)
+	require.Error(t, err)
+}
+
+func TestRegisterAuditorView_AmbiguousWildcards(t *testing.T) {
+	t.Parallel()
+	reg := fscview.NewRegistry()
+	require.NoError(t, ttx.RegisterAuditorViewForTest(reg, token.TMSID{Network: "n"}, &namedView{name: "1"}))
+	require.NoError(t, ttx.RegisterAuditorViewForTest(reg, token.TMSID{Channel: "c"}, &namedView{name: "2"}))
+	_, err := ttx.LocalAuditorViewForTest(reg, auditTMSA)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "several auditors match")
+}

@@ -143,16 +143,8 @@ func NewRegisterAuditorView(auditView view.View, opts ...token.ServiceOption) *R
 // This allows the auditor to respond to audit requests from transaction initiators.
 func (r *RegisterAuditorView) Call(context view.Context) (any, error) {
 	// FSC keeps one responder per initiator: the auditor views of all TMSs share one dispatcher.
-	tmsID := r.TMSID
-	if tmsID == (token.TMSID{}) {
-		// resolve the default TMS
-		tms, err := token.GetManagementService(context)
-		if err != nil {
-			return nil, errors.Wrap(err, "failed to get default tms")
-		}
-		tmsID = tms.ID()
-	}
-	if err := registerAuditorView(view2.GetRegistry(context), tmsID, r.AuditView); err != nil {
+	// An unset TMS ID field is a wildcard, so no TMS is resolved here.
+	if err := registerAuditorView(view2.GetRegistry(context), r.TMSID, r.AuditView); err != nil {
 		return nil, errors.Wrapf(err, "failed to register auditor view")
 	}
 
