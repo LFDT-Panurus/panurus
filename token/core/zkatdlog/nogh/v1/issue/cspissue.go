@@ -73,6 +73,10 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 		}
 	}
 	c := math.Curves[pp.Curve]
+	suite, suiteErr := pp.HashSuite()
+	if suiteErr != nil {
+		return nil, errors.Wrap(suiteErr, "invalid hash suite in public parameters")
+	}
 	p := &CSPBasedProver{}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)
@@ -83,7 +87,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
-	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
+	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c).WithHashSuite(suite)
 
 	values := make([]uint64, len(tw))
 	blindingFactors := make([]*math.Zr, len(tw))
@@ -110,7 +114,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 		pp.CSPRangeProofParams.BitLength,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+	).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
 
 	return p, nil
 }
@@ -150,12 +154,16 @@ type CSPVerifier struct {
 	RangeCorrectness *csp.RangeCorrectnessVerifier
 	// curveID is the curve the proof elements are expected to belong to.
 	curveID math.CurveID
+	// suiteErr records a failure to resolve the hash suite of the public parameters.
+	suiteErr error
 }
 
 // NewCSPVerifier instantiates a CSPVerifier for the given token commitments and public parameters.
 func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
 	v := &CSPVerifier{curveID: pp.Curve}
-	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
+	suite, suiteErr := pp.HashSuite()
+	v.suiteErr = suiteErr
+	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve]).WithHashSuite(suite)
 	v.RangeCorrectness = csp.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
 		pp.CSPRangeProofParams.LeftGenerators,
@@ -163,7 +171,7 @@ func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
 		pp.CSPRangeProofParams.BitLength,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+	).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
 
 	return v
 }
@@ -171,6 +179,9 @@ func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
 // Verify checks the validity of the zero-knowledge proof for an issue action.
 // It verifies both the same-type property and the range correctness of the issued tokens.
 func (v *CSPVerifier) Verify(proof []byte) error {
+	if v.suiteErr != nil {
+		return errors.Wrap(v.suiteErr, "invalid hash suite in public parameters")
+	}
 	tp := &CSPProof{}
 	// Unmarshal the proof.
 	err := tp.Deserialize(proof, v.curveID)

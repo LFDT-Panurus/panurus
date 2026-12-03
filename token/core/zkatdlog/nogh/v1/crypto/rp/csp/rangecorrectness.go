@@ -9,6 +9,7 @@ package csp
 import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -64,6 +65,8 @@ func (r *RangeCorrectness) Validate(curve math.CurveID) error {
 
 // RangeCorrectnessProver manages the generation of a set of range proofs.
 type RangeCorrectnessProver struct {
+	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	Suite hashsuite.Suite
 	// Commitments is the set of Pedersen commitments for which range proofs are generated.
 	Commitments []*math.G1
 	// Values is the set of underlying values.
@@ -84,6 +87,13 @@ type RangeCorrectnessProver struct {
 	// Provider creates a fresh Executor for each Prove call.
 	// If nil, executor.DefaultProvider (SerialProvider) is used.
 	Provider executor.ExecutorProvider
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (p *RangeCorrectnessProver) WithHashSuite(s hashsuite.Suite) *RangeCorrectnessProver {
+	p.Suite = s
+
+	return p
 }
 
 // NewRangeCorrectnessProver returns a new RangeCorrectnessProver instance.
@@ -143,7 +153,7 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 				p.RightGenerators,
 				p.BitLength,
 				p.Curve,
-			).WithTranscriptHeader(p.TranscriptHeader)
+			).WithHashSuite(p.Suite).WithTranscriptHeader(p.TranscriptHeader)
 			rc.Proofs[i], errs[i] = bp.Prove()
 		})
 	}
@@ -167,6 +177,8 @@ func (p *RangeCorrectnessProver) WithTranscriptHeader(header []byte) *RangeCorre
 
 // RangeCorrectnessVerifier manages the verification of a set of range proofs.
 type RangeCorrectnessVerifier struct {
+	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	Suite hashsuite.Suite
 	// Commitments is the set of Pedersen commitments being verified.
 	Commitments []*math.G1
 	// PedersenParameters are the generators (G, H).
@@ -183,6 +195,13 @@ type RangeCorrectnessVerifier struct {
 	// Provider creates a fresh Executor for each Verify call.
 	// If nil, executor.DefaultProvider (SerialProvider) is used.
 	Provider executor.ExecutorProvider
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (v *RangeCorrectnessVerifier) WithHashSuite(s hashsuite.Suite) *RangeCorrectnessVerifier {
+	v.Suite = s
+
+	return v
 }
 
 // NewRangeCorrectnessVerifier returns a new RangeCorrectnessVerifier instance.
@@ -240,7 +259,7 @@ func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
 				v.Commitments[i],
 				v.BitLength,
 				v.Curve,
-			).WithTranscriptHeader(v.TranscriptHeader)
+			).WithHashSuite(v.Suite).WithTranscriptHeader(v.TranscriptHeader)
 
 			errs[i] = bv.Verify(rc.Proofs[i])
 		})

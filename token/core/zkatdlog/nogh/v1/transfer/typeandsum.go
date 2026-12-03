@@ -10,6 +10,7 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	crypto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -183,6 +184,8 @@ type TypeAndSumProofCommitments struct {
 
 // TypeAndSumProver produces a TypeAndSumProof.
 type TypeAndSumProver struct {
+	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	Suite hashsuite.Suite
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Inputs are Pedersen commitments to (Type, Value) of the inputs to be spent.
@@ -195,6 +198,22 @@ type TypeAndSumProver struct {
 	witness *TypeAndSumWitness
 	// Curve is the elliptic curve in which Pedersen commitments are computed.
 	Curve *math.Curve
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (p *TypeAndSumProver) WithHashSuite(s hashsuite.Suite) *TypeAndSumProver {
+	p.Suite = s
+
+	return p
+}
+
+func (p *TypeAndSumProver) hashToZr(data []byte) *math.Zr {
+	s := p.Suite
+	if s == nil {
+		s = hashsuite.Default()
+	}
+
+	return s.HashToZr(p.Curve, data)
 }
 
 // NewTypeAndSumProver returns a new TypeAndSumProver instance.
@@ -239,7 +258,7 @@ func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
 		return nil, errors.Wrap(err, "cannot compute sum and type proof")
 	}
 	// compute challenge
-	chal := p.Curve.HashToZr(raw)
+	chal := p.hashToZr(raw)
 	// compute proofs
 	stp, err := p.computeProof(randomness, chal)
 	if err != nil {
@@ -323,6 +342,8 @@ func (p *TypeAndSumProver) computeCommitments() (*TypeAndSumProofCommitments, *T
 
 // TypeAndSumVerifier verifies the validity of a TypeAndSumProof.
 type TypeAndSumVerifier struct {
+	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	Suite hashsuite.Suite
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Curve is the elliptic curve in which Pedersen commitments are computed.
@@ -331,6 +352,22 @@ type TypeAndSumVerifier struct {
 	Inputs []*math.G1
 	// Outputs are Pedersen commitments to (Type, Value) of the outputs created.
 	Outputs []*math.G1
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (v *TypeAndSumVerifier) WithHashSuite(s hashsuite.Suite) *TypeAndSumVerifier {
+	v.Suite = s
+
+	return v
+}
+
+func (v *TypeAndSumVerifier) hashToZr(data []byte) *math.Zr {
+	s := v.Suite
+	if s == nil {
+		s = hashsuite.Default()
+	}
+
+	return s.HashToZr(v.Curve, data)
 }
 
 // NewTypeAndSumVerifier returns a new TypeAndSumVerifier instance.
@@ -405,7 +442,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 		return errors.Wrap(err, "cannot verify sum and type proof")
 	}
 	// compute challenge and verify mismatch
-	chal := v.Curve.HashToZr(raw)
+	chal := v.hashToZr(raw)
 	if !chal.Equals(stp.Challenge) {
 		return ErrSumAndTypeChallengeMismatch
 	}

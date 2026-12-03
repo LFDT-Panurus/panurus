@@ -29,6 +29,59 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// HashID identifies a hash function. HASH_ID_UNSPECIFIED means SHA2-256.
+type HashID int32
+
+const (
+	// HASH_ID_UNSPECIFIED is the default and means SHA2-256.
+	HashID_HASH_ID_UNSPECIFIED HashID = 0
+	// HASH_ID_SHA2_256 selects SHA2-256.
+	HashID_HASH_ID_SHA2_256 HashID = 1
+	// HASH_ID_SHA3_256 selects SHA3-256.
+	HashID_HASH_ID_SHA3_256 HashID = 2
+)
+
+// Enum value maps for HashID.
+var (
+	HashID_name = map[int32]string{
+		0: "HASH_ID_UNSPECIFIED",
+		1: "HASH_ID_SHA2_256",
+		2: "HASH_ID_SHA3_256",
+	}
+	HashID_value = map[string]int32{
+		"HASH_ID_UNSPECIFIED": 0,
+		"HASH_ID_SHA2_256":    1,
+		"HASH_ID_SHA3_256":    2,
+	}
+)
+
+func (x HashID) Enum() *HashID {
+	p := new(HashID)
+	*p = x
+	return p
+}
+
+func (x HashID) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HashID) Descriptor() protoreflect.EnumDescriptor {
+	return file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_enumTypes[0].Descriptor()
+}
+
+func (HashID) Type() protoreflect.EnumType {
+	return &file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_enumTypes[0]
+}
+
+func (x HashID) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HashID.Descriptor instead.
+func (HashID) EnumDescriptor() ([]byte, []int) {
+	return file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDescGZIP(), []int{0}
+}
+
 // IdemixIssuerPublicKey contains the public key of an Idemix issuer.
 // Idemix is used for anonymous credential-based authentication.
 type IdemixIssuerPublicKey struct {
@@ -284,8 +337,11 @@ type PublicParameters struct {
 	CspRangeProofParams *CSPRangeProofParams `protobuf:"bytes,12,opt,name=csp_range_proof_params,json=cspRangeProofParams,proto3" json:"csp_range_proof_params,omitempty"`
 	// generator_domain, if not empty, replaces the default domain from which all generators are derived.
 	GeneratorDomain string `protobuf:"bytes,13,opt,name=generator_domain,json=generatorDomain,proto3" json:"generator_domain,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// hash_id selects the hash function of the Fiat-Shamir transcript and public parameters digest.
+	// The default (unset) value is SHA2-256.
+	HashId        HashID `protobuf:"varint,14,opt,name=hash_id,json=hashId,proto3,enum=panurus.token.zkatdlog.v1.HashID" json:"hash_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PublicParameters) Reset() {
@@ -409,6 +465,13 @@ func (x *PublicParameters) GetGeneratorDomain() string {
 	return ""
 }
 
+func (x *PublicParameters) GetHashId() HashID {
+	if x != nil {
+		return x.HashId
+	}
+	return HashID_HASH_ID_UNSPECIFIED
+}
+
 var File_token_core_zkatdlog_nogh_protos_v1_noghpp_proto protoreflect.FileDescriptor
 
 const file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDesc = "" +
@@ -431,7 +494,7 @@ const file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDesc = "" +
 	"\x10right_generators\x18\x02 \x03(\v2\x1d.panurus.token.zkatdlog.v1.G1R\x0frightGenerators\x12\x1d\n" +
 	"\n" +
 	"bit_length\x18\x03 \x01(\x04R\tbitLength\x12(\n" +
-	"\x10number_of_rounds\x18\x04 \x01(\x04R\x0enumberOfRounds\"\xb3\a\n" +
+	"\x10number_of_rounds\x18\x04 \x01(\x04R\x0enumberOfRounds\"\xef\a\n" +
 	"\x10PublicParameters\x12*\n" +
 	"\x11token_driver_name\x18\x01 \x01(\tR\x0ftokenDriverName\x120\n" +
 	"\x14token_driver_version\x18\x02 \x01(\rR\x12tokenDriverVersion\x12=\n" +
@@ -446,10 +509,15 @@ const file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDesc = "" +
 	" \x01(\x04R\x11quantityPrecision\x12U\n" +
 	"\bmetadata\x18\v \x03(\v29.panurus.token.zkatdlog.v1.PublicParameters.MetadataEntryR\bmetadata\x12c\n" +
 	"\x16csp_range_proof_params\x18\f \x01(\v2..panurus.token.zkatdlog.v1.CSPRangeProofParamsR\x13cspRangeProofParams\x12)\n" +
-	"\x10generator_domain\x18\r \x01(\tR\x0fgeneratorDomain\x1a;\n" +
+	"\x10generator_domain\x18\r \x01(\tR\x0fgeneratorDomain\x12:\n" +
+	"\ahash_id\x18\x0e \x01(\x0e2!.panurus.token.zkatdlog.v1.HashIDR\x06hashId\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01BJZHgithub.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/ppb\x06proto3"
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01*M\n" +
+	"\x06HashID\x12\x17\n" +
+	"\x13HASH_ID_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10HASH_ID_SHA2_256\x10\x01\x12\x14\n" +
+	"\x10HASH_ID_SHA3_256\x10\x02BJZHgithub.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/ppb\x06proto3"
 
 var (
 	file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDescOnce sync.Once
@@ -463,38 +531,41 @@ func file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDescGZIP() []byte {
 	return file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDescData
 }
 
+var file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_goTypes = []any{
-	(*IdemixIssuerPublicKey)(nil), // 0: panurus.token.zkatdlog.v1.IdemixIssuerPublicKey
-	(*RangeProofParams)(nil),      // 1: panurus.token.zkatdlog.v1.RangeProofParams
-	(*CSPRangeProofParams)(nil),   // 2: panurus.token.zkatdlog.v1.CSPRangeProofParams
-	(*PublicParameters)(nil),      // 3: panurus.token.zkatdlog.v1.PublicParameters
-	nil,                           // 4: panurus.token.zkatdlog.v1.PublicParameters.MetadataEntry
-	(*math.CurveID)(nil),          // 5: panurus.token.zkatdlog.v1.CurveID
-	(*math.G1)(nil),               // 6: panurus.token.zkatdlog.v1.G1
-	(*v1.Identity)(nil),           // 7: panurus.token.driver.v1.Identity
+	(HashID)(0),                   // 0: panurus.token.zkatdlog.v1.HashID
+	(*IdemixIssuerPublicKey)(nil), // 1: panurus.token.zkatdlog.v1.IdemixIssuerPublicKey
+	(*RangeProofParams)(nil),      // 2: panurus.token.zkatdlog.v1.RangeProofParams
+	(*CSPRangeProofParams)(nil),   // 3: panurus.token.zkatdlog.v1.CSPRangeProofParams
+	(*PublicParameters)(nil),      // 4: panurus.token.zkatdlog.v1.PublicParameters
+	nil,                           // 5: panurus.token.zkatdlog.v1.PublicParameters.MetadataEntry
+	(*math.CurveID)(nil),          // 6: panurus.token.zkatdlog.v1.CurveID
+	(*math.G1)(nil),               // 7: panurus.token.zkatdlog.v1.G1
+	(*v1.Identity)(nil),           // 8: panurus.token.driver.v1.Identity
 }
 var file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_depIdxs = []int32{
-	5,  // 0: panurus.token.zkatdlog.v1.IdemixIssuerPublicKey.curve_id:type_name -> panurus.token.zkatdlog.v1.CurveID
-	6,  // 1: panurus.token.zkatdlog.v1.RangeProofParams.left_generators:type_name -> panurus.token.zkatdlog.v1.G1
-	6,  // 2: panurus.token.zkatdlog.v1.RangeProofParams.right_generators:type_name -> panurus.token.zkatdlog.v1.G1
-	6,  // 3: panurus.token.zkatdlog.v1.RangeProofParams.p:type_name -> panurus.token.zkatdlog.v1.G1
-	6,  // 4: panurus.token.zkatdlog.v1.RangeProofParams.q:type_name -> panurus.token.zkatdlog.v1.G1
-	6,  // 5: panurus.token.zkatdlog.v1.CSPRangeProofParams.left_generators:type_name -> panurus.token.zkatdlog.v1.G1
-	6,  // 6: panurus.token.zkatdlog.v1.CSPRangeProofParams.right_generators:type_name -> panurus.token.zkatdlog.v1.G1
-	5,  // 7: panurus.token.zkatdlog.v1.PublicParameters.curve_id:type_name -> panurus.token.zkatdlog.v1.CurveID
-	6,  // 8: panurus.token.zkatdlog.v1.PublicParameters.pedersen_generators:type_name -> panurus.token.zkatdlog.v1.G1
-	1,  // 9: panurus.token.zkatdlog.v1.PublicParameters.range_proof_params:type_name -> panurus.token.zkatdlog.v1.RangeProofParams
-	0,  // 10: panurus.token.zkatdlog.v1.PublicParameters.idemix_issuer_public_keys:type_name -> panurus.token.zkatdlog.v1.IdemixIssuerPublicKey
-	7,  // 11: panurus.token.zkatdlog.v1.PublicParameters.auditors:type_name -> panurus.token.driver.v1.Identity
-	7,  // 12: panurus.token.zkatdlog.v1.PublicParameters.issuers:type_name -> panurus.token.driver.v1.Identity
-	4,  // 13: panurus.token.zkatdlog.v1.PublicParameters.metadata:type_name -> panurus.token.zkatdlog.v1.PublicParameters.MetadataEntry
-	2,  // 14: panurus.token.zkatdlog.v1.PublicParameters.csp_range_proof_params:type_name -> panurus.token.zkatdlog.v1.CSPRangeProofParams
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	6,  // 0: panurus.token.zkatdlog.v1.IdemixIssuerPublicKey.curve_id:type_name -> panurus.token.zkatdlog.v1.CurveID
+	7,  // 1: panurus.token.zkatdlog.v1.RangeProofParams.left_generators:type_name -> panurus.token.zkatdlog.v1.G1
+	7,  // 2: panurus.token.zkatdlog.v1.RangeProofParams.right_generators:type_name -> panurus.token.zkatdlog.v1.G1
+	7,  // 3: panurus.token.zkatdlog.v1.RangeProofParams.p:type_name -> panurus.token.zkatdlog.v1.G1
+	7,  // 4: panurus.token.zkatdlog.v1.RangeProofParams.q:type_name -> panurus.token.zkatdlog.v1.G1
+	7,  // 5: panurus.token.zkatdlog.v1.CSPRangeProofParams.left_generators:type_name -> panurus.token.zkatdlog.v1.G1
+	7,  // 6: panurus.token.zkatdlog.v1.CSPRangeProofParams.right_generators:type_name -> panurus.token.zkatdlog.v1.G1
+	6,  // 7: panurus.token.zkatdlog.v1.PublicParameters.curve_id:type_name -> panurus.token.zkatdlog.v1.CurveID
+	7,  // 8: panurus.token.zkatdlog.v1.PublicParameters.pedersen_generators:type_name -> panurus.token.zkatdlog.v1.G1
+	2,  // 9: panurus.token.zkatdlog.v1.PublicParameters.range_proof_params:type_name -> panurus.token.zkatdlog.v1.RangeProofParams
+	1,  // 10: panurus.token.zkatdlog.v1.PublicParameters.idemix_issuer_public_keys:type_name -> panurus.token.zkatdlog.v1.IdemixIssuerPublicKey
+	8,  // 11: panurus.token.zkatdlog.v1.PublicParameters.auditors:type_name -> panurus.token.driver.v1.Identity
+	8,  // 12: panurus.token.zkatdlog.v1.PublicParameters.issuers:type_name -> panurus.token.driver.v1.Identity
+	5,  // 13: panurus.token.zkatdlog.v1.PublicParameters.metadata:type_name -> panurus.token.zkatdlog.v1.PublicParameters.MetadataEntry
+	3,  // 14: panurus.token.zkatdlog.v1.PublicParameters.csp_range_proof_params:type_name -> panurus.token.zkatdlog.v1.CSPRangeProofParams
+	0,  // 15: panurus.token.zkatdlog.v1.PublicParameters.hash_id:type_name -> panurus.token.zkatdlog.v1.HashID
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_init() }
@@ -507,13 +578,14 @@ func file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDesc), len(file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_goTypes,
 		DependencyIndexes: file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_depIdxs,
+		EnumInfos:         file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_enumTypes,
 		MessageInfos:      file_token_core_zkatdlog_nogh_protos_v1_noghpp_proto_msgTypes,
 	}.Build()
 	File_token_core_zkatdlog_nogh_protos_v1_noghpp_proto = out.File

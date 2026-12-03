@@ -1,0 +1,58 @@
+# ZKAT-DLOG Hash Agility
+
+The ZKAT-DLOG driver can switch the Fiat-Shamir hash from SHA2-256 to SHA3-256.
+The public parameters (PP) select the hash.
+See also [Public Parameters](dlogwogh.md#4-public-parameters) and [Public Parameters Lifecycle](../public_parameters.md).
+
+## Hash selection
+
+`PublicParams.HashID` names the hash.
+
+| `HashID` | Hash |
+| :--- | :--- |
+| unset (0) | SHA2-256 |
+| `HASH_ID_SHA2_256` | SHA2-256 |
+| `HASH_ID_SHA3_256` | SHA3-256 |
+
+Any other value is rejected by `PublicParams.Validate`.
+An unset `HashID` keeps the serialization of existing PP unchanged.
+
+The hash covers:
+- The Fiat-Shamir challenges of the type-and-sum proof and the same-type proof.
+- The transcript of the Bulletproof and CSP range proofs.
+
+## What stays SHA2-256
+
+These are not switched. They are frozen to SHA2-256 forever.
+
+| Item | Reason |
+| :--- | :--- |
+| Type embedding (`HashToZr` of the token type) | Old and new tokens must share one type scalar. Mixed transactions need this. It is a public, deterministic map, not a Fiat-Shamir challenge. |
+| Pedersen and range-proof generators | They are stored in the PP. Old commitments keep their bases. |
+| Blinding-factor derivation | It is re-derived from stored randomness without the PP. A change would break reading old tokens. |
+| `PublicParams.ComputeHash` | The PP identity must stay stable across a hash switch. |
+
+## Upgrade procedure
+
+1. Take the current PP.
+2. Build a new PP with the same generators, range-proof parameters, issuers and auditors.
+3. Set `HashID = HASH_ID_SHA3_256`.
+4. Deploy it through the normal PP update ([Dynamic Updates](../public_parameters.md#dynamic-updates-and-synchronization)).
+
+After the update:
+- Old tokens stay spendable.
+- A transaction may spend inputs created under SHA2-256 and prove under SHA3-256 (mixed transaction).
+- Each transaction is validated with the PP in force. Old proofs verify only under the old PP.
+
+## Downgrade protection
+
+The verifier takes the hash from the PP. It never reads the hash from the proof.
+A proof made under one hash fails under a PP that names the other hash.
+Tests: `TestTransferHashAgility` (`transfer`), `TestIssueHashAgility` (`issue`), for both range-proof types.
+
+## Open caveat
+
+Nothing forbids a PP update from going back from SHA3-256 to SHA2-256.
+`TMSProvider.Update` only compares the digest of the new PP with the current one.
+No hook compares the old and the new PP.
+Operators must not publish a PP with a weaker `HashID` than the current one.

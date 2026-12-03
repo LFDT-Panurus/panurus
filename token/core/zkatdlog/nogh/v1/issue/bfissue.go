@@ -72,6 +72,10 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		}
 	}
 	c := math.Curves[pp.Curve]
+	suite, suiteErr := pp.HashSuite()
+	if suiteErr != nil {
+		return nil, errors.Wrap(suiteErr, "invalid hash suite in public parameters")
+	}
 	p := &BulletProofProver{}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)
@@ -82,7 +86,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
-	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
+	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c).WithHashSuite(suite)
 
 	values := make([]uint64, len(tw))
 	blindingFactors := make([]*math.Zr, len(tw))
@@ -113,7 +117,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		pp.RangeProofParams.NumberOfRounds,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	)
+	).WithHashSuite(suite)
 
 	return p, nil
 }

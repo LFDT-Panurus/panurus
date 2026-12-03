@@ -46,6 +46,17 @@ func FuzzPublicParamsDeserializeNoPanic(f *testing.F) {
 	rawWithDomain, err := withDomain.Serialize()
 	require.NoError(f, err)
 	f.Add(rawWithDomain)
+	withSHA3, err := NewWith(SetupParams{
+		DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1, BitLength: 32,
+		IdemixIssuerPK: issuerPK, CurveID: math3.BN254, ProofType: rp.RangeProofType,
+		HashID: ppproto.HashID_HASH_ID_SHA3_256,
+	})
+	require.NoError(f, err)
+	rawSHA3, err := withSHA3.Serialize()
+	require.NoError(f, err)
+	f.Add(rawSHA3)
+	// Unknown hash ID.
+	f.Add(reencodePP(f, raw, func(p *ppproto.PublicParameters) { p.HashId = ppproto.HashID(99) }))
 	// Declared curve does not match the curve of the generators.
 	f.Add(reencodePP(f, raw, func(p *ppproto.PublicParameters) { p.CurveId.Id = uint64(math3.FP256BN_AMCL) }))
 

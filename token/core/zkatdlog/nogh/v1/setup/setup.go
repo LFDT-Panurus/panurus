@@ -21,6 +21,7 @@ import (
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
@@ -61,6 +62,8 @@ type SetupParams struct {
 	ProofType      rp.ProofType
 	// GeneratorDomain, if not empty, replaces the default domain of all generators.
 	GeneratorDomain string
+	// HashID selects the Fiat-Shamir hash. The zero value is SHA2-256.
+	HashID pp.HashID
 }
 
 type CSPRangeProofParams struct {
@@ -285,6 +288,10 @@ type PublicParams struct {
 	// GeneratorDomain, if not empty, replaces the default domain from which all generators are derived.
 	// Changing it rotates every generator and, with them, the token format.
 	GeneratorDomain string
+	// HashID selects the hash of the Fiat-Shamir transcripts. The zero value means SHA2-256.
+	// Token types, generators and blinding factors always use SHA2-256, so changing HashID
+	// does not affect tokens created earlier.
+	HashID pp.HashID
 	// ExecutorProvider is a runtime-only field (not serialized) that controls
 	// how independent range proofs are executed. If nil, SerialProvider is used.
 	ExecutorProvider executor.ExecutorProvider `json:"-"`
@@ -347,11 +354,15 @@ func NewWith(params SetupParams) (*PublicParams, error) {
 	if err := validateGeneratorDomain(params.GeneratorDomain); err != nil {
 		return nil, err
 	}
+	if _, err := hashsuite.FromID(params.HashID); err != nil {
+		return nil, err
+	}
 	pp := &PublicParams{
 		DriverName:      params.DriverName,
 		DriverVersion:   params.DriverVersion,
 		Curve:           params.CurveID,
 		GeneratorDomain: params.GeneratorDomain,
+		HashID:          params.HashID,
 		IdemixIssuerPublicKeys: []*IdemixIssuerPublicKey{
 			{
 				PublicKey: params.IdemixIssuerPK,
@@ -485,6 +496,7 @@ func (p *PublicParams) Serialize() ([]byte, error) {
 		QuantityPrecision:      p.QuantityPrecision,
 		Metadata:               p.ExtraData,
 		GeneratorDomain:        p.GeneratorDomain,
+		HashId:                 p.HashID,
 	}
 	raw, err := proto.Marshal(publicParams)
 	if err != nil {
@@ -600,6 +612,7 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 		p.ExtraData = driver.Extras{}
 	}
 	p.GeneratorDomain = publicParams.GeneratorDomain
+	p.HashID = publicParams.HashId
 
 	return nil
 }
@@ -731,6 +744,13 @@ func (p *PublicParams) SetAuditors(ids []driver.Identity) error {
 	return nil
 }
 
+// HashSuite returns the hash suite selected by the public parameters.
+func (p *PublicParams) HashSuite() (hashsuite.Suite, error) { //nolint:ireturn // factory for the hash suite abstraction
+	return hashsuite.FromID(p.HashID)
+}
+
+// ComputeHash returns the SHA2-256 digest of the serialized public parameters.
+// It identifies the version and stays on SHA2-256 for every HashID, so it is stable across a hash switch.
 func (p *PublicParams) ComputeHash() ([]byte, error) {
 	raw, err := p.Bytes()
 	if err != nil {
@@ -773,7 +793,9 @@ func (p *PublicParams) initCSPTranscriptHeader() {
 	if p.CSPRangeProofParams == nil {
 		return
 	}
-	tr := common.Transcript{Curve: mathlib.Curves[p.Curve]}
+	// An unknown HashID yields a nil suite, i.e. SHA2-256. Validate rejects such parameters.
+	suite, _ := p.HashSuite()
+	tr := common.NewTranscript(mathlib.Curves[p.Curve], suite)
 	tr.InitHasher()
 	for _, g := range p.PedersenGenerators {
 		tr.Absorb(g.Bytes())
@@ -873,6 +895,9 @@ func (p *PublicParams) Validate() error {
 	}
 	if err := validateGeneratorDomain(p.GeneratorDomain); err != nil {
 		return err
+	}
+	if _, err := hashsuite.FromID(p.HashID); err != nil {
+		return errors.Wrap(err, "invalid public parameters")
 	}
 	if err := math.CheckElements(p.PedersenGenerators, p.Curve, 3); err != nil {
 		return errors.Wrapf(err, "invalid pedersen generators")

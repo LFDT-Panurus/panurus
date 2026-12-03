@@ -120,7 +120,7 @@ For production deployments, use `BLS12_381_BBS`.
 
 ### 2.2 Hash Functions
 
-- **Challenge Hash ($H_{FS}$)**: $\{0,1\}^* \to \mathbb{Z}_r$ used for the Fiat-Shamir heuristic to make ZKPs non-interactive.
+- **Challenge Hash ($H_{FS}$)**: $\{0,1\}^* \to \mathbb{Z}_r$ used for the Fiat-Shamir heuristic to make ZKPs non-interactive. SHA2-256 by default, SHA3-256 if the public parameters say so. See [Hash Agility](dlogwogh-hash-agility.md).
 - **Type Hash ($H_{Type}$)**: $\{0,1\}^* \to \mathbb{Z}_r$ used to map token type strings (e.g., "USD") to the scalar field.
 - **Domain Generators**: The Pedersen generators $g_0, g_1, g_2$ are derived using hash-to-group $H_{G1}$ on public domain-separated strings of the form `"<Label>PedersenGenerators.<i>"`. See [Section 2.3](#23-generator-derivation) for the exact strings.
 

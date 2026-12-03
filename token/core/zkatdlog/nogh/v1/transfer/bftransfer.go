@@ -69,12 +69,14 @@ func (p *Proof) Validate(curve math.CurveID) error {
 // BulletProofVerifier verifies if a Transfer Action is valid.
 type BulletProofVerifier struct {
 	PP               *v1.PublicParams
+	suiteErr         error
 	TypeAndSum       *TypeAndSumVerifier
 	RangeCorrectness *bulletproof.RangeCorrectnessVerifier
 }
 
 // NewBulletProofVerifier returns a new BulletProofVerifier instance.
 func NewBulletProofVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
+	suite, suiteErr := pp.HashSuite()
 	// check if this is an ownership transfer (1 input, 1 output)
 	// if so, skip range proof as well-formedness proof is sufficient.
 	var rangeCorrectness *bulletproof.RangeCorrectnessVerifier
@@ -89,18 +91,22 @@ func NewBulletProofVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *Bu
 			pp.RangeProofParams.NumberOfRounds,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		)
+		).WithHashSuite(suite)
 	}
 
 	return &BulletProofVerifier{
 		PP:               pp,
-		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]),
+		suiteErr:         suiteErr,
+		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]).WithHashSuite(suite),
 		RangeCorrectness: rangeCorrectness,
 	}
 }
 
 // Verify checks the validity of a serialized Proof.
 func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
+	if v.suiteErr != nil {
+		return errors.Wrap(v.suiteErr, "invalid hash suite in public parameters")
+	}
 	proof := Proof{}
 	err := proof.Deserialize(proofRaw, v.PP.Curve)
 	if err != nil {
@@ -145,6 +151,10 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 		return nil, errors.Wrap(ErrInvalidInputs, "cannot create bulletproof prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
+	suite, suiteErr := pp.HashSuite()
+	if suiteErr != nil {
+		return nil, errors.Wrap(suiteErr, "invalid hash suite in public parameters")
+	}
 	p := &BulletProofProver{}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
@@ -181,7 +191,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 	if err != nil {
 		return nil, err
 	}
-	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c)
+	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c).WithHashSuite(suite)
 
 	// check if this is an ownership transfer
 	// if so, skip range proof, well-formedness proof is enough
@@ -208,7 +218,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 			pp.RangeProofParams.NumberOfRounds,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		)
+		).WithHashSuite(suite)
 	}
 
 	return p, nil

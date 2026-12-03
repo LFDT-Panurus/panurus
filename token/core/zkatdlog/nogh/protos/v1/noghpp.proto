@@ -22,6 +22,16 @@ message IdemixIssuerPublicKey {
   CurveID curve_id = 2;
 }
 
+// HashID identifies a hash function. HASH_ID_UNSPECIFIED means SHA2-256.
+enum HashID {
+  // HASH_ID_UNSPECIFIED is the default and means SHA2-256.
+  HASH_ID_UNSPECIFIED = 0;
+  // HASH_ID_SHA2_256 selects SHA2-256.
+  HASH_ID_SHA2_256 = 1;
+  // HASH_ID_SHA3_256 selects SHA3-256.
+  HASH_ID_SHA3_256 = 2;
+}
+
 // RangeProofParams contains the public parameters for the Bulletproofs range proof system.
 // Range proofs ensure that committed values lie within a valid range without revealing the values.
 message RangeProofParams {
@@ -84,4 +94,7 @@ message PublicParameters {
   CSPRangeProofParams csp_range_proof_params = 12;
   // generator_domain, if not empty, replaces the default domain from which all generators are derived.
   string generator_domain = 13;
+  // hash_id selects the hash function of the Fiat-Shamir transcript and public parameters digest.
+  // The default (unset) value is SHA2-256.
+  HashID hash_id = 14;
 }

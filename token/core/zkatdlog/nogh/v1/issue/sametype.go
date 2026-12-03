@@ -10,6 +10,7 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -92,6 +93,8 @@ type SameTypeRandomness struct {
 
 // SameTypeProver generates a proof that all issued tokens have the same type.
 type SameTypeProver struct {
+	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	Suite hashsuite.Suite
 	// PedParams are the generators for Pedersen commitments.
 	PedParams []*math.G1
 	// Curve is the elliptic curve used for the proof.
@@ -106,6 +109,22 @@ type SameTypeProver struct {
 	randomness *SameTypeRandomness
 	// commitment is the commitment to the randomness.
 	commitment *math.G1
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (p *SameTypeProver) WithHashSuite(s hashsuite.Suite) *SameTypeProver {
+	p.Suite = s
+
+	return p
+}
+
+func (p *SameTypeProver) hashToZr(data []byte) *math.Zr {
+	s := p.Suite
+	if s == nil {
+		s = hashsuite.Default()
+	}
+
+	return s.HashToZr(p.Curve, data)
 }
 
 // NewSameTypeProver returns a new SameTypeProver instance.
@@ -135,7 +154,7 @@ func (p *SameTypeProver) Prove() (*SameType, error) {
 		return nil, errors.Join(ErrProveTypeFailed, err)
 	}
 	// Compute the challenge using Fiat-Shamir.
-	chal := p.Curve.HashToZr(toHash)
+	chal := p.hashToZr(toHash)
 	proof := &SameType{
 		CommitmentToType: p.CommitmentToType,
 		Challenge:        chal,
@@ -168,12 +187,30 @@ func (p *SameTypeProver) computeCommitment() error {
 
 // SameTypeVerifier verifies a SameType proof.
 type SameTypeVerifier struct {
+	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	Suite hashsuite.Suite
 	// PedParams are the generators for Pedersen commitments.
 	PedParams []*math.G1
 	// Curve is the elliptic curve used for verification.
 	Curve *math.Curve
 	// Tokens are the commitments to the issued tokens.
 	Tokens []*math.G1
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (v *SameTypeVerifier) WithHashSuite(s hashsuite.Suite) *SameTypeVerifier {
+	v.Suite = s
+
+	return v
+}
+
+func (v *SameTypeVerifier) hashToZr(data []byte) *math.Zr {
+	s := v.Suite
+	if s == nil {
+		s = hashsuite.Default()
+	}
+
+	return s.HashToZr(v.Curve, data)
 }
 
 // NewSameTypeVerifier returns a new SameTypeVerifier instance.
@@ -201,7 +238,7 @@ func (v *SameTypeVerifier) Verify(proof *SameType) error {
 		return errors.Join(ErrVerifySameTypeProofFailed, err)
 	}
 
-	if !v.Curve.HashToZr(raw).Equals(proof.Challenge) {
+	if !v.hashToZr(raw).Equals(proof.Challenge) {
 		return ErrInvalidSameTypeProof
 	}
 
