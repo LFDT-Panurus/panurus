@@ -114,7 +114,7 @@ therefore shaped around the predicates those queries use.
 | `idx_issued_<t>` | `redeemed, token_type` | `issuer = true` | Issued/redeemed balances. |
 | `idx_spendable_amount_<t>` | `owner_wallet_id, token_type, amount` | `is_deleted = false AND owner = true AND spendable = true` | Spendable tokens of a wallet and type, by amount. |
 | `idx_wallet_id_<o>` (on the ownership table) | `wallet_id` | — | Full-history lookups by `ownership.wallet_id` (e.g. `QueryTokenDetails` with `IncludeDeleted`); the primary key `(tx_id, idx, wallet_id)` cannot serve that predicate. |
-| `idx_wallet_unspent_<o>` (on the ownership table) | `wallet_id` | `spent = false` | Branch 2 of `UnspentTokensIteratorBy`, which filters `ownership.wallet_id` with a literal `spent = false` predicate (so the partial index stays eligible under PostgreSQL generic plans; the planner still chooses between it and `idx_wallet_id_<o>` by cost), skipping spent history. |
+| `idx_wallet_unspent_<o>` (on the ownership table) | `wallet_id` | `spent = false` | Branch 2 of `UnspentTokensIteratorBy`, which filters `ownership.wallet_id` with a literal `spent = false` predicate (so the partial index stays eligible under PostgreSQL generic plans; the planner still chooses between it and `idx_wallet_id_<o>` by cost), allowing the planner to skip spent history when selected. |
 
 `amount` is a `NUMERIC(78, 0)` mirror of the authoritative hex `quantity`, maintained on
 write by `StoreToken`. `idx_spendable_amount_<t>` makes it usable as a range: with equality on

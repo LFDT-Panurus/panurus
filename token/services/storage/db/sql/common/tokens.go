@@ -161,22 +161,25 @@ type txExecutor interface {
 	ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error
 }
 
-// RunTx executes fn inside a transaction on wdb, rolling back if fn or Commit
-// fails (ignoring sql.ErrTxDone when the transaction was already closed, e.g.
-// after context cancellation).
-func RunTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error) (err error) {
-	tx, err := wdb.BeginTx(ctx, nil)
+// TxBeginner is the narrow database handle required by RunTx.
+type TxBeginner interface {
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+}
+
+// RunTx executes fn inside a transaction on db, always rolling back on exit
+// (including on panic) unless Commit succeeded, ignoring sql.ErrTxDone when
+// the transaction is already closed.
+func RunTx(ctx context.Context, db TxBeginner, fn func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
-				logger.Errorf("error rolling back transaction: %s", rbErr.Error())
-			}
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
+			logger.Errorf("error rolling back transaction: %s", rbErr.Error())
 		}
 	}()
-	if err = fn(tx); err != nil {
+	if err := fn(tx); err != nil {
 		return err
 	}
 

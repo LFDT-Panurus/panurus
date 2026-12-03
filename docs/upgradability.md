@@ -576,7 +576,7 @@ datetime values as text and is unaffected by the type name change.
 
 The `Ownership` table (`<prefix>_tkn_own`) gained a `spent BOOLEAN NOT NULL DEFAULT false`
 column and a partial index `idx_wallet_unspent_<ownership_table>` on `(wallet_id) WHERE spent = false`
-so unspent token selection skips spent ownership history. Fresh databases pick this up
+so the planner can skip spent ownership history during unspent token selection. Fresh databases pick this up
 via `CREATE TABLE IF NOT EXISTS`; existing deployments must add the column before upgrading:
 
 ```sql
