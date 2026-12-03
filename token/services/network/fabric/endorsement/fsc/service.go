@@ -46,7 +46,7 @@ func NewEndorsementService(
 	namespaceProcessor NamespaceTxProcessor,
 	tmsID token.TMSID,
 	configuration tdriver.Configuration,
-	viewRegistry ViewRegistry,
+	responders *ResponderRegistrar,
 	viewManager ViewManager,
 	identityProvider IdentityProvider,
 	keyTranslator translator.KeyTranslator,
@@ -63,20 +63,19 @@ func NewEndorsementService(
 		if err := namespaceProcessor.EnableTxProcessing(tmsID); err != nil {
 			return nil, errors.WithMessagef(err, "failed to add namespace to committer [%s]", tmsID)
 		}
-		responderView := NewResponderView(
-			keyTranslator,
-			getTranslator,
-			endorserService,
-			tokenManagementSystemProvider,
-			storageProvider,
-			channelProvider,
-			ppValidator,
-		)
-		if err := viewRegistry.RegisterResponder(responderView, &SetupPublicParamsView{}); err != nil {
-			return nil, errors.WithMessagef(err, "failed to register public params setup view for [%s]", tmsID)
-		}
-		if err := viewRegistry.RegisterResponder(responderView, &RequestApprovalView{}); err != nil {
-			return nil, errors.WithMessagef(err, "failed to register approval view for [%s]", tmsID)
+		if err := responders.Register(tmsID, getTranslator, func(get TMSTranslatorProviderFunc, enabled func(token.TMSID) bool) view.View {
+			return NewResponderView(
+				keyTranslator,
+				get,
+				endorserService,
+				tokenManagementSystemProvider,
+				storageProvider,
+				channelProvider,
+				ppValidator,
+				enabled,
+			)
+		}); err != nil {
+			return nil, err
 		}
 	} else {
 		logger.Debugf("this node is an not endorser, is key set? [%v].", configuration.IsSet(AmIAnEndorserKey))

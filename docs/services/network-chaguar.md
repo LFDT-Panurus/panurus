@@ -82,6 +82,13 @@ graph TB
     Responder -->|Endorsement| Initiator
 ```
 
+### Multiple TMSs on One Node
+
+FSC keeps one responder per initiator view type, so a later registration replaces an earlier one.
+The node therefore registers one responder for all its TMSs, and dispatches on the TMS ID carried by the request.
+Each TMS uses its own translator, with its own public parameters version.
+The responder rejects a request for a TMS for which the node is not an endorser.
+
 ### Endorser Configuration
 
 FSC nodes must be configured to act as endorsers:

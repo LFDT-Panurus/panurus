@@ -216,6 +216,9 @@ jobs:
           - name: interop-htlc-claim-verifier-verify
             pkg: ./token/services/interop/htlc
             func: FuzzClaimVerifierVerifyNoPanic
+          - name: ttx-audit-request-tmsid
+            pkg: ./token/services/ttx
+            func: FuzzTMSIDFromAuditRequest
           - name: nfttx-output-stream-state-at
             pkg: ./token/services/nfttx
             func: FuzzStateAtNoPanic

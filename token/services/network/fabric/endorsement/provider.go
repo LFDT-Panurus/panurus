@@ -54,7 +54,7 @@ func NewServiceProvider(
 		tmsp:                tmsp,
 		configService:       configService,
 		viewManager:         viewManager,
-		viewRegistry:        viewRegistry,
+		responders:          fsc.NewResponderRegistrar(viewRegistry),
 		identityProvider:    identityProvider,
 		keyTranslator:       keyTranslator,
 		storeServiceManager: storeServiceManager,
@@ -77,7 +77,7 @@ type loader struct {
 	fnsp                *fabric.NetworkServiceProvider
 	configService       common.Configuration
 	viewManager         fsc.ViewManager
-	viewRegistry        fsc.ViewRegistry
+	responders          *fsc.ResponderRegistrar
 	identityProvider    fsc.IdentityProvider
 	keyTranslator       translator.KeyTranslator
 	storeServiceManager endorserdb.StoreServiceManager
@@ -125,7 +125,7 @@ func (l *loader) load(tmsID token2.TMSID) (Service, error) {
 		NewNamespaceTxProcessor(l.fnsp),
 		tmsID,
 		configuration,
-		l.viewRegistry,
+		l.responders,
 		l.viewManager,
 		fns.IdentityProvider(),
 		l.keyTranslator,

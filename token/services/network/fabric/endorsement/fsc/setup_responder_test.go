@@ -120,7 +120,7 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 
 	view := fsc.NewResponderView(
 		nil,
-		func(txID string, namespace string, rws *fabric.RWSet) (fsc.Translator, error) {
+		func(_ token.TMSID, txID string, rws *fabric.RWSet) (fsc.Translator, error) {
 			return translatorMock, nil
 		},
 		es,
@@ -128,6 +128,7 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 		&mock.StorageProvider{},
 		channelProvider,
 		ppValidator,
+		nil,
 	)
 
 	return &MockNewSetupPublicParamsResponderView{
