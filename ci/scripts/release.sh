@@ -256,7 +256,7 @@ every_run_checks() {
     [[ $url =~ $RELEASE_ORIGIN_RE ]] ||
         die "origin is $url, not $REPO; release.sh pushes and reads tags on origin"
     git fetch -q --prune --tags origin || die "git fetch --prune --tags origin failed"
-    [[ -n $(git config --get user.signingkey) ]] ||
+    [[ $DRY == 1 || -n $(git config --get user.signingkey) ]] ||
         die "git config user.signingkey is unset; release.sh signs the tags (release-guide.md, section 1)"
     for name in GOFLAGS GOPRIVATE GONOPROXY GONOSUMDB GOINSECURE; do
         v=$(go env "$name") || die "go env $name failed"

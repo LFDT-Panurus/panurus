@@ -391,6 +391,10 @@ func TestPhase0Accepts(t *testing.T) {
 			commitPush(r, "[release-0.29] build: change the profiler (#43)")
 		}},
 		{name: "final without RC", version: "v0.29.0"},
+		{name: "dry run without a signing key", version: "v0.29.0", setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.Cmd("", nil, "git", "config", "--global", "--unset", "user.signingkey")
+		}},
 		{name: "cmd/profiler outside GO_MODULES", version: "v0.29.0", setup: func(t *testing.T, r *scripttest.Repo) {
 			t.Helper()
 			r.WriteFiles(map[string]string{"cmd/profiler/go.mod": "module " + scripttest.RootPath + "/cmd/profiler\n\ngo 1.20\n"})
