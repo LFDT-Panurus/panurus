@@ -161,10 +161,10 @@ type txExecutor interface {
 	ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error
 }
 
-func execInTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error) (err error) {
-	if ex, ok := wdb.(txExecutor); ok {
-		return ex.ExecTx(ctx, fn)
-	}
+// RunTx executes fn inside a transaction on wdb, rolling back if fn or Commit
+// fails (ignoring sql.ErrTxDone when the transaction was already closed, e.g.
+// after context cancellation).
+func RunTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error) (err error) {
 	tx, err := wdb.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -181,6 +181,14 @@ func execInTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error
 	}
 
 	return tx.Commit()
+}
+
+func execInTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error) error {
+	if ex, ok := wdb.(txExecutor); ok {
+		return ex.ExecTx(ctx, fn)
+	}
+
+	return RunTx(ctx, wdb, fn)
 }
 
 // DeleteTokens deletes multiple tokens at the same time (when spent, invalid or expired)

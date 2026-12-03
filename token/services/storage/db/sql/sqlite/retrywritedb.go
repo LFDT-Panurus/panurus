@@ -109,7 +109,7 @@ func (db *BusyRetryWriteDB) ExecContext(ctx context.Context, query string, args 
 // as ExecContext.
 func (db *BusyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	for attempt := 0; ; attempt++ {
-		err := runTx(ctx, db.DB, fn)
+		err := common4.RunTx(ctx, db.DB, fn)
 		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.SqlBusy) {
 			return err
 		}
@@ -124,25 +124,6 @@ func (db *BusyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) erro
 			return err
 		}
 	}
-}
-
-func runTx(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) (err error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
-				logger.Errorf("error rolling back sqlite transaction: %s", rbErr.Error())
-			}
-		}
-	}()
-	if err = fn(tx); err != nil {
-		return err
-	}
-
-	return tx.Commit()
 }
 
 // backoff returns the delay before the retry following attempt: the base delay
