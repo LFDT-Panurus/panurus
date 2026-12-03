@@ -81,7 +81,7 @@ make shellcheck                      # lint the scripts of the check; part of ma
 
 The scripts need `jq`. `make shellcheck` needs `shellcheck` (`brew install shellcheck`, `apt-get install shellcheck`).
 
-[`license-policy.yml`](https://github.com/LFDT-Panurus/panurus/blob/main/.github/workflows/license-policy.yml)
+[`license-policy.yml`](../../.github/workflows/license-policy.yml)
 runs the check on pull requests that touch a `go.mod`, a `go.sum`, the policy, or the scripts, and every night
 on `main`. The workflow has no `paths:` filter: on a pull request that touches none of those files, the job runs a
 one-step scope check and passes without a scan. So you can mark its `License policy` job as a required check on
