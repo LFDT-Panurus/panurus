@@ -140,6 +140,7 @@ func TestVersionedUpgradeRequestRoundTrip(t *testing.T) {
 		Tokens: []token2.LedgerToken{
 			{ID: token2.ID{TxId: "tx1"}},
 		},
+		Signature: []byte("attestation"),
 	}
 	roundTripTTXMessage(t, TypeUpgradeRequest, original, &UpgradeTokensRequest{})
 }

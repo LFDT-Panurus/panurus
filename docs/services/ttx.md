@@ -405,13 +405,16 @@ sequenceDiagram
     I->>Iss: Envelope{t:"upgrade_agree", b:UpgradeTokensAgreement{}}
     Iss->>Iss: NewUpgradeChallenge, set TMSID
     Iss-->>I: Envelope{t:"upgrade_agree", b:UpgradeTokensAgreement{Challenge, TMSID}}
-    I->>I: GenUpgradeProof(challenge, tokens), then resolve recipient identity
-    I->>Iss: Envelope{t:"upgrade_req", b:UpgradeTokensRequest{ID, TMSID, RecipientData, Tokens, Proof}}
+    I->>I: GenUpgradeProof(challenge, tokens), resolve recipient identity, sign attestation
+    I->>Iss: Envelope{t:"upgrade_req", b:UpgradeTokensRequest{ID, TMSID, RecipientData, Tokens, Proof, Signature}}
     Iss->>Iss: Verify request.ID == challenge, verify TMS matches
+    Iss->>Iss: Verify attestation, register recipient, bind it to the caller
     Note over I,Iss: Responder continues with issuance, session returned to caller
 ```
 
 The responder checks `request.ID` byte-for-byte against the challenge it issued, so a stale or substituted request is rejected before any proof verification.
+
+`Signature` is the key-ownership attestation of the recipient identity, the same `buildAttestationMessage` the withdrawal flow uses. It covers the TMS ID, the identity, the issuer's challenge, the session ID and the context ID. The responder verifies it before it registers the recipient and binds the identity to the caller, so a caller cannot bind another party's identity to itself. A request without a valid signature is rejected. An initiator that does not sign (a release before this change) is rejected too: upgrade both sides together. When the initiator passes `RecipientData` it does not hold, it must pass an external wallet signer (`WithExternalWalletSigner`), as for withdrawal. A remote wallet cannot sign a fresh attestation locally, so it must use the same option.
 
 ## Endorsement and Signature Collection
 
@@ -501,7 +504,11 @@ A violation is treated as an error rather than silently accepted.
 Transient entries from the response are merged in; if a key is already set
 locally with a different value, the merge fails rather than silently picking one side.
 
-**Identity binding.** After each collection, `bindNewActions` binds the external identities (senders, extra signers, receivers not in a local wallet) of the actions that collection added to that party's long-term identity (`Request.BindActionsFrom`). Actions already in the request keep their bindings. The initiator's own recipients are bound by the recipient exchange flow, not here.
+**Identity binding.** After each remote collection, `appendResponse` records the external identities (senders, extra signers, receivers not in a local wallet) of the actions that collection added as *routing hints* for that party's node (`Request.BindActionsFrom`). A hint is not proof that the party owns the identity, so it is not written to the endpoint store. It lives in memory, for this transaction only, and the first hint for an identity wins. Actions already in the request keep their hints. The initiator's own recipients are bound by the recipient exchange flow, not here.
+
+`CollectEndorsementsView` uses a hint only when the endpoint store cannot resolve the identity: the store always wins. `route` returns the hinted node, and that node is the session target and the grouping key for signature requests and for distribution. The auditor never uses a hint. Once a hinted signer's signature verifies, the signer is bound to its node in the endpoint store (`Bind`, which keeps an existing owner). A receiver never signs, so its hint is never persisted.
+
+A valid signature proves the key signed this request. It does not prove that the node that answered holds the key: a node that relays a signature the owner gave on the same request can still plant a row. That gap belongs to the attestation issue #2645. The multisig and policy follow-ups still bind the initiator-supplied `Nodes[i]` to `Recipients[i]` without proof (#2646, not fixed yet).
 
 ## Token Operations
 

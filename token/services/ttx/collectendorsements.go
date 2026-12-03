@@ -423,7 +423,7 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 	// node, reaches only that session. Workers share no state: the sigmas map is
 	// populated here from the collected answers.
 	if len(remoteSigners) > 0 {
-		nodes, err := c.openNodeSessions(context, groupByNode(context, remoteSigners))
+		nodes, err := c.openNodeSessions(context, c.groupByNode(context, remoteSigners))
 		if err != nil {
 			return nil, err
 		}
@@ -440,6 +440,10 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 		for i, node := range nodes {
 			for j, party := range node.parties {
 				sigmas[party.UniqueID()] = nodeSigmas[i][j]
+				// the signature verified: the node holds the key, so its route can be kept
+				if err := c.bindProven(context, party); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -488,14 +492,14 @@ func collectionContext(parent context.Context) (context.Context, context.CancelF
 // groupByNode groups parties by the long-term identity of their node, in first-seen order.
 // A party whose node cannot be resolved, or resolves to an empty identity, forms its own
 // group; opening its session reports any failure.
-func groupByNode(context view.Context, parties []view.Identity) [][]view.Identity {
+func (c *CollectEndorsementsView) groupByNode(context view.Context, parties []view.Identity) [][]view.Identity {
 	resolver := endpoint.GetService(context)
 	index := make(map[string]int, len(parties))
 	groups := make([][]view.Identity, 0, len(parties))
 	for _, party := range parties {
 		// the "party:" and "node:" prefixes keep a party's own key apart from any node's key
 		key := "party:" + party.UniqueID()
-		longTerm, _, _, err := resolver.Resolve(context.Context(), party)
+		longTerm, _, _, err := resolver.Resolve(context.Context(), c.route(context, party))
 		switch {
 		case err != nil:
 			logger.DebugfContext(context.Context(), "cannot resolve node of [%s], ask it on its own session: %s", party, err)
@@ -516,6 +520,35 @@ func groupByNode(context view.Context, parties []view.Identity) [][]view.Identit
 	return groups
 }
 
+// route returns the identity to resolve and to open a session to for party: party itself when the
+// endpoint store resolves it, otherwise the node of its routing hint, if any.
+// The store wins over a hint, which only a counterparty of this transaction supplied.
+func (c *CollectEndorsementsView) route(context view.Context, party view.Identity) view.Identity {
+	if longTerm, _, _, err := endpoint.GetService(context).Resolve(context.Context(), party); err == nil && !longTerm.IsNone() {
+		return party
+	}
+	if node, ok := c.tx.hints.get(party); ok {
+		return node
+	}
+
+	return party
+}
+
+// bindProven binds party to the node of its routing hint in the endpoint store.
+// Call it only after party's signature verified: the node then held the key.
+// It binds nothing if the store already resolves party or no hint exists, and it keeps an existing owner.
+func (c *CollectEndorsementsView) bindProven(context view.Context, party view.Identity) error {
+	node := c.route(context, party)
+	if node.Equal(party) {
+		return nil
+	}
+	if err := endpoint.GetService(context).Bind(context.Context(), node, party); err != nil {
+		return errors.Wrapf(err, "failed binding [%s] to [%s]", party, node)
+	}
+
+	return nil
+}
+
 // remoteNode is the session to one node and the parties asked over it, in order.
 type remoteNode struct {
 	session view.Session
@@ -529,7 +562,7 @@ func (c *CollectEndorsementsView) openNodeSessions(context view.Context, groups 
 	nodes := make([]remoteNode, 0, len(groups))
 	index := make(map[string]int, len(groups))
 	for _, parties := range groups {
-		session, err := context.GetSession(context.Initiator(), parties[0])
+		session, err := context.GetSession(context.Initiator(), c.route(context, parties[0]))
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed getting session for party [%s]", parties[0])
 		}
@@ -939,7 +972,12 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 	}
 	logger.DebugfContext(context.Context(), "distribute tx to [%s], it is me [%v].", party, isMe)
 
-	longTermIdentity, err := resolveLongTermIdentity(context, party, isMe)
+	// target is what the session and the long-term identity are resolved from
+	target := party
+	if !isMe {
+		target = c.route(context, party)
+	}
+	longTermIdentity, err := resolveLongTermIdentity(context, target, isMe)
 	if err != nil {
 		return nil, err
 	}
@@ -989,7 +1027,7 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 	return append(distributionListCompressed, distributionListEntry{
 		IsMe:     isMe,
 		LongTerm: longTermIdentity,
-		ID:       party,
+		ID:       target,
 		EIDs:     eIDs,
 		Auditor:  false,
 	}), nil

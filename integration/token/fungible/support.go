@@ -1739,12 +1739,26 @@ func TokensUpgrade(
 	if wpm != nil {
 		recipientData = wpm.RecipientData(user.Id(), wallet)
 	}
-	txid, err := network.Client(user.ReplicaName()).CallView("TokensUpgrade", common.JSONMarshall(&views.TokensUpgrade{
+	input := common.JSONMarshall(&views.TokensUpgrade{
 		Wallet:        wallet,
 		TokenType:     typ,
 		Issuer:        issuer.Id(),
 		RecipientData: recipientData,
-	}))
+	})
+	var txid any
+	var err error
+	if wpm != nil {
+		// the issuer needs the external wallet to sign the recipient attestation
+		var stream Stream
+		stream, err = network.Client(user.ReplicaName()).StreamCallView("TokensUpgrade", input)
+		if err == nil {
+			client := ttx.NewStreamExternalWalletSignerClient(wpm.SignerProvider(user.Id(), wallet), stream, 1)
+			gomega.Expect(client.Respond()).NotTo(gomega.HaveOccurred())
+			txid, err = stream.Result()
+		}
+	} else {
+		txid, err = network.Client(user.ReplicaName()).CallView("TokensUpgrade", input)
+	}
 
 	if len(expectedErrorMsgs) == 0 {
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())

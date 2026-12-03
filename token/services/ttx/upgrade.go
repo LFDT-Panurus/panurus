@@ -32,6 +32,11 @@ type UpgradeTokensRequest struct {
 
 	RecipientData RecipientData // The info about the recipient of the new issues tokens
 	NotAnonymous  bool          // Should be the transaction anonymous
+
+	// Signature is the key-ownership attestation over the issuer's challenge (ID),
+	// built via buildAttestationMessage. The issuer binds RecipientData.Identity
+	// to the caller only after it verifies it.
+	Signature []byte
 }
 
 // UpgradeTokensInitiatorView is the initiator view to request an issuer the upgrade of tokens.
@@ -46,6 +51,9 @@ type UpgradeTokensInitiatorView struct {
 
 	RecipientData *RecipientData
 	Tokens        []token2.LedgerToken
+	// Signers holds the signers of externally held wallets, by wallet id.
+	// It is required when RecipientData is set.
+	Signers map[string]ExternalWalletSigner
 }
 
 func NewRequestTokensUpgradeView(issuer view.Identity, wallet string, tokens []token2.LedgerToken, notAnonymous bool) *UpgradeTokensInitiatorView {
@@ -75,12 +83,18 @@ func RequestTokensUpgradeForRecipient(
 	if err != nil {
 		return nil, nil, errors.WithMessagef(err, "failed to compile options")
 	}
-	resultBoxed, err := context.RunView(NewRequestTokensUpgradeView(
+	endorsementOpts, err := CompileCollectEndorsementsOpts(opts...)
+	if err != nil {
+		return nil, nil, errors.WithMessagef(err, "failed to compile collect endorsement options")
+	}
+	v := NewRequestTokensUpgradeView(
 		issuer,
 		wallet,
 		tokens,
 		notAnonymous,
-	).WithWallet(wallet).WithTMSID(options.TMSID()).WithRecipientData(recipientData))
+	).WithWallet(wallet).WithTMSID(options.TMSID()).WithRecipientData(recipientData)
+	v.Signers = endorsementOpts.ExternalWalletSigners
+	resultBoxed, err := context.RunView(v)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -130,6 +144,12 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 		return nil, errors.Wrapf(err, "failed to generate proof")
 	}
 
+	// - key-ownership attestation over the issuer's challenge
+	sig, err := r.attest(context, *tmsID, recipientData, agreement.Challenge, s.Info().ID)
+	if err != nil {
+		return nil, err
+	}
+
 	wr := &UpgradeTokensRequest{
 		ID:            agreement.Challenge,
 		TMSID:         *tmsID,
@@ -137,6 +157,7 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 		Tokens:        r.Tokens,
 		Proof:         proof,
 		NotAnonymous:  r.NotAnonymous,
+		Signature:     sig,
 	}
 	err = s.SendTyped(context.Context(), wr, TypeUpgradeRequest)
 	if err != nil {
@@ -146,6 +167,29 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 	}
 
 	return []any{wr, s.Session()}, nil
+}
+
+// attest signs the key-ownership attestation for the recipient identity.
+// Caller-supplied recipient data is signed by the external wallet signer, otherwise by the wallet.
+func (r *UpgradeTokensInitiatorView) attest(context view.Context, tmsID token.TMSID, recipientData *RecipientData, challenge []byte, sessionID string) ([]byte, error) {
+	message, err := buildAttestationMessage(tmsID, nil, recipientData.Identity, false, "", challenge, sessionID, context.ID())
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to build attestation message")
+	}
+	if r.RecipientData != nil {
+		signer, ok := r.Signers[r.Wallet]
+		if !ok {
+			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
+		}
+
+		return signer.Sign(view.Identity(recipientData.Identity), message)
+	}
+	w := GetWallet(context, r.Wallet, token.WithTMSID(tmsID))
+	if w == nil {
+		return nil, errors.Errorf("wallet [%s:%s] not found", r.Wallet, tmsID)
+	}
+
+	return signRecipientAttestation(context.Context(), w, message, recipientData.Identity, true)
 }
 
 // WithWallet sets the wallet to use to retrieve a recipient identity if it has not been passed already
@@ -252,6 +296,15 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 	// check the TMS is the same
 	if !agreement.TMSID.Equal(request.TMSID) {
 		return nil, errors.Errorf("agreement TMSID mismatch [%v] != [%v]", agreement.TMSID, request.TMSID)
+	}
+
+	// verify the key-ownership attestation over the challenge this node sampled
+	message, err := buildAttestationMessage(request.TMSID, nil, request.RecipientData.Identity, false, "", agreement.Challenge, s.Info().ID, context.ID())
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to build attestation message")
+	}
+	if err := verifyRecipientAttestation(context.Context(), tms, message, &request.RecipientData, request.Signature, false); err != nil {
+		return nil, err
 	}
 
 	// register recipient data

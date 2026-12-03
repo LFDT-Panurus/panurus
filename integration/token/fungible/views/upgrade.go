@@ -17,6 +17,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
+	view4 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
@@ -63,6 +64,11 @@ func (i *TokensUpgradeInitiatorView) Call(context view.Context) (any, error) {
 		// Use the passed RecipientData.
 		// First register it locally
 		assert.NoError(w.RegisterRecipient(context.Context(), i.RecipientData), "failed to register remote recipient")
+		// The wallet is external: the issuer needs a signature to prove the caller owns the recipient data.
+		externalWalletSignerServer := ttx.NewStreamExternalWalletSignerServer(view4.GetStream(context))
+		defer func() {
+			assert.NoError(externalWalletSignerServer.Done())
+		}()
 		// Then request upgrade
 		id, session, err = ttx.RequestTokensUpgradeForRecipient(
 			context,
@@ -72,6 +78,7 @@ func (i *TokensUpgradeInitiatorView) Call(context view.Context) (any, error) {
 			i.NotAnonymous,
 			i.RecipientData,
 			token.WithTMSID(tms.ID()),
+			ttx.WithExternalWalletSigner(i.Wallet, externalWalletSignerServer),
 		)
 	} else {
 		id, session, err = ttx.RequestTokensUpgrade(
