@@ -17,12 +17,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// StandaloneIPATranscriptDomain is the Fiat-Shamir domain separator a caller should use to
-// seed a fresh common.Transcript for an IPA proof run on its own, outside of an enclosing
-// range proof (which instead continues its own transcript, started under
-// bulletproof.TranscriptDomain, into the IPA — see rangeProver.Prove/rangeVerifier.Verify).
-const StandaloneIPATranscriptDomain = "Bulletproof-IPA-v1"
-
 // IPADomain is the Fiat-Shamir domain label of the inner-product argument, absorbed into the
 // transcript it continues before its statement.
 const IPADomain = "IPA-v1"
@@ -171,11 +165,10 @@ type ipaProver struct {
 	// Curve is the mathematical curve.
 	Curve *mathlib.Curve
 	// Transcript is the running Fiat-Shamir transcript the first challenge and every
-	// round challenge are squeezed from. It must be non-nil and already seeded (via
-	// InitHasher/InitHasherWithDomain or SetState) by the caller: an IPA invoked as a
-	// range-proof sub-proof must receive the enclosing proof's own transcript so the
-	// IPA's challenges are bound to everything absorbed before it; a standalone IPA must
-	// seed its own fresh transcript explicitly. There is deliberately no nil-means-
+	// round challenge are squeezed from. It must be non-nil and already seeded by the
+	// caller: an IPA invoked as a range-proof sub-proof must receive the enclosing proof's
+	// own transcript so the IPA's challenges are bound to everything absorbed before it;
+	// a standalone IPA is given a fresh fiatshamir.NewSystemTranscript root. There is deliberately no nil-means-
 	// self-seed fallback (see the CSP Transcript self-seed branches removed in rp.go for
 	// why that convention is a trap: the caller forgets and the proof silently loses the
 	// binding it exists to provide).

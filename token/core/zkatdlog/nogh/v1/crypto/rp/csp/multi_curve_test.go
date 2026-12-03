@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	mathlib "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 )
 
 // TestAllCurvesSupported verifies that all critical tests run successfully
@@ -51,8 +50,7 @@ func TestAllCurvesSupported(t *testing.T) {
 
 func testTranscriptBasicOperations(t *testing.T, curve *mathlib.Curve) {
 	t.Helper()
-	tr := common.Transcript{Curve: curve}
-	tr.InitHasher()
+	tr := testRoot(curve)
 
 	// Test absorb and squeeze
 	tr.Absorb([]byte("test data"))

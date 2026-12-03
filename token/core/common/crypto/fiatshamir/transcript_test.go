@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package fiatshamir
 
 import (
+	"crypto/sha256"
 	"sync"
 	"testing"
 
@@ -14,32 +15,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// newTranscript returns a fresh root seeded with a fixed test pp hash.
 func newTranscript(t *testing.T) *Transcript {
 	t.Helper()
-	require.NotEmpty(t, math.Curves)
 
-	return &Transcript{Curve: math.Curves[0]}
-}
-
-func TestTranscriptInitHasherIsDeterministicAndDomainSeparated(t *testing.T) {
-	tr1 := newTranscript(t)
-	tr1.InitHasher()
-	tr2 := newTranscript(t)
-	tr2.InitHasher()
-	require.Equal(t, tr1.State(), tr2.State())
-
-	tr3 := newTranscript(t)
-	tr3.InitHasherWithDomain("some-other-domain")
-	require.NotEqual(t, tr1.State(), tr3.State())
-
-	tr4 := newTranscript(t)
-	tr4.InitHasherWithDomain("CSP-RangeProof-v1")
-	require.Equal(t, tr1.State(), tr4.State(), "InitHasher must be equivalent to InitHasherWithDomain(\"CSP-RangeProof-v1\")")
+	return newSystemTranscript(t, testPPHash)
 }
 
 func TestTranscriptAbsorbChangesStateAndIsOrderSensitive(t *testing.T) {
 	tr := newTranscript(t)
-	tr.InitHasher()
 	initial := append([]byte{}, tr.State()...)
 
 	tr.Absorb([]byte("message-1"))
@@ -54,7 +38,6 @@ func TestTranscriptAbsorbChangesStateAndIsOrderSensitive(t *testing.T) {
 	// different final state: Absorb binds to a running transcript, not an
 	// unordered set of inputs.
 	trSwapped := newTranscript(t)
-	trSwapped.InitHasher()
 	trSwapped.Absorb([]byte("message-2"))
 	trSwapped.Absorb([]byte("message-1"))
 	require.NotEqual(t, afterSecond, trSwapped.State())
@@ -62,11 +45,9 @@ func TestTranscriptAbsorbChangesStateAndIsOrderSensitive(t *testing.T) {
 
 func TestTranscriptAbsorbIsDeterministic(t *testing.T) {
 	tr1 := newTranscript(t)
-	tr1.InitHasher()
 	tr1.Absorb([]byte("same input"))
 
 	tr2 := newTranscript(t)
-	tr2.InitHasher()
 	tr2.Absorb([]byte("same input"))
 
 	require.Equal(t, tr1.State(), tr2.State())
@@ -78,7 +59,6 @@ func TestTranscriptAbsorbIsDeterministic(t *testing.T) {
 // returned by State() must not be mutated by a later Absorb call.
 func TestTranscriptStateSurvivesLaterAbsorb(t *testing.T) {
 	tr := newTranscript(t)
-	tr.InitHasher()
 	tr.Absorb([]byte("first"))
 	snapshot := tr.State()
 	snapshotCopy := append([]byte{}, snapshot...)
@@ -89,29 +69,11 @@ func TestTranscriptStateSurvivesLaterAbsorb(t *testing.T) {
 	require.Equal(t, snapshotCopy, snapshot, "a slice returned by State() must not be mutated by later Absorb calls")
 }
 
-func TestTranscriptSetStateRoundTrips(t *testing.T) {
-	tr := newTranscript(t)
-	tr.InitHasher()
-	tr.Absorb([]byte("header"))
-	saved := append([]byte{}, tr.State()...)
-
-	fresh := newTranscript(t)
-	fresh.SetState(saved)
-	require.Equal(t, saved, fresh.State())
-
-	// Continuing from a restored state must match continuing the original.
-	tr.Absorb([]byte("more"))
-	fresh.Absorb([]byte("more"))
-	require.Equal(t, tr.State(), fresh.State())
-}
-
 func TestTranscriptSqueezeIsDeterministicAndAbsorbsChallenge(t *testing.T) {
 	tr1 := newTranscript(t)
-	tr1.InitHasher()
 	tr1.Absorb([]byte("statement"))
 
 	tr2 := newTranscript(t)
-	tr2.InitHasher()
 	tr2.Absorb([]byte("statement"))
 
 	x1, err := tr1.Squeeze()
@@ -131,13 +93,11 @@ func TestTranscriptSqueezeIsDeterministicAndAbsorbsChallenge(t *testing.T) {
 
 func TestTranscriptSqueezeDependsOnPriorAbsorb(t *testing.T) {
 	tr1 := newTranscript(t)
-	tr1.InitHasher()
 	tr1.Absorb([]byte("commitment-A"))
 	x1, err := tr1.Squeeze()
 	require.NoError(t, err)
 
 	tr2 := newTranscript(t)
-	tr2.InitHasher()
 	tr2.Absorb([]byte("commitment-B"))
 	x2, err := tr2.Squeeze()
 	require.NoError(t, err)
@@ -180,8 +140,8 @@ func TestNewSystemTranscriptBindsPPHash(t *testing.T) {
 	require.Equal(t, a1, a2, "same pp hash must give the same challenge")
 	require.NotEqual(t, a1, b, "different pp hash must give a different challenge")
 
-	plain := newTranscript(t)
-	plain.InitHasherWithDomain(SystemDomain)
+	seed := sha256.Sum256([]byte(SystemDomain))
+	plain := &Transcript{fsState: seed[:], Curve: math.Curves[0]}
 	plain.Absorb(testPPHash)
 	require.NotEqual(t, a1, squeezeBytes(t, plain), "pp hash must be absorbed labelled, not raw")
 }

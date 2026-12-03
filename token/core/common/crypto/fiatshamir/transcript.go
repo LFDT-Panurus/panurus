@@ -84,19 +84,6 @@ func NewSystemTranscript(c *mathlib.Curve, ppHash []byte) (*Transcript, error) {
 	return tr, nil
 }
 
-// InitHasher initializes the Fiat-Shamir transcript with proper domain separation.
-// The domain separator should be a protocol-specific label to prevent cross-protocol attacks.
-func (tr *Transcript) InitHasher() {
-	tr.InitHasherWithDomain("CSP-RangeProof-v1")
-}
-
-// InitHasherWithDomain initializes the transcript with a custom domain separator.
-// This provides domain separation between different proof types and protocol versions.
-func (tr *Transcript) InitHasherWithDomain(domainSeparator string) {
-	key := sha256.Sum256([]byte(domainSeparator))
-	tr.fsState = key[:]
-}
-
 // Absorb the message from transcript
 func (tr *Transcript) Absorb(hashBytes []byte) {
 	need := len(tr.fsState) + len(hashBytes)
@@ -214,12 +201,6 @@ func (tr *Transcript) CloneWithIndex(label string, i int) *Transcript {
 	c.AbsorbLabeled(label, Uint32(uint32(i))) // #nosec G115 -- bounded above
 
 	return c
-}
-
-// SetState restores a previously saved transcript state (see State). Protocols
-// do not seed transcripts with it: roots come from NewSystemTranscript.
-func (tr *Transcript) SetState(state []byte) {
-	tr.fsState = state
 }
 
 // Squeeze out a challenge
