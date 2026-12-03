@@ -34,6 +34,8 @@ trap 'rm -rf "$top"' EXIT
 git ls-files -z | while IFS= read -r -d '' f; do
   if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi
 done | tar --null -T - -cf - | tar -xf - -C "$top"
+# cyclonedx-gomod reads the module versions from git: point the copy at the repository (read only).
+printf 'gitdir: %s\n' "$(git rev-parse --absolute-git-dir)" >"$top/.git"
 cd "$top"
 
 # Workflow commands are for the GitHub log; elsewhere print plain text.

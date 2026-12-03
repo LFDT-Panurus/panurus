@@ -57,6 +57,7 @@ while [[ $# -gt 0 ]]; do
 done
 echo '{}' >"$out"
 pwd >>"$STUB_LOG/cwd.log"
+cat .git >>"$STUB_LOG/gitfile.log" 2>&1
 STUB
 chmod +x "$tmp/bin/go" "$tmp/bin/cyclonedx-gomod"
 
@@ -74,6 +75,9 @@ for m in root good; do
 done
 if [ "$(grep -c . "$tmp/log/edit.log")" -eq 2 ]; then pass "edits only the module that needs it"; else fail "edits: $(cat "$tmp/log/edit.log")"; fi
 if ! grep -qF "$repo" "$tmp/log/cwd.log"; then pass "runs outside the checkout"; else fail "runs outside the checkout: $(cat "$tmp/log/cwd.log")"; fi
+# cyclonedx-gomod reads the module versions from git, so the copy must point at the repository.
+gitdir=$(git -C "$repo" rev-parse --absolute-git-dir)
+if [ "$(sort -u "$tmp/log/gitfile.log")" = "gitdir: $gitdir" ]; then pass "the copy points at the git dir"; else fail "the copy points at the git dir: $(cat "$tmp/log/gitfile.log")"; fi
 after=$(cd "$repo" && git status --porcelain=v1 | wc -l)
 verdict "$((after != before))" "leaves the checkout unchanged" "git status changed"
 if [ -L "$repo/link" ] && [ -f "$repo/good/go.sum" ]; then pass "keeps the symlink and go.sum of the checkout"; else fail "the checkout lost a file"; fi
