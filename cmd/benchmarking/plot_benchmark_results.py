@@ -19,13 +19,14 @@ a PDF with two plots per test:
          executor × worker combination
 """
 
-import sys
-import pandas as pd
-import matplotlib.pyplot as plt
-from matplotlib.backends.backend_pdf import PdfPages
-import re
 import argparse
+import re
+import sys
 from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from matplotlib.backends.backend_pdf import PdfPages
 
 parser = argparse.ArgumentParser()
 parser.add_argument(

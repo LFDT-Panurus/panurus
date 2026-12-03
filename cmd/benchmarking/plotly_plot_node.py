@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-import re
 import os
+import re
 from pathlib import Path
-from typing import Any
+
 import pandas as pd
 import plotly.express as px
 import plotly.io as pio
@@ -264,7 +264,7 @@ def main():
 
     figs = make_combined_figures(parse_combined(multi), local_dfs=single)
     st.subheader("Combined TPS")
-    for fig, tab in zip(figs.values(), st.tabs(list(figs.keys()))):
+    for fig, tab in zip(figs.values(), st.tabs(list(figs.keys())), strict=False):
         with tab:
             st.plotly_chart(fig)
 

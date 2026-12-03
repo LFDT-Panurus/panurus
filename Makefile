@@ -240,6 +240,18 @@ lint:
 		(cd $$dir && golangci-lint run --color=always --timeout=4m ./...) || exit 1; \
 	done
 
+.PHONY: ruff
+# lint the Python code with Ruff (pinned in ci/requirements-ruff.txt)
+ruff:
+	@command -v ruff >/dev/null || { echo "ruff not found; run: pip install --require-hashes -r ci/requirements-ruff.txt" >&2; exit 1; }
+	ruff check .
+
+.PHONY: ruff-fix
+# lint the Python code with Ruff and apply the safe fixes
+ruff-fix:
+	@command -v ruff >/dev/null || { echo "ruff not found; run: pip install --require-hashes -r ci/requirements-ruff.txt" >&2; exit 1; }
+	ruff check --fix .
+
 .PHONY: lint-auto-fix
 # run linters with auto-fix
 lint-auto-fix:

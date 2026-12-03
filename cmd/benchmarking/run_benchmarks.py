@@ -19,15 +19,15 @@ Column naming convention:
   TestParallelBenchmarkSender[pool]/8 goroutines
 """
 
+import argparse
 import csv
 import os
-import sys
+import re
 import shutil
 import subprocess
-import re
-import argparse
-from datetime import datetime
+import sys
 from collections import defaultdict
+from datetime import datetime
 from itertools import count as counter
 from pathlib import Path
 
@@ -138,7 +138,7 @@ def print_IOstats(d, filename):
                         writer.writerow([bench, bits, Inum, Onum, allocs, ram, time_v])
 
 
-# Non-parallel benchmark runner (executor dimension does NOT apply here: 
+# Non-parallel benchmark runner (executor dimension does NOT apply here:
 # these are Go benchmarks that run serially by design)
 
 def run_and_parse_non_parallel_metrics(bench_name, params, curve="BLS12_381_BBS_GURVY",
@@ -150,7 +150,7 @@ def run_and_parse_non_parallel_metrics(bench_name, params, curve="BLS12_381_BBS_
     proof_flag = ""
     if folder != issuer_benchmarks_folder:
         proof_flag = f"-proof_type={proof_type}"
-    
+
     cmd = (
         f"go test {folder} -run='^$' -bench={bench_name} -v -benchmem "
         f"-count={count} -cpu=32 -timeout {timeout} "
@@ -204,9 +204,15 @@ def run_and_parse_non_parallel_metrics(bench_name, params, curve="BLS12_381_BBS_
             continue
 
         # benchstat section headers
-        if "sec/op"     in line: section = "time";   continue
-        elif "B/op"     in line: section = "ram";    continue
-        elif "allocs/op" in line: section = "allocs"; continue
+        if "sec/op" in line:
+            section = "time"
+            continue
+        if "B/op" in line:
+            section = "ram"
+            continue
+        if "allocs/op" in line:
+            section = "allocs"
+            continue
 
         if section == "time":
             m = time_mean_re.match(line)
@@ -260,8 +266,8 @@ def run_and_parse_non_parallel_metrics(bench_name, params, curve="BLS12_381_BBS_
     if None in (time_ms_mean, ram_bytes_mean, allocs_mean):
         # Print raw output to help diagnose future failures
         print(f"WARNING: could not parse all metrics for {bench_name}. Raw output snippet:")
-        for l in output[-30:]:
-            print(f"  {l}")
+        for out_line in output[-30:]:
+            print(f"  {out_line}")
         # Use 0 as sentinel rather than crashing the whole run
         time_ms_mean   = time_ms_mean   or 0
         ram_bytes_mean = ram_bytes_mean or 0
