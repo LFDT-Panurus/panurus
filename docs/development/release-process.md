@@ -142,7 +142,7 @@ Every release tags every module with the same version, even modules with no chan
 
 - A tag name is the module directory plus `/vX`, for example `integration/v0.29.0`. The root tag is `vX`.
 - All tags sit on the release commit C.
-- Tags are annotated and signed by the releaser with `git tag -s` (an SSH or GPG key). `release.sh` fails when `user.signingkey` is unset. The public keys of the maintainers are in `docs/development/allowed_signers` ([Verifying a Release](verifying-releases.md#2-verify-the-tag-author)). The Go checksum database and the Phase 3 proxy hash check pin the content of each module version, and the tag rulesets block a moved tag.
+- Tags are annotated and signed by the releaser with `git tag -s` (an SSH or GPG key). `release.sh` fails when `user.signingkey` is unset. The public keys of the maintainers are in `docs/development/allowed_signers` ([Verifying a Release](verifying-releases.md#2-verify-the-tag-author)). The `allowed_signers` file is protected by the `main` review rules only. The Go checksum database and the Phase 3 proxy hash check pin the content of each module version, and the tag rulesets block a moved tag.
 - Tags are permanent. The tag rulesets ([Rulesets](#121-rulesets)) block their update and deletion, and the Go proxy and checksum database keep each published version forever. Never move or delete a tag. A later release retracts a bad version ([Retracting versions](#85-retracting-versions)).
 
 ### 3.4 The release commits

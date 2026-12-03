@@ -42,6 +42,8 @@ cosign verify-blob \
 
 Do not look for the tag in the identity. It is not there. The workflow checks that the commit it builds is the commit of the tag. A dry run of the workflow signs nothing.
 
+The transparency log can hold signatures of a `checksums.txt` that was never released: a run that signs and then fails to create the Release leaves its entry, and the rerun signs again. Trust the `checksums.txt` that you downloaded from the Release, verified against its own bundle.
+
 The signature binds the workflow identity of `main`, not a version. A valid signature does not tell you which version you hold. The version is in the archive names and in the release notes: check it too.
 
 ### 1.3 The build provenance
@@ -65,7 +67,9 @@ git config gpg.ssh.allowedSignersFile "$PWD/docs/development/allowed_signers"
 git tag -v v0.29.0
 ```
 
-Use the `allowed_signers` file of the `main` branch, and review its history: a key added by an unreviewed commit proves nothing. For a GPG-signed tag, import the key of the maintainer and run the same `git tag -v`.
+Use the `allowed_signers` file of the `main` branch, and review its history: a key added by an unreviewed commit proves nothing.
+
+The file lives in the repository it protects, so the trust anchor is the review of `main`. The `main` ruleset requires two approvals, including a code owner (`panurus-maintainers`, see `.github/CODEOWNERS`). A person who can merge to `main` with that approval can add a key. A tag signature therefore proves that a key reviewed by the maintainers signed the tag. It does not protect against a compromise of the maintainers or of the ruleset. For a stronger check, pin the file: copy it from a commit that you reviewed and trust, and use that copy. For a GPG-signed tag, import the key of the maintainer and run the same `git tag -v`.
 
 To sign tags, a releaser sets `user.signingkey` and, for an SSH key, `gpg.format`:
 
