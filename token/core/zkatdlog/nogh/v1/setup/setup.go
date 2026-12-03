@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	math3 "math"
-	"math/big"
 	"math/bits"
 	"strconv"
 	"sync/atomic"
@@ -22,8 +21,6 @@ import (
 	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
@@ -69,10 +66,9 @@ type SetupParams struct {
 }
 
 type CSPRangeProofParams struct {
-	LeftGenerators     []*mathlib.G1
-	RightGenerators    []*mathlib.G1
-	BitLength          uint64
-	RPTranscriptHeader []byte
+	LeftGenerators  []*mathlib.G1
+	RightGenerators []*mathlib.G1
+	BitLength       uint64
 }
 
 func (rpp *CSPRangeProofParams) Validate(curveID mathlib.CurveID) error {
@@ -398,9 +394,6 @@ func NewWith(params SetupParams) (*PublicParams, error) {
 		return nil, errors.Errorf("unrecognized range proof type: %d", params.ProofType)
 	}
 
-	if err := pp.initCSPTranscriptHeader(); err != nil {
-		return nil, err
-	}
 	pp.MaxToken = pp.ComputeMaxTokenValue()
 
 	return pp, nil
@@ -747,10 +740,7 @@ func (p *PublicParams) GenerateCSPRangeProofParameters(bitLength uint64) error {
 	p.resetHash()
 	p.CSPRangeProofParams = p.deriveCSPRangeProofParams(p.generatorLabel(), bitLength)
 
-	// Populate RPTranscriptHeader immediately rather than leaving it for the next
-	// Validate() call: a caller that generates CSP params and then proves/verifies
-	// without an intervening Validate() would otherwise see a nil header.
-	return p.initCSPTranscriptHeader()
+	return nil
 }
 
 func (p *PublicParams) AddAuditor(auditor driver.Identity) {
@@ -848,8 +838,6 @@ func (p *PublicParams) ComputeHash() ([]byte, error) {
 
 // ComputeMaxTokenValue returns the largest value that can be committed to under the
 // configured range-proof parameters. It is a pure computation: it does not mutate p.
-// The CSP transcript header is computed by initCSPTranscriptHeader instead, which callers
-// are responsible for invoking before relying on p.CSPRangeProofParams.RPTranscriptHeader.
 func (p *PublicParams) ComputeMaxTokenValue() uint64 {
 	if p.RangeProofParams != nil {
 		return 1<<p.RangeProofParams.BitLength - 1
@@ -859,38 +847,6 @@ func (p *PublicParams) ComputeMaxTokenValue() uint64 {
 	}
 
 	return 0
-}
-
-// initCSPTranscriptHeader (re)computes p.CSPRangeProofParams.RPTranscriptHeader from the
-// public statement: PedersenGenerators || LeftGenerators || RightGenerators || NumberOfBits.
-// RPTranscriptHeader is never part of the wire encoding (CSPRangeProofParams.ToProtos omits
-// it), so every loader of a *PublicParams must call this explicitly before any CSP range
-// proof is produced or verified; NewWith and Validate below are the only two paths that do so.
-// It is idempotent and a no-op when p.CSPRangeProofParams is nil.
-func (p *PublicParams) initCSPTranscriptHeader() error {
-	if p.CSPRangeProofParams == nil {
-		return nil
-	}
-	suite, err := hashsuite.FromID(p.HashID)
-	if err != nil {
-		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
-	}
-	tr := common.NewTranscript(mathlib.Curves[p.Curve], suite)
-	tr.InitHasher()
-	for _, g := range p.PedersenGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	for _, g := range p.CSPRangeProofParams.LeftGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	for _, g := range p.CSPRangeProofParams.RightGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	n := p.CSPRangeProofParams.BitLength
-	tr.Absorb(new(big.Int).SetUint64(n).Bytes())
-	p.CSPRangeProofParams.RPTranscriptHeader = tr.State()
-
-	return nil
 }
 
 func (p *PublicParams) String() string {
@@ -999,9 +955,6 @@ func (p *PublicParams) Validate() error {
 		return err
 	}
 
-	if err := p.initCSPTranscriptHeader(); err != nil {
-		return err
-	}
 	maxToken := p.ComputeMaxTokenValue()
 	if maxToken != p.MaxToken {
 		return errors.Errorf("invalid max token, [%d]!=[%d]", maxToken, p.MaxToken)

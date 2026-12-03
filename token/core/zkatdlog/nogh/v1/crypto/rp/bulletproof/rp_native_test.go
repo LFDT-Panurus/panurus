@@ -71,7 +71,7 @@ func (c *nativeTestCtx) prove(t *testing.T, value uint64) *bulletproof.RangeProo
 		c.leftGens, c.rightGens, c.P, c.Q,
 		c.nr, c.bitLen, c.curve, nil,
 	)
-	proof, err := prover.Prove()
+	proof, err := prover.WithTranscript(newTestRoot(c.curve)).Prove()
 	require.NoError(t, err)
 	require.NotNil(t, proof)
 
@@ -87,7 +87,7 @@ func (c *nativeTestCtx) verify(t *testing.T, proof *bulletproof.RangeProof) erro
 		c.nr, c.bitLen, c.curve, nil,
 	)
 
-	return verifier.Verify(proof)
+	return verifier.WithTranscript(newTestRoot(c.curve)).Verify(proof)
 }
 
 // nativeCurveCase describes a curve to test the native gnark dispatch.
@@ -275,7 +275,7 @@ func TestNativeRPWrongCommitmentRejected(t *testing.T) {
 				ctx.leftGens, ctx.rightGens, ctx.P, ctx.Q,
 				ctx.nr, ctx.bitLen, ctx.curve, nil,
 			)
-			err = wrongVerifier.Verify(proof)
+			err = wrongVerifier.WithTranscript(newTestRoot(ctx.curve)).Verify(proof)
 			assert.Error(t, err)
 		})
 	}
@@ -315,7 +315,7 @@ func TestNativeRPVerifierNilElementErrors(t *testing.T) {
 				ctx.nr, ctx.bitLen, ctx.curve, nil,
 			)
 
-			err := verifier.Verify(&bulletproof.RangeProof{
+			err := verifier.WithTranscript(newTestRoot(ctx.curve)).Verify(&bulletproof.RangeProof{
 				Data: &bulletproof.RangeProofData{},
 			})
 			require.Error(t, err)

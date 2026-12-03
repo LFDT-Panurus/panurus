@@ -137,7 +137,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 			pp.CSPRangeProofParams.BitLength,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+		)
 	}
 
 	return p, nil
@@ -148,14 +148,18 @@ func (p *CSPBasedProver) Prove() ([]byte, error) {
 	var tsProof *TypeAndSumProof
 	var rangeProof *csp.RangeCorrectness
 	if p.RangeCorrectness != nil {
-		var err error
-		rangeProof, err = p.RangeCorrectness.Prove()
+		// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
+		rcRoot, err := newTransferTranscript(p.PP, rp.CSPRangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to generate range proof for transfer")
+		}
+		rangeProof, err = p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to generate range proof for transfer")
 		}
 	}
 
-	// TypeAndSum continues the root transcript of the transfer proof.
+	// TypeAndSum is a NIZK of the transfer proof: it gets its own fresh root.
 	root, err := newTransferTranscript(p.PP, rp.CSPRangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to generate transfer proof")
@@ -198,7 +202,7 @@ func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifie
 			pp.CSPRangeProofParams.BitLength,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+		)
 	}
 
 	return &CSPVerifier{
@@ -216,8 +220,8 @@ func (v *CSPVerifier) Verify(proofRaw []byte) error {
 		return errors.Wrap(err, "invalid transfer proof")
 	}
 
-	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum continues the
-	// root transcript of the transfer proof
+	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum is a NIZK of the
+	// transfer proof and gets its own fresh root
 	root, err := newTransferTranscript(v.PP, rp.CSPRangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
 	if err != nil {
 		return errors.Wrap(err, "invalid transfer proof")
@@ -239,8 +243,13 @@ func (v *CSPVerifier) Verify(proofRaw []byte) error {
 				coms[i].Sub(commitmentToType)
 			}
 			v.RangeCorrectness.Commitments = coms
+			// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
+			rcRoot, err := newTransferTranscript(v.PP, rp.CSPRangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
+			if err != nil {
+				return errors.Wrap(err, "invalid transfer proof")
+			}
 
-			return v.RangeCorrectness.Verify(proof.RangeCorrectness)
+			return v.RangeCorrectness.WithTranscript(rcRoot).Verify(proof.RangeCorrectness)
 		}
 	}
 

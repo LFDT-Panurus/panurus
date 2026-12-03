@@ -102,8 +102,6 @@ func TestSerialization(t *testing.T) {
 				"key2": []byte("value2"),
 			}
 			require.NoError(t, err)
-			header := pp.CSPRangeProofParams.RPTranscriptHeader
-			assert.NotEmpty(t, header)
 
 			ser, err := pp.Serialize()
 			require.NoError(t, err)
@@ -114,9 +112,6 @@ func TestSerialization(t *testing.T) {
 			pp2.resetHash() // runtime-only cache, set by Deserialize; not part of the parameters
 			assert.Equal(t, pp, pp2)
 			assert.NotNil(t, pp2.Extras())
-			header2 := pp2.CSPRangeProofParams.RPTranscriptHeader
-			assert.NotEmpty(t, header)
-			assert.Equal(t, header, header2)
 
 			_, err = pp2.Serialize()
 			require.NoError(t, err)

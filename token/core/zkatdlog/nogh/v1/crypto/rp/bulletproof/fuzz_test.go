@@ -52,7 +52,7 @@ func FuzzRangeProofDeserializeNoPanic(f *testing.F) {
 	prover := bulletproof.NewRangeProver(
 		com, value, []*math.G1{G, H}, bf, leftGens, rightGens, P, Q, rounds, bitLength, curve, nil,
 	)
-	proof, err := prover.Prove()
+	proof, err := prover.WithTranscript(newTestRoot(curve)).Prove()
 	require.NoError(f, err)
 	validBytes, err := proof.Serialize()
 	require.NoError(f, err)
@@ -76,7 +76,7 @@ func FuzzRangeProofDeserializeNoPanic(f *testing.F) {
 			if err := p.Validate(math.BN254); err != nil {
 				return
 			}
-			_ = verifier.Verify(p)
+			_ = verifier.WithTranscript(newTestRoot(curve)).Verify(p)
 		})
 	})
 }

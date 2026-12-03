@@ -29,6 +29,9 @@ var (
 	ErrNilCurve = errors.New("fiatshamir: nil curve")
 	// ErrEmptyPPHash is returned by NewSystemTranscript when the public-parameters hash is empty.
 	ErrEmptyPPHash = errors.New("fiatshamir: empty public parameters hash")
+	// ErrMissingTranscript is returned by a prover or verifier that was not given the
+	// transcript its caller must provide. Protocols never fall back to seeding their own.
+	ErrMissingTranscript = errors.New("missing Fiat-Shamir transcript")
 )
 
 // Transcript is a Fiat–Shamir transcript: a running SHA-256 state that
@@ -126,6 +129,30 @@ func (tr *Transcript) AbsorbLabeled(label string, parts ...[]byte) {
 	tr.Absorb(encodeLabeled(label, parts))
 }
 
+// Uint32 returns the 4-byte big-endian encoding of v, the fixed-size encoding for small
+// integers (indices, counts, proof types) passed as parts to AbsorbLabeled.
+func Uint32(v uint32) []byte {
+	return binary.BigEndian.AppendUint32(nil, v)
+}
+
+// Uint64 returns the 8-byte big-endian encoding of v (e.g. a bit length held in a uint64),
+// for use as a part passed to AbsorbLabeled.
+func Uint64(v uint64) []byte {
+	return binary.BigEndian.AppendUint64(nil, v)
+}
+
+// G1Bytes returns the serialization of each point, in order, ready to be passed as the parts
+// of AbsorbLabeled (which frames their count and lengths). The points must be non-nil: callers
+// absorbing attacker-supplied points check them first.
+func G1Bytes(points ...*mathlib.G1) [][]byte {
+	out := make([][]byte, len(points))
+	for i, p := range points {
+		out[i] = p.Bytes()
+	}
+
+	return out
+}
+
 func encodeLabeled(label string, parts [][]byte) []byte {
 	n := 4 + len(label) + 4
 	for _, p := range parts {
@@ -173,10 +200,24 @@ func (tr *Transcript) Clone() *Transcript {
 	return &Transcript{fsState: bytes.Clone(tr.fsState), Curve: tr.Curve}
 }
 
-// SetState restores a previously saved transcript state (see State), or seeds the
-// transcript with a caller-chosen header of any length (e.g. the CSP range proof's
-// WithTranscriptHeader). Both uses are safe: fsState is only ever fed into Absorb's
-// sha256(fsState||msg), which accepts any-length input.
+// CloneWithIndex returns a clone of tr that absorbed (label, Uint32(i)). It derives the
+// transcripts of independent sibling proofs (e.g. one range proof per output) from a single
+// root: the index keeps the clones apart and pins each proof to its position, as Clone
+// requires. tr itself is not changed.
+//
+// It panics if i is negative or does not fit in 32 bits, which no list of sibling proofs reaches.
+func (tr *Transcript) CloneWithIndex(label string, i int) *Transcript {
+	if i < 0 || int64(i) > math.MaxUint32 {
+		panic("fiatshamir: clone index out of range")
+	}
+	c := tr.Clone()
+	c.AbsorbLabeled(label, Uint32(uint32(i))) // #nosec G115 -- bounded above
+
+	return c
+}
+
+// SetState restores a previously saved transcript state (see State). Protocols
+// do not seed transcripts with it: roots come from NewSystemTranscript.
 func (tr *Transcript) SetState(state []byte) {
 	tr.fsState = state
 }

@@ -64,9 +64,9 @@ func TestCSPRangeCorrectnessProveVerify(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 			require.NotNil(t, rc)
 			require.Len(t, rc.Proofs, numCommitments)
@@ -79,10 +79,10 @@ func TestCSPRangeCorrectnessProveVerify(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = commitments
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.NoError(t, err)
 		})
 	}
@@ -128,9 +128,9 @@ func TestCSPRangeCorrectnessSingleCommitment(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 			require.Len(t, rc.Proofs, 1)
 
@@ -141,10 +141,10 @@ func TestCSPRangeCorrectnessSingleCommitment(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = []*math.G1{commitment}
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.NoError(t, err)
 		})
 	}
@@ -182,9 +182,9 @@ func TestCSPRangeCorrectnessEmptyCommitments(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 			require.Empty(t, rc.Proofs)
 
@@ -195,11 +195,11 @@ func TestCSPRangeCorrectnessEmptyCommitments(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
 			verifier.Commitments = []*math.G1{}
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.NoError(t, err)
 		})
 	}
@@ -250,10 +250,10 @@ func TestCSPRangeCorrectnessMismatchedProofCount(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = commitments
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "invalid range proof")
 		})
@@ -298,10 +298,10 @@ func TestCSPRangeCorrectnessNilProof(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = []*math.G1{commitment}
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "nil proof")
 		})
@@ -355,9 +355,9 @@ func TestCSPRangeCorrectnessSerializationRoundTrip(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Serialize
@@ -383,11 +383,11 @@ func TestCSPRangeCorrectnessSerializationRoundTrip(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
 			verifier.Commitments = commitments
 
-			err = verifier.Verify(rc2)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc2)
 			require.NoError(t, err)
 		})
 	}
@@ -411,7 +411,7 @@ func TestCSPRangeCorrectnessValidate(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup, err := newRPSetup(curve, 4, 10)
 			require.NoError(t, err)
-			genuineProof, err := setup.prover.Prove()
+			genuineProof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			testCases := []struct {
@@ -527,9 +527,9 @@ func TestCSPRangeCorrectnessLargeSet(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 			require.Len(t, rc.Proofs, numCommitments)
 
@@ -540,10 +540,10 @@ func TestCSPRangeCorrectnessLargeSet(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = commitments
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.NoError(t, err)
 		})
 	}
@@ -594,9 +594,9 @@ func TestCSPRangeCorrectnessBoundaryValues(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			verifier := NewRangeCorrectnessVerifier(
@@ -606,10 +606,10 @@ func TestCSPRangeCorrectnessBoundaryValues(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = commitments
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.NoError(t, err)
 		})
 	}
@@ -655,9 +655,9 @@ func TestCSPRangeCorrectnessWrongCommitment(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 
-			rc, err := prover.Prove()
+			rc, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Use wrong commitment for verification
@@ -670,10 +670,10 @@ func TestCSPRangeCorrectnessWrongCommitment(t *testing.T) {
 				n,
 				curve,
 				nil,
-			).WithTranscriptHeader([]byte("a_transcript_header"))
+			).WithTranscript(testRoot(curve))
 			verifier.Commitments = []*math.G1{wrongCommitment}
 
-			err = verifier.Verify(rc)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(rc)
 			require.Error(t, err)
 		})
 	}

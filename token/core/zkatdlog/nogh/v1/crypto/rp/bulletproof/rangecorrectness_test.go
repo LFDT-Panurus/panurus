@@ -54,7 +54,7 @@ func TestRangeCorrectness(t *testing.T) {
 		nil,
 	)
 
-	rc, err := prover.Prove()
+	rc, err := prover.WithTranscript(testRoot(curve)).Prove()
 	require.NoError(t, err)
 	require.NotNil(t, rc)
 	require.Len(t, rc.Proofs, 2)
@@ -86,12 +86,12 @@ func TestRangeCorrectness(t *testing.T) {
 	// We need to manually set commitments because NewRangeCorrectnessVerifier doesn't take them
 	verifier.Commitments = commitments
 
-	err = verifier.Verify(rc)
+	err = verifier.WithTranscript(testRoot(curve)).Verify(rc)
 	require.NoError(t, err)
 
 	// Test Verify Error (wrong number of commitments)
 	verifier.Commitments = commitments[:1]
-	err = verifier.Verify(rc)
+	err = verifier.WithTranscript(testRoot(curve)).Verify(rc)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid range proof")
 
@@ -114,7 +114,7 @@ func TestRangeCorrectness(t *testing.T) {
 
 	// Test Verify Error (nil proof)
 	verifier.Commitments = []*math.G1{commitments[0]}
-	err = verifier.Verify(rcNil)
+	err = verifier.WithTranscript(testRoot(curve)).Verify(rcNil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid range proof: nil proof at index 0")
 }

@@ -7,8 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package transfer
 
 import (
-	"encoding/binary"
-
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -30,7 +28,20 @@ const (
 // A transfer proof aggregates several NIZKs (TypeAndSum, and one range proof per output). Each
 // of them gets its own root from a separate call, so they are bound to the whole transfer but
 // independent of one another. Prover and verifier both call it, so their roots match.
+//
+// The inputs and outputs come from the action, so a nil one fails with ErrEmptyInputToken or
+// ErrEmptyOutputToken instead of panicking.
 func newTransferTranscript(pp *v1.PublicParams, proofType rp.ProofType, inputs, outputs []*math.G1) (*fiatshamir.Transcript, error) {
+	for _, in := range inputs {
+		if in == nil {
+			return nil, ErrEmptyInputToken
+		}
+	}
+	for _, out := range outputs {
+		if out == nil {
+			return nil, ErrEmptyOutputToken
+		}
+	}
 	ppHash, err := pp.Hash()
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to hash public parameters")
@@ -39,24 +50,9 @@ func newTransferTranscript(pp *v1.PublicParams, proofType rp.ProofType, inputs, 
 	if err != nil {
 		return nil, err
 	}
-	tr.AbsorbLabeled("action", []byte(transferActionLabel), be32(uint32(proofType))) // #nosec G115 -- proof types are small positive constants
-	tr.AbsorbLabeled("inputs", g1Bytes(inputs)...)
-	tr.AbsorbLabeled("outputs", g1Bytes(outputs)...)
+	tr.AbsorbLabeled("action", []byte(transferActionLabel), fiatshamir.Uint32(uint32(proofType))) // #nosec G115 -- proof types are small positive constants
+	tr.AbsorbLabeled("inputs", fiatshamir.G1Bytes(inputs...)...)
+	tr.AbsorbLabeled("outputs", fiatshamir.G1Bytes(outputs...)...)
 
 	return tr, nil
-}
-
-// g1Bytes returns the serialization of each point, in order.
-func g1Bytes(points []*math.G1) [][]byte {
-	out := make([][]byte, len(points))
-	for i, p := range points {
-		out[i] = p.Bytes()
-	}
-
-	return out
-}
-
-// be32 returns the 4-byte big-endian encoding of v.
-func be32(v uint32) []byte {
-	return binary.BigEndian.AppendUint32(nil, v)
 }

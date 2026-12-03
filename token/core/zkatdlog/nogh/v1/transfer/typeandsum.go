@@ -455,13 +455,13 @@ func typeAndSumChallenge(tr *fiatshamir.Transcript, inputs, outputs []*math.G1, 
 	// The Pedersen generators (PedParams) are not absorbed: they come from the public
 	// parameters and are bound by the pp hash in the root transcript.
 	tr.AbsorbLabeled(typeAndSumDomain)
-	tr.AbsorbLabeled("inputs", g1Bytes(inputs)...)
-	tr.AbsorbLabeled("outputs", g1Bytes(outputs)...)
+	tr.AbsorbLabeled("inputs", fiatshamir.G1Bytes(inputs...)...)
+	tr.AbsorbLabeled("outputs", fiatshamir.G1Bytes(outputs...)...)
 	// First message: the commitment to the type, then the sigma-protocol commitments. The
 	// values derived from them (inputs and outputs over the commitment to type, and their sum)
 	// are fixed by the statement and CommitmentToType, so they are not absorbed.
 	tr.AbsorbLabeled("commitment-to-type", commitmentToType.Bytes())
-	tr.AbsorbLabeled("commitments", append(g1Bytes(commitments.Inputs), commitments.CommitmentToType.Bytes(), commitments.Sum.Bytes())...)
+	tr.AbsorbLabeled("commitments", append(fiatshamir.G1Bytes(commitments.Inputs...), commitments.CommitmentToType.Bytes(), commitments.Sum.Bytes())...)
 
 	return tr.Squeeze()
 }

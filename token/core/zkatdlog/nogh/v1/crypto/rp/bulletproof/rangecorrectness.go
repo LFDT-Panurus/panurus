@@ -8,11 +8,16 @@ package bulletproof
 
 import (
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
+
+// outputLabel is the label under which RangeCorrectness absorbs the output index into the clone of
+// its root that each range proof runs on.
+const outputLabel = "output"
 
 // RangeCorrectness contains a set of range proofs for multiple commitments.
 type RangeCorrectness struct {
@@ -91,6 +96,8 @@ type RangeCorrectnessProver struct {
 	// Provider creates a fresh Executor for each Prove call.
 	// If nil, DefaultProvider (SerialProvider) is used.
 	Provider executor.ExecutorProvider
+	// transcript is the root transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
@@ -133,8 +140,29 @@ func NewRangeCorrectnessProver(
 	}
 }
 
-// Prove generates a set of range proofs.
+// WithTranscript sets the root transcript the range proofs are derived from: inside an aggregator
+// (transfer, issue) a fresh root of the aggregator's proof, standalone a bare
+// fiatshamir.NewSystemTranscript root. Prove takes one clone of it per output and absorbs the
+// output index into it (see fiatshamir.Transcript.CloneWithIndex); the root itself is never absorbed into. It
+// returns the receiver.
+func (p *RangeCorrectnessProver) WithTranscript(tr *fiatshamir.Transcript) *RangeCorrectnessProver {
+	p.transcript = tr
+
+	return p
+}
+
+// Transcript returns the root transcript set by WithTranscript, or nil.
+func (p *RangeCorrectnessProver) Transcript() *fiatshamir.Transcript {
+	return p.transcript
+}
+
+// Prove generates a set of range proofs, one per commitment, each on its own transcript
+// derived from the root (see WithTranscript). It fails with fiatshamir.ErrMissingTranscript
+// if no root was set.
 func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
+	if p.transcript == nil {
+		return nil, fiatshamir.ErrMissingTranscript
+	}
 	n := len(p.Commitments)
 
 	rc := &RangeCorrectness{
@@ -146,6 +174,8 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 	errs := make([]error, n)
 
 	for i := range n {
+		// Derived here, not inside the task, so each task owns its transcript.
+		tr := p.transcript.CloneWithIndex(outputLabel, i)
 		executor.Submit(func() {
 			bp := NewRangeProver(
 				p.Commitments[i],
@@ -160,7 +190,7 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 				p.BitLength,
 				p.Curve,
 				p.Provider,
-			).WithHashSuite(p.suite)
+			).WithTranscript(tr)
 			rc.Proofs[i], errs[i] = bp.Prove()
 		})
 	}
@@ -201,6 +231,8 @@ type RangeCorrectnessVerifier struct {
 	// Provider creates a fresh Executor for each Prove call.
 	// If nil, DefaultProvider (SerialProvider) is used.
 	Provider executor.ExecutorProvider
+	// transcript is the root transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
@@ -237,8 +269,25 @@ func NewRangeCorrectnessVerifier(
 	}
 }
 
-// Verify checks if the provided set of range proofs is valid.
+// WithTranscript sets the root transcript the range proofs are checked against, built exactly as
+// the prover's was (see RangeCorrectnessProver.WithTranscript). It returns the receiver.
+func (v *RangeCorrectnessVerifier) WithTranscript(tr *fiatshamir.Transcript) *RangeCorrectnessVerifier {
+	v.transcript = tr
+
+	return v
+}
+
+// Transcript returns the root transcript set by WithTranscript, or nil.
+func (v *RangeCorrectnessVerifier) Transcript() *fiatshamir.Transcript {
+	return v.transcript
+}
+
+// Verify checks if the provided set of range proofs is valid. It fails with
+// fiatshamir.ErrMissingTranscript if no root was set.
 func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
+	if v.transcript == nil {
+		return fiatshamir.ErrMissingTranscript
+	}
 	if rc == nil || len(rc.Proofs) != len(v.Commitments) {
 		return errors.New("invalid range proof")
 	}
@@ -248,6 +297,8 @@ func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
 	errs := make([]error, n)
 
 	for i := range n {
+		// Derived here, not inside the task, so each task owns its transcript.
+		tr := v.transcript.CloneWithIndex(outputLabel, i)
 		executor.Submit(func() {
 			if rc.Proofs[i] == nil {
 				errs[i] = errors.Errorf("invalid range proof: nil proof at index %d", i)
@@ -266,7 +317,7 @@ func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
 				v.BitLength,
 				v.Curve,
 				v.Provider,
-			).WithHashSuite(v.suite)
+			).WithTranscript(tr)
 
 			errs[i] = bv.Verify(rc.Proofs[i])
 		})

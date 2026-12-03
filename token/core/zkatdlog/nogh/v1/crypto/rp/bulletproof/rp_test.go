@@ -94,7 +94,7 @@ func TestBFProofVerify(t *testing.T) {
 		setup.curve,
 		nil,
 	)
-	proof, err := prover.Prove()
+	proof, err := prover.WithTranscript(newTestRoot(setup.curve)).Prove()
 	require.NoError(t, err)
 	assert.NotNil(t, proof)
 
@@ -110,7 +110,7 @@ func TestBFProofVerify(t *testing.T) {
 		setup.curve,
 		nil,
 	)
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(newTestRoot(setup.curve)).Verify(proof)
 	require.NoError(t, err)
 }
 
@@ -144,7 +144,7 @@ func BenchmarkBFProver(b *testing.B) {
 				setup.curve,
 				nil,
 			)
-			proof, err := prover.Prove()
+			proof, err := prover.WithTranscript(newTestRoot(setup.curve)).Prove()
 			require.NoError(b, err)
 			assert.NotNil(b, proof)
 		}
@@ -169,7 +169,7 @@ func BenchmarkBFVerifier(b *testing.B) {
 		setup.curve,
 		nil,
 	)
-	proof, err := prover.Prove()
+	proof, err := prover.WithTranscript(newTestRoot(setup.curve)).Prove()
 	require.NoError(b, err)
 
 	verifier := bulletproof.NewRangeVerifier(
@@ -187,7 +187,7 @@ func BenchmarkBFVerifier(b *testing.B) {
 
 	b.Run("bench", func(b *testing.B) {
 		for b.Loop() {
-			err = verifier.Verify(proof)
+			err = verifier.WithTranscript(newTestRoot(setup.curve)).Verify(proof)
 			require.NoError(b, err)
 		}
 	})
@@ -217,7 +217,7 @@ func TestParallelBFProver(t *testing.T) {
 				setup.curve,
 				nil,
 			)
-			_, err := prover.Prove()
+			_, err := prover.WithTranscript(newTestRoot(setup.curve)).Prove()
 
 			return err
 		},
@@ -346,7 +346,7 @@ func TestOutofRange(t *testing.T) {
 
 		vBig := toBig(v)
 		t.Logf("curve %d: committed value v has %d bits (range is 64 bits)", cid, vBig.BitLen())
-		err = bulletproof.NewRangeVerifier(V, []*math.G1{G, H}, g, h, P, Q, rounds, n, c, nil).Verify(proof)
+		err = bulletproof.NewRangeVerifier(V, []*math.G1{G, H}, g, h, P, Q, rounds, n, c, nil).WithTranscript(newTestRoot(c)).Verify(proof)
 		require.Error(t, err, "curve %d: range proof for out-of-range value (bitlen %d) must be rejected", cid, vBig.BitLen())
 	}
 }

@@ -419,11 +419,11 @@ func TestNativeRPEndToEnd(t *testing.T) {
 					setup, err := newRPSetup(mathlib.Curves[tc.id], c.n, c.value)
 					require.NoError(t, err)
 
-					proof, err := setup.prover.Prove()
+					proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 					require.NoError(t, err)
 					require.NotNil(t, proof)
 
-					err = setup.verifier.Verify(proof)
+					err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 					require.NoError(t, err)
 				})
 			}
@@ -439,7 +439,7 @@ func TestNativeRPSerializeRoundTrip(t *testing.T) {
 			setup, err := newRPSetup(mathlib.Curves[tc.id], 4, 10)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			raw, err := proof.Serialize()
@@ -453,7 +453,7 @@ func TestNativeRPSerializeRoundTrip(t *testing.T) {
 			err = proof2.Validate(tc.id)
 			require.NoError(t, err)
 
-			err = setup.verifier.Verify(proof2)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof2)
 			require.NoError(t, err)
 		})
 	}
@@ -468,7 +468,7 @@ func TestNativeRPTamperedProofRejected(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 5)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
@@ -477,25 +477,25 @@ func TestNativeRPTamperedProofRejected(t *testing.T) {
 			t.Run("tampered_u", func(t *testing.T) {
 				bad := copyCSPRangeProof(t, proof, tc.id)
 				bad.u = curve.NewRandomZr(rand)
-				assert.Error(t, setup.verifier.Verify(bad))
+				assert.Error(t, setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(bad))
 			})
 
 			t.Run("tampered_sEval", func(t *testing.T) {
 				bad := copyCSPRangeProof(t, proof, tc.id)
 				bad.sEval = curve.NewRandomZr(rand)
-				assert.Error(t, setup.verifier.Verify(bad))
+				assert.Error(t, setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(bad))
 			})
 
 			t.Run("tampered_pComm", func(t *testing.T) {
 				bad := copyCSPRangeProof(t, proof, tc.id)
 				bad.pComm = curve.GenG1.Mul(curve.NewRandomZr(rand))
-				assert.Error(t, setup.verifier.Verify(bad))
+				assert.Error(t, setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(bad))
 			})
 
 			t.Run("tampered_sComm", func(t *testing.T) {
 				bad := copyCSPRangeProof(t, proof, tc.id)
 				bad.sComm = curve.GenG1.Mul(curve.NewRandomZr(rand))
-				assert.Error(t, setup.verifier.Verify(bad))
+				assert.Error(t, setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(bad))
 			})
 		})
 	}
@@ -510,14 +510,14 @@ func TestNativeRPWrongCommitmentRejected(t *testing.T) {
 			setup, err := newRPSetup(curve, 2, 1)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			setup.verifier.VCommitment = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			assert.Error(t, err)
 		})
 	}

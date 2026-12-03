@@ -57,3 +57,14 @@ func TestNewTransferTranscriptBindsTheActionStatement(t *testing.T) {
 		assert.NotEqual(t, want, got, name)
 	}
 }
+
+func TestNewTransferTranscriptRejectsNilTokens(t *testing.T) {
+	pp, err := v1.Setup(32, nil, math.BN254)
+	require.NoError(t, err)
+	g := math.Curves[pp.Curve].GenG1
+
+	_, err = newTransferTranscript(pp, rp.RangeProofType, []*math.G1{g, nil}, []*math.G1{g})
+	require.ErrorIs(t, err, ErrEmptyInputToken)
+	_, err = newTransferTranscript(pp, rp.RangeProofType, []*math.G1{g}, []*math.G1{nil})
+	require.ErrorIs(t, err, ErrEmptyOutputToken)
+}

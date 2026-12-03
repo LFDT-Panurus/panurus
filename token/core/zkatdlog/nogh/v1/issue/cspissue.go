@@ -53,6 +53,10 @@ func (p *CSPProof) Deserialize(bytes []byte, curve math.CurveID) error {
 type CSPBasedProver struct {
 	// SameType is the prover for the same-type property.
 	SameType *SameTypeProver
+	// PP are the public parameters; their hash seeds the root transcripts.
+	PP *v1.PublicParams
+	// Tokens are the commitments to the issued tokens, part of the issue statement.
+	Tokens []*math.G1
 	// RangeCorrectness is the prover for the range correctness property.
 	RangeCorrectness *csp.RangeCorrectnessProver
 }
@@ -73,8 +77,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 		}
 	}
 	c := math.Curves[pp.Curve]
-	suite := pp.HashSuite()
-	p := &CSPBasedProver{}
+	p := &CSPBasedProver{PP: pp, Tokens: tokens}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)
 
@@ -111,21 +114,29 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 		pp.CSPRangeProofParams.BitLength,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+	)
 
 	return p, nil
 }
 
 // Prove generates the zero-knowledge proof of validity.
 func (p *CSPBasedProver) Prove() ([]byte, error) {
-	// Generate same-type proof.
-	st, err := p.SameType.Prove()
+	// Generate same-type proof, on its own fresh root of the issue proof.
+	root, err := newIssueTranscript(p.PP, rp.CSPRangeProofType, p.Tokens)
+	if err != nil {
+		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
+	}
+	st, err := p.SameType.WithTranscript(root).Prove()
 	if err != nil {
 		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
 	}
 
-	// Generate range correctness proof.
-	rc, err := p.RangeCorrectness.Prove()
+	// Generate range correctness proof; the range proofs get their own fresh root.
+	rcRoot, err := newIssueTranscript(p.PP, rp.CSPRangeProofType, p.Tokens)
+	if err != nil {
+		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
+	}
+	rc, err := p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 	if err != nil {
 		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
 	}
@@ -151,13 +162,14 @@ type CSPVerifier struct {
 	RangeCorrectness *csp.RangeCorrectnessVerifier
 	// curveID is the curve the proof elements are expected to belong to.
 	curveID math.CurveID
+	// pp are the public parameters; their hash seeds the root transcripts.
+	pp *v1.PublicParams
 }
 
 // NewCSPVerifier instantiates a CSPVerifier for the given token commitments and public parameters.
 func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
-	v := &CSPVerifier{curveID: pp.Curve}
-	suite := pp.HashSuite()
-	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve]).WithHashSuite(suite)
+	v := &CSPVerifier{curveID: pp.Curve, pp: pp}
+	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
 	v.RangeCorrectness = csp.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
 		pp.CSPRangeProofParams.LeftGenerators,
@@ -165,7 +177,7 @@ func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
 		pp.CSPRangeProofParams.BitLength,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+	)
 
 	return v
 }
@@ -179,8 +191,12 @@ func (v *CSPVerifier) Verify(proof []byte) error {
 	if err != nil {
 		return errors.Join(ErrDeserializeProofFailed, err)
 	}
-	// Verify the same-type proof.
-	err = v.SameType.Verify(tp.SameType)
+	// Verify the same-type proof, on its own fresh root of the issue proof.
+	root, err := newIssueTranscript(v.pp, rp.CSPRangeProofType, v.SameType.Tokens)
+	if err != nil {
+		return errors.Join(ErrInvalidIssueProof, err)
+	}
+	err = v.SameType.WithTranscript(root).Verify(tp.SameType)
 	if err != nil {
 		return errors.Join(ErrInvalidIssueProof, err)
 	}
@@ -196,7 +212,12 @@ func (v *CSPVerifier) Verify(proof []byte) error {
 		coms[i].Sub(commitmentToType)
 	}
 	v.RangeCorrectness.Commitments = coms
-	err = v.RangeCorrectness.Verify(tp.RangeCorrectness)
+	// The range proofs get their own fresh root of the issue proof.
+	rcRoot, err := newIssueTranscript(v.pp, rp.CSPRangeProofType, v.SameType.Tokens)
+	if err != nil {
+		return errors.Join(ErrInvalidIssueProof, err)
+	}
+	err = v.RangeCorrectness.WithTranscript(rcRoot).Verify(tp.RangeCorrectness)
 	if err != nil {
 		return errors.Join(ErrInvalidIssueProof, err)
 	}

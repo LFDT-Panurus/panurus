@@ -6,7 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 
 package transfer
 
-import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+import (
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+)
 
 var (
 	// ErrMismatchedTokensOpenings is returned when the number of tokens to be spent does not match the number of openings
@@ -59,7 +62,7 @@ var (
 	ErrSumAndTypeChallengeMismatch = errors.New("invalid sum and type proof: challenge mismatch")
 	// ErrMissingTranscript is returned when a sub-protocol prover or verifier is used without the
 	// Fiat-Shamir transcript inherited from its caller (see WithTranscript)
-	ErrMissingTranscript = errors.New("missing Fiat-Shamir transcript")
+	ErrMissingTranscript = fiatshamir.ErrMissingTranscript
 	// ErrInvalidCommitmentToType is returned when a commitment to type is invalid
 	ErrInvalidCommitmentToType = errors.New("CommitmentToType is invalid")
 	// ErrInvalidInputBlindingFactors is returned when input blinding factors are invalid

@@ -298,3 +298,33 @@ func TestCloneIsSafeForConcurrentUse(t *testing.T) {
 		require.Equal(t, wantState, states[i])
 	}
 }
+
+func TestCloneWithIndex(t *testing.T) {
+	root := newTranscript(t)
+	root.AbsorbLabeled("root")
+	before := root.State()
+
+	c0, c1 := root.CloneWithIndex("output", 0), root.CloneWithIndex("output", 1)
+	require.Equal(t, before, root.State(), "the root must not change")
+	require.NotEqual(t, c0.State(), c1.State())
+
+	manual := root.Clone()
+	manual.AbsorbLabeled("output", Uint32(1))
+	require.Equal(t, manual.State(), c1.State())
+	require.NotEqual(t, c1.State(), root.CloneWithIndex("other", 1).State(), "the label matters")
+
+	require.Panics(t, func() { root.CloneWithIndex("output", -1) })
+}
+
+func TestIntegerEncodings(t *testing.T) {
+	require.Equal(t, []byte{0x01, 0x02, 0x03, 0x04}, Uint32(0x01020304))
+	require.Equal(t, []byte{0, 0, 0, 0, 0, 0, 0, 0x40}, Uint64(64))
+}
+
+func TestG1Bytes(t *testing.T) {
+	c := math.Curves[0]
+	p1, p2 := c.GenG1, c.GenG1.Mul(c.NewZrFromInt(2))
+	got := G1Bytes(p1, p2)
+	require.Equal(t, [][]byte{p1.Bytes(), p2.Bytes()}, got)
+	require.Empty(t, G1Bytes())
+}

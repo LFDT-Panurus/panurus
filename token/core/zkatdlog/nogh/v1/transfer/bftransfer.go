@@ -108,8 +108,8 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 		return errors.Wrap(err, "invalid transfer proof")
 	}
 
-	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum continues the
-	// root transcript of the transfer proof
+	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum is a NIZK of the
+	// transfer proof and gets its own fresh root
 	root, err := newTransferTranscript(v.PP, rp.RangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
 	if err != nil {
 		return errors.Wrap(err, "invalid transfer proof")
@@ -131,8 +131,13 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 				coms[i].Sub(commitmentToType)
 			}
 			v.RangeCorrectness.Commitments = coms
+			// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
+			rcRoot, err := newTransferTranscript(v.PP, rp.RangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
+			if err != nil {
+				return errors.Wrap(err, "invalid transfer proof")
+			}
 
-			return v.RangeCorrectness.Verify(proof.RangeCorrectness)
+			return v.RangeCorrectness.WithTranscript(rcRoot).Verify(proof.RangeCorrectness)
 		}
 	}
 
@@ -229,14 +234,18 @@ func (p *BulletProofProver) Prove() ([]byte, error) {
 	var tsProof *TypeAndSumProof
 	var rangeProof *bulletproof.RangeCorrectness
 	if p.RangeCorrectness != nil {
-		var err error
-		rangeProof, err = p.RangeCorrectness.Prove()
+		// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
+		rcRoot, err := newTransferTranscript(p.PP, rp.RangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to generate range proof for transfer")
+		}
+		rangeProof, err = p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to generate range proof for transfer")
 		}
 	}
 
-	// TypeAndSum continues the root transcript of the transfer proof.
+	// TypeAndSum is a NIZK of the transfer proof: it gets its own fresh root.
 	root, err := newTransferTranscript(p.PP, rp.RangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to generate transfer proof")

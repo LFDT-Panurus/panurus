@@ -8,9 +8,8 @@ package issue
 
 import (
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -109,20 +108,12 @@ type SameTypeProver struct {
 	randomness *SameTypeRandomness
 	// commitment is the commitment to the randomness.
 	commitment *math.G1
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (p *SameTypeProver) WithHashSuite(s hashsuite.Suite) *SameTypeProver {
-	p.suite = s
-
-	return p
-}
-
-func (p *SameTypeProver) hashToZr(data []byte) *math.Zr {
-	return hashsuite.OrDefault(p.suite).HashToZr(p.Curve, data)
-}
-
-// NewSameTypeProver returns a new SameTypeProver instance.
+// NewSameTypeProver returns a new SameTypeProver instance. Before calling Prove, give
+// it its Fiat-Shamir transcript with WithTranscript.
 func NewSameTypeProver(ttype token2.Type, bf *math.Zr, com *math.G1, pp []*math.G1, c *math.Curve) *SameTypeProver {
 	return &SameTypeProver{
 		tokenType:        ttype,
@@ -133,8 +124,25 @@ func NewSameTypeProver(ttype token2.Type, bf *math.Zr, com *math.G1, pp []*math.
 	}
 }
 
-// Prove generates the SameType proof.
+// WithTranscript sets the Fiat-Shamir transcript that Prove draws its challenge from: a root
+// given by the caller (inside an issue, a fresh root of the issue proof). It returns the receiver.
+func (p *SameTypeProver) WithTranscript(tr *fiatshamir.Transcript) *SameTypeProver {
+	p.transcript = tr
+
+	return p
+}
+
+// Transcript returns the transcript set by WithTranscript, or nil.
+func (p *SameTypeProver) Transcript() *fiatshamir.Transcript {
+	return p.transcript
+}
+
+// Prove generates the SameType proof. Its challenge is drawn from the transcript set by
+// WithTranscript, so it fails with ErrMissingTranscript if none was set.
 func (p *SameTypeProver) Prove() (*SameType, error) {
+	if p.transcript == nil {
+		return nil, ErrMissingTranscript
+	}
 	tokenType := p.Curve.HashToZr([]byte(p.tokenType))
 
 	// Compute commitment to the randomness.
@@ -142,14 +150,11 @@ func (p *SameTypeProver) Prove() (*SameType, error) {
 	if err != nil {
 		return nil, errors.Join(ErrProveTypeFailed, err)
 	}
-	array := common.GetG1Array([]*math.G1{p.CommitmentToType, p.commitment})
-	var toHash []byte
-	toHash, err = array.Bytes()
+	// Compute the challenge using Fiat-Shamir.
+	chal, err := sameTypeChallenge(p.transcript, p.CommitmentToType, p.commitment)
 	if err != nil {
 		return nil, errors.Join(ErrProveTypeFailed, err)
 	}
-	// Compute the challenge using Fiat-Shamir.
-	chal := p.hashToZr(toHash)
 	proof := &SameType{
 		CommitmentToType: p.CommitmentToType,
 		Challenge:        chal,
@@ -190,20 +195,12 @@ type SameTypeVerifier struct {
 	Curve *math.Curve
 	// Tokens are the commitments to the issued tokens.
 	Tokens []*math.G1
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (v *SameTypeVerifier) WithHashSuite(s hashsuite.Suite) *SameTypeVerifier {
-	v.suite = s
-
-	return v
-}
-
-func (v *SameTypeVerifier) hashToZr(data []byte) *math.Zr {
-	return hashsuite.OrDefault(v.suite).HashToZr(v.Curve, data)
-}
-
-// NewSameTypeVerifier returns a new SameTypeVerifier instance.
+// NewSameTypeVerifier returns a new SameTypeVerifier instance. Before calling Verify,
+// give it its Fiat-Shamir transcript with WithTranscript.
 func NewSameTypeVerifier(tokens []*math.G1, pp []*math.G1, c *math.Curve) *SameTypeVerifier {
 	return &SameTypeVerifier{
 		Tokens:    tokens,
@@ -212,8 +209,25 @@ func NewSameTypeVerifier(tokens []*math.G1, pp []*math.G1, c *math.Curve) *SameT
 	}
 }
 
-// Verify checks the validity of the SameType proof.
+// WithTranscript sets the Fiat-Shamir transcript that Verify draws the challenge from: a root
+// given by the caller (inside an issue, a fresh root of the issue proof). It returns the receiver.
+func (v *SameTypeVerifier) WithTranscript(tr *fiatshamir.Transcript) *SameTypeVerifier {
+	v.transcript = tr
+
+	return v
+}
+
+// Transcript returns the transcript set by WithTranscript, or nil.
+func (v *SameTypeVerifier) Transcript() *fiatshamir.Transcript {
+	return v.transcript
+}
+
+// Verify checks the validity of the SameType proof. The challenge is recomputed from the
+// transcript set by WithTranscript, so it fails with ErrMissingTranscript if none was set.
 func (v *SameTypeVerifier) Verify(proof *SameType) error {
+	if v.transcript == nil {
+		return ErrMissingTranscript
+	}
 	if proof == nil || proof.Type == nil || proof.BlindingFactor == nil || proof.CommitmentToType == nil || proof.Challenge == nil {
 		return ErrInvalidSameTypeProof
 	}
@@ -223,14 +237,27 @@ func (v *SameTypeVerifier) Verify(proof *SameType) error {
 	com.Sub(proof.CommitmentToType.Mul(proof.Challenge))
 
 	// Recompute the challenge and check it matches the one in the proof.
-	raw, err := common.GetG1Array([]*math.G1{proof.CommitmentToType, com}).Bytes()
+	chal, err := sameTypeChallenge(v.transcript, proof.CommitmentToType, com)
 	if err != nil {
 		return errors.Join(ErrVerifySameTypeProofFailed, err)
 	}
-
-	if !v.hashToZr(raw).Equals(proof.Challenge) {
+	if !chal.Equals(proof.Challenge) {
 		return ErrInvalidSameTypeProof
 	}
 
 	return nil
+}
+
+// sameTypeChallenge absorbs SameType's label, statement and first message into tr and squeezes
+// the challenge. Prover and verifier both call it, so their transcripts cannot diverge.
+func sameTypeChallenge(tr *fiatshamir.Transcript, commitmentToType, commitment *math.G1) (*math.Zr, error) {
+	// Statement: the commitment to the type, CommitmentToType = PedParams[0]^type * PedParams[2]^r.
+	// The Pedersen generators (PedParams) are not absorbed: they come from the public
+	// parameters and are bound by the pp hash in the root transcript. The issued tokens are not
+	// part of this relation; inside an issue they are bound by the issue root.
+	tr.AbsorbLabeled(sameTypeDomain, commitmentToType.Bytes())
+	// First message: the commitment to the randomness.
+	tr.AbsorbLabeled("commitment", commitment.Bytes())
+
+	return tr.Squeeze()
 }
