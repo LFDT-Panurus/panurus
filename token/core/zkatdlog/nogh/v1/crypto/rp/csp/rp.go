@@ -137,8 +137,8 @@ func (p *RangeProof) Validate(curve mathlib.CurveID) error {
 }
 
 type rangeProver struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite       hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite       hashsuite.Suite
 	VCommitment *mathlib.G1 // commitment to value v
 	v           *mathlib.Zr // value
 	r           *mathlib.Zr // randomness to mask v
@@ -154,7 +154,7 @@ type rangeProver struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (rp *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
-	rp.Suite = s
+	rp.suite = s
 
 	return rp
 }
@@ -201,7 +201,7 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 	if len(rp.TranscriptHeader) == 0 {
 		return nil, errors.New("invalid transcript header")
 	}
-	tr := common.NewTranscript(rp.Curve, rp.Suite)
+	tr := common.NewTranscript(rp.Curve, rp.suite)
 	tr.SetState(rp.TranscriptHeader)
 	// Absorb VCommitment
 	tr.Absorb(rp.VCommitment.Bytes())
@@ -444,7 +444,7 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 		witness:        wit,
 		realLen:        witSize,
 	}
-	cspProof, err := cspP.WithHashSuite(rp.Suite).WithTranscriptHeader(rp.TranscriptHeader).Prove()
+	cspProof, err := cspP.WithHashSuite(rp.suite).WithTranscriptHeader(rp.TranscriptHeader).Prove()
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to generate CSP proof")
 	}
@@ -460,8 +460,8 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 }
 
 type rangeVerifier struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite        hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite        hashsuite.Suite
 	VGenerators  []*mathlib.G1 // generators for the value commitment
 	AGenerators  []*mathlib.G1 // generators for the bits polynomial a(X)
 	BGenerators  []*mathlib.G1 // generators for b(X) at points {0, n+1, ..., 2n}
@@ -474,7 +474,7 @@ type rangeVerifier struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (rv *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
-	rv.Suite = s
+	rv.suite = s
 
 	return rv
 }
@@ -510,7 +510,7 @@ func (rv *rangeVerifier) Verify(proof *RangeProof) error {
 	if len(rv.TranscriptHeader) == 0 {
 		return errors.New("invalid transcript header")
 	}
-	tr := common.NewTranscript(rv.Curve, rv.Suite)
+	tr := common.NewTranscript(rv.Curve, rv.suite)
 	tr.SetState(rv.TranscriptHeader)
 	tr.Absorb(rv.VCommitment.Bytes())
 
@@ -639,7 +639,7 @@ func (rv *rangeVerifier) Verify(proof *RangeProof) error {
 		Curve:          rv.Curve,
 	}
 
-	return cspV.WithHashSuite(rv.Suite).WithTranscriptHeader(rv.TranscriptHeader).Verify(&proof.cspProof)
+	return cspV.WithHashSuite(rv.suite).WithTranscriptHeader(rv.TranscriptHeader).Verify(&proof.cspProof)
 }
 
 // toBits returns the n-bit little-endian representation of v as field elements,

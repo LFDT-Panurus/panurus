@@ -64,8 +64,8 @@ func (r *RangeCorrectness) Validate(curve math.CurveID) error {
 
 // RangeCorrectnessProver manages the generation of a set of range proofs.
 type RangeCorrectnessProver struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// Commitments is the set of Pedersen commitments for which range proofs are generated.
 	Commitments []*math.G1
 	// Values is the set of underlying values.
@@ -95,7 +95,7 @@ type RangeCorrectnessProver struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (p *RangeCorrectnessProver) WithHashSuite(s hashsuite.Suite) *RangeCorrectnessProver {
-	p.Suite = s
+	p.suite = s
 
 	return p
 }
@@ -160,7 +160,7 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 				p.BitLength,
 				p.Curve,
 				p.Provider,
-			).WithHashSuite(p.Suite)
+			).WithHashSuite(p.suite)
 			rc.Proofs[i], errs[i] = bp.Prove()
 		})
 	}
@@ -178,8 +178,8 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 
 // RangeCorrectnessVerifier manages the verification of a set of range proofs.
 type RangeCorrectnessVerifier struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// Commitments is the set of Pedersen commitments being verified.
 	Commitments []*math.G1
 	// PedersenParameters are the generators (G, H).
@@ -205,7 +205,7 @@ type RangeCorrectnessVerifier struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (v *RangeCorrectnessVerifier) WithHashSuite(s hashsuite.Suite) *RangeCorrectnessVerifier {
-	v.Suite = s
+	v.suite = s
 
 	return v
 }
@@ -266,7 +266,7 @@ func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
 				v.BitLength,
 				v.Curve,
 				v.Provider,
-			).WithHashSuite(v.Suite)
+			).WithHashSuite(v.suite)
 
 			errs[i] = bv.Verify(rc.Proofs[i])
 		})

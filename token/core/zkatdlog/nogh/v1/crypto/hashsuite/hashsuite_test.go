@@ -43,3 +43,8 @@ func TestFromID(t *testing.T) {
 	_, err = hashsuite.FromID(pp.HashID(99))
 	require.Error(t, err)
 }
+
+func TestOrDefault(t *testing.T) {
+	require.Equal(t, pp.HashID_HASH_ID_SHA2_256, hashsuite.OrDefault(nil).ID())
+	require.Equal(t, pp.HashID_HASH_ID_SHA3_256, hashsuite.OrDefault(hashsuite.SHA3_256()).ID())
+}

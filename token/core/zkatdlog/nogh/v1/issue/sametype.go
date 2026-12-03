@@ -93,8 +93,8 @@ type SameTypeRandomness struct {
 
 // SameTypeProver generates a proof that all issued tokens have the same type.
 type SameTypeProver struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// PedParams are the generators for Pedersen commitments.
 	PedParams []*math.G1
 	// Curve is the elliptic curve used for the proof.
@@ -113,18 +113,13 @@ type SameTypeProver struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (p *SameTypeProver) WithHashSuite(s hashsuite.Suite) *SameTypeProver {
-	p.Suite = s
+	p.suite = s
 
 	return p
 }
 
 func (p *SameTypeProver) hashToZr(data []byte) *math.Zr {
-	s := p.Suite
-	if s == nil {
-		s = hashsuite.Default()
-	}
-
-	return s.HashToZr(p.Curve, data)
+	return hashsuite.OrDefault(p.suite).HashToZr(p.Curve, data)
 }
 
 // NewSameTypeProver returns a new SameTypeProver instance.
@@ -187,8 +182,8 @@ func (p *SameTypeProver) computeCommitment() error {
 
 // SameTypeVerifier verifies a SameType proof.
 type SameTypeVerifier struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// PedParams are the generators for Pedersen commitments.
 	PedParams []*math.G1
 	// Curve is the elliptic curve used for verification.
@@ -199,18 +194,13 @@ type SameTypeVerifier struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (v *SameTypeVerifier) WithHashSuite(s hashsuite.Suite) *SameTypeVerifier {
-	v.Suite = s
+	v.suite = s
 
 	return v
 }
 
 func (v *SameTypeVerifier) hashToZr(data []byte) *math.Zr {
-	s := v.Suite
-	if s == nil {
-		s = hashsuite.Default()
-	}
-
-	return s.HashToZr(v.Curve, data)
+	return hashsuite.OrDefault(v.suite).HashToZr(v.Curve, data)
 }
 
 // NewSameTypeVerifier returns a new SameTypeVerifier instance.

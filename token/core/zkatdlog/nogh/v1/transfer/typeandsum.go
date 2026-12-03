@@ -184,8 +184,8 @@ type TypeAndSumProofCommitments struct {
 
 // TypeAndSumProver produces a TypeAndSumProof.
 type TypeAndSumProver struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Inputs are Pedersen commitments to (Type, Value) of the inputs to be spent.
@@ -202,18 +202,13 @@ type TypeAndSumProver struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (p *TypeAndSumProver) WithHashSuite(s hashsuite.Suite) *TypeAndSumProver {
-	p.Suite = s
+	p.suite = s
 
 	return p
 }
 
 func (p *TypeAndSumProver) hashToZr(data []byte) *math.Zr {
-	s := p.Suite
-	if s == nil {
-		s = hashsuite.Default()
-	}
-
-	return s.HashToZr(p.Curve, data)
+	return hashsuite.OrDefault(p.suite).HashToZr(p.Curve, data)
 }
 
 // NewTypeAndSumProver returns a new TypeAndSumProver instance.
@@ -342,8 +337,8 @@ func (p *TypeAndSumProver) computeCommitments() (*TypeAndSumProofCommitments, *T
 
 // TypeAndSumVerifier verifies the validity of a TypeAndSumProof.
 type TypeAndSumVerifier struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Curve is the elliptic curve in which Pedersen commitments are computed.
@@ -356,18 +351,13 @@ type TypeAndSumVerifier struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (v *TypeAndSumVerifier) WithHashSuite(s hashsuite.Suite) *TypeAndSumVerifier {
-	v.Suite = s
+	v.suite = s
 
 	return v
 }
 
 func (v *TypeAndSumVerifier) hashToZr(data []byte) *math.Zr {
-	s := v.Suite
-	if s == nil {
-		s = hashsuite.Default()
-	}
-
-	return s.HashToZr(v.Curve, data)
+	return hashsuite.OrDefault(v.suite).HashToZr(v.Curve, data)
 }
 
 // NewTypeAndSumVerifier returns a new TypeAndSumVerifier instance.

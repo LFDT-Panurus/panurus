@@ -33,11 +33,7 @@ func NewTranscript(curve *mathlib.Curve, suite hashsuite.Suite) *Transcript {
 }
 
 func (tr *Transcript) suite() hashsuite.Suite { //nolint:ireturn // factory for the hash suite abstraction
-	if tr.Suite == nil {
-		return hashsuite.Default()
-	}
-
-	return tr.Suite
+	return hashsuite.OrDefault(tr.Suite)
 }
 
 func (tr *Transcript) sum(data []byte) []byte {

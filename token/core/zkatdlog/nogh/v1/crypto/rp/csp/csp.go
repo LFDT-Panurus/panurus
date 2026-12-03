@@ -75,8 +75,8 @@ type Proof struct {
 
 // prover instantiates a CSP prover
 type prover struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite          hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite          hashsuite.Suite
 	Generators     []*mathlib.G1  // Generators for pedersen commitment
 	NumberOfRounds uint64         // log(length of vectors), assume power of 2
 	Commitment     *mathlib.G1    // Commitment to the witness
@@ -100,7 +100,7 @@ type prover struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (p *prover) WithHashSuite(s hashsuite.Suite) *prover {
-	p.Suite = s
+	p.suite = s
 
 	return p
 }
@@ -130,7 +130,7 @@ func (p *prover) Prove() (*Proof, error) {
 		return nil, errors.New("invalid transcript header")
 	}
 
-	tr := common.NewTranscript(p.Curve, p.Suite)
+	tr := common.NewTranscript(p.Curve, p.suite)
 	tr.SetState(p.TranscriptHeader)
 
 	tr.Absorb(p.Commitment.Bytes())
@@ -281,8 +281,8 @@ func (p *prover) Prove() (*Proof, error) {
 
 // verifier verifies a Proof against a public statement.
 type verifier struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite            hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite            hashsuite.Suite
 	Commitment       *mathlib.G1   // Pedersen commitment C = MSM(gen, w)
 	Generators       []*mathlib.G1 // Commitment generators
 	LinearForm       []*mathlib.Zr // Coefficients of the linear form f
@@ -294,7 +294,7 @@ type verifier struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (v *verifier) WithHashSuite(s hashsuite.Suite) *verifier {
-	v.Suite = s
+	v.suite = s
 
 	return v
 }
@@ -331,7 +331,7 @@ func (v *verifier) Verify(proof *Proof) error {
 		return errors.New("invalid transcript header")
 	}
 
-	tr := common.NewTranscript(v.Curve, v.Suite)
+	tr := common.NewTranscript(v.Curve, v.suite)
 	tr.SetState(v.TranscriptHeader)
 
 	tr.Absorb(v.Commitment.Bytes())

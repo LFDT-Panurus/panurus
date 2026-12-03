@@ -616,8 +616,8 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 		p.ExtraData = driver.Extras{}
 	}
 	p.GeneratorDomain = publicParams.GeneratorDomain
-	// Serialize writes SHA2-256 as unspecified. An explicit SHA2-256 on the wire is kept as is.
-	p.HashID = publicParams.HashId
+	// Canonical form: an explicit SHA2-256 on the wire is read as unspecified.
+	p.HashID = normalizeHashID(publicParams.HashId)
 
 	return nil
 }
@@ -866,7 +866,7 @@ func (p *PublicParams) validateRangeProofParams() error {
 		return errors.Errorf("invalid bit length [%d], should be one of [%v]", bitLength, supportedPrecisions.ToSlice())
 	}
 	if err := p.RangeProofParams.Validate(p.Curve); err != nil {
-		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
+		return errors.Wrap(err, "invalid public parameters")
 	}
 	if p.QuantityPrecision != p.RangeProofParams.BitLength {
 		return errors.Errorf("invalid public parameters: quantity precision should be [%d] instead it is [%d]", p.RangeProofParams.BitLength, p.QuantityPrecision)
@@ -887,7 +887,7 @@ func (p *PublicParams) validateCSPRangeProofParams() error {
 		return errors.Errorf("invalid bit length [%d], should be one of [%v]", bitLength, supportedPrecisions.ToSlice())
 	}
 	if err := p.CSPRangeProofParams.Validate(p.Curve); err != nil {
-		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
+		return errors.Wrap(err, "invalid public parameters")
 	}
 	if p.QuantityPrecision != p.CSPRangeProofParams.BitLength {
 		return errors.Errorf("invalid public parameters: quantity precision should be [%d] instead it is [%d]", p.CSPRangeProofParams.BitLength, p.QuantityPrecision)

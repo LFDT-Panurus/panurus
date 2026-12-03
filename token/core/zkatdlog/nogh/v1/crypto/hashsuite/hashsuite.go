@@ -80,6 +80,15 @@ func SHA3_256() Suite { return sha3Suite{} } //nolint:ireturn // factory for the
 // Default returns the suite used when the public parameters set no hash ID.
 func Default() Suite { return sha2Suite{} } //nolint:ireturn // factory for the hash suite abstraction
 
+// OrDefault returns s, or Default() when s is nil.
+func OrDefault(s Suite) Suite { //nolint:ireturn // factory for the hash suite abstraction
+	if s == nil {
+		return Default()
+	}
+
+	return s
+}
+
 // FromID returns the suite for id. The unset value selects SHA2-256.
 // It rejects any other id, so an unknown hash is never used.
 func FromID(id pp.HashID) (Suite, error) { //nolint:ireturn // factory for the hash suite abstraction

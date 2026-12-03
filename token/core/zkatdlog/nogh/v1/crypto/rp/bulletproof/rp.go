@@ -9,11 +9,10 @@ package bulletproof
 import (
 	"math/big"
 
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
-
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	bls12381fr "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
@@ -212,8 +211,8 @@ func (p *RangeProof) Validate(curve math.CurveID) error {
 
 // rangeProver is an internal struct that manages the creation of a range proof.
 type rangeProver struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// value is the committed value to be proven within range.
 	value uint64
 	// blindingFactor is the randomness used for the value commitment.
@@ -243,7 +242,7 @@ type rangeProver struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (p *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
-	p.Suite = s
+	p.suite = s
 
 	return p
 }
@@ -370,7 +369,7 @@ func (p *rangeProver) preprocess() ([]*math.Zr, []*math.Zr, *math.Zr, *RangeProo
 	// the public statement, the commitment, C, D and then T1, T2, so x cannot be chosen
 	// before C and D are fixed (see common.Transcript for the Absorb/Squeeze pattern
 	// already used by the CSP range proof).
-	tr := common.NewTranscript(p.Curve, p.Suite)
+	tr := common.NewTranscript(p.Curve, p.suite)
 	tr.InitHasherWithDomain(TranscriptDomain)
 	absorbPublicStatement(tr, p.CommitmentGenerators, p.LeftGenerators, p.RightGenerators, p.BitLength)
 	tr.Absorb(p.Commitment.Bytes())
@@ -506,8 +505,8 @@ func (p *rangeProver) preprocess() ([]*math.Zr, []*math.Zr, *math.Zr, *RangeProo
 
 // rangeVerifier is an internal struct that manages the verification of a range proof.
 type rangeVerifier struct {
-	// Suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	Suite hashsuite.Suite
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite hashsuite.Suite
 	// Commitment is the Pedersen commitment to be verified.
 	Commitment *math.G1
 	// CommitmentGenerators are the (G, H) generators.
@@ -533,7 +532,7 @@ type rangeVerifier struct {
 
 // WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
 func (v *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
-	v.Suite = s
+	v.suite = s
 
 	return v
 }
@@ -604,7 +603,7 @@ func (v *rangeVerifier) Verify(rp *RangeProof) error {
 	// commitment, C, D to derive y and z, then absorb T1, T2 to derive x. This binds x to
 	// the earlier commitments so it cannot be chosen independently of them (see preprocess
 	// in rp.go).
-	tr := common.NewTranscript(v.Curve, v.Suite)
+	tr := common.NewTranscript(v.Curve, v.suite)
 	tr.InitHasherWithDomain(TranscriptDomain)
 	absorbPublicStatement(tr, v.CommitmentGenerators, v.LeftGenerators, v.RightGenerators, v.BitLength)
 	tr.Absorb(v.Commitment.Bytes())
