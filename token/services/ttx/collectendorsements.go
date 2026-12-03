@@ -441,8 +441,9 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 			for j, party := range node.parties {
 				sigmas[party.UniqueID()] = nodeSigmas[i][j]
 				// the signature verified: the node holds the key, so its route can be kept
+				// the binding is only a routing cache: a failure must not abort valid signatures
 				if err := c.bindProven(context, party); err != nil {
-					return nil, err
+					logger.Warnf("failed to keep the route of [%s]: [%s]", party, err)
 				}
 			}
 		}

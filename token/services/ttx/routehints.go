@@ -17,7 +17,8 @@ import (
 // routeHints records, for one transaction, the node a counterparty answered from for the
 // identities in its actions. A hint is not proof of ownership: it lives in memory, is never
 // written to the endpoint store, and is used only when the store cannot resolve an identity.
-// The first hint for an identity wins. It is safe for concurrent use.
+// If two different nodes claim one identity, the hint is dropped: the identity is then unroutable
+// and the transaction fails closed instead of going to either claimant. It is safe for concurrent use.
 type routeHints struct {
 	mu sync.Mutex
 	m  map[string]view.Identity
@@ -31,8 +32,12 @@ func (h *routeHints) Bind(_ context.Context, node token.Identity, identities ...
 		h.m = make(map[string]view.Identity, len(identities))
 	}
 	for _, id := range identities {
-		if _, ok := h.m[id.UniqueID()]; !ok {
+		prev, ok := h.m[id.UniqueID()]
+		switch {
+		case !ok:
 			h.m[id.UniqueID()] = view.Identity(node)
+		case !prev.IsNone() && !prev.Equal(view.Identity(node)):
+			h.m[id.UniqueID()] = nil
 		}
 	}
 
@@ -44,6 +49,9 @@ func (h *routeHints) get(id view.Identity) (view.Identity, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	node, ok := h.m[id.UniqueID()]
+	if !ok || node.IsNone() {
+		return nil, false
+	}
 
-	return node, ok
+	return node, true
 }
