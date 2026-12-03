@@ -2,3 +2,9 @@
 # One line per maintainer key: <email> namespaces="git" <key-type> <public-key>
 # A maintainer adds a line by PR before the first signed release.
 # See docs/development/verifying-releases.md.
+# adecaro
+adc@zurich.ibm.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKWvdxM9wswmqnR2zMKqHvWJ9aYU7iQlSFcNDR3khiQ6
+# AkramBitar
+akram@il.ibm.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINIDA0Cn/87AcO5uZtyanhN/ECR8fX2tUVhn9tjgvaNs
+# Effi-S
+efrayim.sztokman@ibm.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM9cC0NHfaH6zxH1LoskKgQnpxCNzFd1yIYdo5f6j56D

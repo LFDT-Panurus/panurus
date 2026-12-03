@@ -74,7 +74,7 @@ git config --global gpg.format ssh
 git config --global user.signingkey ~/.ssh/id_ed25519.pub
 ```
 
-`make release-preflight` checks both, and signs a throwaway tag in a temporary repository to prove that the key works. A maintainer adds the matching line to `docs/development/allowed_signers` by PR before the first signed release.
+`make release-preflight` checks both, and signs a throwaway tag in a temporary repository to prove that the key works and that `allowed_signers` lists it. A maintainer adds the matching line to `docs/development/allowed_signers` by PR before the first signed release.
 
 ## 3. Go module consumers
 

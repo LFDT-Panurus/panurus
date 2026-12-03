@@ -177,7 +177,7 @@ Each target runs the script of the same name in `ci/scripts/`. `release-prefligh
 - It checks that the four release rulesets are active by name, not their rules.
 - It checks the rules that apply to `main` (squash only, `tests-ok` and `apidiff` required), the branch policy of the `release` environment, and the role of each Active Maintainer in `MAINTAINERS.md`.
 - It checks the labels `release` and `breaking-change`, and `backport/release-M.N` for each `release-M.N` branch on origin.
-- It checks `user.signingkey` and `gpg.format`. For `gpg.format=ssh` it reports a CHECK item when `gpg.ssh.allowedSignersFile` is unset.
+- It checks `user.signingkey` and `gpg.format`, and signs a throwaway tag with them. For `gpg.format=ssh` it is NOT OK when that tag does not verify against `docs/development/allowed_signers`, and CHECK when `gpg.ssh.allowedSignersFile` is unset.
 - It checks that the release tooling, the lib included, and `tests.yml` are on `origin/main`. The `tests.yml` check is a text match. It reads `origin/main` as fetched; run `git fetch origin` first.
 - 2FA is a CHECK item unless the caller is an organization owner.
 

@@ -1017,7 +1017,7 @@ func allowSigner(t *testing.T, r *scripttest.Repo) {
 	require.GreaterOrEqual(t, len(fields), 2)
 	file := filepath.Join(t.TempDir(), "allowed_signers")
 	line := "scripttest@example.com namespaces=\"git\" " + fields[0] + " " + fields[1] + "\n"
-	require.NoError(t, os.WriteFile(file, []byte(line), 0o600))
+	require.NoError(t, os.WriteFile(file, []byte(line), 0o600)) //nolint:gosec // file is under t.TempDir()
 	r.Cmd("", nil, "git", "config", "--global", "gpg.ssh.allowedSignersFile", file)
 }
 
@@ -1032,7 +1032,7 @@ func TestSignedTagVerifies(t *testing.T) {
 	r.Cmd("", nil, "git", "config", "--global", "gpg.ssh.allowedSignersFile", empty)
 	cmd := exec.Command("git", "tag", "-v", "v0.29.0-rc.1")
 	cmd.Dir, cmd.Env = r.Dir, r.Env
-	assert.Error(t, cmd.Run(), "no key in allowed_signers")
+	require.Error(t, cmd.Run(), "no key in allowed_signers")
 
 	allowSigner(t, r)
 	r.Git("tag", "-v", "v0.29.0-rc.1")

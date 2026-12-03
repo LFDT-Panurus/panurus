@@ -184,8 +184,14 @@ func New(t *testing.T) *Repo {
 
 	goLine := strings.TrimPrefix(runtime.Version(), "go")
 	replace := func(rel string) string { return "replace " + RootPath + " => " + rel + "\n" }
+	pub, err := os.ReadFile(signKey + ".pub")
+	require.NoError(t, err)
+	pubFields := strings.Fields(string(pub))
+	require.GreaterOrEqual(t, len(pubFields), 2)
 	r.WriteFiles(map[string]string{
-		"Makefile": "GO_MODULES := " + strings.Join(Modules, " ") + "\nTIDY_GO_MODULES := $(GO_MODULES)\n",
+		// The test signing key, as in docs/development/allowed_signers.
+		"docs/development/allowed_signers": "scripttest@example.com namespaces=\"git\" " + pubFields[0] + " " + pubFields[1] + "\n",
+		"Makefile":                         "GO_MODULES := " + strings.Join(Modules, " ") + "\nTIDY_GO_MODULES := $(GO_MODULES)\n",
 		// release.sh checks that the goreleaser config versions agree.
 		".goreleaser.yaml":              "version: 2\n",
 		".github/workflows/release.yml": "env:\n  GORELEASER_CONFIG_VERSION: '2'\n",

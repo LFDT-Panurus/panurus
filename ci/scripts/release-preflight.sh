@@ -144,6 +144,17 @@ else
         env "${probe_env[@]}" git "${probe_cfg[@]}" commit -q --allow-empty -m probe &&
         env "${probe_env[@]}" ${tmo[@]+"${tmo[@]}"} git "${probe_cfg[@]}" tag -s -m probe preflight-probe </dev/null 2>&1); then
         ok "tag signing probe: git tag -s signed a throwaway tag"
+        # The key must be in docs/development/allowed_signers, or no one can verify its tags.
+        if [[ $fmt == ssh ]]; then
+            signers="$top/docs/development/allowed_signers"
+            if [[ ! -f $signers ]]; then
+                notok "tag signer" "docs/development/allowed_signers is missing"
+            elif (cd "$probe" && env "${probe_env[@]}" git -c "gpg.ssh.allowedSignersFile=$signers" tag -v preflight-probe) >/dev/null 2>&1; then
+                ok "tag signer: the signing key is in docs/development/allowed_signers"
+            else
+                notok "tag signer" "your signing key is not in docs/development/allowed_signers; add it by PR (verifying-releases.md, section 2)"
+            fi
+        fi
     else
         notok "tag signing probe" "git tag -s failed with the configured key: ${err//$'\n'/ }"
     fi
