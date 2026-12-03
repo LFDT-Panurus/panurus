@@ -141,9 +141,27 @@ func TestNewSystemTranscriptBindsPPHash(t *testing.T) {
 	require.NotEqual(t, a1, b, "different pp hash must give a different challenge")
 
 	seed := sha256.Sum256([]byte(SystemDomain))
-	plain := &Transcript{fsState: seed[:], Curve: math.Curves[0]}
+	plain := &Transcript{fsState: seed[:], Curve: math.Curves[0], seeded: true}
 	plain.Absorb(testPPHash)
 	require.NotEqual(t, a1, squeezeBytes(t, plain), "pp hash must be absorbed labelled, not raw")
+}
+
+func TestUnseededTranscriptCannotSqueeze(t *testing.T) {
+	zero := &Transcript{Curve: math.Curves[0]}
+	_, err := zero.Squeeze()
+	require.ErrorIs(t, err, ErrUnseededTranscript, "zero value")
+
+	// Absorbing does not seed it, and neither does cloning.
+	absorbed := &Transcript{Curve: math.Curves[0]}
+	absorbed.AbsorbLabeled("SameType-v1", []byte("statement"))
+	_, err = absorbed.Squeeze()
+	require.ErrorIs(t, err, ErrUnseededTranscript, "zero value after Absorb")
+	_, err = absorbed.CloneWithIndex("output", 0).Squeeze()
+	require.ErrorIs(t, err, ErrUnseededTranscript, "clone of an unseeded transcript")
+
+	// A clone of a seeded transcript stays seeded.
+	_, err = newSystemTranscript(t, testPPHash).Clone().Squeeze()
+	require.NoError(t, err)
 }
 
 func TestAbsorbLabeledIsUnambiguous(t *testing.T) {

@@ -37,14 +37,20 @@ SHA-256 state:
 | `NewSystemTranscript(curve, ppHash)` | The only way to seed a transcript: starts from the domain `"panurus-fs-v1"` and absorbs the public-parameters hash. |
 | `AbsorbLabeled(label, parts...)` | Absorbs a label and its parts as one message, each length-prefixed, so different inputs never encode to the same message. Used for labels and statements. |
 | `Absorb(msg)` | Absorbs one message. Used for per-round prover messages at fixed positions. |
-| `Squeeze()` | Derives a challenge from the state and absorbs it, so consecutive challenges differ. |
+| `Squeeze()` | Derives a challenge from the state and absorbs it, so consecutive challenges differ. It fails with `ErrUnseededTranscript` on a transcript not created by `NewSystemTranscript` (or cloned from one), such as the zero value. |
 | `Clone()`, `CloneWithIndex(label, i)` | An independent copy, optionally with an index absorbed. Only for sibling proofs that cannot be given separate fresh roots (see `RangeCorrectness` below). |
 | `Uint32`, `Uint64`, `G1Bytes` | Fixed encodings for transcript parts. |
 
-The public-parameters hash is `setup.PublicParams.Hash()`: the SHA-256 of the published
-parameter bytes, the same value `PublicParamsManager.PublicParamsHash()` returns. Because the root
-binds it, everything derived from the public parameters (generators, bit length bounds) is bound
-without being absorbed again.
+The public-parameters hash is `setup.PublicParams.Hash()`. It covers only the components of the
+public parameters that the proofs use: the curve, the Pedersen generators and the range-proof
+parameters (generators, `P`, `Q`, bit length, number of rounds). Because the root binds it, these
+components are bound without being absorbed again.
+
+The other components (issuers, auditors, idemix issuer keys, quantity precision, `ExtraData`) are
+not covered. Changing them, for example rotating an issuer, does not invalidate proofs. So `Hash()`
+is not `PublicParamsManager.PublicParamsHash()`, the hash of the serialized parameters. It is
+computed from the fields on every call, so parameters loaded from bytes and the same parameters
+built in memory give the same value.
 
 ## Roles
 

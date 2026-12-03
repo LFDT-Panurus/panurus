@@ -7,8 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package issue
 
 import (
-	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"testing"
+
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -28,9 +29,9 @@ func newIssueTestPP(t *testing.T, proofType rp.ProofType) *v1.PublicParams {
 	return pp
 }
 
-// TestIssueProofIsBoundToThePublicParameters checks that an issue proof only verifies under the
-// public parameters it was produced for, even against parameters with the same generators.
-func TestIssueProofIsBoundToThePublicParameters(t *testing.T) {
+// TestIssueProofSurvivesIssuerChanges checks that an issue proof still verifies after a change to a
+// component of the public parameters that the proofs do not use, such as the issuers.
+func TestIssueProofSurvivesIssuerChanges(t *testing.T) {
 	for _, proofType := range []rp.ProofType{rp.RangeProofType, rp.CSPRangeProofType} {
 		t.Run(map[rp.ProofType]string{rp.RangeProofType: "bulletproof", rp.CSPRangeProofType: "csp"}[proofType], func(t *testing.T) {
 			ppA := newIssueTestPP(t, proofType)
@@ -53,8 +54,7 @@ func TestIssueProofIsBoundToThePublicParameters(t *testing.T) {
 			ppB.AddIssuer(driver.Identity("another issuer"))
 			verifierB, err := NewVerifier(tokens, ppB, proofType)
 			require.NoError(t, err)
-			err = verifierB.Verify(proof)
-			require.ErrorIs(t, err, ErrInvalidSameTypeProof)
+			require.NoError(t, verifierB.Verify(proof))
 		})
 	}
 }
@@ -77,8 +77,21 @@ func TestNewIssueTranscriptBindsTheActionStatement(t *testing.T) {
 	want := root(t, pp, rp.RangeProofType, tokens)
 	assert.Equal(t, want, root(t, newIssueTestPP(t, rp.RangeProofType), rp.RangeProofType, tokens), "same statement, same root")
 
-	otherPP := newIssueTestPP(t, rp.RangeProofType)
-	otherPP.AddIssuer(driver.Identity("issuer"))
+	// A component the proofs do not use leaves the root unchanged.
+	otherIssuers := newIssueTestPP(t, rp.RangeProofType)
+	otherIssuers.AddIssuer(driver.Identity("issuer"))
+	assert.Equal(t, want, root(t, otherIssuers, rp.RangeProofType, tokens), "other issuers, same root")
+
+	// Another generator domain gives other generators, a component the proofs use.
+	otherPP, err := v1.NewWith(v1.SetupParams{
+		DriverName:      v1.DLogNoGHDriverName,
+		DriverVersion:   v1.ProtocolV1,
+		BitLength:       32,
+		CurveID:         math.BN254,
+		ProofType:       rp.RangeProofType,
+		GeneratorDomain: "other.domain",
+	})
+	require.NoError(t, err)
 	for name, got := range map[string][]byte{
 		"other pp":          root(t, otherPP, rp.RangeProofType, tokens),
 		"other proof type":  root(t, pp, rp.CSPRangeProofType, tokens),

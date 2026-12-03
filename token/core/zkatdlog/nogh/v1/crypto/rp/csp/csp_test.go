@@ -8,10 +8,11 @@ package csp
 
 import (
 	"fmt"
-	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 
 	math "github.com/IBM/mathlib"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"

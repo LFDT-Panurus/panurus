@@ -32,11 +32,15 @@ var (
 	// ErrMissingTranscript is returned by a prover or verifier that was not given the
 	// transcript its caller must provide. Protocols never fall back to seeding their own.
 	ErrMissingTranscript = errors.New("missing Fiat-Shamir transcript")
+	// ErrUnseededTranscript is returned by Squeeze on a transcript not created by
+	// NewSystemTranscript (or cloned from one), such as the zero value.
+	ErrUnseededTranscript = errors.New("fiatshamir: transcript not seeded by NewSystemTranscript")
 )
 
 // Transcript is a Fiat–Shamir transcript: a running SHA-256 state that
 // absorbs prover messages and squeezes challenges in Curve's scalar field.
-// The zero value (with Curve set) is ready to use.
+// Create it with NewSystemTranscript: the zero value is not seeded, and its
+// Squeeze fails with ErrUnseededTranscript.
 type Transcript struct {
 	fsState []byte
 	// scratch is a reused input buffer for Absorb's fsState||hashBytes
@@ -45,12 +49,15 @@ type Transcript struct {
 	// forcing a heap allocation per call across the many Absorb calls per
 	// CSP/range-proof round.
 	scratch []byte
-	Curve   *mathlib.Curve
+	// seeded is set by NewSystemTranscript and copied by Clone. Squeeze refuses
+	// to draw a challenge without it.
+	seeded bool
+	Curve  *mathlib.Curve
 }
 
 // NewSystemTranscript returns a root transcript. It is seeded with the fixed
-// SystemDomain and then absorbs ppHash, the hash of the published public
-// parameters, under the label "pp".
+// SystemDomain and then absorbs ppHash, the hash of the components of the public
+// parameters that the proofs use, under the label "pp".
 //
 // It is the only constructor that seeds a transcript, and only the code that
 // invokes a NIZK calls it, never the NIZK itself:
@@ -78,7 +85,7 @@ func NewSystemTranscript(c *mathlib.Curve, ppHash []byte) (*Transcript, error) {
 		return nil, ErrEmptyPPHash
 	}
 	seed := sha256.Sum256([]byte(SystemDomain))
-	tr := &Transcript{fsState: seed[:], Curve: c}
+	tr := &Transcript{fsState: seed[:], Curve: c, seeded: true}
 	tr.AbsorbLabeled(labelPP, ppHash)
 
 	return tr, nil
@@ -184,7 +191,7 @@ func (tr *Transcript) State() []byte {
 // Clone only reads tr, so several goroutines may clone the same transcript as long as
 // none of them changes it.
 func (tr *Transcript) Clone() *Transcript {
-	return &Transcript{fsState: bytes.Clone(tr.fsState), Curve: tr.Curve}
+	return &Transcript{fsState: bytes.Clone(tr.fsState), Curve: tr.Curve, seeded: tr.seeded}
 }
 
 // CloneWithIndex returns a clone of tr that absorbed (label, Uint32(i)). It derives the
@@ -203,8 +210,12 @@ func (tr *Transcript) CloneWithIndex(label string, i int) *Transcript {
 	return c
 }
 
-// Squeeze out a challenge
+// Squeeze out a challenge. It fails with ErrUnseededTranscript if tr was not
+// created by NewSystemTranscript (or cloned from such a transcript).
 func (tr *Transcript) Squeeze() (*mathlib.Zr, error) {
+	if !tr.seeded {
+		return nil, ErrUnseededTranscript
+	}
 	raw, err := asn1.MarshalStd(tr.fsState)
 	if err != nil {
 		return nil, err

@@ -7,8 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package transfer
 
 import (
-	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"testing"
+
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -46,8 +47,21 @@ func TestNewTransferTranscriptBindsTheActionStatement(t *testing.T) {
 	want := root(t, pp, rp.RangeProofType, in, out)
 	assert.Equal(t, want, root(t, newPP(t), rp.RangeProofType, in, out), "same statement, same root")
 
-	otherPP := newPP(t)
-	otherPP.AddIssuer(driver.Identity("issuer"))
+	// A component the proofs do not use leaves the root unchanged.
+	otherIssuers := newPP(t)
+	otherIssuers.AddIssuer(driver.Identity("issuer"))
+	assert.Equal(t, want, root(t, otherIssuers, rp.RangeProofType, in, out), "other issuers, same root")
+
+	// Another generator domain gives other generators, a component the proofs use.
+	otherPP, err := v1.NewWith(v1.SetupParams{
+		DriverName:      v1.DLogNoGHDriverName,
+		DriverVersion:   v1.ProtocolV1,
+		BitLength:       32,
+		CurveID:         math.BN254,
+		ProofType:       rp.RangeProofType,
+		GeneratorDomain: "other.domain",
+	})
+	require.NoError(t, err)
 	for name, got := range map[string][]byte{
 		"other pp":                   root(t, otherPP, rp.RangeProofType, in, out),
 		"other proof type":           root(t, pp, rp.CSPRangeProofType, in, out),

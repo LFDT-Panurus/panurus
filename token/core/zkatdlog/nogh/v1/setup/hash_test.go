@@ -7,97 +7,120 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"sync"
 	"testing"
 
 	math3 "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/common"
-	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func sha(raw []byte) driver.PPHash {
-	h := sha256.Sum256(raw)
-
-	return h[:]
-}
-
-func newHashTestPP(t *testing.T) *PublicParams {
+func newHashTestPP(t *testing.T, proofType rp.ProofType) *PublicParams {
 	t.Helper()
-	pp, err := Setup(32, testingHelper(t), math3.BN254)
+	pp, err := NewWith(SetupParams{
+		DriverName:     DLogNoGHDriverName,
+		DriverVersion:  ProtocolV1,
+		BitLength:      32,
+		IdemixIssuerPK: testingHelper(t),
+		CurveID:        math3.BN254,
+		ProofType:      proofType,
+	})
 	require.NoError(t, err)
 
 	return pp
 }
 
-// ppDeserializer adapts NewPublicParamsFromBytes to common.PublicParamsDeserializer.
-type ppDeserializer struct{}
-
-func (ppDeserializer) DeserializePublicParams(raw []byte, name driver.TokenDriverName, version driver.TokenDriverVersion) (*PublicParams, error) {
-	return NewPublicParamsFromBytes(raw, name, version)
-}
-
-func TestHashOfDeserializedParamsIsHashOfRawBytes(t *testing.T) {
-	raw, err := newHashTestPP(t).Serialize()
-	require.NoError(t, err)
-
-	pp, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
-	require.NoError(t, err)
+func hashOf(t *testing.T, pp *PublicParams) []byte {
+	t.Helper()
 	h, err := pp.Hash()
 	require.NoError(t, err)
-	assert.Equal(t, sha(raw), h)
+	require.Len(t, h, 32)
 
-	// It is the same value the public parameters manager uses to identify them.
-	ppm, err := common.NewPublicParamsManager[*PublicParams](ppDeserializer{}, DLogNoGHDriverName, ProtocolV1, raw)
-	require.NoError(t, err)
-	assert.Equal(t, ppm.PublicParamsHash(), h)
-	h2, err := ppm.PublicParams().Hash()
-	require.NoError(t, err)
-	assert.Equal(t, h, h2)
+	return h
 }
 
-func TestHashUsesPublishedBytesNotReserialization(t *testing.T) {
-	raw, err := newHashTestPP(t).Serialize()
-	require.NoError(t, err)
+// otherPoint returns a G1 point that is not among the generators of pp.
+func otherPoint(pp *PublicParams) *math3.G1 {
+	c := math3.Curves[pp.Curve]
 
-	// The same parameters, published with a different (but valid) encoding:
-	// the container is JSON, so surrounding whitespace does not change its content.
-	published := append(append([]byte(" \n"), raw...), '\n')
-	require.NotEqual(t, raw, published)
-
-	pp, err := NewPublicParamsFromBytes(published, DLogNoGHDriverName, ProtocolV1)
-	require.NoError(t, err)
-	h, err := pp.Hash()
-	require.NoError(t, err)
-	assert.Equal(t, sha(published), h, "Hash must bind the published bytes")
-
-	recomputed, err := pp.ComputeHash()
-	require.NoError(t, err)
-	assert.NotEqual(t, recomputed, []byte(h), "Hash must not re-serialize deserialized parameters")
+	return c.GenG1.Mul(c.NewZrFromInt(7))
 }
 
-func TestHashOfInMemoryParamsIsHashOfSerialization(t *testing.T) {
-	pp := newHashTestPP(t)
-	raw, err := pp.Serialize()
-	require.NoError(t, err)
+func TestHashIgnoresComponentsOutsideTheProofs(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(*testing.T, *PublicParams)
+	}{
+		{"AddIssuer", func(_ *testing.T, pp *PublicParams) { pp.AddIssuer(driver.Identity("issuer")) }},
+		{"IssuerIDs", func(_ *testing.T, pp *PublicParams) { pp.IssuerIDs = []driver.Identity{driver.Identity("issuer")} }},
+		{"AddAuditor", func(_ *testing.T, pp *PublicParams) { pp.AddAuditor(driver.Identity("auditor")) }},
+		{"SetAuditors", func(t *testing.T, pp *PublicParams) {
+			t.Helper()
+			require.NoError(t, pp.SetAuditors([]driver.Identity{driver.Identity("auditor")}))
+		}},
+		{"ExtraData", func(_ *testing.T, pp *PublicParams) { pp.ExtraData = driver.Extras{"k": []byte("v")} }},
+		{"QuantityPrecision", func(_ *testing.T, pp *PublicParams) { pp.QuantityPrecision = 16 }},
+		{"IdemixIssuerPublicKeys", func(_ *testing.T, pp *PublicParams) { pp.IdemixIssuerPublicKeys = nil }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pp := newHashTestPP(t, rp.RangeProofType)
+			before := hashOf(t, pp)
+			tt.mutate(t, pp)
+			assert.Equal(t, before, hashOf(t, pp), "a component the proofs do not use must not change the hash")
+		})
+	}
+}
 
-	h1, err := pp.Hash()
-	require.NoError(t, err)
-	assert.Equal(t, sha(raw), h1)
+func TestHashBindsTheComponentsOfTheProofs(t *testing.T) {
+	tests := []struct {
+		name      string
+		proofType rp.ProofType
+		mutate    func(*PublicParams)
+	}{
+		{"Curve", rp.RangeProofType, func(pp *PublicParams) { pp.Curve = math3.BLS12_381_BBS_GURVY }},
+		{"PedersenGenerators", rp.RangeProofType, func(pp *PublicParams) { pp.PedersenGenerators[0] = otherPoint(pp) }},
+		{"RangeProofParams.LeftGenerators", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.LeftGenerators[0] = otherPoint(pp) }},
+		{"RangeProofParams.RightGenerators", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.RightGenerators[0] = otherPoint(pp) }},
+		{"RangeProofParams.P", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.P = otherPoint(pp) }},
+		{"RangeProofParams.Q", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.Q = otherPoint(pp) }},
+		{"RangeProofParams.BitLength", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.BitLength++ }},
+		{"RangeProofParams.NumberOfRounds", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.NumberOfRounds++ }},
+		{"CSPRangeProofParams.LeftGenerators", rp.CSPRangeProofType, func(pp *PublicParams) { pp.CSPRangeProofParams.LeftGenerators[0] = otherPoint(pp) }},
+		{"CSPRangeProofParams.RightGenerators", rp.CSPRangeProofType, func(pp *PublicParams) { pp.CSPRangeProofParams.RightGenerators[0] = otherPoint(pp) }},
+		{"CSPRangeProofParams.BitLength", rp.CSPRangeProofType, func(pp *PublicParams) { pp.CSPRangeProofParams.BitLength++ }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pp := newHashTestPP(t, tt.proofType)
+			before := hashOf(t, pp)
+			tt.mutate(pp)
+			assert.NotEqual(t, before, hashOf(t, pp))
+		})
+	}
+}
 
-	// Cached and stable, and the published bytes give the same hash.
-	h2, err := pp.Hash()
-	require.NoError(t, err)
-	assert.Equal(t, h1, h2)
-	loaded, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
-	require.NoError(t, err)
-	h3, err := loaded.Hash()
-	require.NoError(t, err)
-	assert.Equal(t, h1, h3, "prover with in-memory pp and verifier with published pp must agree")
+func TestHashSeparatesTheRangeProofSystems(t *testing.T) {
+	assert.NotEqual(t, hashOf(t, newHashTestPP(t, rp.RangeProofType)), hashOf(t, newHashTestPP(t, rp.CSPRangeProofType)))
+}
+
+func TestHashOfLoadedParamsEqualsHashOfInMemoryParams(t *testing.T) {
+	for _, proofType := range []rp.ProofType{rp.RangeProofType, rp.CSPRangeProofType} {
+		pp := newHashTestPP(t, proofType)
+		raw, err := pp.Serialize()
+		require.NoError(t, err)
+		loaded, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
+		require.NoError(t, err)
+		assert.Equal(t, hashOf(t, pp), hashOf(t, loaded), "prover and verifier must agree")
+	}
+}
+
+func TestHashIsDeterministic(t *testing.T) {
+	pp := newHashTestPP(t, rp.RangeProofType)
+	first := hashOf(t, pp)
+	assert.Equal(t, first, hashOf(t, pp), "same parameters, same hash")
+	assert.Equal(t, first, hashOf(t, newHashTestPP(t, rp.RangeProofType)), "same setup, same hash")
 }
 
 func TestHashDoesNotRequireValidParams(t *testing.T) {
@@ -107,112 +130,26 @@ func TestHashDoesNotRequireValidParams(t *testing.T) {
 	_, err = pp.Serialize()
 	require.Error(t, err)
 
-	h, err := pp.Hash()
-	require.NoError(t, err)
-	raw, err := pp.serialize()
-	require.NoError(t, err)
-	assert.Equal(t, sha(raw), h)
+	hashOf(t, pp)
 }
 
-func TestHashReturnsACopy(t *testing.T) {
-	pp := newHashTestPP(t)
-	h1, err := pp.Hash()
-	require.NoError(t, err)
-	want := bytes.Clone(h1)
-	h1[0] ^= 0xff
-
-	h2, err := pp.Hash()
-	require.NoError(t, err)
-	assert.Equal(t, want, []byte(h2))
-}
-
-func TestSettersResetHash(t *testing.T) {
+func TestHashRejectsNilGenerators(t *testing.T) {
 	tests := []struct {
-		name string
-		// changes reports whether the setter changes the serialized parameters. The
-		// Generate*Parameters methods re-derive the same generators, so they only
-		// clear the cache.
-		changes bool
-		mutate  func(*testing.T, *PublicParams)
+		name      string
+		proofType rp.ProofType
+		mutate    func(*PublicParams)
 	}{
-		{"AddIssuer", true, func(_ *testing.T, pp *PublicParams) { pp.AddIssuer(driver.Identity("issuer")) }},
-		{"SetIssuers", true, func(_ *testing.T, pp *PublicParams) { pp.SetIssuers([]driver.Identity{driver.Identity("issuer")}) }},
-		{"AddAuditor", true, func(_ *testing.T, pp *PublicParams) { pp.AddAuditor(driver.Identity("auditor")) }},
-		{"SetAuditors", true, func(t *testing.T, pp *PublicParams) {
-			t.Helper()
-			require.NoError(t, pp.SetAuditors([]driver.Identity{driver.Identity("auditor")}))
-		}},
-		{"GeneratePedersenParameters", false, func(t *testing.T, pp *PublicParams) {
-			t.Helper()
-			require.NoError(t, pp.GeneratePedersenParameters())
-		}},
-		{"GenerateRangeProofParameters", false, func(t *testing.T, pp *PublicParams) {
-			t.Helper()
-			require.NoError(t, pp.GenerateRangeProofParameters(pp.RangeProofParams.BitLength))
-		}},
+		{"PedersenGenerators", rp.RangeProofType, func(pp *PublicParams) { pp.PedersenGenerators[1] = nil }},
+		{"RangeProofParams.LeftGenerators", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.LeftGenerators[0] = nil }},
+		{"RangeProofParams.Q", rp.RangeProofType, func(pp *PublicParams) { pp.RangeProofParams.Q = nil }},
+		{"CSPRangeProofParams.RightGenerators", rp.CSPRangeProofType, func(pp *PublicParams) { pp.CSPRangeProofParams.RightGenerators[0] = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Covers both sources of the cached value: in memory and deserialized.
-			inMemory := newHashTestPP(t)
-			raw, err := inMemory.Serialize()
-			require.NoError(t, err)
-			deserialized, err := NewPublicParamsFromBytes(raw, DLogNoGHDriverName, ProtocolV1)
-			require.NoError(t, err)
-
-			for _, pp := range []*PublicParams{inMemory, deserialized} {
-				before, err := pp.Hash()
-				require.NoError(t, err)
-
-				tt.mutate(t, pp)
-				assert.Nil(t, pp.hash.Load(), "the cached hash must be cleared")
-
-				after, err := pp.Hash()
-				require.NoError(t, err)
-				raw, err := pp.Serialize()
-				require.NoError(t, err)
-				assert.Equal(t, sha(raw), after)
-				if tt.changes {
-					assert.NotEqual(t, before, after)
-				}
-			}
+			pp := newHashTestPP(t, tt.proofType)
+			tt.mutate(pp)
+			_, err := pp.Hash()
+			require.Error(t, err)
 		})
-	}
-}
-
-func TestDeserializeContainerResetsHash(t *testing.T) {
-	pp := newHashTestPP(t)
-	raw, err := pp.Serialize()
-	require.NoError(t, err)
-	container, err := pp3.Unmarshal(raw)
-	require.NoError(t, err)
-
-	// Load other parameters first, so a hash is cached.
-	other, err := WithVersion(16, testingHelper(t), math3.BN254, ProtocolV1)
-	require.NoError(t, err)
-	otherRaw, err := other.Serialize()
-	require.NoError(t, err)
-	target, err := NewPublicParamsFromBytes(otherRaw, DLogNoGHDriverName, ProtocolV1)
-	require.NoError(t, err)
-
-	require.NoError(t, target.DeserializeContainer(container))
-	h, err := target.Hash()
-	require.NoError(t, err)
-	assert.Equal(t, sha(raw), h, "the hash of the previous parameters must not survive")
-}
-
-func TestHashIsSafeForConcurrentUse(t *testing.T) {
-	pp := newHashTestPP(t)
-	const n = 16
-	hashes := make([]driver.PPHash, n)
-	errs := make([]error, n)
-	var wg sync.WaitGroup
-	for i := range n {
-		wg.Go(func() { hashes[i], errs[i] = pp.Hash() })
-	}
-	wg.Wait()
-	for i := range n {
-		require.NoError(t, errs[i])
-		assert.Equal(t, hashes[0], hashes[i])
 	}
 }

@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestTransferProofIsBoundToThePublicParameters checks that a transfer proof only verifies under
-// the public parameters it was produced for, even against parameters with the same generators.
-func TestTransferProofIsBoundToThePublicParameters(t *testing.T) {
+// TestTransferProofSurvivesIssuerChanges checks that a transfer proof still verifies after a change
+// to a component of the public parameters that the proofs do not use, such as the issuers.
+func TestTransferProofSurvivesIssuerChanges(t *testing.T) {
 	for _, proofType := range []rp.ProofType{rp.RangeProofType, rp.CSPRangeProofType} {
 		for _, shape := range []struct{ in, out uint64 }{{1, 1}, {2, 2}} {
 			t.Run(proofTypeName(proofType)+shapeName(shape.in, shape.out), func(t *testing.T) {
@@ -45,12 +45,11 @@ func TestTransferProofIsBoundToThePublicParameters(t *testing.T) {
 				require.NoError(t, err)
 				hashB, err := ppB.Hash()
 				require.NoError(t, err)
-				require.NotEqual(t, hashA, hashB)
+				require.Equal(t, hashA, hashB)
 
 				verifierB, err := transfer.NewVerifier(in, out, ppB, proofType)
 				require.NoError(t, err)
-				err = verifierB.Verify(proof)
-				require.ErrorIs(t, err, transfer.ErrSumAndTypeChallengeMismatch)
+				require.NoError(t, verifierB.Verify(proof))
 			})
 		}
 	}
