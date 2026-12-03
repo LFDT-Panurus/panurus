@@ -120,6 +120,32 @@ type RequestRecipientIdentityView struct {
 	Policy string
 }
 
+// asTokenIdentity reads the identity a recipient view returned through its any result.
+// The views below hand back token.Identity, which - since it stopped being an alias of
+// view.Identity - no longer satisfies an assertion to any other named []byte type, so
+// the mismatch is reported as an error instead of panicking the node.
+func asTokenIdentity(boxed any) (token.Identity, error) {
+	id, ok := boxed.(token.Identity)
+	if !ok {
+		return nil, errors.Errorf("expected a token identity, got [%T]", boxed)
+	}
+
+	return id, nil
+}
+
+// asTokenIdentityPair reads the two identities an exchange view returned.
+func asTokenIdentityPair(boxed any) (token.Identity, token.Identity, error) {
+	ids, ok := boxed.([]token.Identity)
+	if !ok {
+		return nil, nil, errors.Errorf("expected a pair of token identities, got [%T]", boxed)
+	}
+	if len(ids) != 2 {
+		return nil, nil, errors.Errorf("expected a pair of token identities, got [%d]", len(ids))
+	}
+
+	return ids[0], ids[1], nil
+}
+
 // RequestRecipientIdentity executes the RequestRecipientIdentityView.
 // The sender contacts the recipient's FSC node identified via the passed view identity.
 // The sender gets back the identity the recipient wants to use to assign ownership of tokens.
@@ -146,7 +172,7 @@ func RequestRecipientIdentity(context view.Context, recipient view.Identity, opt
 		return nil, err
 	}
 
-	return pseudonymBoxed.(view.Identity), nil
+	return asTokenIdentity(pseudonymBoxed)
 }
 
 // RequestMultisigIdentity collects the recipient identities from all the passed identities.
@@ -175,7 +201,7 @@ func RequestMultisigIdentity(context view.Context, ids []view.Identity, opts ...
 		return nil, err
 	}
 
-	return pseudonymBoxed.(view.Identity), nil
+	return asTokenIdentity(pseudonymBoxed)
 }
 
 // RequestPolicyIdentity collects recipient identities from all the passed parties,
@@ -206,7 +232,7 @@ func RequestPolicyIdentity(context view.Context, policy string, ids []view.Ident
 		return nil, err
 	}
 
-	return pseudonymBoxed.(view.Identity), nil
+	return asTokenIdentity(pseudonymBoxed)
 }
 
 // resolveRecipientIdentity resolves the identity for a single requested recipient: if there's no
@@ -342,7 +368,7 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 	}
 
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", recipientData.Identity, recipient.Identity)
-	if err = endpoint.GetService(context).Bind(context.Context(), recipient.Identity, recipientData.Identity); err != nil {
+	if err = endpoint.GetService(context).Bind(context.Context(), recipient.Identity, view.Identity(recipientData.Identity)); err != nil {
 		logger.ErrorfContext(context.Context(), "failed binding [%s] to [%s]: %s", recipientData.Identity, recipient.Identity, err)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", recipientData.Identity, recipient.Identity)
@@ -475,22 +501,26 @@ func RespondRequestRecipientIdentityUsingWallet(context view.Context, wallet str
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed compiling service options")
 	}
-	id, err := context.RunView(&RespondRequestRecipientIdentityView{
+	idBoxed, err := context.RunView(&RespondRequestRecipientIdentityView{
 		Wallet:         wallet,
 		WalletSelector: getWalletSelector(options),
 	})
 	if err != nil {
 		return nil, err
 	}
+	id, err := asTokenIdentity(idBoxed)
+	if err != nil {
+		return nil, err
+	}
 
-	return id.(view.Identity), nil
+	return view.Identity(id), nil
 }
 
 // resolveRecipientData returns the recipient data and identity to respond with: if the request
 // already carries RecipientData (the echo path), it's validated against the wallet; otherwise a
 // fresh identity is generated from the wallet (the fresh path). isEcho reports which path was
 // taken.
-func resolveRecipientData(context view.Context, w *token.OwnerWallet, wallet string, recipientRequest *RecipientRequest) (recipientData *RecipientData, recipientIdentity view.Identity, isEcho bool, err error) {
+func resolveRecipientData(context view.Context, w *token.OwnerWallet, wallet string, recipientRequest *RecipientRequest) (recipientData *RecipientData, recipientIdentity token.Identity, isEcho bool, err error) {
 	if recipientRequest.RecipientData != nil {
 		recipientData = recipientRequest.RecipientData
 		recipientIdentity = recipientData.Identity
@@ -560,7 +590,7 @@ func (s *RespondRequestRecipientIdentityView) Call(context view.Context) (any, e
 	// Bind before send
 	resolver := endpoint.GetService(context)
 	logger.DebugfContext(context.Context(), "bind me [%s] to [%s]", context.Me(), recipientIdentity)
-	if err = resolver.Bind(context.Context(), context.Me(), recipientIdentity); err != nil {
+	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(recipientIdentity)); err != nil {
 		return nil, errors.Wrapf(err, "failed to bind me to recipient identity")
 	}
 
@@ -683,7 +713,7 @@ func registerMultisigAuditInfos(context view.Context, wm *token.WalletManager, m
 func bindMultisigNodes(context view.Context, multisigRecipientData *MultisigRecipientData) error {
 	resolver := endpoint.GetService(context)
 	for i, node := range multisigRecipientData.Nodes {
-		if err := resolver.Bind(context.Context(), node, multisigRecipientData.Recipients[i]); err != nil {
+		if err := resolver.Bind(context.Context(), node, view.Identity(multisigRecipientData.Recipients[i])); err != nil {
 			return errors.Wrapf(err, "failed to bind node identity to recipient identity")
 		}
 	}
@@ -773,7 +803,7 @@ func (s *RespondRequestRecipientIdentityView) handlePolicy(
 	// bind endpoint resolver for all participants
 	resolver := endpoint.GetService(context)
 	for i, node := range prd.Nodes {
-		if err := resolver.Bind(context.Context(), node, prd.Recipients[i]); err != nil {
+		if err := resolver.Bind(context.Context(), node, view.Identity(prd.Recipients[i])); err != nil {
 			return errors.Wrapf(err, "failed to bind node to recipient identity")
 		}
 	}
@@ -872,13 +902,17 @@ func ExchangeRecipientIdentities(context view.Context, walletID string, recipien
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "failed running view")
 	}
+	me, other, err := asTokenIdentityPair(ids)
+	if err != nil {
+		return nil, nil, err
+	}
 
-	return ids.([]view.Identity)[0], ids.([]view.Identity)[1], nil
+	return view.Identity(me), view.Identity(other), nil
 }
 
 // exchangeLocally handles the case where f.Other has a local wallet on this node: both
 // identities can be fetched directly, with no network exchange needed.
-func (f *ExchangeRecipientIdentitiesView) exchangeLocally(context view.Context, ts *token.ManagementService, otherWallet *token.OwnerWallet) ([]view.Identity, error) {
+func (f *ExchangeRecipientIdentitiesView) exchangeLocally(context view.Context, ts *token.ManagementService, otherWallet *token.OwnerWallet) ([]token.Identity, error) {
 	other, err := otherWallet.GetRecipientIdentity(context.Context())
 	if err != nil {
 		return nil, err
@@ -893,13 +927,13 @@ func (f *ExchangeRecipientIdentitiesView) exchangeLocally(context view.Context, 
 		return nil, err
 	}
 
-	return []view.Identity{me, other}, nil
+	return []token.Identity{me, other}, nil
 }
 
 // exchangeRemotely handles the case where f.Other has no local wallet: it sends our own
 // recipient data over a session, receives the remote party's, verifies its key-ownership
 // attestation, registers it, and binds the endpoint resolver both ways.
-func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context, ts *token.ManagementService) ([]view.Identity, error) {
+func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context, ts *token.ManagementService) ([]token.Identity, error) {
 	session, err := session2.NewTypedSessionToParty(context, f.Other)
 	if err != nil {
 		return nil, err
@@ -962,16 +996,16 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 
 	logger.DebugfContext(context.Context(), "bind [%s] to other [%s]", resp.RecipientData.Identity, f.Other)
 	resolver := endpoint.GetService(context)
-	if err = resolver.Bind(context.Context(), f.Other, resp.RecipientData.Identity); err != nil {
+	if err = resolver.Bind(context.Context(), f.Other, view.Identity(resp.RecipientData.Identity)); err != nil {
 		return nil, err
 	}
 
 	logger.DebugfContext(context.Context(), "bind me [%s] to [%s]", localRecipientData.Identity, context.Me())
-	if err = resolver.Bind(context.Context(), context.Me(), localRecipientData.Identity); err != nil {
+	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(localRecipientData.Identity)); err != nil {
 		return nil, err
 	}
 
-	return []view.Identity{localRecipientData.Identity, resp.RecipientData.Identity}, nil
+	return []token.Identity{localRecipientData.Identity, resp.RecipientData.Identity}, nil
 }
 
 func (f *ExchangeRecipientIdentitiesView) Call(context view.Context) (any, error) {
@@ -1007,8 +1041,12 @@ func RespondExchangeRecipientIdentities(context view.Context, opts ...token.Serv
 	if err != nil {
 		return nil, nil, err
 	}
+	me, other, err := asTokenIdentityPair(ids)
+	if err != nil {
+		return nil, nil, err
+	}
 
-	return ids.([]view.Identity)[0], ids.([]view.Identity)[1], nil
+	return view.Identity(me), view.Identity(other), nil
 }
 
 //nolint:gocognit // same view-handshake shape as RespondRequestRecipientIdentityView.Call above.
@@ -1083,10 +1121,10 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 
 	// Bind locally before sending
 	resolver := endpoint.GetService(context)
-	if err = resolver.Bind(context.Context(), context.Me(), recipientData.Identity); err != nil {
+	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(recipientData.Identity)); err != nil {
 		return nil, errors.WithMessagef(err, "failed binding recipient data, wallet [%s]", w.ID())
 	}
-	if err = resolver.Bind(context.Context(), session.Info().Caller, other); err != nil {
+	if err = resolver.Bind(context.Context(), session.Info().Caller, view.Identity(other)); err != nil {
 		return nil, errors.WithMessagef(err, "failed binding recipient data, wallet [%s]", w.ID())
 	}
 
@@ -1129,7 +1167,7 @@ type recipientAttestation struct {
 // an initiator verifies) for a recipient identity request. Both sides observe
 // the same session and context identifiers (carried in the message header), so
 // they reconstruct identical bytes independently.
-func buildAttestationMessage(tmsID token.TMSID, walletID []byte, identity view.Identity, multiSig bool, policy string, nonce []byte, sessionID, contextID string) ([]byte, error) {
+func buildAttestationMessage(tmsID token.TMSID, walletID []byte, identity token.Identity, multiSig bool, policy string, nonce []byte, sessionID, contextID string) ([]byte, error) {
 	return asn1.Marshal(recipientAttestation{
 		Network:   tmsID.Network,
 		Channel:   tmsID.Channel,
@@ -1144,7 +1182,7 @@ func buildAttestationMessage(tmsID token.TMSID, walletID []byte, identity view.I
 	})
 }
 
-func signRecipientAttestation(ctx context.Context, w *token.OwnerWallet, message []byte, identity view.Identity, freshPath bool) ([]byte, error) {
+func signRecipientAttestation(ctx context.Context, w *token.OwnerWallet, message []byte, identity token.Identity, freshPath bool) ([]byte, error) {
 	if w.Remote() {
 		if freshPath {
 			return nil, errors.Errorf("remote wallet [%s] cannot attest fresh recipient identity locally", w.ID())

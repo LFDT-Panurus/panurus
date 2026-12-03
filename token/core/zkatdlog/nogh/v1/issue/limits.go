@@ -10,7 +10,7 @@ import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 // Resource limits enforced while deserializing and validating an untrusted issue action.
 //
-// The limits enforced by a given Action are configurable (see driver.ResourceLimits); every peer
+// The limits enforced by a given Action are configurable (see token.ResourceLimits); every peer
 // validating the same action must be configured with the same limits, or otherwise-identical
 // actions could be accepted by one peer and rejected by another, breaking endorsement
 // determinism. Deployments that override the defaults are responsible for keeping every

@@ -32,6 +32,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/services/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"go.opentelemetry.io/otel/trace/noop"
@@ -166,7 +167,7 @@ func NewEnv(benchCase *benchmark2.Case, configurations *benchmark.SetupConfigura
 		logging.MustGetLogger(),
 		pp,
 		deserializer,
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		nil,
 		nil,
 		nil,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -149,12 +150,12 @@ type TokenDriverService = TMSDriverService
 // ValidatorDriverService manages factories for creating validators.
 type ValidatorDriverService struct {
 	*factoryDirectory[driver.ValidatorDriver]
-	limits driver.ResourceLimits
+	limits utils.ResourceLimits
 }
 
 // NewValidatorDriverService creates a new ValidatorDriverService with the provided resource
 // limits and factories. The limits are applied to every validator this service creates.
-func NewValidatorDriverService(limits driver.ResourceLimits, factories ...NamedFactory[driver.ValidatorDriver]) *ValidatorDriverService {
+func NewValidatorDriverService(limits utils.ResourceLimits, factories ...NamedFactory[driver.ValidatorDriver]) *ValidatorDriverService {
 	return &ValidatorDriverService{factoryDirectory: newFactoryDirectory(factories...), limits: limits}
 }
 

@@ -14,7 +14,7 @@ The token chaincode (`token/services/network/fabric/tcc`) exposes three read-onl
 | `areTokensSpent` | JSON array of token/serial-number keys | one `GetState` |
 
 Every element the caller supplies translates 1:1 into a ledger read inside a *single* chaincode
-invocation. The `invoke` path is bounded by `driver.ResourceLimits` (see
+invocation. The `invoke` path is bounded by `token.ResourceLimits` (see
 [Validator Resource Limits](../drivers/validation-resource-limits.md)), which rejects an oversized
 token request before any per-element work. The query path had no analogous guard: a single request
 carrying an arbitrarily long array drove an unbounded number of ledger reads, and — unlike `invoke`
@@ -61,7 +61,7 @@ replaces with the default. An unparseable value is a startup error, not a silent
 
 ## Relationship to the consensus-safety contract
 
-Unlike `driver.ResourceLimits`, these limits are **not** consensus-relevant. The query functions
+Unlike `token.ResourceLimits`, these limits are **not** consensus-relevant. The query functions
 perform no writes and are reached through the query/evaluate path rather than through endorsement,
 so a peer configured with a stricter value only refuses a request another peer would serve — it
 cannot make two peers disagree on a transaction's validity. Query limits are therefore an

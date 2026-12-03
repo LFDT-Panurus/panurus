@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
-	"github.com/LFDT-Panurus/panurus/token/driver"
 	driverv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
@@ -44,7 +44,7 @@ func baseValidTransferAction() *TransferAction {
 }
 
 func TestIssueAction_Validate_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *IssueAction {
 		a := baseValidIssueAction()
 		a.Outputs = make([]*Output, n)
@@ -60,7 +60,7 @@ func TestIssueAction_Validate_TooManyOutputs(t *testing.T) {
 }
 
 func TestIssueAction_Validate_TooManyOutputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxOutputs = 2
 	mk := func(n int) *IssueAction {
 		a := baseValidIssueAction()
@@ -77,7 +77,7 @@ func TestIssueAction_Validate_TooManyOutputs_CustomLimit(t *testing.T) {
 }
 
 func TestIssueAction_Validate_MetadataLimits(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	t.Run("entries", func(t *testing.T) {
 		mk := func(n int) *IssueAction {
 			a := baseValidIssueAction()
@@ -132,14 +132,14 @@ func marshalIssueAction(t *testing.T, outputs int) []byte {
 }
 
 func TestIssueAction_Deserialize_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &IssueAction{}
 	require.NoError(t, a.Deserialize(marshalIssueAction(t, limits.MaxOutputs)))
 	require.ErrorIs(t, a.Deserialize(marshalIssueAction(t, limits.MaxOutputs+1)), ErrTooManyOutputs)
 }
 
 func TestIssueAction_Deserialize_TooManyOutputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxOutputs = 2
 	a := &IssueAction{}
 	a.SetLimits(custom)
@@ -148,7 +148,7 @@ func TestIssueAction_Deserialize_TooManyOutputs_CustomLimit(t *testing.T) {
 }
 
 func TestTransferAction_Validate_TooManyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *TransferAction {
 		a := baseValidTransferAction()
 		a.Inputs = make([]*TransferActionInput, n)
@@ -167,7 +167,7 @@ func TestTransferAction_Validate_TooManyInputs(t *testing.T) {
 }
 
 func TestTransferAction_Validate_TooManyInputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxInputs = 2
 	mk := func(n int) *TransferAction {
 		a := baseValidTransferAction()
@@ -187,7 +187,7 @@ func TestTransferAction_Validate_TooManyInputs_CustomLimit(t *testing.T) {
 }
 
 func TestTransferAction_Validate_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *TransferAction {
 		a := baseValidTransferAction()
 		a.Outputs = make([]*Output, n)
@@ -203,7 +203,7 @@ func TestTransferAction_Validate_TooManyOutputs(t *testing.T) {
 }
 
 func TestTransferAction_Validate_MetadataLimits(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *TransferAction {
 		a := baseValidTransferAction()
 		a.Metadata = make(map[string][]byte, n)
@@ -236,27 +236,27 @@ func marshalTransferAction(t *testing.T, inputs, outputs int) []byte {
 }
 
 func TestTransferAction_Deserialize_TooManyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &TransferAction{}
 	require.NoError(t, a.Deserialize(marshalTransferAction(t, limits.MaxInputs, 1)))
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, limits.MaxInputs+1, 1)), ErrTooManyInputs)
 }
 
 func TestTransferAction_Deserialize_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &TransferAction{}
 	require.NoError(t, a.Deserialize(marshalTransferAction(t, 1, limits.MaxOutputs)))
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, 1, limits.MaxOutputs+1)), ErrTooManyOutputs)
 }
 
 func TestTransferAction_Deserialize_ManyTinyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &TransferAction{}
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, limits.MaxInputs+1, 1)), ErrTooManyInputs)
 }
 
 func TestTransferAction_Deserialize_TooManyInputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxInputs = 2
 	a := &TransferAction{}
 	a.SetLimits(custom)

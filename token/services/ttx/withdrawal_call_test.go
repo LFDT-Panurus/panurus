@@ -111,7 +111,7 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	mockVaultProvider.VaultReturns(&driver_mock.Vault{}, nil)
 
 	mockTMS := newStubbedWithdrawalTMS(input.WalletService, input.Deserializer)
-	provider := token.NewManagementServiceProvider(
+	provider := token.NewManagementServiceProvider(nil,
 		&fakeWithdrawalTMSProvider{tms: mockTMS, err: input.TMSProviderErr},
 		passthroughWithdrawalNormalizer{},
 		mockVaultProvider,
@@ -594,7 +594,7 @@ func TestRequestWithdrawal_And_ForRecipient(t *testing.T) {
 	identity, s, err := ttx.RequestWithdrawal(ctx, view.Identity("an-issuer"), "local-wallet", "TOK", 10, false)
 
 	require.NoError(t, err)
-	assert.Equal(t, recipientIdentity, identity)
+	assert.Equal(t, recipientIdentity, token.Identity(identity))
 	assert.Same(t, session, s)
 }
 

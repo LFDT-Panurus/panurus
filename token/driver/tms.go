@@ -8,8 +8,6 @@ package driver
 
 import (
 	"fmt"
-
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // TMSID models a TMS identifier
@@ -98,7 +96,7 @@ func (o ServiceOptions) ParamAsString(key string) (string, error) {
 	}
 	s, ok := v.(string)
 	if !ok {
-		return "", errors.Errorf("expecting string, found [%T]", o)
+		return "", fmt.Errorf("expecting string, found [%T]", o)
 	}
 
 	return s, nil

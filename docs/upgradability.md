@@ -119,7 +119,7 @@ demonstrably produced that token; and because the opening must match the commitm
 cannot inflate the type or the value it gets back.
 
 An upgrade request is processed before its signatures are verified, so its size is bounded: at most
-`upgrade.MaxUpgradeRequestTokens` (256, matching `driver.DefaultResourceLimits().MaxInputs`) tokens
+`upgrade.MaxUpgradeRequestTokens` (256, matching `token.DefaultResourceLimits().MaxInputs`) tokens
 per request, and each distinct format is resolved once per request rather than once per token.
 
 #### Tracing a token back to its public parameters
@@ -783,6 +783,31 @@ configuration has to change.
 
 ---
 
+### The token API no longer references the Fabric Smart Client (issue #2890)
+
+`token`, `token/token` and `token/driver` carry no Fabric Smart Client (FSC) reference,
+directly or transitively, so an application can depend on the Token API without
+inheriting FSC. See [Token API](tokenapi.md#no-fabric-smart-client-in-the-token-api) for
+the contract. What breaks downstream:
+
+| Was | Now | What to do |
+|---|---|---|
+| `driver.Identity` = FSC's `view.Identity` | its own `[]byte` type, same methods | convert single values for free; for slices use `ttx.ToTokenIdentities` / `ttx.ToViewIdentities`. Wallet lookups are unaffected (`driver.AsIdentity`) |
+| `logging.Logger` alias | `token.Logger` interface (`Debugf`, `DebugfContext`, `Infof`, `Warnf`) | nothing — the logger you pass already satisfies it |
+| a `nil` logger panicked on first use | **behaviour change:** a `nil` logger is replaced with one that discards | nothing, but a component that relied on the panic to catch a missing logger now runs silently |
+| `NewManagementServiceProvider(tmsProvider, ...)` | takes a `token.LoggerFactory` first | pass a factory, or `nil` to discard. It is called with each TMS's `"<network>.<channel>.<namespace>"`, and with `"tms"` for the provider itself. The SDK's factory, `logging.TokenAPILogger`, keeps the TMS logger names `panurus.<network>.<channel>.<namespace>`. The provider logs under `panurus.tms`, was `panurus`; a `panurus` spec entry still covers it. A custom factory chooses its own names |
+| `ServiceOptions.Initiator`, `token.WithInitiator` | removed | nothing — they had no caller |
+| FSC iterator / reducer aliases | `driver.Iterator[V]`, `token.Reducer[V, S]` | nothing — identical shape, values flow both ways |
+| `token.ErrTMSNotFound` | `driver.ErrTMSNotFound`, re-exported from `token` and `token/core` | nothing — `errors.Is` works against either name |
+| FSC's `errors` pass-through inside the three packages | the standard library: `errors.New`, `fmt.Errorf` with `%w` | nothing — `errors.Is` and `errors.As` still match; errors no longer carry a stack trace |
+| `IsEnabledFor(zapcore.Level)` as the debug probe | optional `token.DebugEnabler` (`DebugEnabled() bool`) | a logger handed to `token` directly must implement it to keep the debug-only self-checks (e.g. `VerifyTransfer`); the SDK's logger already does; wrap an FSC logger in `logging.DebugLogger` to get it. Without it they are skipped |
+| `driver.ResourceLimits`, `ResourceLimitsProvider`, `StaticResourceLimits`, `DefaultResourceLimits` | moved to `token/token`; `services/utils` also exposes them as aliases | change `driver.X` to `token.X` (package `token/token`) or `utils.X`. A reflect or `%T` type-name match changes from `driver.` to `token.` |
+| `driver.WithIdentityNestingLimits`, `EnterCompositeIdentity`, `MaxIdentityComponentsFrom`, `ErrIdentityNestingTooDeep`, `ErrTooManyIdentityComponents` | moved to `token/services/identity/driver` | change the import path; the names are unchanged |
+| `driver.CheckSingleSenderEID`, `driver.ErrMultipleSenderEIDs` | moved to `token` | change `driver.X` to `token.X` |
+| `ToProtoIdentitySlice`, `FromProtoIdentitySlice`, `ToProtoAuditableIdentitySlice`, `FromProtoAuditableIdentitySlice` in `token/driver` | removed | nothing — they had no caller. Convert with a loop over `driver.Identity` |
+| `driver.TypedAction` | its own struct with the same fields (`Type`, `Raw`) | nothing — composite literals and field access still compile |
+| `integrity.ErrEmptyIdentity` | same value as `driver.ErrEmptyIdentity` | nothing — `errors.Is` matches either |
+
 ## Fabric Smart Client Upgrades
 
 Panurus nodes run on [Fabric Smart Client](https://github.com/hyperledger-labs/fabric-smart-client)
@@ -840,4 +865,4 @@ See FSC's
 | **Tokens** | Owner / Issuer | `ttx.Transaction.Upgrade` (Burn & Re-issue) |
 | **Driver** | Admin / SDK | `PostInit` (Automatic Spendability Toggle) |
 | **Schema** | Developer / Admin | Manual SQL `ALTER` or Database Re-sync |
-| **SDK API (Go)** | Downstream Developer | Update call sites per release notes (e.g. `Registry.GetWalletID` → `WalletIDResolution`; `IsMe`/`AreMe` → trailing `error`) |
+| **SDK API (Go)** | Downstream Developer | Update call sites per release notes (e.g. `Registry.GetWalletID` → `WalletIDResolution`; `IsMe`/`AreMe` → trailing `error`; `driver.Identity` no longer an FSC alias) |

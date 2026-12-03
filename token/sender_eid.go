@@ -4,12 +4,14 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package driver
+package token
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 )
 
 // ErrMultipleSenderEIDs marks an action that attempts to spend tokens belonging
@@ -28,11 +30,11 @@ func CheckSingleSenderEID(ctx context.Context, n int, resolve func(i int) (strin
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return errors.Join(ctxErr, err)
 		}
-		if errors.Is(err, ErrUnresolvableIdentity) {
+		if errors.Is(err, driver.ErrUnresolvableIdentity) {
 			continue
 		}
 		if err != nil {
-			return errors.WithMessagef(err, "failed resolving enrollment ID of input [%d]", i)
+			return fmt.Errorf("failed resolving enrollment ID of input [%d]: %w", i, err)
 		}
 		if eID == "" {
 			continue
@@ -43,7 +45,7 @@ func CheckSingleSenderEID(ctx context.Context, n int, resolve func(i int) (strin
 			continue
 		}
 		if first != eID {
-			return errors.Wrapf(ErrMultipleSenderEIDs, "input [%d] belongs to another enrollment ID", i)
+			return fmt.Errorf("input [%d] belongs to another enrollment ID: %w", i, ErrMultipleSenderEIDs)
 		}
 	}
 

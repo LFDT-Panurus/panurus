@@ -90,8 +90,8 @@ func (i *WithdrawalInitiatorView) Call(context view.Context) (any, error) {
 			outputs, err := tx.Outputs(context.Context())
 			assert.NoError(err, "failed getting outputs")
 			assert.True(outputs.Count() > 0, "expected at least one output")
-			assert.True(outputs.ByRecipient(id).Count() > 0, "expected at least one output assigned to [%s]", id)
-			actualAmount := outputs.ByRecipient(id).Sum().Uint64()
+			assert.True(outputs.ByRecipient(token.Identity(id)).Count() > 0, "expected at least one output assigned to [%s]", id)
+			actualAmount := outputs.ByRecipient(token.Identity(id)).Sum().Uint64()
 			assert.True(actualAmount == i.Amount, "expected outputs to sum to [%d], got [%d]", i.Amount, actualAmount)
 
 			// If everything is fine, the recipient accepts and sends back her signature.
@@ -165,7 +165,7 @@ func (p *WithdrawalResponderView) Call(context view.Context) (any, error) {
 		err = tx.Issue(
 			context.Context(),
 			wallet,
-			issueRequest.RecipientData.Identity,
+			view.Identity(issueRequest.RecipientData.Identity),
 			issueRequest.TokenType,
 			issueRequest.Amount,
 		)

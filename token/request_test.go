@@ -9,15 +9,13 @@ package token
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	fsclogging "github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -932,7 +930,7 @@ func TestRequest_AppendSignatures(t *testing.T) {
 			},
 		},
 		TokenService: &ManagementService{
-			logger: logging.MustGetLogger(),
+			logger: noopLogger{},
 		},
 	}
 
@@ -989,7 +987,7 @@ func TestRequest_AppendSignatures_PreservesAuditorSignatures(t *testing.T) {
 			},
 		},
 		TokenService: &ManagementService{
-			logger: logging.MustGetLogger(),
+			logger: noopLogger{},
 		},
 	}
 
@@ -1068,7 +1066,7 @@ func TestRequest_GetMetadata(t *testing.T) {
 
 	tms := &ManagementService{
 		tms:    mockTMS,
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 
 	r := &Request{
@@ -1119,7 +1117,7 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 	const lookupFailedMsg = "failed getting the local audit info"
 
 	// no output keeps the action deobfuscation out of play
-	newTransferRequest := func(t *testing.T, senderAuditInfo []byte) (*Request, *driver2.WalletService, *fsclogging.Recorder) {
+	newTransferRequest := func(t *testing.T, senderAuditInfo []byte) (*Request, *driver2.WalletService, *testRecorder) {
 		t.Helper()
 		transferAction := &driver2.TransferAction{}
 		transferAction.NumInputsReturns(1)
@@ -1154,7 +1152,7 @@ func TestRequest_AuditRecord_OwnerAuditInfo(t *testing.T) {
 		}, owner)
 	}
 
-	newUpgradeRequest := func(t *testing.T) (*Request, *driver2.WalletService, *fsclogging.Recorder) {
+	newUpgradeRequest := func(t *testing.T) (*Request, *driver2.WalletService, *testRecorder) {
 		t.Helper()
 		issueAction := &driver2.IssueAction{}
 		issueAction.NumInputsReturns(1)
@@ -1318,7 +1316,7 @@ func newAuditRecordRequest(
 	actions *driver.TokenRequest,
 	metadata *driver.TokenRequestMetadata,
 	owner Identity,
-) (*Request, *driver2.WalletService, *fsclogging.Recorder) {
+) (*Request, *driver2.WalletService, *testRecorder) {
 	tb.Helper()
 	walletService := &driver2.WalletService{}
 	walletService.GetAuditInfoReturns([]byte("audit-info-from-wallet-service"), nil)
@@ -1344,7 +1342,7 @@ func newAuditRecordRequest(
 	vault := &driver2.Vault{}
 	vault.QueryEngineReturns(qe)
 
-	logger, rec := fsclogging.NewTestLogger(tb)
+	logger, rec := newTestLogger()
 
 	return &Request{
 		Anchor:   "test-anchor",

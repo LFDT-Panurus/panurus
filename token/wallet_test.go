@@ -9,14 +9,13 @@ package token
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -152,7 +151,7 @@ func TestWalletManager_OwnerWallet(t *testing.T) {
 func TestWalletManager_OwnerWallet_Error(t *testing.T) {
 	mockWS := &mock.WalletService{}
 	mockMS := &ManagementService{
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 	wm := &WalletManager{walletService: mockWS, managementService: mockMS}
 
@@ -649,7 +648,7 @@ func TestWalletManager_OwnerWalletIDs_Error(t *testing.T) {
 func TestWalletManager_IssuerWallet_Nil(t *testing.T) {
 	mockWS := &mock.WalletService{}
 	mockMS := &ManagementService{
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 	wm := &WalletManager{walletService: mockWS, managementService: mockMS}
 
@@ -666,7 +665,7 @@ func TestWalletManager_IssuerWallet_Nil(t *testing.T) {
 func TestWalletManager_AuditorWallet_Nil(t *testing.T) {
 	mockWS := &mock.WalletService{}
 	mockMS := &ManagementService{
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 	wm := &WalletManager{walletService: mockWS, managementService: mockMS}
 
@@ -683,7 +682,7 @@ func TestWalletManager_AuditorWallet_Nil(t *testing.T) {
 func TestWalletManager_CertifierWallet_Nil(t *testing.T) {
 	mockWS := &mock.WalletService{}
 	mockMS := &ManagementService{
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 	wm := &WalletManager{walletService: mockWS, managementService: mockMS}
 

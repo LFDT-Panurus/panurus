@@ -113,3 +113,38 @@ Built-in validators are stateless: they do not decide whether an input is still
 spendable. The network translator/commit phase binds each graph-visible input to
 its serialized ledger token and atomically rejects missing, substituted, or
 duplicate spends.
+
+## No Fabric Smart Client in the Token API
+
+`token`, `token/token` and `token/driver` are the packages an application compiles
+against, so they must carry no [Fabric Smart Client](https://github.com/hyperledger-labs/fabric-smart-client)
+(FSC) reference, directly or anywhere in their import graph: depending on the Token
+API must not drag FSC into an application's `go.mod`. `token/services` and below are
+built on FSC by design and keep it. The three packages import no `token/services` or
+`token/core` package: the helpers they need live in `token/token` (`ResourceLimits`), `token/driver`
+(`ErrEmptyIdentity`), `token/internal/util` or `token` itself. `token/internal/util` imports only
+the standard library; `token/services/utils` delegates its `IsNil`, slice and proto helpers to it. Where the API needs behaviour a host supplies it
+declares its own interface — `token.Logger`, `driver.Iterator`, `token.Reducer` —
+shaped so an FSC value satisfies it as is.
+
+`make checks` enforces this via `make token-api-no-fsc-check`
+([script](../ci/scripts/token-api-no-fsc-check.sh)): it fails if a file in the three
+packages imports an FSC path, or if `go list -deps` reaches FSC from them. It also fails if
+the graph reaches zap, `cockroachdb/errors`, mathlib, `token/services` or `token/core`; the
+generated `protos-go` packages of the last two are exempt.
+
+Beyond FSC, the three packages import only the standard library, `google.golang.org/protobuf`
+and their own `protos-go` packages. They use the standard `errors` and `fmt` packages for
+errors. A host logger can opt in to the debug-only self-checks by implementing
+`token.DebugEnabler`; `logging.DebugLogger` (package `token/services/logging`) does so
+for a zap-backed logger, and `logging.TokenAPILogger` returns one named from the `panurus` root.
+A provider whose logger does not implement it logs this once, at `Infof`, when it is built.
+
+Two consequences worth knowing:
+
+- `driver.Identity` is its own `[]byte` type, not an alias. One value converts for
+  free either way, a *slice* does not: use `ttx.ToTokenIdentities` /
+  `ttx.ToViewIdentities`.
+- `WalletLookupID` is an `any`, so nothing forces a caller to convert. `driver.AsIdentity`
+  accepts `driver.Identity`, `[]byte` and any other named `[]byte` type, so a host's own
+  identity still resolves to a wallet.

@@ -123,7 +123,7 @@ func RequestWithdrawalForRecipient(
 	result := resultBoxed.([]any)
 	ir := result[0].(*WithdrawalRequest)
 
-	return ir.RecipientData.Identity, result[1].(view.Session), nil
+	return view.Identity(ir.RecipientData.Identity), result[1].(view.Session), nil
 }
 
 func (r *RequestWithdrawalView) Call(context view.Context) (any, error) {
@@ -178,7 +178,7 @@ func (r *RequestWithdrawalView) Call(context view.Context) (any, error) {
 		if !ok {
 			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
 		}
-		sig, err = signer.Sign(recipientData.Identity, message)
+		sig, err = signer.Sign(view.Identity(recipientData.Identity), message)
 	} else {
 		sig, err = signRecipientAttestation(context.Context(), w, message, recipientData.Identity, true)
 	}
@@ -296,7 +296,7 @@ func (r *ReceiveWithdrawalRequestView) Call(context view.Context) (any, error) {
 	// Update the Endpoint Resolver
 	caller := context.Session().Info().Caller
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", request.RecipientData.Identity, caller)
-	if err = endpoint.GetService(context).Bind(context.Context(), caller, request.RecipientData.Identity); err != nil {
+	if err = endpoint.GetService(context).Bind(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
 		logger.DebugfContext(context.Context(), "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)

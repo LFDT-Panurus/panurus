@@ -9,6 +9,7 @@ package driver
 import (
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -45,7 +46,7 @@ func WithIdentityNestingLimits(ctx context.Context, maxDepth, maxComponents int)
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	d := DefaultResourceLimits()
+	d := utils.DefaultResourceLimits()
 	if maxDepth <= 0 {
 		maxDepth = d.MaxIdentityDepth
 	}
@@ -73,7 +74,7 @@ func nestingFrom(ctx context.Context) identityNesting {
 			return n
 		}
 	}
-	d := DefaultResourceLimits()
+	d := utils.DefaultResourceLimits()
 
 	return identityNesting{maxDepth: d.MaxIdentityDepth, maxComponents: d.MaxIdentityComponents}
 }

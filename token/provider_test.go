@@ -8,6 +8,7 @@ package token
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -16,7 +17,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,7 +127,7 @@ func (m *mockTokenManagerServiceProvider) Update(opts driver.ServiceOptions) err
 }
 
 func (m *mockTokenManagerServiceProvider) ConfigurationFor(network, channel, namespace string) (driver.Configuration, error) {
-	return nil, errors.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 // mockVaultProvider mocks VaultProvider interface
@@ -152,7 +152,7 @@ func TestNewManagementServiceProvider(t *testing.T) {
 	certProvider := &mockCertificationClientProvider{}
 	selectorProvider := &mockSelectorManagerProvider{}
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -196,7 +196,7 @@ func TestManagementServiceProvider_Update(t *testing.T) {
 
 	tmsProvider.updateErr = nil
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -234,7 +234,7 @@ func TestManagementServiceProvider_GetManagementService_TMSNotFound(t *testing.T
 	certProvider := &mockCertificationClientProvider{}
 	selectorProvider := &mockSelectorManagerProvider{}
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -249,7 +249,7 @@ func TestManagementServiceProvider_GetManagementService_TMSNotFound(t *testing.T
 	}))
 
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrTMSNotFound))
+	assert.ErrorIs(t, err, ErrTMSNotFound)
 }
 
 // TestManagementServiceProvider_Update_Error verifies error handling
@@ -263,7 +263,7 @@ func TestManagementServiceProvider_Update_Error(t *testing.T) {
 	expectedErr := errors.New("update failed")
 	tmsProvider.updateErr = expectedErr
 
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -283,7 +283,7 @@ func TestManagementServiceProvider_Update_Error(t *testing.T) {
 // service of another TMS whose concatenated coordinates are equal (#2851).
 func TestManagementServiceProvider_KeysDoNotCollide(t *testing.T) {
 	tmsProvider := &mockTokenManagerServiceProvider{getTMSErr: errors.New("not cached")}
-	provider := NewManagementServiceProvider(
+	provider := NewManagementServiceProvider(nil,
 		tmsProvider,
 		&mockNormalizer{},
 		&mockVaultProvider{},
@@ -313,12 +313,12 @@ func (h *hookTMSProvider) Update(opts driver.ServiceOptions) error {
 }
 
 func (h *hookTMSProvider) ConfigurationFor(network, channel, namespace string) (driver.Configuration, error) {
-	return nil, errors.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 // newHookProvider returns a ManagementServiceProvider over h whose management services can be built.
 func newHookProvider(h *hookTMSProvider) *ManagementServiceProvider {
-	return NewManagementServiceProvider(
+	return NewManagementServiceProvider(nil,
 		h,
 		&mockNormalizer{},
 		&mockVaultProvider{vault: &mock.Vault{}},
@@ -435,4 +435,24 @@ func TestManagementServiceProvider_ConcurrentGetBuildsOnce(t *testing.T) {
 	require.NoError(t, <-errs)
 	assert.Same(t, first, second)
 	assert.Equal(t, int32(1), calls.Load())
+}
+
+// TestNewManagementServiceProvider_ReportsMissingDebugEnabler checks that the provider
+// says once, at setup, when its logger cannot report debug, since the debug-only
+// self-checks are then skipped silently.
+func TestNewManagementServiceProvider_ReportsMissingDebugEnabler(t *testing.T) {
+	const msg = "does not implement token.DebugEnabler"
+	newProvider := func(l Logger) {
+		NewManagementServiceProvider(func(string) Logger { return l },
+			&mockTokenManagerServiceProvider{}, &mockNormalizer{}, &mockVaultProvider{},
+			&mockCertificationClientProvider{}, &mockSelectorManagerProvider{})
+	}
+
+	l, rec := newTestLogger()
+	newProvider(struct{ Logger }{l}) // hides DebugEnabled
+	assert.Len(t, rec.MessagesContaining(msg), 1)
+
+	l, rec = newTestLogger()
+	newProvider(l)
+	assert.Empty(t, rec.MessagesContaining(msg))
 }

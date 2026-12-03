@@ -9,15 +9,14 @@ package token_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	mock2 "github.com/LFDT-Panurus/panurus/token/mock"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -92,7 +91,7 @@ func testFilterByCase0(t *testing.T) {
 			},
 			Application: map[string][]byte{"application": []byte("application")},
 		},
-		Logger: logging.MustGetLogger(),
+		Logger: discardLogger{},
 	}
 
 	// Scenario: Filter by Bob. Bob should only see his received transfer and its sender.
@@ -172,7 +171,7 @@ func testFilterByCase1(t *testing.T) {
 				{ActionID: 1, IssueMetadata: bobIssue},
 			},
 		},
-		Logger: logging.MustGetLogger(),
+		Logger: discardLogger{},
 	}
 
 	// Filter by Alice. Only Alice's issue should be present.
@@ -491,7 +490,7 @@ func TestMetadata_FilterBy_Errors(t *testing.T) {
 
 	metadata := &token.Metadata{
 		WalletService: ws,
-		Logger:        logging.MustGetLogger(),
+		Logger:        discardLogger{},
 		TokenRequestMetadata: &driver.TokenRequestMetadata{
 			Actions: []*driver.ActionMetadataEntry{
 				{
@@ -702,7 +701,7 @@ func newFilterMetadataByRequest(t *testing.T) (*token.Request, *driver.TransferM
 	vault.QueryEngineReturns(&mock.QueryEngine{})
 	vp := &mock2.VaultProvider{}
 	vp.VaultReturns(vault, nil)
-	ms, err := token.NewManagementService(token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}, tms, logging.MustGetLogger(), vp, nil, nil)
+	ms, err := token.NewManagementService(token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}, tms, discardLogger{}, vp, nil, nil)
 	require.NoError(t, err)
 
 	req := token.NewRequest(ms, "an_anchor")
@@ -743,3 +742,11 @@ func TestRequest_FilterMetadataBy_NoEIDs(t *testing.T) {
 	require.Len(t, filtered.Metadata.Actions, 1)
 	assert.Equal(t, transfer, filtered.Metadata.Actions[0].TransferMetadata)
 }
+
+// discardLogger is a token.Logger that throws everything away.
+type discardLogger struct{}
+
+func (discardLogger) Debugf(string, ...any)                         {}
+func (discardLogger) DebugfContext(context.Context, string, ...any) {}
+func (discardLogger) Infof(string, ...any)                          {}
+func (discardLogger) Warnf(string, ...any)                          {}

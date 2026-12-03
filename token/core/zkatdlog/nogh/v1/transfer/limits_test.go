@@ -16,7 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	token2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
-	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
@@ -42,7 +42,7 @@ func baseValidTransferAction() *transfer.Action {
 }
 
 func TestTransferAction_Validate_TooManyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	curve := math.Curves[math.BN254]
 	mk := func(n int) *transfer.Action {
 		a := baseValidTransferAction()
@@ -62,7 +62,7 @@ func TestTransferAction_Validate_TooManyInputs(t *testing.T) {
 }
 
 func TestTransferAction_Validate_TooManyInputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxInputs = 2
 	curve := math.Curves[math.BN254]
 	mk := func(n int) *transfer.Action {
@@ -83,7 +83,7 @@ func TestTransferAction_Validate_TooManyInputs_CustomLimit(t *testing.T) {
 }
 
 func TestTransferAction_Validate_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	curve := math.Curves[math.BN254]
 	mk := func(n int) *transfer.Action {
 		a := baseValidTransferAction()
@@ -100,7 +100,7 @@ func TestTransferAction_Validate_TooManyOutputs(t *testing.T) {
 }
 
 func TestTransferAction_Validate_ProofTooLarge(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *transfer.Action {
 		a := baseValidTransferAction()
 		a.Proof = make([]byte, n)
@@ -113,7 +113,7 @@ func TestTransferAction_Validate_ProofTooLarge(t *testing.T) {
 }
 
 func TestTransferAction_Validate_ProofTooLarge_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxProofBytes = 16
 	mk := func(n int) *transfer.Action {
 		a := baseValidTransferAction()
@@ -127,7 +127,7 @@ func TestTransferAction_Validate_ProofTooLarge_CustomLimit(t *testing.T) {
 }
 
 func TestTransferAction_Validate_MetadataLimits(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	t.Run("entries", func(t *testing.T) {
 		mk := func(n int) *transfer.Action {
 			a := baseValidTransferAction()
@@ -187,33 +187,33 @@ func marshalTransferAction(t *testing.T, inputs, outputs, proofLen int) []byte {
 }
 
 func TestTransferAction_Deserialize_TooManyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &transfer.Action{}
 	require.NoError(t, a.Deserialize(marshalTransferAction(t, limits.MaxInputs, 1, 1), math.BN254))
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, limits.MaxInputs+1, 1, 1), math.BN254), transfer.ErrTooManyInputs)
 }
 
 func TestTransferAction_Deserialize_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &transfer.Action{}
 	require.NoError(t, a.Deserialize(marshalTransferAction(t, 1, limits.MaxOutputs, 1), math.BN254))
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, 1, limits.MaxOutputs+1, 1), math.BN254), transfer.ErrTooManyOutputs)
 }
 
 func TestTransferAction_Deserialize_ProofTooLarge(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &transfer.Action{}
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, 1, 1, limits.MaxProofBytes+1), math.BN254), transfer.ErrProofTooLarge)
 }
 
 func TestTransferAction_Deserialize_ManyTinyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &transfer.Action{}
 	require.ErrorIs(t, a.Deserialize(marshalTransferAction(t, limits.MaxInputs+1, 1, 1), math.BN254), transfer.ErrTooManyInputs)
 }
 
 func TestTransferAction_Deserialize_TooManyInputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxInputs = 2
 	a := &transfer.Action{}
 	a.SetLimits(custom)
@@ -225,7 +225,7 @@ func TestTransferAction_Deserialize_TooManyInputs_CustomLimit(t *testing.T) {
 // proof is rejected by the resource-limit check before any cryptographic verifier work would
 // run: Deserialize returns near-instantly and never reaches proof-specific unmarshalling.
 func TestTransferAction_Deserialize_RejectsBeforeCryptographicWork(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	raw := marshalTransferAction(t, 1, 1, limits.MaxProofBytes+1)
 
 	start := time.Now()

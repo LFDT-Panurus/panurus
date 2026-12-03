@@ -86,7 +86,7 @@ func (d *dummyTMSProviderSuccess) ConfigurationFor(network, channel, namespace s
 
 func getErrorCtx() *mock.Context {
 	fakeCtx := &mock.Context{}
-	p := token.NewManagementServiceProvider(&dummyTMSProvider{}, &dummyNormalizer{}, nil, nil, nil)
+	p := token.NewManagementServiceProvider(nil, &dummyTMSProvider{}, &dummyNormalizer{}, nil, nil, nil)
 	fakeCtx.GetServiceCalls(func(v any) (any, error) {
 		if _, ok := v.(*token.ManagementServiceProvider); ok {
 			return p, nil
@@ -103,7 +103,7 @@ func getSuccessCtx() *mock.Context {
 	mockVP := &token_mock.VaultProvider{}
 	mockVP.VaultReturns(&driver_mock.Vault{}, nil)
 
-	p := token.NewManagementServiceProvider(&dummyTMSProviderSuccess{}, &dummyNormalizer{}, mockVP, nil, nil)
+	p := token.NewManagementServiceProvider(nil, &dummyTMSProviderSuccess{}, &dummyNormalizer{}, mockVP, nil, nil)
 	fakeCtx.GetServiceCalls(func(v any) (any, error) {
 		if _, ok := v.(*token.ManagementServiceProvider); ok {
 			return p, nil

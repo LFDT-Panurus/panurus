@@ -87,7 +87,7 @@ func RequestTokensUpgradeForRecipient(
 	result := resultBoxed.([]any)
 	ir := result[0].(*UpgradeTokensRequest)
 
-	return ir.RecipientData.Identity, result[1].(view.Session), nil
+	return view.Identity(ir.RecipientData.Identity), result[1].(view.Session), nil
 }
 
 func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
@@ -262,7 +262,7 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 	// Update the Endpoint Resolver
 	caller := context.Session().Info().Caller
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", request.RecipientData.Identity, caller)
-	if err := endpoint.GetService(context).Bind(context.Context(), caller, request.RecipientData.Identity); err != nil {
+	if err := endpoint.GetService(context).Bind(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
 		logger.DebugfContext(context.Context(), "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)

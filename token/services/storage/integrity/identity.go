@@ -9,13 +9,14 @@ package integrity
 import (
 	"bytes"
 
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var (
 	// ErrEmptyIdentity is returned when an empty identity is about to be stored
 	// or looked up.
-	ErrEmptyIdentity = errors.New("empty identity")
+	ErrEmptyIdentity = driver.ErrEmptyIdentity
 	// ErrIdentityMismatch is returned when a record retrieved by identity hash
 	// turns out to belong to a different identity than the one requested.
 	ErrIdentityMismatch = errors.New("stored identity does not match requested identity")

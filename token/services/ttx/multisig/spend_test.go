@@ -80,7 +80,7 @@ func newSpendTestContext(t *testing.T, areMe []string, areMeErr error, sessions 
 	vault.QueryEngineReturns(&driver_mock.QueryEngine{})
 	vp.VaultReturns(vault, nil)
 
-	provider := token.NewManagementServiceProvider(&dummyTMSProvider{tms: tms}, &dummyNormalizer{}, vp, nil, nil)
+	provider := token.NewManagementServiceProvider(nil, &dummyTMSProvider{tms: tms}, &dummyNormalizer{}, vp, nil, nil)
 
 	ctx := &dep_mock.Context{}
 	ctx.ContextReturns(t.Context())
@@ -131,8 +131,8 @@ func TestReceiveSpendRequestViewRejectsNilToken(t *testing.T) {
 }
 
 func TestRequestSpendView_Call_TimesOutOnUnresponsiveParty(t *testing.T) {
-	partyA := view.Identity("party-a")
-	partyB := view.Identity("party-b")
+	partyA := token.Identity("party-a")
+	partyB := token.Identity("party-b")
 
 	owner, err := multisig.WrapIdentities(partyA, partyB)
 	require.NoError(t, err)
@@ -156,8 +156,8 @@ func TestRequestSpendView_Call_TimesOutOnUnresponsiveParty(t *testing.T) {
 }
 
 func TestRequestSpendView_Call_AllPartiesRespond(t *testing.T) {
-	partyA := view.Identity("party-a")
-	partyB := view.Identity("party-b")
+	partyA := token.Identity("party-a")
+	partyB := token.Identity("party-b")
 
 	owner, err := multisig.WrapIdentities(partyA, partyB)
 	require.NoError(t, err)
@@ -189,8 +189,8 @@ func TestRequestSpendView_Call_AllPartiesRespond(t *testing.T) {
 // treating the "couldn't check" outcome as "no co-signer is me" and fanning spend requests out to
 // every party (including ones this node actually owns).
 func TestRequestSpendView_Call_AreMeErrorAborts(t *testing.T) {
-	partyA := view.Identity("party-a")
-	partyB := view.Identity("party-b")
+	partyA := token.Identity("party-a")
+	partyB := token.Identity("party-b")
 
 	owner, err := multisig.WrapIdentities(partyA, partyB)
 	require.NoError(t, err)

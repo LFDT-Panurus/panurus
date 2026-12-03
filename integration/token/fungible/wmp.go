@@ -70,7 +70,7 @@ func (p *WalletManagerProvider) GetSinger(user string, wallet string, party view
 	ownerWallet, err := wm.OwnerWallet(context.Background(), wallet)
 	gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
-	return ownerWallet.GetSigner(context.Background(), party)
+	return ownerWallet.GetSigner(context.Background(), token.Identity(party))
 }
 
 // SignerProvider returns the SignerProvider for the given user and wallet

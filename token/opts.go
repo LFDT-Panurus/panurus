@@ -7,10 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package token
 
 import (
+	"fmt"
 	"time"
-
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // ServiceOptions is used to configure the service
@@ -27,8 +25,6 @@ type ServiceOptions struct {
 	PublicParams []byte
 	// Params is used to store any application specific parameter
 	Params map[string]any
-	// Initiator is the view initiating the service
-	Initiator view.View
 	// Duration is the duration a given operation should take
 	Duration time.Duration
 }
@@ -55,7 +51,7 @@ func (o ServiceOptions) ParamAsString(key string) (string, error) {
 	}
 	s, ok := v.(string)
 	if !ok {
-		return "", errors.Errorf("expecting string, found [%T]", o)
+		return "", fmt.Errorf("expecting string, found [%T]", o)
 	}
 
 	return s, nil
@@ -152,15 +148,6 @@ func WithTMSIDPointer(id *TMSID) ServiceOption {
 		o.Network = id.Network
 		o.Channel = id.Channel
 		o.Namespace = id.Namespace
-
-		return nil
-	}
-}
-
-// WithInitiator sets the view initiating the service
-func WithInitiator(initiator view.View) ServiceOption {
-	return func(o *ServiceOptions) error {
-		o.Initiator = initiator
 
 		return nil
 	}

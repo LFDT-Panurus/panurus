@@ -28,7 +28,7 @@ const (
 	// The request arrives from a counterparty and is processed before its signatures are
 	// verified: every entry costs at least a signature verification and, for a commitment, a
 	// lookup in the public parameters history, so an unbounded list turns one request into
-	// unbounded work. The value matches driver.DefaultResourceLimits().MaxInputs, the number of
+	// unbounded work. The value matches token.DefaultResourceLimits().MaxInputs, the number of
 	// inputs the re-issue action built from the request could carry anyway.
 	MaxUpgradeRequestTokens = 256
 )

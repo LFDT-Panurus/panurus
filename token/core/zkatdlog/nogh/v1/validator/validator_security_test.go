@@ -34,6 +34,7 @@ import (
 	mock3 "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -174,7 +175,7 @@ func TestSecurityPanicAuditingContextMetadataCounter(t *testing.T) {
 		logging.MustGetLogger(),
 		pp,
 		nil,
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		nil,
 		nil,
 		[]validator.ValidateAuditingFunc{auditingValidator},
@@ -320,7 +321,7 @@ func TestSecurityFalseAcceptanceEmptyTokenRequest(t *testing.T) {
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
-	v := validator.New(logging.MustGetLogger(), pp, nil, driver.DefaultResourceLimits(), nil, nil, nil)
+	v := validator.New(logging.MustGetLogger(), pp, nil, utils.DefaultResourceLimits(), nil, nil, nil)
 
 	require.NotPanics(t, func() {
 		_, _, err = v.VerifyTokenRequestFromRaw(context.Background(), nil, "anchor", nil)
@@ -978,7 +979,7 @@ func TestSecurityFA_MultipleMetadataCountForSameKey(t *testing.T) {
 		logging.MustGetLogger(),
 		pp,
 		nil,
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		&validator.ActionDeserializer{},
 		[]validator.ValidateTransferFunc{doubleCounter},
 		nil,
@@ -1030,7 +1031,7 @@ func TestSecurityFA_UnvalidatedMetadataKey(t *testing.T) {
 		logging.MustGetLogger(),
 		pp,
 		nil,
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		&validator.ActionDeserializer{},
 		[]validator.ValidateTransferFunc{noopTransferValidator},
 		nil,

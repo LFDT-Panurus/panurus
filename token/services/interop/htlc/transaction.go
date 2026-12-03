@@ -151,10 +151,11 @@ func (t *Transaction) Lock(ctx context.Context, wallet *token.OwnerWallet, sende
 	}
 
 	if sender == nil {
-		sender, err = wallet.GetRecipientIdentity(ctx)
+		senderID, err := wallet.GetRecipientIdentity(ctx)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed getting sender identity")
 		}
+		sender = view.Identity(senderID)
 	}
 
 	hash, hashFunc, hashEncoding, err := hashOptionsFromAttributes(options.Attributes)
@@ -170,7 +171,7 @@ func (t *Transaction) Lock(ctx context.Context, wallet *token.OwnerWallet, sende
 		wallet,
 		typ,
 		[]uint64{value},
-		[]view.Identity{scriptID},
+		[]token.Identity{token.Identity(scriptID)},
 		append(opts, token.WithTransferMetadata(LockKey(script.HashInfo.Hash), LockValue(script.HashInfo.Hash)))...,
 	)
 	if err != nil {
@@ -230,11 +231,11 @@ func (t *Transaction) Reclaim(ctx context.Context, wallet *token.OwnerWallet, to
 
 	// Register the signer for the reclaim
 	sigService := t.TokenService().SigService()
-	signer, err := sigService.GetSigner(ctx, script.Sender)
+	signer, err := sigService.GetSigner(ctx, token.Identity(script.Sender))
 	if err != nil {
 		return err
 	}
-	verifier, err := sigService.OwnerVerifier(ctx, script.Sender)
+	verifier, err := sigService.OwnerVerifier(ctx, token.Identity(script.Sender))
 	if err != nil {
 		return err
 	}
@@ -297,11 +298,11 @@ func (t *Transaction) Claim(ctx context.Context, wallet *token.OwnerWallet, tok 
 	// Register the signer for the claim
 	logger.Debugf("registering signer for claim...")
 	sigService := t.TokenService().SigService()
-	recipientSigner, err := sigService.GetSigner(ctx, script.Recipient)
+	recipientSigner, err := sigService.GetSigner(ctx, token.Identity(script.Recipient))
 	if err != nil {
 		return err
 	}
-	recipientVerifier, err := sigService.OwnerVerifier(ctx, script.Recipient)
+	recipientVerifier, err := sigService.OwnerVerifier(ctx, token.Identity(script.Recipient))
 	if err != nil {
 		return err
 	}

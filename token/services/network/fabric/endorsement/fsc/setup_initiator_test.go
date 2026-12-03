@@ -16,6 +16,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,7 +121,7 @@ func TestSetupPublicParamsView(t *testing.T) {
 			name: "Success with public params signature",
 			setup: func() *MockNewSetupPublicParamsView {
 				m := mockNewSetupPublicParamsView(t, nil, &fsc.PublicParamsSignature{
-					SignerIdentity: token.Identity("an_issuer"),
+					SignerIdentity: view.Identity("an_issuer"),
 					Signature:      []byte("a_signature"),
 				})
 
@@ -132,7 +133,7 @@ func TestSetupPublicParamsView(t *testing.T) {
 				assert.Equal(t, m.publicParamsRaw, m.transientMap[fsc.TransientPublicParamsKey])
 				var sig fsc.PublicParamsSignature
 				require.NoError(t, json.Unmarshal(m.transientMap[fsc.TransientPublicParamsSigKey], &sig))
-				assert.Equal(t, token.Identity("an_issuer"), sig.SignerIdentity)
+				assert.Equal(t, token.Identity("an_issuer"), token.Identity(sig.SignerIdentity))
 				assert.Equal(t, []byte("a_signature"), sig.Signature)
 				assert.Equal(t, m.env, res)
 			},

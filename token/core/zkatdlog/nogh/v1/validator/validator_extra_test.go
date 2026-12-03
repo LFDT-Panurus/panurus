@@ -33,7 +33,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
 
@@ -332,8 +334,8 @@ func TestTransferHTLCValidateErrors(t *testing.T) {
 
 	// Preparation
 	script := &htlc.Script{
-		Sender:    validSenderID,
-		Recipient: validRecipientID,
+		Sender:    view.Identity(validSenderID),
+		Recipient: view.Identity(validRecipientID),
 		Deadline:  time.Now().Add(100 * time.Hour),
 		HashInfo: htlc.HashInfo{
 			Hash:         []byte("hash"),
@@ -447,8 +449,8 @@ func TestTransferHTLCValidateErrors(t *testing.T) {
 	// The output owner is the recipient (not sender), so the owner check fails.
 	ctx = newCtx()
 	expiredScript := &htlc.Script{
-		Sender:    validSenderID,
-		Recipient: validRecipientID,
+		Sender:    view.Identity(validSenderID),
+		Recipient: view.Identity(validRecipientID),
 		Deadline:  time.Now().Add(-100 * time.Hour), // expired
 		HashInfo: htlc.HashInfo{
 			Hash:         []byte("hash"),
@@ -484,7 +486,7 @@ func TestDeserializeActionsErrors(t *testing.T) {
 	require.Error(t, err)
 
 	// Outputs on a curve other than pp.Curve are rejected.
-	ad = &validator.ActionDeserializer{PublicParams: &v1.PublicParams{Curve: fuzzCurve.ID()}, Limits: driver.DefaultResourceLimits()}
+	ad = &validator.ActionDeserializer{PublicParams: &v1.PublicParams{Curve: fuzzCurve.ID()}, Limits: utils.DefaultResourceLimits()}
 	foreignIssueRaw, foreignTransferRaw := foreignCurveRaws(t)
 	for _, a := range []*driver.TypedAction{
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: foreignIssueRaw},

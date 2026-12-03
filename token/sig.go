@@ -8,10 +8,9 @@ package token
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // Identity represents a generic identity
@@ -66,7 +65,7 @@ func (s *SignatureService) GetSigner(ctx context.Context, id Identity) (Signer, 
 // be one this driver can derive a verifier for.
 func (s *SignatureService) RegisterSigner(ctx context.Context, identity Identity, signer Signer, verifier Verifier) error {
 	if err := s.checkSignerIdentity(ctx, identity); err != nil {
-		return errors.WithMessage(err, "refusing to register signer")
+		return fmt.Errorf("refusing to register signer: %w", err)
 	}
 
 	return s.identityProvider.RegisterSigner(ctx, identity, signer, verifier, nil, false)
@@ -77,7 +76,7 @@ func (s *SignatureService) RegisterSigner(ctx context.Context, identity Identity
 // Verification: as for RegisterSigner — the in-memory map is keyed the same way.
 func (s *SignatureService) RegisterEphemeralSigner(ctx context.Context, identity Identity, signer Signer, verifier Verifier) error {
 	if err := s.checkSignerIdentity(ctx, identity); err != nil {
-		return errors.WithMessage(err, "refusing to register ephemeral signer")
+		return fmt.Errorf("refusing to register ephemeral signer: %w", err)
 	}
 
 	return s.identityProvider.RegisterSigner(ctx, identity, signer, verifier, nil, true)
@@ -111,11 +110,11 @@ func (s *SignatureService) RegisterEphemeralSigner(ctx context.Context, identity
 // registering, so the comparison would be a tautology there; the ttx callers
 // pass nil. See docs/security/store_integrity_verification.md.
 func (s *SignatureService) checkSignerIdentity(ctx context.Context, identity Identity) error {
-	if err := integrity.CheckIdentity(identity); err != nil {
-		return err
+	if len(identity) == 0 {
+		return driver.ErrEmptyIdentity
 	}
 	if _, err := s.deserializer.GetOwnerVerifier(ctx, identity); err != nil {
-		return errors.Wrapf(err, "failed to derive a verifier for identity [%s]", identity)
+		return fmt.Errorf("failed to derive a verifier for identity [%s]: %w", identity, err)
 	}
 
 	return nil
@@ -142,7 +141,7 @@ func (s *SignatureService) GetAuditInfo(ctx context.Context, ids ...Identity) ([
 	for _, id := range ids {
 		auditInfo, err := s.identityProvider.GetAuditInfo(ctx, id)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed to get audit info for identity [%s]", id)
+			return nil, fmt.Errorf("failed to get audit info for identity [%s]: %w", id, err)
 		}
 		result = append(result, auditInfo)
 	}

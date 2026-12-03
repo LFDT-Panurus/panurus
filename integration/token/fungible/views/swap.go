@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"math/big"
 
+	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
@@ -91,12 +92,12 @@ func (t *SwapInitiatorView) Call(context view.Context) (any, error) {
 	outputs, err := tx.Outputs(context.Context())
 	assert.NoError(err, "failed getting outputs")
 	// get outputs by the type of tokens received from Alice.
-	os := outputs.ByRecipient(other).ByType(t.FromAliceType)
+	os := outputs.ByRecipient(token2.Identity(other)).ByType(t.FromAliceType)
 	assert.Equal(0, os.Sum().Cmp(big.NewInt(0).SetUint64(t.FromAliceAmount)))
 	assert.Equal(os.Count(), os.ByType(t.FromAliceType).Count())
 
 	// get outputs by the type of tokens received from Bob.
-	os = outputs.ByRecipient(me).ByType(t.FromBobType)
+	os = outputs.ByRecipient(token2.Identity(me)).ByType(t.FromBobType)
 	assert.Equal(0, os.Sum().Cmp(big.NewInt(0).SetUint64(t.FromBobAmount)))
 	assert.Equal(os.Count(), os.ByType(t.FromBobType).Count())
 

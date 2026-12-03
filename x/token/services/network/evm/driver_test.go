@@ -396,7 +396,7 @@ func TestApplyPublicParams(t *testing.T) {
 
 	t.Run("all updates succeed and there is no tokens manager", func(t *testing.T) {
 		fakeTMSP := &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}
-		d := &Driver{tmsProvider: token2.NewManagementServiceProvider(fakeTMSP, nil, nil, nil, nil)}
+		d := &Driver{tmsProvider: token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil)}
 
 		err := d.applyPublicParams(t.Context(), []token2.TMSID{tmsA, tmsB}, []byte("pp"), 1)
 		require.NoError(t, err)
@@ -406,7 +406,7 @@ func TestApplyPublicParams(t *testing.T) {
 		fakeTMSP := &fakeTokenManagerServiceProvider{updateErr: map[string]error{
 			"a": errors.New("boom"),
 		}}
-		d := &Driver{tmsProvider: token2.NewManagementServiceProvider(fakeTMSP, nil, nil, nil, nil)}
+		d := &Driver{tmsProvider: token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil)}
 
 		err := d.applyPublicParams(t.Context(), []token2.TMSID{tmsA, tmsB}, []byte("pp"), 1)
 		require.Error(t, err)
@@ -421,7 +421,7 @@ func TestApplyPublicParams(t *testing.T) {
 			fakeTMSProviderForTokens{}, storeManager, fakeNetworkProviderForTokens{}, noopPublisher{},
 		)
 		d := &Driver{
-			tmsProvider:   token2.NewManagementServiceProvider(fakeTMSP, nil, nil, nil, nil),
+			tmsProvider:   token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil),
 			tokensManager: tokensManager,
 		}
 
@@ -536,7 +536,7 @@ func TestWatchPublicParamsReadsAtLatestNotFinality(t *testing.T) {
 
 	d := &Driver{
 		watchers:    map[string]*pp.Watcher{},
-		tmsProvider: token2.NewManagementServiceProvider(&fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
+		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
 
 	var mu sync.Mutex
@@ -592,7 +592,7 @@ func TestWatchPublicParamsEndorsingConfigWinsOnSharedContract(t *testing.T) {
 
 	d := &Driver{
 		watchers:    map[string]*pp.Watcher{},
-		tmsProvider: token2.NewManagementServiceProvider(&fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
+		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
 
 	var mu sync.Mutex
@@ -642,7 +642,7 @@ func TestWatchPublicParamsShortestEndorsingIntervalWins(t *testing.T) {
 
 	d := &Driver{
 		watchers:    map[string]*pp.Watcher{},
-		tmsProvider: token2.NewManagementServiceProvider(&fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
+		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
 
 	var mu sync.Mutex
@@ -688,7 +688,7 @@ func TestWatchPublicParamsReadsAtConfiguredTagWhenNotEndorsing(t *testing.T) {
 
 	d := &Driver{
 		watchers:    map[string]*pp.Watcher{},
-		tmsProvider: token2.NewManagementServiceProvider(&fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
+		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
 
 	var mu sync.Mutex
@@ -729,7 +729,7 @@ func TestWatchPublicParamsReadsAtConfiguredTagWhenNotEndorsing(t *testing.T) {
 func TestWatchPublicParamsSkipsABadTokenState(t *testing.T) {
 	d := &Driver{
 		watchers:    map[string]*pp.Watcher{},
-		tmsProvider: token2.NewManagementServiceProvider(&fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
+		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
 	bad := validConfig()
 	bad.applyDefaults()

@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package driver
+package asn1fast
 
 import (
 	"bytes"
@@ -22,27 +22,27 @@ import (
 func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 	testCases := []struct {
 		name    string
-		actions []*TypedAction
+		actions []*Action
 	}{
 		{
 			name:    "Empty",
-			actions: []*TypedAction{},
+			actions: []*Action{},
 		},
 		{
 			name: "Single issue",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 			},
 		},
 		{
 			name: "Single transfer",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
 			},
 		},
 		{
 			name: "Multiple issues then transfers",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue2")},
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
@@ -51,7 +51,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 		},
 		{
 			name: "Mixed order: issue, transfer, issue, transfer",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue2")},
@@ -60,7 +60,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 		},
 		{
 			name: "Large data",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 1000)},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 2000)},
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 1500)},
@@ -68,7 +68,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 		},
 		{
 			name: "Many small items",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("a")},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("b")},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("c")},
@@ -78,7 +78,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 		},
 		{
 			name: "Empty byte slices",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte{}},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
@@ -87,7 +87,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 		},
 		{
 			name: "Binary data",
-			actions: []*TypedAction{
+			actions: []*Action{
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte{0x00, 0x01, 0x02, 0xFF}},
 				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte{0xDE, 0xAD, 0xBE, 0xEF}},
 				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte{0x12, 0x34, 0x56, 0x78}},
@@ -98,7 +98,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Fast marshaller output
-			fastResult, err := fastMarshalTokenRequestForSigning(tc.actions)
+			fastResult, err := MarshalTokenRequestForSigning(tc.actions)
 			require.NoError(t, err)
 
 			// Standard ASN.1 marshaller output
@@ -110,7 +110,7 @@ func TestFastMarshalTokenRequestForSigning_Compatibility(t *testing.T) {
 				Actions []typedAction
 			}
 
-			// Convert TypedAction to ASN.1 structure
+			// Convert Action to ASN.1 structure
 			asn1Actions := make([]typedAction, len(tc.actions))
 			for i, action := range tc.actions {
 				// Map protobuf enum to ASN.1 integer
@@ -188,7 +188,7 @@ func TestFastMarshalSignatureMessageV1_Compatibility(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Fast marshaller output
-			fastResult, err := fastMarshalSignatureMessageV1(tc.request, tc.anchor)
+			fastResult, err := MarshalSignatureMessageV1(tc.request, tc.anchor)
 			require.NoError(t, err)
 
 			// Standard ASN.1 marshaller output
@@ -211,7 +211,7 @@ func TestFastMarshalSignatureMessageV1_Compatibility(t *testing.T) {
 // TestFastMarshalTokenRequestForSigning_EdgeCases tests edge cases and boundary conditions
 func TestFastMarshalTokenRequestForSigning_EdgeCases(t *testing.T) {
 	t.Run("Nil slices", func(t *testing.T) {
-		fast, err := fastMarshalTokenRequestForSigning(nil)
+		fast, err := MarshalTokenRequestForSigning(nil)
 		require.NoError(t, err)
 
 		type typedAction struct {
@@ -229,10 +229,10 @@ func TestFastMarshalTokenRequestForSigning_EdgeCases(t *testing.T) {
 
 	t.Run("127-byte data (short form boundary)", func(t *testing.T) {
 		data := make([]byte, 127)
-		actions := []*TypedAction{
+		actions := []*Action{
 			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: data},
 		}
-		fast, err := fastMarshalTokenRequestForSigning(actions)
+		fast, err := MarshalTokenRequestForSigning(actions)
 		require.NoError(t, err)
 
 		type typedAction struct {
@@ -252,10 +252,10 @@ func TestFastMarshalTokenRequestForSigning_EdgeCases(t *testing.T) {
 
 	t.Run("128-byte data (long form boundary)", func(t *testing.T) {
 		data := make([]byte, 128)
-		actions := []*TypedAction{
+		actions := []*Action{
 			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: data},
 		}
-		fast, err := fastMarshalTokenRequestForSigning(actions)
+		fast, err := MarshalTokenRequestForSigning(actions)
 		require.NoError(t, err)
 
 		type typedAction struct {
@@ -325,77 +325,16 @@ func TestAppendLength(t *testing.T) {
 	}
 }
 
-// TestMarshalToMessageToSignV1_UsesFastMarshaller verifies that V1 uses the fast marshaller
-func TestMarshalToMessageToSignV1_UsesFastMarshaller(t *testing.T) {
-	tr := &TokenRequest{
-		Actions: []*TypedAction{
-			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
-			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue2")},
-			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
-		},
-	}
-	anchor := []byte("test-anchor")
-
-	// Get V1 output (should use fast marshaller)
-	v1Result, err := tr.marshalToMessageToSignV1(anchor)
-	require.NoError(t, err)
-
-	// Manually construct expected output using standard ASN.1
-	type typedAction struct {
-		Type int
-		Data []byte
-	}
-	type tokenRequestForSigning struct {
-		Actions []typedAction
-	}
-
-	// Convert TypedAction to ASN.1 structure
-	asn1Actions := make([]typedAction, len(tr.Actions))
-	for i, action := range tr.Actions {
-		var actionType int
-		switch action.Type {
-		case request.ActionType_ACTION_TYPE_ISSUE:
-			actionType = 0
-		case request.ActionType_ACTION_TYPE_TRANSFER:
-			actionType = 1
-		default:
-			actionType = 0
-		}
-		asn1Actions[i] = typedAction{
-			Type: actionType,
-			Data: action.Raw,
-		}
-	}
-
-	requestBytes, err := asn1.Marshal(tokenRequestForSigning{
-		Actions: asn1Actions,
-	})
-	require.NoError(t, err)
-
-	type signatureMessage struct {
-		Request []byte
-		Anchor  []byte
-	}
-	expectedResult, err := asn1.Marshal(signatureMessage{
-		Request: requestBytes,
-		Anchor:  anchor,
-	})
-	require.NoError(t, err)
-
-	// V1 should produce identical output
-	assert.Equal(t, expectedResult, v1Result, "V1 should produce ASN.1-compatible output")
-}
-
 // TestFastMarshalRoundTrip verifies that fast-marshalled data can be unmarshalled correctly
 func TestFastMarshalRoundTrip(t *testing.T) {
-	actions := []*TypedAction{
+	actions := []*Action{
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue2")},
 		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
 	}
 
 	// Fast marshal
-	marshalled, err := fastMarshalTokenRequestForSigning(actions)
+	marshalled, err := MarshalTokenRequestForSigning(actions)
 	require.NoError(t, err)
 
 	// Unmarshal using standard ASN.1
@@ -431,7 +370,7 @@ func TestFastMarshalSignatureMessageRoundTrip(t *testing.T) {
 	anchor := []byte("anchor-data")
 
 	// Fast marshal
-	marshalled, err := fastMarshalSignatureMessageV1(request, anchor)
+	marshalled, err := MarshalSignatureMessageV1(request, anchor)
 	require.NoError(t, err)
 
 	// Unmarshal using standard ASN.1
@@ -450,20 +389,20 @@ func TestFastMarshalSignatureMessageRoundTrip(t *testing.T) {
 
 // TestFastMarshalDeterministic verifies that fast marshaller is deterministic
 func TestFastMarshalDeterministic(t *testing.T) {
-	actions := []*TypedAction{
+	actions := []*Action{
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue2")},
 		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
 	}
 
 	// Marshal multiple times
-	result1, err := fastMarshalTokenRequestForSigning(actions)
+	result1, err := MarshalTokenRequestForSigning(actions)
 	require.NoError(t, err)
 
-	result2, err := fastMarshalTokenRequestForSigning(actions)
+	result2, err := MarshalTokenRequestForSigning(actions)
 	require.NoError(t, err)
 
-	result3, err := fastMarshalTokenRequestForSigning(actions)
+	result3, err := MarshalTokenRequestForSigning(actions)
 	require.NoError(t, err)
 
 	// All results must be identical

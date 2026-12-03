@@ -14,7 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -163,10 +165,10 @@ func TestExtractRequiredSignersDedup(t *testing.T) {
 // Identities come off the wire, so expansion must not recurse until the stack runs out.
 func TestExtractRequiredSignersBoundsNesting(t *testing.T) {
 	id := token.Identity("alice")
-	for range driver.DefaultResourceLimits().MaxIdentityDepth + 1 {
+	for range utils.DefaultResourceLimits().MaxIdentityDepth + 1 {
 		id = mustWrapMultisig(t, id)
 	}
 
 	_, err := extractRequiredSigners(t.Context(), everyoneIsMe{}, requestWithActions(transferAction(id)))
-	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver2.ErrIdentityNestingTooDeep)
 }

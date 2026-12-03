@@ -7,12 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
-	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -178,7 +179,15 @@ func TestIdentityConfigurationCompositeKey_Injective(t *testing.T) {
 // hash of the composite key, so the two cannot drift apart.
 func TestIdentityConfigurationUniqueID_HashesCompositeKey(t *testing.T) {
 	c := IdentityConfiguration{ID: "a@b", Type: `c\d`, URL: "/msp/e"}
-	assert.Equal(t, utils.Hashable(c.CompositeKey()).String(), c.UniqueID())
+	sum := sha256.Sum256([]byte(c.CompositeKey()))
+	assert.Equal(t, base64.StdEncoding.EncodeToString(sum[:]), c.UniqueID())
+}
+
+// TestIdentityConfigurationUniqueID_Golden pins the persisted conf_id format. The value was
+// produced by utils.Hashable(CompositeKey()).String(), the implementation UniqueID replaced.
+func TestIdentityConfigurationUniqueID_Golden(t *testing.T) {
+	c := IdentityConfiguration{ID: "alice", Type: "x509", URL: "/msp/alice"}
+	assert.Equal(t, "i8rAfBN01H5kWZz1JlVkKzOWeBxezW8VPGMjsW6uVXA=", c.UniqueID())
 }
 
 // FuzzIdentityConfigurationUniqueIDInjective asserts the property the fix exists to provide:
@@ -231,4 +240,40 @@ func FuzzConfigKeyFieldRoundTrip(f *testing.F) {
 		require.Equal(t, field, unescapeConfigKeyField(escapeConfigKeyField(field)),
 			"escaping must round-trip every byte of %q", field)
 	})
+}
+
+// TestAsIdentity covers the WalletLookupID forms AsIdentity must accept, since
+// WalletLookupID is an `any` and the compiler checks nothing at the call site.
+func TestAsIdentity(t *testing.T) {
+	t.Parallel()
+
+	type hostIdentity []byte // stands in for a host framework's own identity type
+
+	for _, tc := range []struct {
+		name   string
+		in     WalletLookupID
+		want   Identity
+		wantOK bool
+	}{
+		{name: "driver identity", in: Identity("alice"), want: Identity("alice"), wantOK: true},
+		{name: "plain bytes", in: []byte("alice"), want: Identity("alice"), wantOK: true},
+		{name: "another named byte slice", in: hostIdentity("alice"), want: Identity("alice"), wantOK: true},
+		{name: "empty bytes", in: []byte{}, want: Identity{}, wantOK: true},
+		{name: "nil bytes", in: []byte(nil), want: nil, wantOK: true},
+		{name: "wallet label", in: "alice", wantOK: false},
+		{name: "number", in: 42, wantOK: false},
+		{name: "pointer", in: &struct{}{}, wantOK: false},
+		{name: "nil", in: nil, wantOK: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := AsIdentity(tc.in)
+			assert.Equal(t, tc.wantOK, ok)
+			if tc.wantOK {
+				assert.Equal(t, tc.want, got)
+			} else {
+				assert.Nil(t, got)
+			}
+		})
+	}
 }

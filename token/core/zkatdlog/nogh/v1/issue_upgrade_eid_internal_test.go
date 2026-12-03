@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	token2 "github.com/LFDT-Panurus/panurus/token"
 	fabtokenv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1"
 	fabactions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/upgrade"
@@ -73,7 +74,7 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			{Owner: []byte("alice"), Type: "USD", Quantity: "10"},
 			{Owner: []byte("bob"), Type: "USD", Quantity: "20"},
 		})
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, token2.ErrMultipleSenderEIDs)
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 	})
@@ -102,7 +103,7 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			{Owner: typedX509Owner(t, "alice@org1"), Type: "USD", Quantity: "10"},
 			{Owner: makeTestX509PEM(t, "bob"), Type: "USD", Quantity: "20"},
 		})
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, token2.ErrMultipleSenderEIDs)
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 
@@ -131,7 +132,7 @@ func TestCheckSingleUpgradeInputEID(t *testing.T) {
 			{Owner: typedX509Owner(t, "alice"), Type: "USD", Quantity: "10"},
 			{Owner: typedX509Owner(t, "bob"), Type: "USD", Quantity: "20"},
 		})
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, token2.ErrMultipleSenderEIDs)
 	})
 
 	t.Run("skips pre-upgrade tokens without local audit info or with unresolvable identity", func(t *testing.T) {
@@ -304,7 +305,7 @@ func TestResolveUpgradeIssueParams_SingleSenderEID(t *testing.T) {
 			TokensUpgradeService: upgradeSvc,
 		}
 		_, _, _, err := s.resolveUpgradeIssueParams(ctx, opts, pp)
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, token2.ErrMultipleSenderEIDs)
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 	})
@@ -320,7 +321,7 @@ func TestResolveUpgradeIssueParams_SingleSenderEID(t *testing.T) {
 			TokensUpgradeService: upgradeSvc,
 		}
 		_, _, _, err := s.resolveUpgradeIssueParams(ctx, opts, pp)
-		require.ErrorIs(t, err, driver.ErrMultipleSenderEIDs)
+		require.ErrorIs(t, err, token2.ErrMultipleSenderEIDs)
 		assert.NotContains(t, err.Error(), "alice")
 		assert.NotContains(t, err.Error(), "bob")
 	})

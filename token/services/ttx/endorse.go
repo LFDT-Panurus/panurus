@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -205,7 +205,7 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 
 	// sign the token request with the expected identity
 	sigService := s.tx.TokenService().SigService()
-	signer, err := sigService.GetSigner(context.Context(), signerIdentity)
+	signer, err := sigService.GetSigner(context.Context(), token.Identity(signerIdentity))
 	if err != nil {
 		return false, errors.Wrapf(err, "cannot find signer for [%s]", signerIdentity)
 	}
@@ -378,16 +378,16 @@ func withIdentityNestingLimits(sp token.ServiceProvider, ctx context.Context) (c
 	provider, err := dep.GetResourceLimitsProvider(sp)
 	if err != nil {
 		logger.DebugfContext(ctx, "no resource limits provider, using the default identity nesting limits: %s", err)
-		d := driver.DefaultResourceLimits()
+		d := utils.DefaultResourceLimits()
 
-		return driver.WithIdentityNestingLimits(ctx, d.MaxIdentityDepth, d.MaxIdentityComponents), nil
+		return driver2.WithIdentityNestingLimits(ctx, d.MaxIdentityDepth, d.MaxIdentityComponents), nil
 	}
 	limits, err := provider.ResourceLimits()
 	if err != nil {
 		return nil, errors.Wrap(err, "failed resolving resource limits")
 	}
 
-	return driver.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents), nil
+	return driver2.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents), nil
 }
 
 // extractRequiredSigners extracts from the given token request a list of identities that can generate a signature over it.
@@ -448,10 +448,10 @@ func appendSignerGroup(ctx context.Context, res *[]token.Identity, signers []tok
 // enterCompositeSigner checks a composite signer against the depth and component-count bounds
 // in ctx, and returns the context for its components.
 func enterCompositeSigner(ctx context.Context, signer token.Identity, components int) (context.Context, error) {
-	if maxComponents := driver.MaxIdentityComponentsFrom(ctx); components > maxComponents {
-		return nil, errors.Wrapf(driver.ErrTooManyIdentityComponents, "composite signer [%s] has %d components, the maximum is %d", signer, components, maxComponents)
+	if maxComponents := driver2.MaxIdentityComponentsFrom(ctx); components > maxComponents {
+		return nil, errors.Wrapf(driver2.ErrTooManyIdentityComponents, "composite signer [%s] has %d components, the maximum is %d", signer, components, maxComponents)
 	}
-	inner, err := driver.EnterCompositeIdentity(ctx)
+	inner, err := driver2.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return nil, errors.Wrapf(err, "cannot expand composite signer [%s]", signer)
 	}

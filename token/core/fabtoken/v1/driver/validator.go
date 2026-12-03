@@ -12,6 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -28,7 +29,7 @@ func NewValidatorDriver() core.NamedFactory[driver.ValidatorDriver] {
 	}
 }
 
-func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits driver.ResourceLimits) (driver.Validator, error) {
+func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
 	if err := pp.Validate(); err != nil {
 		return nil, errors.Wrapf(err, "failed validating public parameters")
 	}

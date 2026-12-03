@@ -13,17 +13,18 @@ import (
 	dmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/require"
 )
 
-func newTestValidator(limits driver.ResourceLimits) *Validator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer] {
+func newTestValidator(limits utils.ResourceLimits) *Validator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer] {
 	return NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
 		&logging.MockLogger{}, nil, nil, limits, &dmock.ActionDeserializer[driver.TransferAction, driver.IssueAction]{}, nil, nil, nil,
 	)
 }
 
 func TestCheckRawRequestSize(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	v := newTestValidator(limits)
 	t.Run("at limit-1", func(t *testing.T) {
 		require.NoError(t, v.CheckRawRequestSize(make([]byte, limits.MaxRequestBytes-1)))
@@ -37,7 +38,7 @@ func TestCheckRawRequestSize(t *testing.T) {
 }
 
 func TestCheckRawRequestSize_CustomLimit(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	limits.MaxRequestBytes = 16
 	v := newTestValidator(limits)
 	require.NoError(t, v.CheckRawRequestSize(make([]byte, 16)))
@@ -63,12 +64,12 @@ func signaturesOfLen(n int) []*driver.RequestSignature {
 }
 
 func TestCheckRequestLimits_NilRequest(t *testing.T) {
-	v := newTestValidator(driver.DefaultResourceLimits())
+	v := newTestValidator(utils.DefaultResourceLimits())
 	require.ErrorIs(t, v.CheckRequestLimits(nil), ErrNilTokenRequest)
 }
 
 func TestCheckRequestLimits_ActionCount(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	v := newTestValidator(limits)
 	t.Run("at limit-1", func(t *testing.T) {
 		require.NoError(t, v.CheckRequestLimits(&driver.TokenRequest{Actions: actionsOfLen(limits.MaxActions - 1)}))
@@ -82,7 +83,7 @@ func TestCheckRequestLimits_ActionCount(t *testing.T) {
 }
 
 func TestCheckRequestLimits_ActionCount_CustomLimit(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	limits.MaxActions = 2
 	v := newTestValidator(limits)
 	require.NoError(t, v.CheckRequestLimits(&driver.TokenRequest{Actions: actionsOfLen(2)}))
@@ -90,7 +91,7 @@ func TestCheckRequestLimits_ActionCount_CustomLimit(t *testing.T) {
 }
 
 func TestCheckRequestLimits_SignatureCount(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	v := newTestValidator(limits)
 	t.Run("at limit-1", func(t *testing.T) {
 		require.NoError(t, v.CheckRequestLimits(&driver.TokenRequest{Signatures: signaturesOfLen(limits.MaxSignatures - 1)}))
@@ -104,7 +105,7 @@ func TestCheckRequestLimits_SignatureCount(t *testing.T) {
 }
 
 func TestCheckRequestLimits_ActionBytes(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	v := newTestValidator(limits)
 	mk := func(n int) *driver.TokenRequest {
 		return &driver.TokenRequest{Actions: []*driver.TypedAction{
@@ -123,7 +124,7 @@ func TestCheckRequestLimits_ActionBytes(t *testing.T) {
 }
 
 func TestCheckRequestLimits_SignatureBytes(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	v := newTestValidator(limits)
 	mkAction := func() *driver.TokenRequest {
 		return &driver.TokenRequest{}
@@ -151,14 +152,14 @@ func TestCheckRequestLimits_SignatureBytes(t *testing.T) {
 }
 
 func TestCheckRequestLimits_ManyTinyActions(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	v := newTestValidator(limits)
 	// Many small actions, each individually within limits, but exceeding the count limit overall.
 	require.ErrorIs(t, v.CheckRequestLimits(&driver.TokenRequest{Actions: actionsOfLen(limits.MaxActions + 1)}), ErrTooManyActions)
 }
 
 func TestCheckRequestLimits_NilEntriesSkipped(t *testing.T) {
-	v := newTestValidator(driver.DefaultResourceLimits())
+	v := newTestValidator(utils.DefaultResourceLimits())
 	require.NoError(t, v.CheckRequestLimits(&driver.TokenRequest{
 		Actions:    []*driver.TypedAction{nil},
 		Signatures: []*driver.RequestSignature{nil},

@@ -53,7 +53,7 @@ type ExternalWalletSigner interface {
 }
 
 // verifierGetterFunc is a function type for retrieving a verifier for a given identity.
-type verifierGetterFunc func(ctx context.Context, identity view.Identity) (token.Verifier, error)
+type verifierGetterFunc func(ctx context.Context, identity token.Identity) (token.Verifier, error)
 
 // SignatureRequest represents a request for a party to sign a transaction.
 type SignatureRequest struct {
@@ -177,7 +177,7 @@ func (c *CollectEndorsementsView) requestSignaturesOnIssues(context view.Context
 	// Use IssueSigners() - the action context is preserved in metadata and used by AppendSignatures()
 	return c.requestTopLevelSignatures(
 		context,
-		c.tx.TokenRequest.IssueSigners(),
+		ToViewIdentities(c.tx.TokenRequest.IssueSigners()),
 		c.tx.TokenService().SigService().IssuerVerifier,
 		externalWallets,
 	)
@@ -191,7 +191,7 @@ func (c *CollectEndorsementsView) requestSignaturesOnTransfers(context view.Cont
 	// Use TransferSigners() - the action context is preserved in metadata and used by AppendSignatures()
 	return c.requestTopLevelSignatures(
 		context,
-		c.tx.TokenRequest.TransferSigners(),
+		ToViewIdentities(c.tx.TokenRequest.TransferSigners()),
 		c.tx.TokenService().SigService().OwnerVerifier,
 		externalWallets,
 	)
@@ -234,13 +234,13 @@ func (c *CollectEndorsementsView) tryMultiSigSignature(
 		return nil, false, nil
 	}
 
-	inner, err := enterCompositeSigner(nesting, signerIdentity, len(multiSigners))
+	inner, err := enterCompositeSigner(nesting, token.Identity(signerIdentity), len(multiSigners))
 	if err != nil {
 		return nil, true, err
 	}
 	logger.DebugfContext(context.Context(), "found multi-sig identity [%s], request multi-sig signature to [%d] parties", signerIdentity, len(multiSigners))
 	// collect the signatures from multiSigners
-	multiSignersSigmas, err := c.requestSignatures(inner, multiSigners, verifierGetter, context, externalWallets)
+	multiSignersSigmas, err := c.requestSignatures(inner, ToViewIdentities(multiSigners), verifierGetter, context, externalWallets)
 	if err != nil {
 		return nil, true, errors.WithMessagef(err, "failed requesting signatures")
 	}
@@ -271,7 +271,7 @@ func (c *CollectEndorsementsView) tryPolicySignature(
 		return nil, false, nil
 	}
 
-	inner, err := enterCompositeSigner(nesting, signerIdentity, len(pi.Identities))
+	inner, err := enterCompositeSigner(nesting, token.Identity(signerIdentity), len(pi.Identities))
 	if err != nil {
 		return nil, true, err
 	}
@@ -285,7 +285,7 @@ func (c *CollectEndorsementsView) tryPolicySignature(
 	// which satisfies OR branches without unnecessary network calls.
 	collectIDs := c.policyCollectIDs(componentIDs)
 	logger.DebugfContext(context.Context(), "found policy identity [%s], collecting signatures from [%d/%d] components", signerIdentity, len(collectIDs), len(componentIDs))
-	componentSigmas, err := c.requestSignatures(inner, collectIDs, verifierGetter, context, externalWallets)
+	componentSigmas, err := c.requestSignatures(inner, ToViewIdentities(collectIDs), verifierGetter, context, externalWallets)
 	if err != nil {
 		return nil, true, errors.WithMessagef(err, "failed requesting policy signatures")
 	}
@@ -328,7 +328,7 @@ func (c *CollectEndorsementsView) tryExternalWalletSignature(context view.Contex
 // tryLocalSignature handles the case where a signer is locally bound to signerIdentity. handled
 // is false when no local signer is found.
 func (c *CollectEndorsementsView) tryLocalSignature(context view.Context, signerIdentity view.Identity, requestRaw []byte) (sigma []byte, handled bool, err error) {
-	signer, err := c.tx.TokenService().SigService().GetSigner(context.Context(), signerIdentity)
+	signer, err := c.tx.TokenService().SigService().GetSigner(context.Context(), token.Identity(signerIdentity))
 	if err != nil {
 		logger.DebugfContext(context.Context(), "failed to find a signer for party [%s]: [%s]", signerIdentity, err)
 
@@ -594,7 +594,7 @@ func (c *CollectEndorsementsView) signRemote(
 		return nil, errors.Wrap(err, "failed reading message")
 	}
 	sigma := signaturePayload.Signature
-	verifier, err := verifierGetter(context.Context(), party)
+	verifier, err := verifierGetter(context.Context(), token.Identity(party))
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting verifier for [%s]", party)
 	}
@@ -868,7 +868,7 @@ func unwrapDistributionIDs(distributionList []view.Identity) ([]view.Identity, e
 			return nil, errors.Wrapf(err, "failed unwrapping multi-sig identity [%s]", id)
 		}
 		if ok {
-			allIds = append(allIds, multiSigners...)
+			allIds = append(allIds, ToViewIdentities(multiSigners)...)
 
 			continue
 		}
@@ -879,7 +879,7 @@ func unwrapDistributionIDs(distributionList []view.Identity) ([]view.Identity, e
 		}
 		if ok {
 			for _, b := range pi.Identities {
-				allIds = append(allIds, token.Identity(b))
+				allIds = append(allIds, view.Identity(b))
 			}
 
 			continue
@@ -957,7 +957,7 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 
 			return distributionListCompressed, nil
 		}
-		eID, err := c.partyEnrollmentID(context.Context(), party, auditInfos)
+		eID, err := c.partyEnrollmentID(context.Context(), token.Identity(party), auditInfos)
 		if err != nil || len(eID) == 0 {
 			// The node is already in the list, as before #2713.
 			logger.DebugfContext(context.Context(), "skip adding [%s] to distribution list, already added, no enrollment ID: %v", party, err)
@@ -974,7 +974,7 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 
 	var eIDs []string
 	if !isMe {
-		eID, err := c.partyEnrollmentID(context.Context(), party, auditInfos)
+		eID, err := c.partyEnrollmentID(context.Context(), token.Identity(party), auditInfos)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed getting enrollment ID for [%s]", party.UniqueID())
 		}
@@ -1000,7 +1000,7 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 // If that gives no enrollment ID, it tries each audit info in auditInfos for party, in order.
 // It uses an audit info only if it matches party, because the request comes from other nodes.
 // It never returns an empty enrollment ID without an error.
-func (c *CollectEndorsementsView) partyEnrollmentID(ctx context.Context, party view.Identity, auditInfos map[string][][]byte) (string, error) {
+func (c *CollectEndorsementsView) partyEnrollmentID(ctx context.Context, party token.Identity, auditInfos map[string][][]byte) (string, error) {
 	tms := c.tx.TokenService()
 	eID, err := tms.WalletManager().GetEnrollmentID(ctx, party)
 	if err == nil && len(eID) != 0 {
@@ -1108,12 +1108,12 @@ func indexAuditInfo(ctx context.Context, index map[string][][]byte, party *drive
 
 // unwrapCompositeAuditInfo returns the members of a multisig or policy identity and the function that
 // unwraps its audit info. It returns nil members for any other identity.
-func unwrapCompositeAuditInfo(id view.Identity) ([]view.Identity, func([]byte) (bool, [][]byte, error)) {
+func unwrapCompositeAuditInfo(id token.Identity) ([]token.Identity, func([]byte) (bool, [][]byte, error)) {
 	if members, ok, err := multisig.Unwrap(id); err == nil && ok {
 		return members, multisig.UnwrapAuditInfo
 	}
 	if pi, ok, err := boolpolicy.Unwrap(id); err == nil && ok {
-		members := make([]view.Identity, len(pi.Identities))
+		members := make([]token.Identity, len(pi.Identities))
 		for i, b := range pi.Identities {
 			members[i] = token.Identity(b)
 		}
@@ -1125,7 +1125,7 @@ func unwrapCompositeAuditInfo(id view.Identity) ([]view.Identity, func([]byte) (
 }
 
 // appendAuditInfo appends auditInfo to the audit infos of id in index, unless it is already there.
-func appendAuditInfo(index map[string][][]byte, id view.Identity, auditInfo []byte) {
+func appendAuditInfo(index map[string][][]byte, id token.Identity, auditInfo []byte) {
 	key := id.UniqueID()
 	for _, existing := range index[key] {
 		if slices.Equal(existing, auditInfo) {
@@ -1176,7 +1176,7 @@ func (c *CollectEndorsementsView) prepareDistributionList(context view.Context, 
 			remainingIds = append(remainingIds, id)
 		}
 	}
-	remainingMine, err := c.tx.TokenService().SigService().AreMe(context.Context(), remainingIds...)
+	remainingMine, err := c.tx.TokenService().SigService().AreMe(context.Context(), ToTokenIdentities(remainingIds)...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed checking which of the remaining [%d] identities are me", len(remainingIds))
 	}
@@ -1288,8 +1288,8 @@ func mergeSigmas(maps ...map[string][]byte) map[string][]byte {
 func IssueDistributionList(r *token.Request) []view.Identity {
 	distributionList := make([]view.Identity, 0)
 	for _, issue := range r.Issues() {
-		distributionList = append(distributionList, issue.Issuer)
-		distributionList = append(distributionList, issue.Receivers...)
+		distributionList = append(distributionList, view.Identity(issue.Issuer))
+		distributionList = append(distributionList, ToViewIdentities(issue.Receivers)...)
 	}
 
 	return distributionList
@@ -1300,8 +1300,8 @@ func IssueDistributionList(r *token.Request) []view.Identity {
 func TransferDistributionList(r *token.Request) []view.Identity {
 	distributionList := make([]view.Identity, 0)
 	for _, transfer := range r.Transfers() {
-		distributionList = append(distributionList, transfer.Senders...)
-		distributionList = append(distributionList, transfer.Receivers...)
+		distributionList = append(distributionList, ToViewIdentities(transfer.Senders)...)
+		distributionList = append(distributionList, ToViewIdentities(transfer.Receivers)...)
 	}
 
 	return distributionList

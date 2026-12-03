@@ -13,6 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
 )
@@ -67,11 +68,11 @@ func transferRequest(raw []byte) *driver.TokenRequest {
 
 // TestActionDeserializer_AppliesConfiguredLimits is a regression test for issue
 // #2028: the audit path must enforce the operator-configured resource limits,
-// not silently fall back to driver.DefaultResourceLimits(). It exercises a limit
+// not silently fall back to token.DefaultResourceLimits(). It exercises a limit
 // tighter than the defaults so that a missing SetLimits call (the original bug)
 // would let the oversized action through and fail the test.
 func TestActionDeserializer_AppliesConfiguredLimits(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxOutputs = 2
 	custom.MaxInputs = 2
 	d := &ActionDeserializer{Limits: custom}

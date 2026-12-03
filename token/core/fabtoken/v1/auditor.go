@@ -15,6 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
 	"go.opentelemetry.io/otel/trace"
@@ -30,7 +31,7 @@ type AuditorService struct {
 
 	// Limits are the configured resource limits threaded into the auditor so the
 	// audit path enforces the same policy as the validator (issue #2028).
-	Limits driver.ResourceLimits
+	Limits utils.ResourceLimits
 
 	// AuditTokensNumRetries and AuditTokensRetryDelay control how AuditorCheck's
 	// token lookup tolerates the pending-transaction read-timing race (issue #2105).
@@ -55,7 +56,7 @@ func NewAuditorService(
 	queryEngine driver.QueryEngine,
 	tracerProvider trace.TracerProvider,
 	retryConfig common.AuditRetryConfig,
-	limits driver.ResourceLimits,
+	limits utils.ResourceLimits,
 ) *AuditorService {
 	return &AuditorService{
 		Logger:                  logger,

@@ -29,6 +29,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	_ "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/memory"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
+	viewid "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -168,7 +169,7 @@ func testIdentityWithEidRhNymPolicy(t *testing.T, configPath string, curveID mat
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(info, "Idemix: [alice]"))
 	// check SKI
-	idSKI, err := crypto.SKIFromIdentity(id)
+	idSKI, err := crypto.SKIFromIdentity(viewid.Identity(id))
 	require.NoError(t, err)
 	require.Equal(t, identityDescriptor.Signer.(*crypto.SigningIdentity).NymPublicKey.SKI(), idSKI)
 
@@ -184,7 +185,7 @@ func testIdentityWithEidRhNymPolicy(t *testing.T, configPath string, curveID mat
 	assert.True(t, strings.HasPrefix(info2, "Idemix: [alice]"))
 	assert.Equal(t, audit, audit2)
 	// check SKI
-	idSKI, err = crypto.SKIFromIdentity(id2)
+	idSKI, err = crypto.SKIFromIdentity(viewid.Identity(id2))
 	require.NoError(t, err)
 	require.Equal(t, identityDescriptor2.Signer.(*crypto.SigningIdentity).NymPublicKey.SKI(), idSKI)
 
@@ -267,7 +268,7 @@ func testIdentityStandard(t *testing.T, configPath string, curveID math.CurveID)
 	assert.NotNil(t, id)
 	assert.Nil(t, audit)
 	// check SKI
-	idSKI, err := crypto.SKIFromIdentity(id)
+	idSKI, err := crypto.SKIFromIdentity(viewid.Identity(id))
 	require.NoError(t, err)
 	require.Equal(t, identityDescriptor.Signer.(*crypto.SigningIdentity).NymPublicKey.SKI(), idSKI)
 
@@ -365,7 +366,7 @@ func testAuditWithEidRhNymPolicy(t *testing.T, configPath string, curveID math.C
 	assert.NotNil(t, id)
 	assert.NotNil(t, audit)
 	// check SKI
-	idSKI, err := crypto.SKIFromIdentity(id)
+	idSKI, err := crypto.SKIFromIdentity(viewid.Identity(id))
 	require.NoError(t, err)
 	require.Equal(t, identityDescriptor.Signer.(*crypto.SigningIdentity).NymPublicKey.SKI(), idSKI)
 
@@ -376,7 +377,7 @@ func testAuditWithEidRhNymPolicy(t *testing.T, configPath string, curveID math.C
 	assert.NotNil(t, id2)
 	assert.NotNil(t, audit2)
 	// check SKI
-	idSKI, err = crypto.SKIFromIdentity(id2)
+	idSKI, err = crypto.SKIFromIdentity(viewid.Identity(id2))
 	require.NoError(t, err)
 	require.Equal(t, identityDescriptor2.Signer.(*crypto.SigningIdentity).NymPublicKey.SKI(), idSKI)
 

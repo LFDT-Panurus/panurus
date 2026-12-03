@@ -15,8 +15,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
-	"github.com/LFDT-Panurus/panurus/token/driver"
 	protosv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
@@ -40,7 +40,7 @@ func baseValidAction() *Action {
 }
 
 func TestAction_Validate_TooManyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *Action {
 		a := baseValidAction()
 		a.Inputs = make([]*ActionInput, n)
@@ -56,7 +56,7 @@ func TestAction_Validate_TooManyInputs(t *testing.T) {
 }
 
 func TestAction_Validate_TooManyInputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxInputs = 2
 	mk := func(n int) *Action {
 		a := baseValidAction()
@@ -73,7 +73,7 @@ func TestAction_Validate_TooManyInputs_CustomLimit(t *testing.T) {
 }
 
 func TestAction_Validate_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	curve := math.Curves[math.BN254]
 	mk := func(n int) *Action {
 		a := baseValidAction()
@@ -90,7 +90,7 @@ func TestAction_Validate_TooManyOutputs(t *testing.T) {
 }
 
 func TestAction_Validate_ProofTooLarge(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	mk := func(n int) *Action {
 		a := baseValidAction()
 		a.Proof = make([]byte, n)
@@ -103,7 +103,7 @@ func TestAction_Validate_ProofTooLarge(t *testing.T) {
 }
 
 func TestAction_Validate_ProofTooLarge_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxProofBytes = 16
 	mk := func(n int) *Action {
 		a := baseValidAction()
@@ -117,7 +117,7 @@ func TestAction_Validate_ProofTooLarge_CustomLimit(t *testing.T) {
 }
 
 func TestAction_Validate_MetadataLimits(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	t.Run("entries", func(t *testing.T) {
 		mk := func(n int) *Action {
 			a := baseValidAction()
@@ -178,34 +178,34 @@ func marshalIssueAction(t *testing.T, inputs, outputs, proofLen int) []byte {
 }
 
 func TestAction_Deserialize_TooManyInputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &Action{}
 	require.NoError(t, a.Deserialize(marshalIssueAction(t, limits.MaxInputs, 1, 1), math.BN254))
 	require.ErrorIs(t, a.Deserialize(marshalIssueAction(t, limits.MaxInputs+1, 1, 1), math.BN254), ErrTooManyInputs)
 }
 
 func TestAction_Deserialize_TooManyOutputs(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &Action{}
 	require.NoError(t, a.Deserialize(marshalIssueAction(t, 1, limits.MaxOutputs, 1), math.BN254))
 	require.ErrorIs(t, a.Deserialize(marshalIssueAction(t, 1, limits.MaxOutputs+1, 1), math.BN254), ErrTooManyOutputs)
 }
 
 func TestAction_Deserialize_ProofTooLarge(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &Action{}
 	require.ErrorIs(t, a.Deserialize(marshalIssueAction(t, 1, 1, limits.MaxProofBytes+1), math.BN254), ErrProofTooLarge)
 }
 
 func TestAction_Deserialize_ManyTinyInputs(t *testing.T) {
 	// Many minimal-size inputs should be rejected purely on count, not size.
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	a := &Action{}
 	require.ErrorIs(t, a.Deserialize(marshalIssueAction(t, limits.MaxInputs+1, 1, 1), math.BN254), ErrTooManyInputs)
 }
 
 func TestAction_Deserialize_TooManyInputs_CustomLimit(t *testing.T) {
-	custom := driver.DefaultResourceLimits()
+	custom := utils.DefaultResourceLimits()
 	custom.MaxInputs = 2
 	a := &Action{}
 	a.SetLimits(custom)
@@ -217,7 +217,7 @@ func TestAction_Deserialize_TooManyInputs_CustomLimit(t *testing.T) {
 // rejected by the resource-limit check before any cryptographic verifier work would run:
 // Deserialize returns near-instantly and never reaches proof-specific unmarshalling.
 func TestAction_Deserialize_RejectsBeforeCryptographicWork(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	raw := marshalIssueAction(t, 1, 1, limits.MaxProofBytes+1)
 
 	start := time.Now()

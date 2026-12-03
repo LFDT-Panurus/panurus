@@ -33,7 +33,7 @@ func SelectIssuerForRedeem(issuers []driver.Identity, opts *driver.TransferOptio
 			return nil, errors.New("issuer public params public key not found in opts")
 		}
 
-		return issuerSigningKey, nil
+		return driver.Identity(issuerSigningKey), nil
 	}
 
 	return issuers[0], nil

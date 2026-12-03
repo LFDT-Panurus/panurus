@@ -75,7 +75,7 @@ type distributionListTestContext struct {
 }
 
 // matchKey returns the key of the pair (party, auditInfo) in matches.
-func matchKey(party view.Identity, auditInfo []byte) string {
+func matchKey(party driver.Identity, auditInfo []byte) string {
 	return string(party) + "|" + string(auditInfo)
 }
 
@@ -382,7 +382,7 @@ func (c *distributionListTestContext) addRequestAuditInfo(party view.Identity, a
 	c.auditInfos[party.UniqueID()] = append(c.auditInfos[party.UniqueID()], []byte(auditInfo))
 	c.eIDs[auditInfo] = eID
 	if matches {
-		c.matches.Add(matchKey(party, []byte(auditInfo)))
+		c.matches.Add(matchKey(driver.Identity(party), []byte(auditInfo)))
 	}
 }
 
@@ -537,7 +537,7 @@ func TestAddPartyToDistributionList_LocalAuditInfoPreferred(t *testing.T) {
 // enrollment ID (issue #2855).
 func TestMarshalPayloads_CounterpartyActionOwnerKeepsOutput(t *testing.T) {
 	c := newDistributionListTestContext(t, view.Identity("remote-node-id"))
-	bob, carol, dave := view.Identity("bob-pseudonym"), view.Identity("carol-pseudonym"), view.Identity("dave-pseudonym")
+	bob, carol, dave := driver.Identity("bob-pseudonym"), driver.Identity("carol-pseudonym"), driver.Identity("dave-pseudonym")
 	c.eIDs[string(bob)] = "bob"
 	c.eIDs["carol-ai"] = "carol"
 	c.eIDs["dave-ai"] = "dave"
@@ -571,7 +571,7 @@ func TestMarshalPayloads_CounterpartyActionOwnerKeepsOutput(t *testing.T) {
 	c.view.tx.Payload = &Payload{ID: "a_tx", tmsID: token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}, TokenRequest: req}
 	c.auditInfos = requestAuditInfos(t.Context(), req.Metadata)
 
-	list := c.add(t, collections.NewSet[string](), bob, carol)
+	list := c.add(t, collections.NewSet[string](), view.Identity(bob), view.Identity(carol))
 	require.Len(t, list, 1)
 	require.Equal(t, []string{"bob", "carol"}, list[0].EIDs)
 

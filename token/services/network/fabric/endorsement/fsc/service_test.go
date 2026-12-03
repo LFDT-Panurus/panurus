@@ -769,7 +769,7 @@ func TestEndorsementService_SetupPublicParams(t *testing.T) {
 		setupView, ok := viewManager.initiateViewArg.(*fsc.SetupPublicParamsView)
 		require.True(t, ok)
 		require.NotNil(t, setupView.PublicParamsSig)
-		assert.Equal(t, issuer, setupView.PublicParamsSig.SignerIdentity)
+		assert.Equal(t, issuer, token.Identity(setupView.PublicParamsSig.SignerIdentity))
 		assert.Equal(t, signature, setupView.PublicParamsSig.Signature)
 		require.Equal(t, 1, signer.SignCallCount())
 		assert.Equal(t, ppRaw, signer.SignArgsForCall(0))

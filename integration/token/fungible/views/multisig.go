@@ -47,7 +47,7 @@ func (lv *MultiSigLockView) Call(context view.Context) (txID any, err error) {
 	// to ask for the identity to use to assign ownership of the freshly created token.
 	// Notice that, this step would not be required if the sender knew already which
 	// identity the escrow wants to use.
-	recipient, err := multisig.RequestRecipientIdentity(context, lv.MultisigIdentities, token2.WithTMSIDPointer(lv.TMSID))
+	recipient, err := multisig.RequestRecipientIdentity(context, ttx.ToTokenIdentities(lv.MultisigIdentities), token2.WithTMSIDPointer(lv.TMSID))
 	assert.NoError(err, "failed requesting recipients")
 
 	// The sender will select tokens owned by this wallet

@@ -11,12 +11,12 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -109,7 +109,7 @@ func (m *mockAuth) AmIAnAuditor() bool {
 	return m.amIAnAuditor
 }
 
-func (m *mockAuth) Issued(ctx context.Context, issuer view.Identity, tok *token2.Token) bool {
+func (m *mockAuth) Issued(ctx context.Context, issuer token.Identity, tok *token2.Token) bool {
 	return m.issued
 }
 

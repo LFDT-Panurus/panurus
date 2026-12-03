@@ -54,7 +54,7 @@ func (d *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 	}
 	// account for this level of nesting before recursing into the components; p may resolve a
 	// component's audit info by re-entering this deserializer for a nested multisig identity
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := driver2.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot get audit info for multisig identity")
 	}
@@ -77,7 +77,7 @@ func (d *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 	// the fan-out bound has to hold here too: this path resolves the audit info of every component
 	// in turn, which is one provider lookup each and, for a nested composite component, a further
 	// descent. The depth bound above does not cover a single level that fans out without limit.
-	if err := validateComponentIdentities(mid.Identities, driver.MaxIdentityComponentsFrom(ctx)); err != nil {
+	if err := validateComponentIdentities(mid.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
 		return nil, errors.Wrap(err, "invalid multisig identity")
 	}
 	auditInfo := &AuditInfo{}
@@ -95,7 +95,7 @@ func (d *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, owner driver.Identity, auditInfo []byte) (driver.Matcher, error) {
 	// account for this level of nesting before recursing into the components, whose matchers are
 	// resolved through the parent multiplex and may be multisig identities in turn
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := driver2.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot build a matcher for multisig identity")
 	}
@@ -111,7 +111,7 @@ func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, own
 	if err := mid.Deserialize(id.Identity); err != nil {
 		return nil, err
 	}
-	if err := validateComponentIdentities(mid.Identities, driver.MaxIdentityComponentsFrom(ctx)); err != nil {
+	if err := validateComponentIdentities(mid.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
 		return nil, errors.Wrap(err, "invalid multisig identity")
 	}
 	if len(mid.Identities) != len(ei.IdentityAuditInfos) {
@@ -132,7 +132,7 @@ func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 	// account for this level of nesting before recursing into the components: the component
 	// deserializer is the parent multiplex, so a component may be a multisig identity in turn and
 	// this is the step an attacker-crafted identity drives, ahead of any signature check
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := driver2.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot deserialize multisig identity")
 	}
@@ -143,7 +143,7 @@ func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 	if len(multisigIdentity.Identities) == 0 {
 		return nil, errors.New("multisig identity has no members")
 	}
-	if err := validateComponentIdentities(multisigIdentity.Identities, driver.MaxIdentityComponentsFrom(ctx)); err != nil {
+	if err := validateComponentIdentities(multisigIdentity.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
 		return nil, errors.Wrap(err, "invalid multisig identity")
 	}
 	verifier := &Verifier{}
@@ -209,7 +209,7 @@ func (a *AuditInfoDeserializer) commonEnrollmentID(ctx context.Context, id drive
 	}
 	// account for this level of nesting before resolving the members: inner is the parent
 	// multiplex, so a member's audit info may be a multisig audit info in turn and re-enter here
-	ctx, err := driver.EnterCompositeIdentity(ctx)
+	ctx, err := driver2.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return "", errors.Wrap(err, "cannot derive the enrollment ID of a multisig identity")
 	}
@@ -219,7 +219,7 @@ func (a *AuditInfoDeserializer) commonEnrollmentID(ctx context.Context, id drive
 	}
 	// the fan-out bound applies here too: every member's audit info is resolved through inner,
 	// which is one deserialization each and a further descent for a nested composite member
-	if err := validateComponentIdentities(mi.Identities, driver.MaxIdentityComponentsFrom(ctx)); err != nil {
+	if err := validateComponentIdentities(mi.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
 		return "", errors.Wrap(err, "invalid multisig identity")
 	}
 	if len(mi.Identities) != len(ei.IdentityAuditInfos) {

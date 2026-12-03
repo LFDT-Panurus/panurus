@@ -55,6 +55,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	auditor2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
 	wrapper2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -124,7 +125,7 @@ func (p *SDK) Install() error {
 			digutils.Identity[*tms.ConfigServiceWrapper](),
 			dig.As(new(ftscore.ConfigService), new(db2.ConfigService), new(tms.ConfigService)),
 		),
-		p.Container().Provide(ftsconfig.NewResourceLimitsProvider, dig.As(new(ftsdriver.ResourceLimitsProvider))),
+		p.Container().Provide(ftsconfig.NewResourceLimitsProvider, dig.As(new(utils.ResourceLimitsProvider))),
 
 		// network service
 		p.Container().Provide(network.NewProvider),
@@ -156,6 +157,7 @@ func (p *SDK) Install() error {
 		}, dig.As(new(simple.LockerProvider))),
 		p.Container().Provide(selectorProviders[sdriver.Driver(p.ConfigService().GetString("token.selector.driver"))], dig.As(new(token.SelectorManagerProvider))),
 		p.Container().Provide(network2.NewCertificationClientProvider, dig.As(new(token.CertificationClientProvider))),
+		p.Container().Provide(func() token.LoggerFactory { return tokenLoggerFactory }),
 		p.Container().Provide(token.NewManagementServiceProvider),
 		p.Container().Provide(tms.NewTMSNormalizer, dig.As(new(token.TMSNormalizer))),
 		p.Container().Provide(
@@ -274,7 +276,7 @@ func (p *SDK) Install() error {
 		digutils.Register[trace.TracerProvider](p.Container()),
 		digutils.Register[metrics.Provider](p.Container()),
 		digutils.Register[dep.TokenManagementServiceProvider](p.Container()),
-		digutils.Register[ftsdriver.ResourceLimitsProvider](p.Container()),
+		digutils.Register[utils.ResourceLimitsProvider](p.Container()),
 		digutils.Register[dep.NetworkProvider](p.Container()),
 		digutils.Register[*wrapper2.StorageProvider](p.Container()),
 		digutils.Register[*wrapper2.NetworkIdentityProvider](p.Container()),
@@ -370,3 +372,7 @@ func registerNetworkDrivers(in struct {
 		in.NetworkProvider.RegisterDriver(d)
 	}
 }
+
+// tokenLoggerFactory names the token API loggers from the "panurus" root, e.g.
+// "panurus.<network>.<channel>.<namespace>" for a TMS.
+func tokenLoggerFactory(name string) token.Logger { return logging.TokenAPILogger(name) }

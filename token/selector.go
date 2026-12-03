@@ -8,22 +8,30 @@ package token
 
 import (
 	"context"
+	"errors"
 
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var (
 	// SelectorInsufficientFunds is returned when funds are not sufficient to cover the request
+	//lint:ignore ST1012 exported name is part of the public API
+	//nolint:staticcheck // ST1012: exported name is part of the public API
 	SelectorInsufficientFunds = errors.New("insufficient funds")
 	// SelectorSufficientButLockedFunds is returned when funds are sufficient to cover the request, but some tokens are locked
 	// by other transactions
+	//lint:ignore ST1012 exported name is part of the public API
+	//nolint:staticcheck // ST1012: exported name is part of the public API
 	SelectorSufficientButLockedFunds = errors.New("sufficient but partially locked funds")
 	// SelectorSufficientButNotCertifiedFunds is returned when funds are sufficient to cover the request, but some tokens
 	// are not yet certified and therefore cannot be used.
+	//lint:ignore ST1012 exported name is part of the public API
+	//nolint:staticcheck // ST1012: exported name is part of the public API
 	SelectorSufficientButNotCertifiedFunds = errors.New("sufficient but partially not certified")
 	// SelectorSufficientFundsButConcurrencyIssue is returned when funds are sufficient to cover the request, but
 	// concurrency issues does not make some of the selected tokens available.
+	//lint:ignore ST1012 exported name is part of the public API
+	//nolint:staticcheck // ST1012: exported name is part of the public API
 	SelectorSufficientFundsButConcurrencyIssue = errors.New("sufficient funds but concurrency issue")
 	// SelectorRateLimited is the contract error returned (directly or wrapped) to deny a
 	// selection for policy reasons such as rate limiting or quota.
@@ -34,6 +42,8 @@ var (
 	// keys; it is disabled by default. Applications that would rather reuse their own
 	// infrastructure (e.g. a Redis-backed limiter) can either supply a Limiter to that
 	// package or return this error from a custom Locker implementation.
+	//lint:ignore ST1012 exported name is part of the public API
+	//nolint:staticcheck // ST1012: exported name is part of the public API
 	SelectorRateLimited = errors.New("selection rate limit exceeded")
 )
 

@@ -13,27 +13,24 @@ package token
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
-	"github.com/LFDT-Panurus/panurus/token/core/common/meta"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
-	"go.uber.org/zap/zapcore"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
 	// TransferMetadataPrefix is the prefix for the metadata of a transfer action
-	TransferMetadataPrefix = meta.TransferMetadataPrefix
+	TransferMetadataPrefix = "TransferMetadataPrefix"
 	// IssueMetadataPrefix is the prefix for the metadata of an issue action
-	IssueMetadataPrefix = meta.IssueMetadataPrefix
+	IssueMetadataPrefix = "IssueMetadataPrefix"
 	// PublicMetadataPrefix is the prefix for the metadata that will be published on the ledger without further validation
-	PublicMetadataPrefix = meta.PublicMetadataPrefix
+	PublicMetadataPrefix = "pub."
 )
 
 // ActionMetadata models the action metadata as a map from string to byte array
@@ -258,12 +255,12 @@ func NewRequest(tokenService *ManagementService, anchor RequestAnchor) *Request 
 func NewRequestFromBytes(tokenService *ManagementService, anchor RequestAnchor, actions []byte, trmRaw []byte) (*Request, error) {
 	tr := &driver.TokenRequest{}
 	if err := tr.FromBytes(actions); err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshalling token request [%d]", len(actions))
+		return nil, fmt.Errorf("failed unmarshalling token request [%d]: %w", len(actions), err)
 	}
 	trm := &driver.TokenRequestMetadata{}
 	if len(trmRaw) != 0 {
 		if err := trm.FromBytes(trmRaw); err != nil {
-			return nil, errors.Wrapf(err, "failed unmarshalling token request metadata [%d]", len(trmRaw))
+			return nil, fmt.Errorf("failed unmarshalling token request metadata [%d]: %w", len(trmRaw), err)
 		}
 	}
 
@@ -279,7 +276,7 @@ func NewRequestFromBytes(tokenService *ManagementService, anchor RequestAnchor, 
 func NewFullRequestFromBytes(tokenService *ManagementService, tr []byte) (*Request, error) {
 	request := NewRequest(tokenService, "")
 	if err := request.FromBytes(tr); err != nil {
-		return nil, errors.Wrapf(err, "failed to unmarshal request")
+		return nil, fmt.Errorf("failed to unmarshal request: %w", err)
 	}
 
 	return request, nil
@@ -290,38 +287,47 @@ func (r *Request) ID() RequestAnchor {
 	return r.Anchor
 }
 
+// log returns the Logger of the request's management service, or a discarding one
+// when the request has no management service yet.
+func (r *Request) log() Logger {
+	if r.TokenService == nil || r.TokenService.logger == nil {
+		return noopLogger{}
+	}
+
+	return r.TokenService.logger
+}
+
 // Issue appends an issue action to the request. The action will be prepared using the provided issuer wallet.
 // The action issues to the receiver a token of the passed type and quantity.
 // Additional options can be passed to customize the action.
 func (r *Request) Issue(ctx context.Context, wallet *IssuerWallet, receiver Identity, typ token.Type, q uint64, opts ...IssueOption) (*IssueAction, error) {
-	logger.DebugfContext(ctx, "Start issue")
-	logger.DebugfContext(ctx, "Done issue")
+	r.log().DebugfContext(ctx, "Start issue")
 	if wallet == nil {
-		return nil, errors.Errorf("wallet is nil")
+		return nil, errors.New("wallet is nil")
 	}
 	if typ == "" {
-		return nil, errors.Errorf("type is empty")
+		return nil, errors.New("type is empty")
 	}
 	if q == 0 {
-		return nil, errors.Errorf("q is zero")
+		return nil, errors.New("q is zero")
 	}
 	maxTokenValue := r.TokenService.PublicParametersManager().PublicParameters().MaxTokenValue()
 	if q > maxTokenValue {
-		return nil, errors.Errorf("q is larger than max token value [%d]", maxTokenValue)
+		return nil, fmt.Errorf("q is larger than max token value [%d]", maxTokenValue)
 	}
 
 	if receiver.IsNone() {
-		return nil, errors.Errorf("all recipients should be defined")
+		return nil, errors.New("all recipients should be defined")
 	}
 
 	id, err := wallet.GetIssuerIdentity(typ)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed getting issuer identity for type [%s]", typ)
+		return nil, fmt.Errorf("failed getting issuer identity for type [%s]: %w", typ, err)
 	}
 
 	opt, err := compileIssueOptions(opts...)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed compiling options [%v]", opts)
+		return nil, fmt.Errorf("failed compiling options [%v]: %w", opts, err)
 	}
 
 	// Compute Issue
@@ -354,6 +360,8 @@ func (r *Request) Issue(ctx context.Context, wallet *IssuerWallet, receiver Iden
 		IssueMetadata: metaRaw,
 	})
 
+	r.log().DebugfContext(ctx, "Done issue")
+
 	return &IssueAction{a: action}, nil
 }
 
@@ -363,18 +371,18 @@ func (r *Request) Issue(ctx context.Context, wallet *IssuerWallet, receiver Iden
 // Additional options can be passed to customize the action.
 func (r *Request) Transfer(ctx context.Context, wallet *OwnerWallet, typ token.Type, values []uint64, owners []Identity, opts ...TransferOption) (*TransferAction, error) {
 	if slices.Contains(values, 0) {
-		return nil, errors.Errorf("value is zero")
+		return nil, errors.New("value is zero")
 	}
 	opt, err := CompileTransferOptions(opts...)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed compiling options [%v]", opts)
+		return nil, fmt.Errorf("failed compiling options [%v]: %w", opts, err)
 	}
 	tokenIDs, outputTokens, err := r.prepareTransfer(ctx, false, wallet, typ, values, owners, opt)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed preparing transfer")
+		return nil, fmt.Errorf("failed preparing transfer: %w", err)
 	}
 
-	r.TokenService.logger.DebugfContext(ctx, "Prepare Transfer Action [id:%s,ins:%d,outs:%d,attr:%d]", r.Anchor, len(tokenIDs), len(outputTokens), len(opt.Attributes))
+	r.log().DebugfContext(ctx, "Prepare Transfer Action [id:%s,ins:%d,outs:%d,attr:%d]", r.Anchor, len(tokenIDs), len(outputTokens), len(opt.Attributes))
 
 	ts := r.TokenService.tms.TransferService()
 
@@ -390,22 +398,22 @@ func (r *Request) Transfer(ctx context.Context, wallet *OwnerWallet, typ token.T
 		},
 	)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed creating transfer action")
+		return nil, fmt.Errorf("failed creating transfer action: %w", err)
 	}
 	if err := r.checkSingleTransferMetadataEID(ctx, transferMetadata); err != nil {
 		return nil, err
 	}
-	if r.TokenService.logger.IsEnabledFor(zapcore.DebugLevel) {
+	if debugEnabled(r.log()) {
 		// double check
 		if err := ts.VerifyTransfer(ctx, transfer, transferMetadata.Outputs); err != nil {
-			return nil, errors.Wrap(err, "failed checking generated proof")
+			return nil, fmt.Errorf("failed checking generated proof: %w", err)
 		}
 	}
 
 	// Append
 	raw, err := transfer.Serialize()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed serializing transfer action")
+		return nil, fmt.Errorf("failed serializing transfer action: %w", err)
 	}
 	actionID := uint32(len(r.Actions.Actions)) //nolint:gosec
 	r.Actions.Actions = append(r.Actions.Actions, &driver.TypedAction{
@@ -426,14 +434,14 @@ func (r *Request) Transfer(ctx context.Context, wallet *OwnerWallet, typ token.T
 func (r *Request) Redeem(ctx context.Context, wallet *OwnerWallet, typ token.Type, value uint64, opts ...TransferOption) (*TransferAction, error) {
 	opt, err := CompileTransferOptions(opts...)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed compiling options [%v]", opts)
+		return nil, fmt.Errorf("failed compiling options [%v]: %w", opts, err)
 	}
 	tokenIDs, outputTokens, err := r.prepareTransfer(ctx, true, wallet, typ, []uint64{value}, []Identity{nil}, opt)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed preparing transfer")
+		return nil, fmt.Errorf("failed preparing transfer: %w", err)
 	}
 
-	r.TokenService.logger.DebugfContext(ctx, "Prepare Redeem Action [ins:%d,outs:%d]", len(tokenIDs), len(outputTokens))
+	r.log().DebugfContext(ctx, "Prepare Redeem Action [ins:%d,outs:%d]", len(tokenIDs), len(outputTokens))
 
 	ts := r.TokenService.tms.TransferService()
 
@@ -449,23 +457,23 @@ func (r *Request) Redeem(ctx context.Context, wallet *OwnerWallet, typ token.Typ
 		},
 	)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed creating transfer action")
+		return nil, fmt.Errorf("failed creating transfer action: %w", err)
 	}
 	if err := r.checkSingleTransferMetadataEID(ctx, transferMetadata); err != nil {
 		return nil, err
 	}
 
-	if r.TokenService.logger.IsEnabledFor(zapcore.DebugLevel) {
+	if debugEnabled(r.log()) {
 		// double check
 		if err := ts.VerifyTransfer(ctx, transfer, transferMetadata.Outputs); err != nil {
-			return nil, errors.Wrap(err, "failed checking generated proof")
+			return nil, fmt.Errorf("failed checking generated proof: %w", err)
 		}
 	}
 
 	// Append
 	raw, err := transfer.Serialize()
 	if err != nil {
-		return nil, errors.Wrap(err, "failed serializing transfer action")
+		return nil, fmt.Errorf("failed serializing transfer action: %w", err)
 	}
 
 	actionID := uint32(len(r.Actions.Actions)) //nolint:gosec
@@ -495,15 +503,15 @@ func (r *Request) Upgrade(
 	opts ...IssueOption,
 ) (*IssueAction, error) {
 	if wallet == nil {
-		return nil, errors.Errorf("wallet is nil")
+		return nil, errors.New("wallet is nil")
 	}
 	if len(tokens) == 0 {
-		return nil, errors.Errorf("tokens is empty")
+		return nil, errors.New("tokens is empty")
 	}
 
 	opt, err := compileIssueOptions(opts...)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed compiling options [%v]", opts)
+		return nil, fmt.Errorf("failed compiling options [%v]: %w", opts, err)
 	}
 
 	// Compute Issue
@@ -554,7 +562,7 @@ func (r *Request) outputs(ctx context.Context, failOnMissing bool) (*OutputStrea
 	tms := r.TokenService.tms
 	pp := tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, errors.Errorf("public paramenters not set")
+		return nil, errors.New("public paramenters not set")
 	}
 
 	meta, err := r.GetMetadata()
@@ -585,7 +593,7 @@ func (r *Request) outputs(ctx context.Context, failOnMissing bool) (*OutputStrea
 			return nil, err
 		}
 		if len(transferAction.GetOutputs()) != len(transferMeta.Outputs) {
-			return nil, errors.Errorf("failed matching transfer action with its metadata [%d]: invalid metadata", i)
+			return nil, fmt.Errorf("failed matching transfer action with its metadata [%d]: invalid metadata", i)
 		}
 		extractedOutputs, newCounter, err := r.extractTransferOutputs(ctx, i, counter, transferAction, transferMeta, failOnMissing, false)
 		if err != nil {
@@ -602,14 +610,14 @@ func (r *Request) outputs(ctx context.Context, failOnMissing bool) (*OutputStrea
 func issueActionWithMetadata(is driver.IssueService, meta *Metadata, i int, raw []byte) (driver.IssueAction, *IssueMetadata, error) {
 	issueAction, err := is.DeserializeIssueAction(raw)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed deserializing issue action [%d]", i)
+		return nil, nil, fmt.Errorf("failed deserializing issue action [%d]: %w", i, err)
 	}
 	issueMeta, err := meta.Issue(i)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed getting issue metadata [%d]", i)
+		return nil, nil, fmt.Errorf("failed getting issue metadata [%d]: %w", i, err)
 	}
 	if err := issueMeta.Match(&IssueAction{a: issueAction}); err != nil {
-		return nil, nil, errors.Wrapf(err, "failed matching issue action with its metadata [%d]", i)
+		return nil, nil, fmt.Errorf("failed matching issue action with its metadata [%d]: %w", i, err)
 	}
 
 	return issueAction, issueMeta, nil
@@ -619,14 +627,14 @@ func issueActionWithMetadata(is driver.IssueService, meta *Metadata, i int, raw 
 func transferActionWithMetadata(ts driver.TransferService, meta *Metadata, i int, raw []byte) (driver.TransferAction, *TransferMetadata, error) {
 	transferAction, err := ts.DeserializeTransferAction(raw)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed deserializing transfer action [%d]", i)
+		return nil, nil, fmt.Errorf("failed deserializing transfer action [%d]: %w", i, err)
 	}
 	transferMeta, err := meta.Transfer(i)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed getting transfer metadata [%d]", i)
+		return nil, nil, fmt.Errorf("failed getting transfer metadata [%d]: %w", i, err)
 	}
 	if err := transferMeta.Match(&TransferAction{transferAction}); err != nil {
-		return nil, nil, errors.Wrapf(err, "failed matching transfer action with its metadata [%d]", i)
+		return nil, nil, fmt.Errorf("failed matching transfer action with its metadata [%d]: %w", i, err)
 	}
 
 	return transferAction, transferMeta, nil
@@ -635,10 +643,10 @@ func transferActionWithMetadata(ts driver.TransferService, meta *Metadata, i int
 // checkRecipient checks that a recipient of the j-th output of the i-th action matches its metadata.
 func checkRecipient(i, j int, recipient Identity, metaRecipient *driver.AuditableIdentity) error {
 	if metaRecipient == nil {
-		return errors.Errorf("missing recipient metadata for output [%d,%d]", i, j)
+		return fmt.Errorf("missing recipient metadata for output [%d,%d]", i, j)
 	}
 	if !recipient.Equal(metaRecipient.Identity) {
-		return errors.Errorf("invalid recipient [%d,%d] [%s:%s]", i, j, recipient, metaRecipient.Identity)
+		return fmt.Errorf("invalid recipient [%d,%d] [%s:%s]", i, j, recipient, metaRecipient.Identity)
 	}
 
 	return nil
@@ -646,44 +654,44 @@ func checkRecipient(i, j int, recipient Identity, metaRecipient *driver.Auditabl
 
 func (r *Request) extractIssueOutputs(ctx context.Context, i int, counter uint64, issueAction driver.IssueAction, issueMeta *IssueMetadata, failOnMissing, noOutputForRecipient bool) ([]*Output, uint64, error) {
 	if len(issueAction.GetOutputs()) != len(issueMeta.Outputs) {
-		return nil, 0, errors.Errorf("failed matching issue action with its metadata [%d]: invalid metadata, the number of outputs does not match", i)
+		return nil, 0, fmt.Errorf("failed matching issue action with its metadata [%d]: invalid metadata, the number of outputs does not match", i)
 	}
 	// extract outputs for this action
 	tms := r.TokenService.tms
 	pp := tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, 0, errors.Errorf("public paramenters not set")
+		return nil, 0, errors.New("public paramenters not set")
 	}
 	precision := pp.Precision()
 	var outputs []*Output
 	for j, output := range issueAction.GetOutputs() {
 		if output == nil {
-			return nil, 0, errors.Errorf("%d^th output in issue action [%d] is nil", j, i)
+			return nil, 0, fmt.Errorf("%d^th output in issue action [%d] is nil", j, i)
 		}
 
 		raw, err := output.Serialize()
 		if err != nil {
-			return nil, 0, errors.Wrapf(err, "failed deserializing issue action output [%d,%d]", i, j)
+			return nil, 0, fmt.Errorf("failed deserializing issue action output [%d,%d]: %w", i, j, err)
 		}
 
 		// is the j-th meta present? It might have been filtered out
 		if issueMeta.IsOutputAbsent(j) {
-			r.TokenService.logger.Debugf("Issue Action Output [%d,%d] is absent", i, j)
+			r.log().Debugf("Issue Action Output [%d,%d] is absent", i, j)
 			if failOnMissing {
-				return nil, 0, errors.Errorf("missing token info for output [%d,%d]", i, j)
+				return nil, 0, fmt.Errorf("missing token info for output [%d,%d]", i, j)
 			}
 			// // check the recipients anyway
 			// recipients, err := tms.TokensService().Recipients(raw)
 			// if err != nil {
-			// 	return nil, 0, errors.Wrapf(err, "failed getting recipients [%d,%d]", i, j)
+			// 	return nil, 0, fmt.Errorf("failed getting recipients [%d,%d]: %w", i, j, err)
 			// }
 			// for k, recipient := range recipients {
 			// 	metaRecipient := issueMeta.Outputs[j].RecipientAt(k)
 			// 	if metaRecipient == nil {
-			// 		return nil, 0, errors.Errorf("missing recipient metadata for output [%d,%d]", i, j)
+			// 		return nil, 0, fmt.Errorf("missing recipient metadata for output [%d,%d]", i, j)
 			// 	}
 			// 	if !recipient.Equal(metaRecipient.Identity) {
-			// 		return nil, 0, errors.Errorf("invalid recipient [%d,%d] [%s:%s]", i, j, recipient, metaRecipient.Identity)
+			// 		return nil, 0, fmt.Errorf("invalid recipient [%d,%d] [%s:%s]", i, j, recipient, metaRecipient.Identity)
 			// 	}
 			// }
 			counter++
@@ -709,17 +717,17 @@ func (r *Request) issueOutputsAt(ctx context.Context, i, j int, index uint64, ra
 	tms := r.TokenService.tms
 	tok, issuer, recipients, format, err := tms.TokensService().Deobfuscate(ctx, raw, outMeta.OutputMetadata)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting issue action output in the clear [%d,%d]", i, j)
+		return nil, fmt.Errorf("failed getting issue action output in the clear [%d,%d]: %w", i, j, err)
 	}
 	if !issuer.Equal(issueAction.GetIssuer()) {
-		return nil, errors.Errorf("invalid issuer [%d,%d]", i, j)
+		return nil, fmt.Errorf("invalid issuer [%d,%d]", i, j)
 	}
 	if len(recipients) == 0 {
-		return nil, errors.Errorf("missing recipients [%d,%d]", i, j)
+		return nil, fmt.Errorf("missing recipients [%d,%d]", i, j)
 	}
 	q, err := token.ToQuantity(tok.Quantity, precision)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting quantity [%d,%d]", i, j)
+		return nil, fmt.Errorf("failed getting quantity [%d,%d]: %w", i, j, err)
 	}
 	base := Output{
 		Token:                *tok,
@@ -746,7 +754,7 @@ func (r *Request) issueOutputsAt(ctx context.Context, i, j int, index uint64, ra
 		}
 		eID, rID, err := tms.WalletService().GetEIDAndRH(ctx, recipient, metaRecipient.AuditInfo)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed getting enrollment id and revocation handle [%d,%d]", i, j)
+			return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", i, j, err)
 		}
 
 		out := base
@@ -770,30 +778,30 @@ func (r *Request) extractTransferOutputs(ctx context.Context, i int, counter uin
 	recipientCounter := 0
 	for j, output := range transferAction.GetOutputs() {
 		if output == nil {
-			return nil, 0, errors.Errorf("%d^th output in transfer action [%d] is nil", j, i)
+			return nil, 0, fmt.Errorf("%d^th output in transfer action [%d] is nil", j, i)
 		}
 		ledgerOutput, err := output.Serialize()
 		if err != nil {
-			return nil, 0, errors.Wrapf(err, "failed deserializing transfer action output [%d,%d]", i, j)
+			return nil, 0, fmt.Errorf("failed deserializing transfer action output [%d,%d]: %w", i, j, err)
 		}
 		// is the j-th meta present? It might have been filtered out
 		if transferMeta.IsOutputAbsent(j) || len(transferMeta.Outputs[j].OutputMetadata) == 0 {
-			r.TokenService.logger.Debugf("Transfer Action Output [%d,%d] is absent", i, j)
+			r.log().Debugf("Transfer Action Output [%d,%d] is absent", i, j)
 			if failOnMissing {
-				return nil, 0, errors.Errorf("missing token info for output [%d,%d]", i, j)
+				return nil, 0, fmt.Errorf("missing token info for output [%d,%d]", i, j)
 			}
 			// check the recipients anyway
 			// recipients, err := tms.TokensService().Recipients(ledgerOutput)
 			// if err != nil {
-			// 	return nil, 0, errors.Wrapf(err, "failed getting recipients [%d,%d]", i, j)
+			// 	return nil, 0, fmt.Errorf("failed getting recipients [%d,%d]: %w", i, j, err)
 			// }
 			// for k, recipient := range recipients {
 			// 	metaRecipient := transferMeta.Outputs[j].RecipientAt(k)
 			// 	if metaRecipient == nil {
-			// 		return nil, 0, errors.Errorf("missing recipient metadata for output [%d,%d]", i, j)
+			// 		return nil, 0, fmt.Errorf("missing recipient metadata for output [%d,%d]", i, j)
 			// 	}
 			// 	if !recipient.Equal(metaRecipient.Identity) {
-			// 		return nil, 0, errors.Errorf("invalid recipient [%d,%d] [%s:%s]", i, j, recipient, metaRecipient.Identity)
+			// 		return nil, 0, fmt.Errorf("invalid recipient [%d,%d] [%s:%s]", i, j, recipient, metaRecipient.Identity)
 			// 	}
 			// }
 			counter++
@@ -832,7 +840,7 @@ func (r *Request) transferOutputsAt(
 ) ([]*Output, error) {
 	tok, issuer, recipients, ledgerOutputFormat, err := r.TokenService.tms.TokensService().Deobfuscate(ctx, ledgerOutput, outMeta.OutputMetadata)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting transfer action output in the clear [%d,%d]", i, j)
+		return nil, fmt.Errorf("failed getting transfer action output in the clear [%d,%d]: %w", i, j, err)
 	}
 	// For a redeem output (empty owner), the per-output metadata does not carry the
 	// issuer identity: it is only available at the transfer action level. Recover it
@@ -850,7 +858,7 @@ func (r *Request) transferOutputsAt(
 
 	q, err := token.ToQuantity(tok.Quantity, precision)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting quantity [%d,%d]", i, j)
+		return nil, fmt.Errorf("failed getting quantity [%d,%d]: %w", i, j, err)
 	}
 	base := Output{
 		Token:                *tok,
@@ -899,14 +907,14 @@ func (r *Request) transferRecipientOutputs(ctx context.Context, i, j, recipientI
 		if len(base.Token.Owner) != 0 {
 			eID, rID, err := r.TokenService.tms.WalletService().GetEIDAndRH(ctx, recipient, metaRecipient.AuditInfo)
 			if err != nil {
-				return nil, errors.Wrapf(err, "failed getting enrollment id and revocation handle [%d,%d]", i, recipientIndex+k)
+				return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", i, recipientIndex+k, err)
 			}
 			out.OwnerAuditInfo = metaRecipient.AuditInfo
 			out.EnrollmentID = eID
 			out.RevocationHandler = rID
 			out.LedgerOutput = ledgerOutput
 		}
-		r.TokenService.logger.Debugf("Transfer Action Output [%d,%d][%s:%d] is present, extract [%s]", i, j, r.Anchor, base.Index, Hashable(ledgerOutput))
+		r.log().Debugf("Transfer Action Output [%d,%d][%s:%d] is present, extract [%s]", i, j, r.Anchor, base.Index, Hashable(ledgerOutput))
 		outputs = append(outputs, &out)
 	}
 
@@ -938,7 +946,7 @@ func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream,
 
 		// we might not have TokenIDs if they have been filtered
 		if len(transferMeta.Inputs) == 0 && failOnMissing {
-			return nil, errors.Errorf("missing token ids for transfer [%d]", i)
+			return nil, fmt.Errorf("missing token ids for transfer [%d]", i)
 		}
 
 		extractedInputs, err := r.extractTransferInputs(ctx, i, transferMeta, failOnMissing)
@@ -969,7 +977,7 @@ func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, me
 		// The recipient might be missing because it has been filtered out. Skip in this case
 		if metadata.IsInputAbsent(j) {
 			if failOnMissing {
-				return nil, errors.Errorf("missing receiver for transfer [%d,%d]", actionIndex, j)
+				return nil, fmt.Errorf("missing receiver for transfer [%d,%d]", actionIndex, j)
 			}
 
 			continue
@@ -978,7 +986,7 @@ func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, me
 		for _, sender := range input.Senders {
 			eID, rID, err := tms.WalletService().GetEIDAndRH(ctx, sender.Identity, sender.AuditInfo)
 			if err != nil {
-				return nil, errors.Wrapf(err, "failed getting enrollment id and revocation handle [%d,%d]", actionIndex, j)
+				return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", actionIndex, j, err)
 			}
 
 			in := NewInput(request.ActionType_ACTION_TYPE_TRANSFER, actionIndex, j, metadata.TokenIDAt(j))
@@ -1065,7 +1073,7 @@ func (r *Request) collectIssue(ctx context.Context, c *ioCollector, is driver.Is
 
 	if c.verifyActions {
 		if err := is.VerifyIssue(ctx, issueAction, issueMeta.Outputs); err != nil {
-			return errors.WithMessagef(err, "failed verifying issue action")
+			return fmt.Errorf("failed verifying issue action: %w", err)
 		}
 	}
 
@@ -1095,13 +1103,13 @@ func (r *Request) collectTransfer(ctx context.Context, c *ioCollector, ts driver
 
 	if c.verifyActions {
 		if err := ts.VerifyTransfer(ctx, transferAction, transferMeta.Outputs); err != nil {
-			return errors.WithMessagef(err, "failed verifying transfer action")
+			return fmt.Errorf("failed verifying transfer action: %w", err)
 		}
 	}
 
 	// we might not have TokenIDs if they have been filtered
 	if len(transferMeta.Inputs) == 0 && c.failOnMissing {
-		return errors.Errorf("missing token ids for transfer [%d]", i)
+		return fmt.Errorf("missing token ids for transfer [%d]", i)
 	}
 
 	extractedInputs, err := r.extractTransferInputs(ctx, i, transferMeta, c.failOnMissing)
@@ -1135,7 +1143,7 @@ func (r *Request) IsValid(ctx context.Context) error {
 
 	// check inputs, outputs, and verify actions
 	if _, _, _, err := r.inputsAndOutputs(ctx, false, true, false); err != nil {
-		return errors.WithMessagef(err, "failed verifying inputs and outputs")
+		return fmt.Errorf("failed verifying inputs and outputs: %w", err)
 	}
 
 	return nil
@@ -1144,7 +1152,7 @@ func (r *Request) IsValid(ctx context.Context) error {
 // MarshalToAudit serializes the request for auditor signatures (excludes metadata).
 func (r *Request) MarshalToAudit() ([]byte, error) {
 	if r.Actions == nil {
-		return nil, errors.Errorf("failed to marshal request in tx [%s] for audit", r.Anchor)
+		return nil, fmt.Errorf("failed to marshal request in tx [%s] for audit", r.Anchor)
 	}
 
 	return r.Actions.MarshalToMessageToSign([]byte(r.Anchor))
@@ -1153,7 +1161,7 @@ func (r *Request) MarshalToAudit() ([]byte, error) {
 // MarshalToSign serializes the request for participant signatures.
 func (r *Request) MarshalToSign() ([]byte, error) {
 	if r.Actions == nil {
-		return nil, errors.Errorf("failed to marshal request in tx [%s] for signing", r.Anchor)
+		return nil, fmt.Errorf("failed to marshal request in tx [%s] for signing", r.Anchor)
 	}
 
 	return r.Actions.MarshalToMessageToSign([]byte(r.Anchor))
@@ -1162,7 +1170,7 @@ func (r *Request) MarshalToSign() ([]byte, error) {
 // RequestToBytes serializes only the actions (excludes metadata and anchor).
 func (r *Request) RequestToBytes() ([]byte, error) {
 	if r.Actions == nil {
-		return nil, errors.Errorf("failed to marshal request in tx [%s]", r.Anchor)
+		return nil, fmt.Errorf("failed to marshal request in tx [%s]", r.Anchor)
 	}
 
 	return r.Actions.Bytes()
@@ -1172,11 +1180,11 @@ func (r *Request) RequestToBytes() ([]byte, error) {
 func (r *Request) Bytes() ([]byte, error) {
 	requestProto, err := r.Actions.ToProtos()
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to marshal request in tx [%s]", r.Anchor)
+		return nil, fmt.Errorf("failed to marshal request in tx [%s]: %w", r.Anchor, err)
 	}
 	metadataProto, err := r.Metadata.ToProtos()
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to marshal metadata in tx [%s]", r.Anchor)
+		return nil, fmt.Errorf("failed to marshal metadata in tx [%s]: %w", r.Anchor, err)
 	}
 	requestWithMetadata := &request.TokenRequestWithMetadata{
 		Version:  driver.ProtocolV1,
@@ -1192,22 +1200,22 @@ func (r *Request) Bytes() ([]byte, error) {
 func (r *Request) FromBytes(raw []byte) error {
 	requestWithMetadata := &request.TokenRequestWithMetadata{}
 	if err := proto.Unmarshal(raw, requestWithMetadata); err != nil {
-		return errors.Wrapf(err, "failed unmarshaling request")
+		return fmt.Errorf("failed unmarshaling request: %w", err)
 	}
 	// assert version
 	if requestWithMetadata.Version != driver.ProtocolV1 {
-		return errors.Errorf("invalid token request with metadata version, expected [%d], got [%d]", driver.ProtocolV1, requestWithMetadata.Version)
+		return fmt.Errorf("invalid token request with metadata version, expected [%d], got [%d]", driver.ProtocolV1, requestWithMetadata.Version)
 	}
 
 	r.Anchor = RequestAnchor(requestWithMetadata.Anchor)
 	if requestWithMetadata.Request != nil {
 		if err := r.Actions.FromProtos(requestWithMetadata.Request); err != nil {
-			return errors.Wrapf(err, "failed unmarshalling actions")
+			return fmt.Errorf("failed unmarshalling actions: %w", err)
 		}
 	}
 	if requestWithMetadata.Metadata != nil {
 		if err := r.Metadata.FromProtos(requestWithMetadata.Metadata); err != nil {
-			return errors.Wrapf(err, "failed unmarshalling metadata")
+			return fmt.Errorf("failed unmarshalling metadata: %w", err)
 		}
 	}
 
@@ -1246,11 +1254,11 @@ func (r *Request) AppendSignatures(sigmas map[string][]byte) bool {
 		}
 		if sigma, ok := sigmas[signerWithAction.Signer.UniqueID()]; ok {
 			signature.Action.Signature = sigma
-			r.TokenService.logger.Debugf("signature [%d] for signer [%s] with actionID [%d] is [%s]",
-				i, signerWithAction.Signer, signerWithAction.ActionID, logging.SHA256Base64(sigma))
+			r.log().Debugf("signature [%d] for signer [%s] with actionID [%d] is [%s]",
+				i, signerWithAction.Signer, signerWithAction.ActionID, Hashable(sigma))
 		} else {
 			all = false
-			r.TokenService.logger.Debugf("signature [%d] for signer [%s] with actionID [%d] not found",
+			r.log().Debugf("signature [%d] for signer [%s] with actionID [%d] not found",
 				i, signerWithAction.Signer, signerWithAction.ActionID)
 		}
 		signatures = append(signatures, signature)
@@ -1379,7 +1387,7 @@ func (r *Request) BindTo(ctx context.Context, binder Binder, identity Identity) 
 // Use it to bind the actions contributed by one counterparty, leaving the others untouched.
 func (r *Request) BindActionsFrom(ctx context.Context, binder Binder, identity Identity, from, to int) error {
 	if from < 0 || from > to || to > len(r.Metadata.Actions) {
-		return errors.Errorf("invalid action range [%d, %d) for [%d] actions", from, to, len(r.Metadata.Actions))
+		return fmt.Errorf("invalid action range [%d, %d) for [%d] actions", from, to, len(r.Metadata.Actions))
 	}
 	for _, action := range r.Metadata.Actions[from:to] {
 		if action.TransferMetadata == nil {
@@ -1399,7 +1407,7 @@ func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Id
 	for _, input := range transfer.Inputs {
 		for _, sender := range input.Senders {
 			if err := r.bindExternalIdentity(ctx, binder, identity, sender.Identity, "sender"); err != nil {
-				return errors.Wrap(err, "failed binding sender identities")
+				return fmt.Errorf("failed binding sender identities: %w", err)
 			}
 		}
 	}
@@ -1407,7 +1415,7 @@ func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Id
 	// extra signers
 	for _, eid := range transfer.ExtraSigners {
 		if err := r.bindExternalIdentity(ctx, binder, identity, eid.Identity, "extra signer"); err != nil {
-			return errors.Wrap(err, "failed binding sender identities")
+			return fmt.Errorf("failed binding sender identities: %w", err)
 		}
 	}
 
@@ -1415,7 +1423,7 @@ func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Id
 	for _, output := range transfer.Outputs {
 		for _, receiver := range output.Receivers {
 			if err := r.bindExternalIdentity(ctx, binder, identity, receiver.Identity, "receiver as sender"); err != nil {
-				return errors.Wrap(err, "failed binding receiver identities")
+				return fmt.Errorf("failed binding receiver identities: %w", err)
 			}
 		}
 	}
@@ -1429,7 +1437,7 @@ func (r *Request) bindExternalIdentity(ctx context.Context, binder Binder, ident
 		// this is me, skip
 		return nil
 	}
-	r.TokenService.logger.DebugfContext(ctx, "bind %s [%s] to [%s]", role, other, identity)
+	r.log().DebugfContext(ctx, "bind %s [%s] to [%s]", role, other, identity)
 
 	return binder.Bind(ctx, identity, other)
 }
@@ -1479,7 +1487,7 @@ func (r *Request) Transfers() []*Transfer {
 
 // AuditCheck validates the request and performs auditor-specific checks.
 func (r *Request) AuditCheck(ctx context.Context) error {
-	r.TokenService.logger.DebugfContext(ctx, "audit check request [%s] on tms [%s]", r.Anchor, r.TokenService.ID())
+	r.log().DebugfContext(ctx, "audit check request [%s] on tms [%s]", r.Anchor, r.TokenService.ID())
 	if err := r.IsValid(ctx); err != nil {
 		return err
 	}
@@ -1506,27 +1514,27 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 	ids := inputs.IDs()
 	toks, err := r.TokenService.Vault().NewQueryEngine().ListAuditTokens(ctx, ids...)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed retrieving inputs for auditing")
+		return nil, fmt.Errorf("failed retrieving inputs for auditing: %w", err)
 	}
 	if len(ids) != len(toks) {
-		return nil, errors.Errorf("retrieved less inputs than those in the transaction [%d][%d]", len(ids), len(toks))
+		return nil, fmt.Errorf("retrieved less inputs than those in the transaction [%d][%d]", len(ids), len(toks))
 	}
 
 	// populate type and quantity
 	pp := r.TokenService.tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, errors.Errorf("public paramenters not set")
+		return nil, errors.New("public paramenters not set")
 	}
 	precision := pp.Precision()
 	for i := range ids {
 		in := inputs.At(i)
 		if toks[i] == nil {
-			return nil, errors.Errorf("failed to audit inputs: nil input at [%d]th input", i)
+			return nil, fmt.Errorf("failed to audit inputs: nil input at [%d]th input", i)
 		}
 		in.Type = toks[i].Type
 		q, err := token.ToQuantity(toks[i].Quantity, precision)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed converting quantity [%s]", toks[i].Quantity)
+			return nil, fmt.Errorf("failed converting quantity [%s]: %w", toks[i].Quantity, err)
 		}
 		in.Quantity = q
 
@@ -1538,19 +1546,19 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 		case len(in.OwnerAuditInfo) == 0:
 			// only an issue action's inputs: a transfer input carrying none fails GetEIDAndRH
 			if err != nil {
-				return nil, errors.Wrapf(err, "failed getting audit info for owner [%s]", toks[i].Owner)
+				return nil, fmt.Errorf("failed getting audit info for owner [%s]: %w", toks[i].Owner, err)
 			}
 			in.OwnerAuditInfo = localAuditInfo
 		case err != nil:
 			// the local copy only feeds the check below, so its failure is not fatal
-			r.TokenService.logger.Warnf(
+			r.log().Warnf(
 				"input [%v] of request [%s]: failed getting the local audit info for owner [%s], using the carried one: %v",
 				in.Id, r.Anchor, toks[i].Owner, err,
 			)
 		case len(localAuditInfo) != 0 && !bytes.Equal(localAuditInfo, in.OwnerAuditInfo):
 			// warn, never fail: nothing binds the local copy to this request
 			// (docs/services/auditor.md, "Input Attribution")
-			r.TokenService.logger.Warnf(
+			r.log().Warnf(
 				"input [%v] of request [%s]: the audit info carried for owner [%s] differs from the locally stored one, using the carried one",
 				in.Id, r.Anchor, toks[i].Owner,
 			)
@@ -1561,7 +1569,7 @@ func (r *Request) AuditRecord(ctx context.Context) (*AuditRecord, error) {
 		if in.ActionType == request.ActionType_ACTION_TYPE_TRANSFER {
 			eID, rID, err := r.TokenService.tms.WalletService().GetEIDAndRH(ctx, toks[i].Owner, in.OwnerAuditInfo)
 			if err != nil {
-				return nil, errors.Wrapf(err, "failed getting enrollment id and revocation handle for input [%d]", i)
+				return nil, fmt.Errorf("failed getting enrollment id and revocation handle for input [%d]: %w", i, err)
 			}
 			in.Owner = toks[i].Owner
 			in.EnrollmentID = eID
@@ -1604,11 +1612,11 @@ func (r *Request) FilterMetadataBy(ctx context.Context, eIDs ...string) (*Reques
 		TokenService:         r.TokenService.tms.TokensService(),
 		WalletService:        r.TokenService.tms.WalletService(),
 		TokenRequestMetadata: r.Metadata,
-		Logger:               r.TokenService.logger,
+		Logger:               r.log(),
 	}
 	filteredMeta, err := meta.FilterBy(ctx, eIDs...)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed filtering metadata by %v", eIDs)
+		return nil, fmt.Errorf("failed filtering metadata by %v: %w", eIDs, err)
 	}
 
 	return &Request{
@@ -1625,7 +1633,7 @@ func (r *Request) GetMetadata() (*Metadata, error) {
 		TokenService:         r.TokenService.tms.TokensService(),
 		WalletService:        r.TokenService.tms.WalletService(),
 		TokenRequestMetadata: r.Metadata,
-		Logger:               r.TokenService.logger,
+		Logger:               r.log(),
 	}, nil
 }
 
@@ -1641,12 +1649,12 @@ func (r *Request) String() string { return string(r.Anchor) }
 func (r *Request) parseInputIDs(ctx context.Context, inputs []*token.ID) ([]*token.ID, token.Quantity, token.Type, error) {
 	inputTokens, err := r.TokenService.Vault().NewQueryEngine().GetTokens(ctx, inputs...)
 	if err != nil {
-		return nil, nil, "", errors.WithMessagef(err, "failed querying tokens ids")
+		return nil, nil, "", fmt.Errorf("failed querying tokens ids: %w", err)
 	}
 	var typ token.Type
 	pp := r.TokenService.tms.PublicParamsManager().PublicParameters()
 	if pp == nil {
-		return nil, nil, "", errors.Errorf("public parameters not set")
+		return nil, nil, "", errors.New("public parameters not set")
 	}
 	precision := pp.Precision()
 	sum := token.NewZeroQuantity(precision)
@@ -1655,15 +1663,15 @@ func (r *Request) parseInputIDs(ctx context.Context, inputs []*token.ID) ([]*tok
 			typ = tok.Type
 		}
 		if typ != tok.Type {
-			return nil, nil, "", errors.WithMessagef(err, "tokens must have the same type [%s]!=[%s]", typ, tok.Type)
+			return nil, nil, "", fmt.Errorf("tokens must have the same type [%s]!=[%s]: %w", typ, tok.Type, err)
 		}
 		q, err := token.ToQuantity(tok.Quantity, precision)
 		if err != nil {
-			return nil, nil, "", errors.WithMessagef(err, "failed unmarshalling token quantity [%s]", tok.Quantity)
+			return nil, nil, "", fmt.Errorf("failed unmarshalling token quantity [%s]: %w", tok.Quantity, err)
 		}
 		sum, err = sum.Add(q)
 		if err != nil {
-			return nil, nil, "", errors.WithMessagef(err, "failed adding token quantity [%s]", tok.Quantity)
+			return nil, nil, "", fmt.Errorf("failed adding token quantity [%s]: %w", tok.Quantity, err)
 		}
 	}
 
@@ -1691,13 +1699,17 @@ func (r *Request) checkSingleTransferMetadataEID(ctx context.Context, meta *driv
 	if len(senders) <= 1 {
 		return nil
 	}
-	err := driver.CheckSingleSenderEID(ctx, len(senders), func(i int) (string, error) {
+	err := CheckSingleSenderEID(ctx, len(senders), func(i int) (string, error) {
 		eID, _, err := wm.GetEIDAndRH(ctx, senders[i].Identity, senders[i].AuditInfo)
 
 		return eID, err
 	})
 
-	return errors.WithMessage(err, "invalid transfer senders")
+	if err != nil {
+		return fmt.Errorf("invalid transfer senders: %w", err)
+	}
+
+	return nil
 }
 
 func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *OwnerWallet, tokenType token.Type, values []uint64, owners []Identity, transferOpts *TransferOptions) ([]*token.ID, []*token.Token, error) {
@@ -1714,18 +1726,18 @@ func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *Owne
 	if len(transferOpts.TokenIDs) != 0 {
 		tokenIDs, inputSum, tokenType, err = r.parseInputIDs(ctx, transferOpts.TokenIDs)
 		if err != nil {
-			return nil, nil, errors.Wrap(err, "failed parsing passed input tokens")
+			return nil, nil, fmt.Errorf("failed parsing passed input tokens: %w", err)
 		}
 	}
 
 	if tokenType == "" {
-		return nil, nil, errors.Errorf("type is empty")
+		return nil, nil, errors.New("type is empty")
 	}
 
 	// Compute output tokens
 	outputTokens, outputSum, err := r.genOutputs(values, owners, tokenType)
 	if err != nil {
-		return nil, nil, errors.WithMessagef(err, "failed to generate outputs")
+		return nil, nil, fmt.Errorf("failed to generate outputs: %w", err)
 	}
 
 	// Select input tokens, if not passed as opt
@@ -1738,7 +1750,7 @@ func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *Owne
 		}
 		tokenIDs, inputSum, err = selector.Select(ctx, wallet, outputSum.Decimal(), tokenType)
 		if err != nil {
-			return nil, nil, errors.Wrap(err, "failed selecting tokens")
+			return nil, nil, fmt.Errorf("failed selecting tokens: %w", err)
 		}
 	}
 
@@ -1760,10 +1772,10 @@ func (r *Request) prepareTransfer(ctx context.Context, redeem bool, wallet *Owne
 func checkTransferOwners(redeem bool, owners []Identity) error {
 	for _, owner := range owners {
 		if redeem && !owner.IsNone() {
-			return errors.Errorf("all recipients must be nil")
+			return errors.New("all recipients must be nil")
 		}
 		if !redeem && owner.IsNone() {
-			return errors.Errorf("all recipients should be defined")
+			return errors.New("all recipients should be defined")
 		}
 	}
 
@@ -1778,12 +1790,12 @@ func (r *Request) transferSelector(transferOpts *TransferOptions) (Selector, fun
 	}
 	sm, err := r.TokenService.SelectorManager()
 	if err != nil {
-		return nil, func() {}, errors.Wrapf(err, "failed to get selector manager")
+		return nil, func() {}, fmt.Errorf("failed to get selector manager: %w", err)
 	}
-	release := func() { utils.IgnoreErrorWithOneArg(sm.Close, string(r.Anchor)) }
+	release := func() { ignoreErrorWithOneArg(sm.Close, string(r.Anchor)) }
 	selector, err := sm.NewSelector(string(r.Anchor))
 	if err != nil {
-		return nil, release, errors.Wrapf(err, "failed getting default selector")
+		return nil, release, fmt.Errorf("failed getting default selector: %w", err)
 	}
 
 	return selector, release, nil
@@ -1795,21 +1807,21 @@ func (r *Request) restOutputs(ctx context.Context, wallet *OwnerWallet, transfer
 	case 1:
 		diff, err := inputSum.Sub(outputSum)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed computing rest")
+			return nil, fmt.Errorf("failed computing rest: %w", err)
 		}
-		r.TokenService.logger.DebugfContext(ctx, "reassign rest [%s] to sender", diff.Decimal())
+		r.log().DebugfContext(ctx, "reassign rest [%s] to sender", diff.Decimal())
 
 		var restIdentity []byte
 		if transferOpts.RestRecipientIdentity != nil {
 			// register it and us it
 			if err := wallet.RegisterRecipient(ctx, transferOpts.RestRecipientIdentity); err != nil {
-				return nil, errors.WithMessagef(err, "failed to register recipient identity [%s] for the rest, wallet [%s]", transferOpts.RestRecipientIdentity.Identity, wallet.ID())
+				return nil, fmt.Errorf("failed to register recipient identity [%s] for the rest, wallet [%s]: %w", transferOpts.RestRecipientIdentity.Identity, wallet.ID(), err)
 			}
 			restIdentity = transferOpts.RestRecipientIdentity.Identity
 		} else {
 			restIdentity, err = wallet.GetRecipientIdentity(ctx)
 			if err != nil {
-				return nil, errors.WithMessagef(err, "failed getting recipient identity for the rest, wallet [%s]", wallet.ID())
+				return nil, fmt.Errorf("failed getting recipient identity for the rest, wallet [%s]: %w", wallet.ID(), err)
 			}
 		}
 
@@ -1819,7 +1831,7 @@ func (r *Request) restOutputs(ctx context.Context, wallet *OwnerWallet, transfer
 			Quantity: diff.Hex(),
 		}}, nil
 	case -1:
-		return nil, errors.Errorf("the sum of the outputs is larger then the sum of the inputs [%s][%s]", inputSum.Decimal(), outputSum.Decimal())
+		return nil, fmt.Errorf("the sum of the outputs is larger then the sum of the inputs [%s][%s]", inputSum.Decimal(), outputSum.Decimal())
 	}
 
 	return nil, nil
@@ -1830,14 +1842,14 @@ func (r *Request) requestInputsCertification(ctx context.Context, tokenIDs []*to
 	if !r.TokenService.PublicParametersManager().PublicParameters().GraphHiding() {
 		return nil
 	}
-	r.TokenService.logger.DebugfContext(ctx, "graph hiding enabled, request certification")
+	r.log().DebugfContext(ctx, "graph hiding enabled, request certification")
 	// Check token certification
 	cc, err := r.TokenService.CertificationClient(ctx)
 	if err != nil {
-		return errors.WithMessagef(err, "cannot get certification client")
+		return fmt.Errorf("cannot get certification client: %w", err)
 	}
 	if err := cc.RequestCertification(ctx, tokenIDs...); err != nil {
-		return errors.WithMessagef(err, "failed certifiying inputs")
+		return fmt.Errorf("failed certifiying inputs: %w", err)
 	}
 
 	return nil
@@ -1849,21 +1861,21 @@ func (r *Request) genOutputs(values []uint64, owners []Identity, tokenType token
 	maxTokenValue := pp.MaxTokenValue()
 	maxTokenValueQ, err := token.UInt64ToQuantity(maxTokenValue, precision)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed to convert [%d] to quantity of precision [%d]", maxTokenValue, precision)
+		return nil, nil, fmt.Errorf("failed to convert [%d] to quantity of precision [%d]: %w", maxTokenValue, precision, err)
 	}
 	outputSum := token.NewZeroQuantity(precision)
 	var outputTokens []*token.Token
 	for i, value := range values {
 		q, err := token.UInt64ToQuantity(value, precision)
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "failed to convert [%d] to quantity of precision [%d]", value, precision)
+			return nil, nil, fmt.Errorf("failed to convert [%d] to quantity of precision [%d]: %w", value, precision, err)
 		}
 		if q.Cmp(maxTokenValueQ) == 1 {
-			return nil, nil, errors.Errorf("cannot create output with value [%s], max [%s]", q.Decimal(), maxTokenValueQ.Decimal())
+			return nil, nil, fmt.Errorf("cannot create output with value [%s], max [%s]", q.Decimal(), maxTokenValueQ.Decimal())
 		}
 		outputSum, err = outputSum.Add(q)
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "failed to add quantity for output %d", i)
+			return nil, nil, fmt.Errorf("failed to add quantity for output %d: %w", i, err)
 		}
 
 		// single output is fine

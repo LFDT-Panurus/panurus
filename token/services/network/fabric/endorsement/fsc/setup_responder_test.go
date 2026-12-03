@@ -18,6 +18,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,7 +75,7 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 	require.NoError(t, err)
 	publicParamsRaw := []byte("a_public_params")
 	sigRaw, err := json.Marshal(&fsc.PublicParamsSignature{
-		SignerIdentity: currentIssuer,
+		SignerIdentity: view.Identity(currentIssuer),
 		Signature:      []byte("a_valid_signature"),
 	})
 	require.NoError(t, err)
@@ -235,7 +236,7 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			setup: func() *MockNewSetupPublicParamsResponderView {
 				m := mockNewSetupPublicParamsResponderView(t, nil)
 				sigRaw, err := json.Marshal(&fsc.PublicParamsSignature{
-					SignerIdentity: currentIssuer,
+					SignerIdentity: view.Identity(currentIssuer),
 					Signature:      nil,
 				})
 				require.NoError(t, err)
@@ -533,7 +534,7 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			setup: func() *MockNewSetupPublicParamsResponderView {
 				m := mockNewSetupPublicParamsResponderView(t, nil)
 				sigRaw, err := json.Marshal(&fsc.PublicParamsSignature{
-					SignerIdentity: token.Identity("not_an_issuer"),
+					SignerIdentity: view.Identity("not_an_issuer"),
 					Signature:      []byte("a_signature"),
 				})
 				require.NoError(t, err)

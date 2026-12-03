@@ -12,6 +12,7 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/multiplexed"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"go.uber.org/dig"
@@ -58,7 +59,7 @@ func newTokenDriverService(in struct {
 func newValidatorDriverService(in struct {
 	dig.In
 	Drivers                []core.NamedFactory[driver.ValidatorDriver] `group:"validator-drivers"`
-	ResourceLimitsProvider driver.ResourceLimitsProvider
+	ResourceLimitsProvider utils.ResourceLimitsProvider
 },
 ) (*core.ValidatorDriverService, error) {
 	limits, err := in.ResourceLimitsProvider.ResourceLimits()

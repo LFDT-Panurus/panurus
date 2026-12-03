@@ -95,7 +95,7 @@ func wrapped(t *testing.T, member x509Owner) map[string]x509Owner {
 	require.NoError(t, err)
 	bpInfo, err := boolpolicy.WrapAuditInfo([][]byte{member.info})
 	require.NoError(t, err)
-	script, err := json.Marshal(&htlc.Script{Sender: member.id, Recipient: member.id})
+	script, err := json.Marshal(&htlc.Script{Sender: []byte(member.id), Recipient: []byte(member.id)})
 	require.NoError(t, err)
 	hs, err := identity.WrapWithType(htlc.ScriptType, script)
 	require.NoError(t, err)
@@ -265,7 +265,7 @@ func TestOwnerRoots_HTLCForgedSender(t *testing.T) {
 	des, eidrh := f.deserializers(t, f.pp)
 	ctx := t.Context()
 
-	script, err := json.Marshal(&htlc.Script{Sender: f.forged.id, Recipient: f.legit.id})
+	script, err := json.Marshal(&htlc.Script{Sender: []byte(f.forged.id), Recipient: []byte(f.legit.id)})
 	require.NoError(t, err)
 	id, err := identity.WrapWithType(htlc.ScriptType, script)
 	require.NoError(t, err)

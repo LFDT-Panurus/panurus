@@ -4,7 +4,7 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package driver
+package token
 
 // ResourceLimits bounds the resources a validator will spend deserializing and validating an
 // untrusted token request, before any cryptographic work is performed.

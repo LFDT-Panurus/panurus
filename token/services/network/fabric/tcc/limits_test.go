@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +19,7 @@ func TestEnvResourceLimitsProvider_Unset(t *testing.T) {
 	p := &EnvResourceLimitsProvider{Getenv: func(string) string { return "" }}
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
-	assert.Equal(t, driver.DefaultResourceLimits(), limits)
+	assert.Equal(t, utils.DefaultResourceLimits(), limits)
 }
 
 func TestEnvResourceLimitsProvider_PartialOverride(t *testing.T) {
@@ -32,7 +32,7 @@ func TestEnvResourceLimitsProvider_PartialOverride(t *testing.T) {
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
 
-	want := driver.DefaultResourceLimits()
+	want := utils.DefaultResourceLimits()
 	want.MaxActions = 2
 	want.MaxProofBytes = 1024
 	assert.Equal(t, want, limits)
@@ -58,7 +58,7 @@ func TestEnvResourceLimitsProvider_AllOverridden(t *testing.T) {
 
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
-	assert.Equal(t, driver.ResourceLimits{
+	assert.Equal(t, utils.ResourceLimits{
 		MaxRequestBytes:       1,
 		MaxActions:            2,
 		MaxSignatures:         3,
@@ -96,5 +96,5 @@ func TestNewEnvResourceLimitsProvider_DefaultsToOsGetenv(t *testing.T) {
 	require.NotNil(t, p.Getenv)
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
-	assert.Equal(t, driver.DefaultResourceLimits(), limits)
+	assert.Equal(t, utils.DefaultResourceLimits(), limits)
 }

@@ -15,5 +15,5 @@ import (
 // RequestRecipientIdentity requests the recipient identity for the given parties.
 // It returns a multisig identity. All the parties are notified about the participants in the multisig identity.
 func RequestRecipientIdentity(context view.Context, parties []token.Identity, opts ...token.ServiceOption) (token.Identity, error) {
-	return ttx.RequestMultisigIdentity(context, parties, opts...)
+	return ttx.RequestMultisigIdentity(context, ttx.ToViewIdentities(parties), opts...)
 }

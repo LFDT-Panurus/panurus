@@ -14,7 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig/mock"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,7 +63,7 @@ func nestedMultisig(t *testing.T, depth int, leaf token.Identity) token.Identity
 // is a single recursive step that does an unbounded amount of work.
 func TestDeserializeVerifier_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	verifierDES := &mock.VerifierDES{}
 	verifierDES.DeserializeVerifierReturns(&mock.Verifier{}, nil)
@@ -71,7 +73,7 @@ func TestDeserializeVerifier_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.DeserializeVerifier(ctx, Multisig, raw)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 	assert.Zero(t, verifierDES.DeserializeVerifierCallCount(),
 		"the fan-out bound must be enforced before any component is deserialized")
 }
@@ -80,7 +82,7 @@ func TestDeserializeVerifier_RejectsExcessiveFanOut(t *testing.T) {
 // legitimate multisig identities.
 func TestDeserializeVerifier_AllowsFanOutAtTheLimit(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	verifierDES := &mock.VerifierDES{}
 	verifierDES.DeserializeVerifierReturns(&mock.Verifier{}, nil)
@@ -98,7 +100,7 @@ func TestDeserializeVerifier_AllowsFanOutAtTheLimit(t *testing.T) {
 // verifiers - it recurses into the components just the same.
 func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	matcher := &mock.AuditInfoMatcher{}
 	matcher.GetAuditInfoMatcherReturns(&mock.Matcher{}, nil)
@@ -113,7 +115,7 @@ func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.GetAuditInfoMatcher(ctx, wrapMultisig(t, ids...), auditInfo)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 	assert.Zero(t, matcher.GetAuditInfoMatcherCallCount(),
 		"the fan-out bound must be enforced before any component matcher is built")
 }
@@ -136,13 +138,13 @@ func TestDeserializeVerifier_RejectsExcessiveDepth(t *testing.T) {
 		return d.DeserializeVerifier(ctx, Multisig, ti.Identity)
 	})
 
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 	deep := nestedMultisig(t, maxDepth+2, token.Identity("leaf"))
 	ti, err := identity.UnmarshalTypedIdentity(deep)
 	require.NoError(t, err)
 
 	_, err = d.DeserializeVerifier(ctx, Multisig, ti.Identity)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 // Nesting up to the limit must still work: a policy over a multisig over an x509 identity is a real
@@ -161,7 +163,7 @@ func TestDeserializeVerifier_AllowsDepthAtTheLimit(t *testing.T) {
 		return d.DeserializeVerifier(ctx, Multisig, ti.Identity)
 	})
 
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 	nested := nestedMultisig(t, maxDepth, token.Identity("leaf"))
 	ti, err := identity.UnmarshalTypedIdentity(nested)
 	require.NoError(t, err)
@@ -175,7 +177,7 @@ func TestDeserializeVerifier_AllowsDepthAtTheLimit(t *testing.T) {
 // match time.
 func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 2
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	// a matcher that recurses into itself, mirroring a nested multisig identity's matcher tree
 	var m *InfoMatcher
@@ -194,7 +196,7 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 	ti, err := identity.UnmarshalTypedIdentity(deep)
 	require.NoError(t, err)
 
-	require.ErrorIs(t, m.Match(ctx, ti.Identity), tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, m.Match(ctx, ti.Identity), driver.ErrIdentityNestingTooDeep)
 }
 
 // A context that no validator seeded must still be bounded, by the defaults - deserialization is
@@ -211,24 +213,24 @@ func TestDeserializeVerifier_UnseededContextIsStillBounded(t *testing.T) {
 		return d.DeserializeVerifier(ctx, Multisig, ti.Identity)
 	})
 
-	deep := nestedMultisig(t, tdriver.DefaultResourceLimits().MaxIdentityDepth+2, token.Identity("leaf"))
+	deep := nestedMultisig(t, utils.DefaultResourceLimits().MaxIdentityDepth+2, token.Identity("leaf"))
 	ti, err := identity.UnmarshalTypedIdentity(deep)
 	require.NoError(t, err)
 
 	_, err = d.DeserializeVerifier(context.Background(), Multisig, ti.Identity)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }
 
 // WrapIdentities is the honest-caller path and holds to the default fan-out bound, so that an
 // identity built in-process cannot exceed what a validator will later accept.
 func TestWrapIdentities_RejectsExcessiveFanOut(t *testing.T) {
-	max := tdriver.DefaultResourceLimits().MaxIdentityComponents
+	max := utils.DefaultResourceLimits().MaxIdentityComponents
 
 	_, err := WrapIdentities(distinctIdentities(max)...)
 	require.NoError(t, err, "a component count at the limit must be accepted")
 
 	_, err = WrapIdentities(distinctIdentities(max + 1)...)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 }
 
 // The fan-out bound must be enforced on the audit-info collection path too. It resolves one provider
@@ -236,7 +238,7 @@ func TestWrapIdentities_RejectsExcessiveFanOut(t *testing.T) {
 // without limit is unbounded work that the depth bound does not cover.
 func TestGetAuditInfo_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	p := &mock.AuditInfoProvider{}
 	// nothing stored for the composite identity itself, so it is assembled from its components
@@ -248,14 +250,14 @@ func TestGetAuditInfo_RejectsExcessiveFanOut(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.GetAuditInfo(ctx, token.Identity("owner"), Multisig, raw, p)
-	require.ErrorIs(t, err, tdriver.ErrTooManyIdentityComponents)
+	require.ErrorIs(t, err, driver.ErrTooManyIdentityComponents)
 	assert.Equal(t, 1, p.GetAuditInfoCallCount(),
 		"only the cache probe for the composite identity itself may run before the bound is enforced")
 }
 
 func TestGetAuditInfo_AllowsFanOutAtTheLimit(t *testing.T) {
 	const maxComponents = 4
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
 	p := &mock.AuditInfoProvider{}
 	p.GetAuditInfoReturns([]byte("audit-info"), nil)
@@ -274,7 +276,7 @@ func TestGetAuditInfo_AllowsFanOutAtTheLimit(t *testing.T) {
 // composite component by re-entering this deserializer, which is the recursion the bound covers.
 func TestGetAuditInfo_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 3
-	ctx := tdriver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
+	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	p := &mock.AuditInfoProvider{}
 	d := NewTypedIdentityDeserializer(nil, nil)
@@ -300,5 +302,5 @@ func TestGetAuditInfo_RejectsExcessiveDepth(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = d.GetAuditInfo(ctx, deep, Multisig, ti.Identity, p)
-	require.ErrorIs(t, err, tdriver.ErrIdentityNestingTooDeep)
+	require.ErrorIs(t, err, driver.ErrIdentityNestingTooDeep)
 }

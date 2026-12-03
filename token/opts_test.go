@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -205,16 +204,6 @@ func TestWithTMSIDPointer_Nil(t *testing.T) {
 	assert.Equal(t, "existing", opts.Network)
 }
 
-// TestWithInitiator verifies WithInitiator option sets initiator
-func TestWithInitiator(t *testing.T) {
-	opts := &ServiceOptions{}
-	initiator := &mockView{}
-	err := WithInitiator(initiator)(opts)
-
-	require.NoError(t, err)
-	assert.Equal(t, initiator, opts.Initiator)
-}
-
 // TestWithDuration verifies WithDuration option sets duration
 func TestWithDuration(t *testing.T) {
 	opts := &ServiceOptions{}
@@ -229,12 +218,6 @@ func TestWithDuration(t *testing.T) {
 type mockPublicParamsFetcher struct{}
 
 func (m *mockPublicParamsFetcher) Fetch() ([]byte, error) {
-	return nil, nil
-}
-
-type mockView struct{}
-
-func (m *mockView) Call(view.Context) (any, error) {
 	return nil, nil
 }
 

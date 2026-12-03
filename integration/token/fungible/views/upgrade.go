@@ -102,7 +102,7 @@ func (i *TokensUpgradeInitiatorView) Call(context view.Context) (any, error) {
 			outputs, err := tx.Outputs(context.Context())
 			assert.NoError(err, "failed getting outputs")
 			assert.True(outputs.Count() > 0, "expected at least one output")
-			assert.True(outputs.ByRecipient(id).Count() > 0, "expected at least one output assigned to [%s]", id)
+			assert.True(outputs.ByRecipient(token.Identity(id)).Count() > 0, "expected at least one output assigned to [%s]", id)
 			// TODO: restore this
 			// actualAmount := outputs.ByRecipient(id).Sum().Uint64()
 			// assert.True(actualAmount == amount, "expected outputs to sum to [%d], got [%d]", i.Amount, actualAmount)

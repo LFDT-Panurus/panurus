@@ -94,7 +94,7 @@ func newWithdrawalTestContext(t *testing.T, mockTMS *driver_mock.TokenManagerSer
 	mockVaultProvider := &token_mock.VaultProvider{}
 	mockVaultProvider.VaultReturns(&driver_mock.Vault{}, nil)
 
-	provider := token.NewManagementServiceProvider(
+	provider := token.NewManagementServiceProvider(nil,
 		&fakeTMSProvider{tms: mockTMS},
 		passthroughNormalizer{},
 		mockVaultProvider,

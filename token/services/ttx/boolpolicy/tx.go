@@ -27,7 +27,7 @@ func Wrap(tx *ttx.Transaction) *Transaction {
 
 // Lock transfers amount tokens of the given type from the sender wallet to the policy recipient.
 func (t *Transaction) Lock(ctx context.Context, senderWallet *token2.OwnerWallet, tokenType token.Type, amount uint64, recipient token2.Identity, opts ...token2.TransferOption) error {
-	return t.Transfer(ctx, senderWallet, tokenType, []uint64{amount}, []token2.Identity{recipient}, opts...)
+	return t.Transfer(ctx, senderWallet, tokenType, []uint64{amount}, ttx.ToViewIdentities([]token2.Identity{recipient}), opts...)
 }
 
 // Spend spends the given unspent token to the recipient.
@@ -42,7 +42,7 @@ func (t *Transaction) Spend(ctx context.Context, senderWallet *token2.OwnerWalle
 		senderWallet,
 		at.Type,
 		[]uint64{q.ToBigInt().Uint64()},
-		[]token2.Identity{recipient},
+		ttx.ToViewIdentities([]token2.Identity{recipient}),
 		append(opts, token2.WithTokenIDs(&at.Id))...,
 	)
 }

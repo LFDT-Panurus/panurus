@@ -150,7 +150,7 @@ func (c *RequestSpendView) Call(context view.Context) (any, error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting TMS for [%s]", c.options.TMSID())
 	}
-	areMe, err := tms.SigService().AreMe(context.Context(), c.parties...)
+	areMe, err := tms.SigService().AreMe(context.Context(), ttx.ToTokenIdentities(c.parties)...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed checking which parties are me")
 	}

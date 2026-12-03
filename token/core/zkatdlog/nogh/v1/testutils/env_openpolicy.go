@@ -13,6 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/services/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"go.opentelemetry.io/otel/trace/noop"
 
@@ -64,7 +65,7 @@ func NewOpenPolicyEnv(benchCase *benchmark2.Case, configurations *benchmark.Setu
 		logging.MustGetLogger(),
 		pp,
 		deserializer,
-		driver.DefaultResourceLimits(),
+		utils.DefaultResourceLimits(),
 		nil,
 		nil,
 		nil,

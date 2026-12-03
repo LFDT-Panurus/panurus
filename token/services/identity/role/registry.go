@@ -743,12 +743,5 @@ func (r *Registry) Done() error {
 }
 
 func toViewIdentity(id driver.WalletLookupID) (driver.Identity, bool) {
-	switch v := id.(type) {
-	case driver.Identity:
-		return v, true
-	case []byte:
-		return v, true
-	default:
-		return nil, false
-	}
+	return driver.AsIdentity(id)
 }

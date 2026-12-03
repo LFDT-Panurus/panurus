@@ -30,7 +30,7 @@ func AssertTokens(sp token.ServiceProvider, tx *ttx.Transaction, outputs *token.
 	for _, output := range outputs.Outputs() {
 		tokenID := output.ID(token.RequestAnchor(tx.ID()))
 		isMe := false
-		isEqual := output.Owner.Equal(id)
+		isEqual := output.Owner.Equal(token.Identity(id))
 
 		if !isEqual {
 			isMe, err = tx.TokenService().SigService().IsMe(ctx, output.Owner)

@@ -26,6 +26,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	tk "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/require"
@@ -240,7 +241,7 @@ func verifyTestCases(t *testing.T, ppRaw []byte, allTestCases map[string]testing
 }
 
 func tokenServicesFactory(bytes []byte) (tcc.PublicParameters, tcc.Validator, error) {
-	is := core.NewValidatorDriverService(driver.DefaultResourceLimits(), fabtoken.NewValidatorDriver(), dlog.NewValidatorDriver())
+	is := core.NewValidatorDriverService(utils.DefaultResourceLimits(), fabtoken.NewValidatorDriver(), dlog.NewValidatorDriver())
 
 	ppm, err := is.PublicParametersFromBytes(bytes)
 	if err != nil {

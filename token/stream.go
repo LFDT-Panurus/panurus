@@ -15,7 +15,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 type QueryService interface {
@@ -323,7 +322,7 @@ func (is *InputStream) IsAnyMine(ctx context.Context) (bool, error) {
 	for _, input := range is.inputs {
 		mine, err := is.qs.IsMine(ctx, input.Id)
 		if err != nil {
-			return false, errors.WithMessagef(err, "failed to query the vault")
+			return false, fmt.Errorf("failed to query the vault: %w", err)
 		}
 		if mine {
 			return true, nil

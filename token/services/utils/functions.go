@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package utils
 
-import "reflect"
+import "github.com/LFDT-Panurus/panurus/token/internal/util"
 
 func IdentityFunc[T any]() func(T) T {
 	return func(t T) T { return t }
@@ -18,14 +18,5 @@ func IdentityFunc[T any]() func(T) T {
 
 // IsNil returns true for nil values and interfaces containing typed nil values.
 func IsNil(value any) bool {
-	if value == nil {
-		return true
-	}
-	reflected := reflect.ValueOf(value)
-	switch reflected.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return reflected.IsNil()
-	default:
-		return false
-	}
+	return util.IsNil(value)
 }

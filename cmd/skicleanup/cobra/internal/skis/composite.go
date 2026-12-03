@@ -11,9 +11,9 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
-	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	tdriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
@@ -148,7 +148,7 @@ func htlcComponents(raw []byte) ([]token.Identity, error) {
 		return nil, errors.Wrap(err, "unmarshal htlc script")
 	}
 
-	return []token.Identity{script.Sender, script.Recipient}, nil
+	return []token.Identity{token.Identity(script.Sender), token.Identity(script.Recipient)}, nil
 }
 
 func multisigComponents(raw []byte) ([]token.Identity, error) {

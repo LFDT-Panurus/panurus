@@ -18,6 +18,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
 	desmock "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc/mock"
 	interop "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,8 +32,8 @@ func (f *fakeAuditInfo) RevocationHandle() string { return "r" }
 func mkScript(t *testing.T, sender, recipient []byte) []byte {
 	t.Helper()
 	s := &interop.Script{
-		Sender:    sender,
-		Recipient: recipient,
+		Sender:    view.Identity(sender),
+		Recipient: view.Identity(recipient),
 		Deadline:  time.Now().Add(time.Hour),
 		HashInfo:  interop.HashInfo{Hash: []byte("h")},
 	}

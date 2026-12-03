@@ -9,8 +9,8 @@ package dep_test
 import (
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,9 +24,9 @@ type serviceProvider struct {
 func (s serviceProvider) GetService(any) (any, error) { return s.service, s.err }
 
 func TestGetResourceLimitsProvider(t *testing.T) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 
-	p, err := dep.GetResourceLimitsProvider(serviceProvider{service: driver.ResourceLimitsProvider(driver.StaticResourceLimits(limits))})
+	p, err := dep.GetResourceLimitsProvider(serviceProvider{service: utils.ResourceLimitsProvider(utils.StaticResourceLimits(limits))})
 	require.NoError(t, err)
 	got, err := p.ResourceLimits()
 	require.NoError(t, err)

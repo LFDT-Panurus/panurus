@@ -7,13 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package token
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,7 +60,7 @@ func TestNewManagementService(t *testing.T) {
 	ms, err := NewManagementService(
 		tmsID,
 		mockTMS,
-		logging.MustGetLogger(),
+		noopLogger{},
 		vaultProvider,
 		certProvider,
 		selectorProvider,
@@ -311,7 +310,7 @@ func TestGetManagementService(t *testing.T) {
 	certProvider := &mockCertificationClientProvider{}
 	selectorProvider := &mockSelectorManagerProvider{}
 
-	mockMSP := NewManagementServiceProvider(
+	mockMSP := NewManagementServiceProvider(nil,
 		tmsProvider,
 		normalizer,
 		vaultProvider,
@@ -348,7 +347,7 @@ func TestManagementService_NewRequestFromBytes(t *testing.T) {
 
 	ms := &ManagementService{
 		tms:    mockTMS,
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 
 	// Create a valid request to serialize
@@ -383,7 +382,7 @@ func TestManagementService_NewFullRequestFromBytes(t *testing.T) {
 
 	ms := &ManagementService{
 		tms:    mockTMS,
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 
 	// Create a valid request to serialize
@@ -415,7 +414,7 @@ func TestManagementService_NewMetadataFromBytes(t *testing.T) {
 
 	ms := &ManagementService{
 		tms:    mockTMS,
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 
 	// Create metadata to serialize
@@ -450,7 +449,7 @@ func TestManagementService_NewMetadataFromBytes_Error(t *testing.T) {
 
 	ms := &ManagementService{
 		tms:    mockTMS,
-		logger: logging.MustGetLogger(),
+		logger: noopLogger{},
 	}
 
 	// Test with invalid bytes

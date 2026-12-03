@@ -21,6 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driverv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
@@ -195,7 +196,7 @@ func FuzzActionDeserializerNoPanic(f *testing.F) {
 	f.Add(uint8(0), foreignIssueRaw)
 	f.Add(uint8(1), foreignTransferRaw)
 
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	f.Fuzz(func(t *testing.T, actionKind uint8, raw []byte) {
 		if len(raw) > limits.MaxActionBytes {
 			t.Skip()
@@ -236,7 +237,7 @@ func FuzzActionDeserializerMultiActionNoPanic(f *testing.F) {
 	f.Add(uint8(1), []byte("malformed"), uint8(0), issueRaw)
 	f.Add(uint8(0), issueRaw, uint8(1), []byte{})
 
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	f.Fuzz(func(t *testing.T, kind1 uint8, raw1 []byte, kind2 uint8, raw2 []byte) {
 		if len(raw1) > limits.MaxActionBytes || len(raw2) > limits.MaxActionBytes {
 			t.Skip()
@@ -318,7 +319,7 @@ func boundInt(n, lo, hi int) int {
 // separately by the dedicated RejectsBeforeCryptographicWork unit tests, which run without
 // fuzz-worker CPU contention.
 func FuzzActionResourceLimits(f *testing.F) {
-	limits := driver.DefaultResourceLimits()
+	limits := utils.DefaultResourceLimits()
 	f.Add(true, 1, 1, 8)
 	f.Add(true, limits.MaxInputs, 1, 8)
 	f.Add(true, limits.MaxInputs+1, 1, 8)

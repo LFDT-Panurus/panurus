@@ -26,7 +26,7 @@ func SetEndorseViewClock(v *EndorseView, now func() time.Time) {
 }
 
 // RequestSignatures runs c.requestTopLevelSignatures.
-func RequestSignatures(c *CollectEndorsementsView, ctx view.Context, signers []view.Identity, verifier func(context.Context, view.Identity) (token.Verifier, error)) (map[string][]byte, error) {
+func RequestSignatures(c *CollectEndorsementsView, ctx view.Context, signers []view.Identity, verifier func(context.Context, token.Identity) (token.Verifier, error)) (map[string][]byte, error) {
 	return c.requestTopLevelSignatures(ctx, signers, verifier, map[string]ExternalWalletSigner{})
 }
 

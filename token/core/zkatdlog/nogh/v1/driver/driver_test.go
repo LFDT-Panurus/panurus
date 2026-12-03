@@ -27,6 +27,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,7 +64,7 @@ func TestNewDriver(t *testing.T) {
 		endpointService,
 		networkProvider,
 		vaultProvider,
-		tdriver.StaticResourceLimits(tdriver.DefaultResourceLimits()),
+		utils.StaticResourceLimits(utils.DefaultResourceLimits()),
 	)
 
 	assert.NotNil(t, factory.Driver)
@@ -89,7 +90,7 @@ func TestNewTokenService(t *testing.T) {
 		endpointService,
 		networkProvider,
 		vaultProvider,
-		tdriver.StaticResourceLimits(tdriver.DefaultResourceLimits()),
+		utils.StaticResourceLimits(utils.DefaultResourceLimits()),
 	).Driver.(*driver.Driver)
 
 	tmsID := tdriver.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"}
@@ -190,12 +191,12 @@ func TestNewDefaultValidator(t *testing.T) {
 	pp, _ := setup.Setup(32, issuerPK, math3.FP256BN_AMCL)
 
 	// Case 1: Valid public parameters
-	v, err := d.NewValidator(pp, tdriver.DefaultResourceLimits())
+	v, err := d.NewValidator(pp, utils.DefaultResourceLimits())
 	require.NoError(t, err)
 	assert.NotNil(t, v)
 
 	// Case 2: Invalid public parameters type
-	v, err = d.NewValidator(&dmock.PublicParameters{}, tdriver.DefaultResourceLimits())
+	v, err = d.NewValidator(&dmock.PublicParameters{}, utils.DefaultResourceLimits())
 	require.Error(t, err)
 	assert.Nil(t, v)
 	assert.Contains(t, err.Error(), "invalid public parameters type")

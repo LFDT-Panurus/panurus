@@ -12,6 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 )
 
 type ValidateTransferFunc = common.ValidateTransferFunc[*setup.PublicParams, *actions.Output, *actions.TransferAction, *actions.IssueAction, driver.Deserializer]
@@ -21,7 +22,7 @@ type ValidateIssueFunc = common.ValidateIssueFunc[*setup.PublicParams, *actions.
 type ValidateAuditingFunc = common.ValidateAuditingFunc[*setup.PublicParams, *actions.Output, *actions.TransferAction, *actions.IssueAction, driver.Deserializer]
 
 type ActionDeserializer struct {
-	Limits driver.ResourceLimits
+	Limits utils.ResourceLimits
 }
 
 func (a *ActionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*actions.IssueAction, []*actions.TransferAction, error) {
@@ -58,7 +59,7 @@ func NewValidator(
 	logger logging.Logger,
 	pp *setup.PublicParams,
 	deserializer driver.Deserializer,
-	limits driver.ResourceLimits,
+	limits utils.ResourceLimits,
 	extraTransferValidators []ValidateTransferFunc,
 	extraIssuerValidators []ValidateIssueFunc,
 	extraAuditorValidators []ValidateAuditingFunc,

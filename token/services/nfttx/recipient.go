@@ -13,7 +13,9 @@ import (
 )
 
 func RequestRecipientIdentity(context view.Context, recipient view.Identity, opts ...token.ServiceOption) (view.Identity, error) {
-	return ttx.RequestRecipientIdentity(context, recipient, opts...)
+	id, err := ttx.RequestRecipientIdentity(context, recipient, opts...)
+
+	return view.Identity(id), err
 }
 
 func RespondRequestRecipientIdentity(context view.Context) (view.Identity, error) {
