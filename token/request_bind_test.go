@@ -76,3 +76,13 @@ func TestRequest_BindActionsFrom(t *testing.T) {
 	require.Error(t, r.BindActionsFrom(ctx, b, Identity(bob), 2, 1))
 	require.Error(t, r.BindActionsFrom(ctx, b, Identity(bob), 0, 4))
 }
+
+// The owner signers of a transfer of a counterparty are bound to it, so that their signature is requested there.
+func TestRequest_BindActionsFrom_OwnerSigners(t *testing.T) {
+	r := newBindRequest(t, "alice", transferWith("bob-eph", "alice"))
+	r.Metadata.Actions[0].TransferMetadata.OwnerSigners = []driver.AuditableIdentity{{Identity: Identity("bob-combined")}}
+
+	b := &recordingBinder{bound: map[string]string{}}
+	require.NoError(t, r.BindTo(t.Context(), b, Identity("bob-lt")))
+	assert.Equal(t, map[string]string{"bob-eph": "bob-lt", "bob-combined": "bob-lt"}, b.bound)
+}

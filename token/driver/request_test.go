@@ -890,6 +890,19 @@ func TestTransferMetadata_FromProtos(t *testing.T) {
 	assert.Nil(t, tm.Issuer.AuditInfo)
 }
 
+// TestTransferMetadata_FromProtos_ClearsOwnerSigners tests that decoding into a reused value drops stale owner signers
+func TestTransferMetadata_FromProtos_ClearsOwnerSigners(t *testing.T) {
+	withSigners := &request.TransferMetadata{
+		OwnerSigners: []*request.AuditableIdentity{{Identity: &driver.Identity{Raw: []byte("C")}}},
+	}
+	tm := &TransferMetadata{}
+	require.NoError(t, tm.FromProtos(withSigners))
+	require.Len(t, tm.OwnerSigners, 1)
+
+	require.NoError(t, tm.FromProtos(&request.TransferMetadata{}))
+	assert.Nil(t, tm.OwnerSigners)
+}
+
 // TestTransferMetadata_FromProtos_NilIssuer tests conversion with nil issuer
 func TestTransferMetadata_FromProtos_NilIssuer(t *testing.T) {
 	proto := &request.TransferMetadata{

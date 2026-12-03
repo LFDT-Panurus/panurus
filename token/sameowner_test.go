@@ -134,6 +134,14 @@ func TestRequest_OwnerSignerAuditInfo(t *testing.T) {
 		require.Equal(t, 1, ts.DeserializeTransferActionCallCount())
 		assert.Equal(t, []byte("transfer1"), ts.DeserializeTransferActionArgsForCall(0))
 	})
+	t.Run("transfer without metadata", func(t *testing.T) {
+		ts := newResolver([]driver.Identity{a}, nil)
+		r := newRequest(ts)
+		r.Metadata.Actions = r.Metadata.Actions[:1] // the transfers have no metadata
+		info, err := r.OwnerSignerAuditInfo(t.Context(), a)
+		require.NoError(t, err)
+		assert.Nil(t, info)
+	})
 	t.Run("not listed", func(t *testing.T) {
 		ts := newResolver([]driver.Identity{a}, nil)
 		info, err := newRequest(ts).OwnerSignerAuditInfo(t.Context(), b)

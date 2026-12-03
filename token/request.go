@@ -1290,7 +1290,7 @@ func (r *Request) AppendSignatures(sigmas map[string][]byte) bool {
 // OwnerSignerAuditInfo returns the audit info of the passed owner signer, if a transfer of the
 // request lists it in its owner signers. The transfer service must confirm, from the transfer
 // action alone, that id signs for the inputs of that action: the metadata may come from another
-// party. It returns nil if no transfer lists id.
+// party. It returns nil if no transfer lists id. A transfer without metadata does not list id.
 func (r *Request) OwnerSignerAuditInfo(ctx context.Context, id Identity) ([]byte, error) {
 	if r == nil || r.Metadata == nil || r.Actions == nil {
 		return nil, nil
@@ -1298,7 +1298,9 @@ func (r *Request) OwnerSignerAuditInfo(ctx context.Context, id Identity) ([]byte
 	for i, raw := range r.Actions.GetTransfers() {
 		transferMeta, err := r.Metadata.GetTransferMetadata(i)
 		if err != nil {
-			return nil, fmt.Errorf("failed getting transfer metadata [%d]"+": %w", i, err)
+			// no metadata for this action: it does not describe id, so the caller falls back
+			// to its usual way of finding the signer
+			continue
 		}
 		idx := slices.IndexFunc(transferMeta.OwnerSigners, func(s driver.AuditableIdentity) bool { return s.Identity.Equal(id) })
 		if idx < 0 {
@@ -1472,7 +1474,7 @@ func (r *Request) BindActionsFrom(ctx context.Context, binder Binder, identity I
 	return nil
 }
 
-// bindTransferTo binds the senders, extra signers, and receivers of a transfer not owned by the caller to identity.
+// bindTransferTo binds the senders, owner signers, extra signers, and receivers of a transfer not owned by the caller to identity.
 func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Identity, transfer *driver.TransferMetadata) error {
 	// senders
 	for _, input := range transfer.Inputs {
@@ -1480,6 +1482,13 @@ func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Id
 			if err := r.bindExternalIdentity(ctx, binder, identity, sender.Identity, "sender"); err != nil {
 				return fmt.Errorf("failed binding sender identities: %w", err)
 			}
+		}
+	}
+
+	// owner signers, which the node of the owner signs for in place of the senders
+	for _, os := range transfer.OwnerSigners {
+		if err := r.bindExternalIdentity(ctx, binder, identity, os.Identity, "owner signer"); err != nil {
+			return fmt.Errorf("failed binding owner signer identities: %w", err)
 		}
 	}
 

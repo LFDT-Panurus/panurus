@@ -191,6 +191,7 @@ func verifyTransferSameOwnerSignature(c context.Context, ctx *Context) error {
 	if err != nil {
 		return err
 	}
+	// SameOwnerStatement has checked that no input and no input token is nil
 	inputTokens := make([]*token.Token, len(inputs))
 	for i, in := range inputs {
 		inputTokens[i] = in.Token

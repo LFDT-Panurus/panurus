@@ -49,7 +49,8 @@ This holds also for a party that knows all the openings, such as an auditor.
   carries the flag (`sameowner.SignedAction`). Filtered metadata (`Request.FilterMetadataBy`)
   keeps `OwnerSigners`. Their audit info stays only for parties that also see the senders.
 - Multiple idemix issuer keys: the validator accepts the signature if one issuer key verifies it
-  for $C$ computed on that key's curve.
+  for $C$. Keys that give another $C$ (another curve) are skipped, because the signature is
+  registered under the first $C$.
 
 ## Signature generation
 
@@ -70,17 +71,25 @@ The combined owner $C$ is a new identity: no wallet has a registered signer for 
    unknown to `IsMe` and `GetSigner`.
 5. If no local key manager derives the signer, `ttx` falls back to a remote signature request.
 
-Limitation ([#2912](https://github.com/LFDT-Panurus/panurus/issues/2912)): the signer is derived only on the node that collects the signatures.
-Flows where another node collects them (for example swaps) cannot route the request for $C$ to
-the owner's node yet: `Request.bindTransferTo` does not bind `OwnerSigners`, and the responder
-does not derive the signer. If the sender asks for the same-owner signature in such a flow, the
-transaction fails. Without the option, these flows keep working with one signature per input.
+Other nodes: when a node other than the owner's collects the signatures (for example in a swap),
+`Request.BindActionsFrom` binds the `OwnerSigners` of the counterparty's transfers to that
+counterparty, so the request for $C$ reaches the owner's node. On that node, `EndorseView` adds
+each owner signer that `deriveOwnerSigner` can derive to its required signers, checks it against
+the transfer action as above, and signs with the derived signer. This needs the audit info of $C$
+in the filtered metadata, which the owner's node gets when it receives an output.
 
 ## Privacy
 
 The signature shows that all inputs have the same owner.
 Spending the tokens in one action already suggests it, but other parties could co-sign it.
 For this reason the sender must ask for the feature.
+
+Filtered metadata keeps `OwnerSigners` for every party, with the audit info only for parties that
+also see the senders. `TransferMetadata.Match` needs the list to check the action. The action
+carries the same-owner flag on the ledger, so the metadata discloses nothing new.
+
+If the owners cannot be combined (different enrollment IDs, invalid audit info), the transfer
+service logs a warning and each input owner signs.
 
 ## Cost
 

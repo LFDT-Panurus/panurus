@@ -116,6 +116,13 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	if err != nil {
 		return errors.Wrapf(err, "failed collecting requests of signature")
 	}
+	// the owner signers that this node signs for with a derived key, such as the combined
+	// owner of the inputs of a transfer
+	derivedSigners, err := s.extractDerivedSigners(ctx, requiredSigners)
+	if err != nil {
+		return errors.Wrapf(err, "failed collecting requests of signature")
+	}
+	requiredSigners = append(requiredSigners, derivedSigners...)
 
 	logger.DebugfContext(context.Context(), "expect up to [%d] requests to sign for tx id [%s]", len(requiredSigners), s.tx.ID())
 
@@ -207,7 +214,12 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 	sigService := s.tx.TokenService().SigService()
 	signer, err := sigService.GetSigner(context.Context(), token.Identity(signerIdentity))
 	if err != nil {
-		return false, errors.Wrapf(err, "cannot find signer for [%s]", signerIdentity)
+		// no registered signer: the metadata may describe it as an owner signer
+		derived, derr := deriveOwnerSigner(context.Context(), sigService, s.tx.Request(), token.Identity(signerIdentity))
+		if derr != nil || derived == nil {
+			return false, errors.Wrapf(err, "cannot find signer for [%s]", signerIdentity)
+		}
+		signer = derived
 	}
 	sigma, err := signer.Sign(tokenRequestToSign)
 	if err != nil {
@@ -388,6 +400,32 @@ func withIdentityNestingLimits(sp token.ServiceProvider, ctx context.Context) (c
 	}
 
 	return driver2.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents), nil
+}
+
+// extractDerivedSigners returns the transfer signers, not in known, that the request metadata
+// describes as owner signers and that this node can derive a signer for.
+func (s *EndorseView) extractDerivedSigners(ctx context.Context, known []token.Identity) ([]token.Identity, error) {
+	seen := collections.NewSet[string]()
+	for _, id := range known {
+		seen.Add(id.UniqueID())
+	}
+	sigService := s.tx.TokenService().SigService()
+	var res []token.Identity
+	for _, id := range s.tx.Request().TransferSigners() {
+		if id.IsNone() || seen.Contains(id.UniqueID()) {
+			continue
+		}
+		seen.Add(id.UniqueID())
+		signer, err := deriveOwnerSigner(ctx, sigService, s.tx.Request(), id)
+		if err != nil {
+			return nil, err
+		}
+		if signer != nil {
+			res = append(res, id)
+		}
+	}
+
+	return res, nil
 }
 
 // extractRequiredSigners extracts from the given token request a list of identities that can generate a signature over it.

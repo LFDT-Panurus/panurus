@@ -384,17 +384,11 @@ func (c *CollectEndorsementsView) tryNonRemoteSignature(
 // when the metadata does not describe signerIdentity or no local key can sign for it; then the
 // signature is requested remotely.
 func (c *CollectEndorsementsView) tryDerivedSignature(context view.Context, signerIdentity view.Identity, requestRaw []byte) (sigma []byte, handled bool, err error) {
-	auditInfo, err := c.tx.TokenRequest.OwnerSignerAuditInfo(context.Context(), token.Identity(signerIdentity))
+	signer, err := deriveOwnerSigner(context.Context(), c.tx.TokenService().SigService(), c.tx.TokenRequest, token.Identity(signerIdentity))
 	if err != nil {
-		return nil, true, errors.WithMessagef(err, "invalid owner signer [%s]", signerIdentity)
+		return nil, true, err
 	}
-	if len(auditInfo) == 0 {
-		return nil, false, nil
-	}
-	signer, err := c.tx.TokenService().SigService().DeriveSigner(context.Context(), token.Identity(signerIdentity), auditInfo)
-	if err != nil {
-		logger.DebugfContext(context.Context(), "failed to derive a signer for party [%s]: [%s]", signerIdentity, err)
-
+	if signer == nil {
 		return nil, false, nil
 	}
 
@@ -405,6 +399,27 @@ func (c *CollectEndorsementsView) tryDerivedSignature(context view.Context, sign
 	}
 
 	return sigma, true, nil
+}
+
+// deriveOwnerSigner returns a signer for the owner signer id, if the request metadata describes id
+// and a local key can sign for it. It returns nil if not, and an error if the transfer action does
+// not confirm id.
+func deriveOwnerSigner(ctx context.Context, sigService *token.SignatureService, request *token.Request, id token.Identity) (token.Signer, error) {
+	auditInfo, err := request.OwnerSignerAuditInfo(ctx, id)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "invalid owner signer [%s]", id)
+	}
+	if len(auditInfo) == 0 {
+		return nil, nil
+	}
+	signer, err := sigService.DeriveSigner(ctx, id, auditInfo)
+	if err != nil {
+		logger.DebugfContext(ctx, "failed to derive a signer for party [%s]: [%s]", id, err)
+
+		return nil, nil
+	}
+
+	return signer, nil
 }
 
 // It handles multiple signature scenarios:

@@ -875,6 +875,7 @@ func (t *TransferMetadata) FromProtos(transferMetadata *request.TransferMetadata
 		return fmt.Errorf("failed unmarshalling extra signers: %w", err)
 	}
 	// keep OwnerSigners nil when absent, so that the optimization stays opt-in
+	t.OwnerSigners = nil
 	if len(transferMetadata.OwnerSigners) != 0 {
 		t.OwnerSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.OwnerSigners)
 		if err != nil {

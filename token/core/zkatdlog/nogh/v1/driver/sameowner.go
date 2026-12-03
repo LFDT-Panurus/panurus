@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"bytes"
 	"context"
 
 	math "github.com/IBM/mathlib"
@@ -54,7 +55,8 @@ func (d *Deserializer) CombineOwners(ctx context.Context, owners []driver.Identi
 
 // GetCombinedOwnerVerifier returns the combination of the passed owners, all idemixnym identities,
 // and the verifier of its signature. The verifier accepts a signature valid under any idemix issuer
-// key of the public parameters, each for the combination computed on that key's curve.
+// key of the public parameters that gives the same combination as the first usable key; keys on
+// another curve give another combination, under which the signature is not registered, and are skipped.
 func (d *Deserializer) GetCombinedOwnerVerifier(ctx context.Context, owners []driver.Identity, bind []byte) (driver.Identity, driver.Verifier, error) {
 	nymEIDs, err := unwrapNymEIDs(owners)
 	if err != nil {
@@ -62,6 +64,7 @@ func (d *Deserializer) GetCombinedOwnerVerifier(ctx context.Context, owners []dr
 	}
 	errs := []error{ErrSameOwnerNotSupported}
 	var combinedID driver.Identity
+	var combinedRaw []byte
 	verifiers := make(anyVerifier, 0, len(d.nymIssuers))
 	for _, issuer := range d.nymIssuers {
 		combined, _, err := idemixnym.CombineNymEIDs(math.Curves[issuer.curveID], nymEIDs, bind)
@@ -80,7 +83,13 @@ func (d *Deserializer) GetCombinedOwnerVerifier(ctx context.Context, owners []dr
 			if combinedID, err = identity.WrapWithType(idemixnym.IdentityType, combined.Bytes()); err != nil {
 				return nil, nil, errors.Wrap(err, "failed wrapping combined owner")
 			}
+		} else if raw := combined.Bytes(); !bytes.Equal(combinedRaw, raw) {
+			// another curve gives another identity, under which the signature is not registered
+			errs = append(errs, errors.New("combined owner differs between issuer keys"))
+
+			continue
 		}
+		combinedRaw = combined.Bytes()
 		verifiers = append(verifiers, v)
 	}
 	if len(verifiers) == 0 {

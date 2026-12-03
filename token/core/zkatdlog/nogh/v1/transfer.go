@@ -478,7 +478,9 @@ func (s *TransferService) addSameOwnerSignature(
 	}
 	combined, err := combiner.CombineOwners(ctx, owners, auditInfos, bind)
 	if err != nil {
-		s.Logger.DebugfContext(ctx, "inputs cannot be combined, each owner signs: [%s]", err)
+		// the owners may differ, or their audit info may be invalid: the caller asked for the
+		// option, so make the fallback visible
+		s.Logger.Warnf("same-owner signature requested but inputs cannot be combined, each owner signs: [%s]", err)
 
 		return nil
 	}

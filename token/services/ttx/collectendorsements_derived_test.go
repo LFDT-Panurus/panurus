@@ -161,3 +161,38 @@ func TestTryDerivedSignature(t *testing.T) {
 		assert.Nil(t, sigma)
 	})
 }
+
+func TestExtractDerivedSigners(t *testing.T) {
+	id := token.Identity("owner")
+	listed := []driver.AuditableIdentity{{Identity: id, AuditInfo: []byte("ai")}}
+	newView := func(ip driver.IdentityProvider) *EndorseView {
+		v, _ := newDerivedView(t, ip, listed)
+
+		return &EndorseView{tx: v.tx}
+	}
+
+	t.Run("derivable owner signer", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
+		res, err := newView(ip).extractDerivedSigners(t.Context(), nil)
+		require.NoError(t, err)
+		assert.Equal(t, []token.Identity{id}, res)
+	})
+	t.Run("already known", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
+		res, err := newView(ip).extractDerivedSigners(t.Context(), []token.Identity{id})
+		require.NoError(t, err)
+		assert.Empty(t, res)
+	})
+	t.Run("no key to derive", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no key")}
+		res, err := newView(ip).extractDerivedSigners(t.Context(), nil)
+		require.NoError(t, err)
+		assert.Empty(t, res)
+	})
+	t.Run("not confirmed by the action", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
+		v, _ := newDerivedView(t, ip, listed, token.Identity("other"))
+		_, err := (&EndorseView{tx: v.tx}).extractDerivedSigners(t.Context(), nil)
+		require.ErrorContains(t, err, "does not sign for the inputs")
+	})
+}
