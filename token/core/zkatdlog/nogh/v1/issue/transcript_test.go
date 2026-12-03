@@ -144,7 +144,7 @@ func TestIssueRangeProofsDoNotVerifyUnderATransferRoot(t *testing.T) {
 		return tr
 	}
 	transferRoot := func() *fiatshamir.Transcript {
-		ppHash, err := pp.Hash()
+		ppHash, err := pp.ZKHash()
 		require.NoError(t, err)
 		tr, err := fiatshamir.NewSystemTranscript(curve, ppHash)
 		require.NoError(t, err)

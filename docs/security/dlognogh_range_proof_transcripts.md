@@ -41,16 +41,16 @@ SHA-256 state:
 | `Clone()`, `CloneWithIndex(label, i)` | An independent copy, optionally with an index absorbed. Only for sibling proofs that cannot be given separate fresh roots (see `RangeCorrectness` below). |
 | `Uint32`, `Uint64`, `G1Bytes` | Fixed encodings for transcript parts. |
 
-The public-parameters hash is `setup.PublicParams.Hash()`. It covers only the components of the
+The public-parameters hash is `setup.PublicParams.ZKHash()`. It covers only the components of the
 public parameters that the proofs use: the curve, the Pedersen generators and the range-proof
 parameters (generators, `P`, `Q`, bit length, number of rounds). Because the root binds it, these
 components are bound without being absorbed again.
 
 The other components (issuers, auditors, idemix issuer keys, quantity precision, `ExtraData`) are
-not covered. Changing them, for example rotating an issuer, does not invalidate proofs. So `Hash()`
-is not `PublicParamsManager.PublicParamsHash()`, the hash of the serialized parameters. It is
-computed from the fields on every call, so parameters loaded from bytes and the same parameters
-built in memory give the same value.
+not covered. Changing them, for example rotating an issuer, does not invalidate proofs. So
+`ZKHash()` is not `PublicParams.Hash()`, the hash of the published parameters that
+`PublicParamsManager.PublicParamsHash()` also returns. It is computed from the fields on every
+call, so parameters loaded from bytes and the same parameters built in memory give the same value.
 
 ## Roles
 

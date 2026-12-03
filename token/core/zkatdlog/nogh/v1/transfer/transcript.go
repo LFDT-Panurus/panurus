@@ -42,7 +42,7 @@ func newTransferTranscript(pp *v1.PublicParams, proofType rp.ProofType, inputs, 
 			return nil, ErrEmptyOutputToken
 		}
 	}
-	ppHash, err := pp.Hash()
+	ppHash, err := pp.ZKHash()
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to hash public parameters")
 	}

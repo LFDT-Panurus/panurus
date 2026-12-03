@@ -41,9 +41,9 @@ func TestTransferProofSurvivesIssuerChanges(t *testing.T) {
 				require.NoError(t, err)
 				assert.True(t, ppA.PedersenGenerators[0].Equals(ppB.PedersenGenerators[0]))
 				ppB.AddIssuer(driver.Identity("another issuer"))
-				hashA, err := ppA.Hash()
+				hashA, err := ppA.ZKHash()
 				require.NoError(t, err)
-				hashB, err := ppB.Hash()
+				hashB, err := ppB.ZKHash()
 				require.NoError(t, err)
 				require.Equal(t, hashA, hashB)
 

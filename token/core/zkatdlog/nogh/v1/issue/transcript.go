@@ -36,7 +36,7 @@ func newIssueTranscript(pp *v1.PublicParams, proofType rp.ProofType, tokens []*m
 			return nil, ErrNilOutputData
 		}
 	}
-	ppHash, err := pp.Hash()
+	ppHash, err := pp.ZKHash()
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to hash public parameters")
 	}

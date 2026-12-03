@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package regression_test
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"io/fs"
 	"path"
@@ -192,7 +193,8 @@ func listModeSets(t *testing.T, dir, mode string) []generatedSet {
 }
 
 // loadSet loads a stored set and also returns the published parameter bytes (params.txt,
-// decoded), from which the verifiers are built.
+// decoded). Verifiers must be built from those bytes, not from a re-serialization: proofs bind the
+// hash of the published bytes (PublicParams.Hash), and a re-serialization need not reproduce them.
 func loadSet(t *testing.T, set generatedSet) (*benchmark.SetupConfigurations, *setup.PublicParams, []byte) {
 	t.Helper()
 
@@ -208,14 +210,11 @@ func loadSet(t *testing.T, set generatedSet) (*benchmark.SetupConfigurations, *s
 	require.NoError(t, err)
 	require.Len(t, configurations.Configurations, 1)
 	for _, cfg := range configurations.Configurations {
-		// the provers use cfg.PP: it must bind the same proof components as the published bytes
+		// the provers use cfg.PP: it must bind the same bytes the verifiers are built from
 		h, err := cfg.PP.Hash()
 		require.NoError(t, err)
-		published, err := setup.NewPublicParamsFromBytes(ppRaw, setup.DLogNoGHDriverName, setup.ProtocolV1)
-		require.NoError(t, err)
-		want, err := published.Hash()
-		require.NoError(t, err)
-		require.Equal(t, want, h, "loaded pp must hash like the published params.txt")
+		want := sha256.Sum256(ppRaw)
+		require.Equal(t, want[:], []byte(h), "loaded pp must hash to the published params.txt bytes")
 
 		return configurations, cfg.PP, ppRaw
 	}

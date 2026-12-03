@@ -7,11 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	math3 "math"
 	"math/bits"
 	"strconv"
+	"sync/atomic"
 
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core"
@@ -294,6 +296,10 @@ type PublicParams struct {
 	// ExecutorProvider is a runtime-only field (not serialized) that controls
 	// how independent range proofs are executed. If nil, SerialProvider is used.
 	ExecutorProvider executor.ExecutorProvider `json:"-"`
+	// hash caches the value returned by Hash. It is set by Deserialize from the
+	// raw bytes, or computed lazily by Hash, and cleared by the setters and by
+	// DeserializeContainer. It is runtime-only and never serialized.
+	hash atomic.Pointer[[]byte]
 }
 
 // NewPublicParamsFromBytes unmarshal the given serialized version of the public parameters
@@ -440,6 +446,12 @@ func (p *PublicParams) Serialize() ([]byte, error) {
 	if err := p.Validate(); err != nil {
 		return nil, errors.Wrapf(err, "failed to serialize public parameters")
 	}
+
+	return p.serialize()
+}
+
+// serialize returns the encoding of the public parameters without validating them.
+func (p *PublicParams) serialize() ([]byte, error) {
 	pg, err := utils2.ToProtoG1Slice(p.PedersenGenerators)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to serialize public parameters")
@@ -540,13 +552,20 @@ func (p *PublicParams) deserializeRangeProofParams(publicParams *pp.PublicParame
 	return nil
 }
 
+// Deserialize populates the public parameters from raw, their published
+// serialization, and records sha256(raw) as their Hash.
 func (p *PublicParams) Deserialize(raw []byte) error {
 	container, err := pp3.Unmarshal(raw)
 	if err != nil {
 		return errors.Wrapf(err, "failed to deserialize public parameters")
 	}
+	if err := p.DeserializeContainer(container); err != nil {
+		return err
+	}
+	h := sha256.Sum256(raw)
+	p.setHash(h[:])
 
-	return p.DeserializeContainer(container)
+	return nil
 }
 
 // DeserializeContainer populates the public parameters from an already unmarshalled container.
@@ -555,6 +574,8 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 	if container == nil {
 		return errors.New("nil public parameters container")
 	}
+	// The raw bytes are not available here, so Hash falls back to re-serializing.
+	p.resetHash()
 	expectedID := string(core.DriverIdentifier(p.DriverName, p.DriverVersion))
 	if container.Identifier != expectedID {
 		return errors.Errorf(
@@ -703,33 +724,39 @@ func equalG1Slices(got, want []*mathlib.G1) bool {
 }
 
 func (p *PublicParams) GeneratePedersenParameters() error {
+	p.resetHash()
 	p.PedersenGenerators = p.derivePedersenGenerators(p.generatorLabel())
 
 	return nil
 }
 
 func (p *PublicParams) GenerateRangeProofParameters(bitLength uint64) error {
+	p.resetHash()
 	p.RangeProofParams = p.deriveRangeProofParams(p.generatorLabel(), bitLength)
 
 	return nil
 }
 
 func (p *PublicParams) GenerateCSPRangeProofParameters(bitLength uint64) error {
+	p.resetHash()
 	p.CSPRangeProofParams = p.deriveCSPRangeProofParams(p.generatorLabel(), bitLength)
 
 	return nil
 }
 
 func (p *PublicParams) AddAuditor(auditor driver.Identity) {
+	p.resetHash()
 	p.AuditorIDs = append(p.AuditorIDs, auditor)
 }
 
 func (p *PublicParams) AddIssuer(id driver.Identity) {
+	p.resetHash()
 	p.IssuerIDs = append(p.IssuerIDs, id)
 }
 
 // SetIssuers sets the issuers to the passed identities
 func (p *PublicParams) SetIssuers(ids []driver.Identity) {
+	p.resetHash()
 	p.IssuerIDs = ids
 }
 
@@ -737,25 +764,70 @@ func (p *PublicParams) SetIssuers(ids []driver.Identity) {
 // zkatdlog supports a list of auditors, so an empty or nil slice simply clears it.
 // It always returns a nil error; the signature matches the shared setter contract.
 func (p *PublicParams) SetAuditors(ids []driver.Identity) error {
+	p.resetHash()
 	p.AuditorIDs = ids
 
 	return nil
 }
 
-// zkHashDomain is the domain separator of the hash returned by Hash.
+// Hash returns the hash of these public parameters. It does not seed the
+// Fiat–Shamir transcripts of the proofs: ZKHash does.
+//
+// For parameters loaded with Deserialize (NewPublicParamsFromBytes), it is
+// sha256 of the raw bytes they were loaded from, the same value as the public
+// parameters manager's PublicParamsHash. It is never re-serialized, because
+// re-serializing is costly and need not reproduce the published bytes (for
+// example, ExtraData is a protobuf map, whose encoding order is not fixed).
+//
+// For parameters built in memory (Setup, NewWith), it is sha256 of their
+// encoding, computed on the first call and cached. It is the encoding Serialize
+// returns, without the validation: the hash identifies the parameters' content,
+// and whether they are valid is checked where they are loaded or published. AddAuditor, AddIssuer, SetIssuers,
+// SetAuditors and the Generate*Parameters methods clear the cache. Assigning
+// fields directly does not, so do not change the parameters that way after Hash
+// is first called.
+//
+// Hash is safe for concurrent use. The returned slice is a copy.
+func (p *PublicParams) Hash() (driver.PPHash, error) {
+	if h := p.hash.Load(); h != nil {
+		return driver.PPHash(bytes.Clone(*h)), nil
+	}
+	raw, err := p.serialize()
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to serialize public params")
+	}
+	sum := sha256.Sum256(raw)
+	h := sum[:]
+	// Keep the first value if another goroutine computed it concurrently.
+	p.hash.CompareAndSwap(nil, &h)
+
+	return driver.PPHash(bytes.Clone(h)), nil
+}
+
+// setHash records h as the value returned by Hash.
+func (p *PublicParams) setHash(h []byte) {
+	p.hash.Store(&h)
+}
+
+// resetHash clears the cached Hash, so the next call recomputes it.
+func (p *PublicParams) resetHash() {
+	p.hash.Store(nil)
+}
+
+// zkHashDomain is the domain separator of the hash returned by ZKHash.
 const zkHashDomain = "zkatdlog/nogh/v1/pp-zk-v1"
 
-// Hash returns the hash that binds zkatdlog proofs to these public parameters. It
+// ZKHash returns the hash that binds zkatdlog proofs to these public parameters. It
 // seeds every Fiat–Shamir root transcript (fiatshamir.NewSystemTranscript).
 //
 // It covers only the components the zero-knowledge proofs use: the curve, the
 // Pedersen generators and the range-proof parameters. Issuers, auditors, the
 // idemix keys, the quantity precision and ExtraData are not covered, so changing
 // them does not invalidate proofs. It is therefore not the hash of the serialized
-// parameters (see ComputeHash and PublicParamsManager.PublicParamsHash).
+// parameters (see Hash).
 //
 // It is computed from the fields on every call and does not validate them.
-func (p *PublicParams) Hash() ([]byte, error) {
+func (p *PublicParams) ZKHash() ([]byte, error) {
 	buf := appendField(nil, []byte(zkHashDomain))
 	buf = appendField(buf, binary.BigEndian.AppendUint64(nil, uint64(p.Curve))) // #nosec G115 -- a curve ID
 	buf, err := appendPoints(buf, p.PedersenGenerators)
@@ -808,7 +880,7 @@ func appendPoints(dst []byte, points []*mathlib.G1) ([]byte, error) {
 }
 
 // ComputeHash returns sha256 of a fresh serialization of the public parameters.
-// It re-serializes on every call; to bind proofs to the parameters, use Hash.
+// It re-serializes on every call; to identify the parameters, use Hash.
 func (p *PublicParams) ComputeHash() ([]byte, error) {
 	suite, err := hashsuite.FromID(p.HashID)
 	if err != nil {

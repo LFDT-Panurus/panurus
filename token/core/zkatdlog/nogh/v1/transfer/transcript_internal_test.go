@@ -96,7 +96,7 @@ func TestNewTransferTranscriptMatchesItsSpecification(t *testing.T) {
 	got, err := newTransferTranscript(pp, rp.RangeProofType, in, out)
 	require.NoError(t, err)
 
-	ppHash, err := pp.Hash()
+	ppHash, err := pp.ZKHash()
 	require.NoError(t, err)
 	want, err := fiatshamir.NewSystemTranscript(c, ppHash)
 	require.NoError(t, err)
