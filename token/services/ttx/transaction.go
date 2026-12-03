@@ -47,6 +47,8 @@ type Transaction struct {
 	NetworkProvider  GetNetworkFunc
 	Opts             *TxOptions
 	EndpointResolver *endpoint.Service
+	// hints are the unproven routes to the counterparties' identities, see routeHints.
+	hints routeHints
 	// FromRaw contains the raw material used to unmarshall this transaction.
 	// It is nil if the transaction was created from scratch.
 	FromRaw              []byte

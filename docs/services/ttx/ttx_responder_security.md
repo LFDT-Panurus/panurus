@@ -21,5 +21,5 @@ The application still decides whether a valid transaction satisfies its business
 | `ReceiveTransactionView` | Envelope body and ASN.1 transaction bytes | TMS lookup, request validation, persistence, later signatures |
 | `EndorseView` | Signature request and final distributed transaction | Token-owner signature and node acknowledgement signature |
 | Recipient responders | TMS ID, wallet ID, recipient data, nonce, composite follow-up | Recipient/audit-data release, signer registration, endpoint binding |
-| Withdrawal and upgrade responders | Recipient data, token/proof material | Recipient registration and endpoint binding |
+| Withdrawal and upgrade responders | Recipient data, key-ownership attestation, token/proof material | Recipient registration and endpoint binding, only after the attestation verifies |
 | Multisig/policy spend responders | Serialized `SpendRequest` and assembled transaction | Application approval followed by token-owner endorsement |

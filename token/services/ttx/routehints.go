@@ -1,0 +1,49 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package ttx
+
+import (
+	"context"
+	"sync"
+
+	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+)
+
+// routeHints records, for one transaction, the node a counterparty answered from for the
+// identities in its actions. A hint is not proof of ownership: it lives in memory, is never
+// written to the endpoint store, and is used only when the store cannot resolve an identity.
+// The first hint for an identity wins. It is safe for concurrent use.
+type routeHints struct {
+	mu sync.Mutex
+	m  map[string]view.Identity
+}
+
+// Bind implements token.Binder. It records node as the hint for each identity.
+func (h *routeHints) Bind(_ context.Context, node token.Identity, identities ...token.Identity) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.m == nil {
+		h.m = make(map[string]view.Identity, len(identities))
+	}
+	for _, id := range identities {
+		if _, ok := h.m[id.UniqueID()]; !ok {
+			h.m[id.UniqueID()] = view.Identity(node)
+		}
+	}
+
+	return nil
+}
+
+// get returns the hint of id.
+func (h *routeHints) get(id view.Identity) (view.Identity, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	node, ok := h.m[id.UniqueID()]
+
+	return node, ok
+}
