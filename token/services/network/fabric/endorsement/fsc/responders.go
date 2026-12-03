@@ -42,6 +42,7 @@ func (r *ResponderRegistrar) Register(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	// If the second registration fails, registered stays false and a retry registers both again.
 	if !r.registered {
 		responder := newView(r.translatorFor, r.enabled)
 		if err := r.registry.RegisterResponder(responder, &SetupPublicParamsView{}); err != nil {
@@ -73,5 +74,6 @@ func (r *ResponderRegistrar) translatorFor(tmsID token.TMSID, txID string, rws *
 		return nil, errors.Errorf("this node is not an endorser for tms [%s]", tmsID)
 	}
 
+	// the provider of a TMS takes the namespace of that TMS
 	return get(txID, tmsID.Namespace, rws)
 }

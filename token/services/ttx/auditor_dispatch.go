@@ -12,13 +12,16 @@ import (
 	"encoding/json"
 	"sync"
 
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	fscview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // registerAuditorMu serializes the get-or-create of the auditor dispatcher.
+// It is process-wide, so registrations on different registries also serialize. They are rare, at startup.
 var registerAuditorMu sync.Mutex
 
 // auditorDispatcher is the single responder registered for AuditingViewInitiator.
@@ -55,14 +58,18 @@ func registerAuditorView(registry interface {
 	registerAuditorMu.Lock()
 	defer registerAuditorMu.Unlock()
 
-	if existing, err := registry.GetResponder(&AuditingViewInitiator{}); err == nil {
+	existing, err := registry.GetResponder(&AuditingViewInitiator{})
+	switch {
+	case err == nil:
 		d, ok := existing.(*auditorDispatcher)
 		if !ok {
-			return errors.Errorf("an auditor responder [%T] is already registered", existing)
+			return errors.Errorf("an auditor responder [%T] is already registered and is not a dispatcher", existing)
 		}
 		d.add(tmsID, auditView)
 
 		return nil
+	case !errors.Is(err, fscview.ErrResponderNotFound):
+		return errors.Wrap(err, "failed to look up the auditor responder")
 	}
 	d := &auditorDispatcher{views: map[token.TMSID]view.View{}}
 	d.add(tmsID, auditView)
@@ -152,6 +159,7 @@ type replaySession struct {
 }
 
 // Receive returns a channel that yields the saved message and then forwards the wrapped session.
+// A message forwarded after done is closed may be dropped. This is fine for a one-shot audit.
 func (r *replaySession) Receive() <-chan *view.Message {
 	r.once.Do(func() {
 		r.ch = make(chan *view.Message, 1)

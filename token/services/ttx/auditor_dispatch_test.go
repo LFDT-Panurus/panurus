@@ -271,3 +271,14 @@ func TestRegisterAuditorView_ForeignResponder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "custom", got.(*namedView).name)
 }
+
+type failingRegistry struct{ err error }
+
+func (f *failingRegistry) GetResponder(any) (view.View, error)    { return nil, f.err }
+func (f *failingRegistry) RegisterResponder(view.View, any) error { return nil }
+
+func TestRegisterAuditorView_LookupErrorIsReturned(t *testing.T) {
+	t.Parallel()
+	err := ttx.RegisterAuditorViewForTest(&failingRegistry{err: assert.AnError}, auditTMSA, &namedView{name: "A"})
+	require.ErrorIs(t, err, assert.AnError)
+}
