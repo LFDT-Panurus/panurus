@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
-	"crypto/sha256"
 	math3 "math"
 	"math/big"
 	"math/bits"
@@ -762,14 +761,18 @@ func (p *PublicParams) HashSuite() hashsuite.Suite { //nolint:ireturn // factory
 	return s
 }
 
-// ComputeHash returns the SHA2-256 digest of the serialized public parameters.
-// It identifies the version and stays on SHA2-256 for every HashID, so it is stable across a hash switch.
+// ComputeHash returns the digest of the serialized public parameters, under the hash selected by HashID.
+// It identifies the version. With HashID unset it is the SHA2-256 digest, as before.
 func (p *PublicParams) ComputeHash() ([]byte, error) {
+	suite, err := hashsuite.FromID(p.HashID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
+	}
 	raw, err := p.Bytes()
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to serialize public params")
 	}
-	hash := sha256.New()
+	hash := suite.New()
 	n, err := hash.Write(raw)
 	if n != len(raw) {
 		return nil, errors.New("failed to hash public parameters")

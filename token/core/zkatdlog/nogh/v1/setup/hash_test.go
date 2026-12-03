@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
+	"crypto/sha256"
+	"crypto/sha3"
 	"os"
 	"testing"
 
@@ -72,7 +74,24 @@ func TestHashIDUnsetKeepsEncoding(t *testing.T) {
 	assert.NotEqual(t, raw, rawQ)
 	h1, err := p.ComputeHash()
 	require.NoError(t, err)
-	assert.Len(t, h1, 32)
+	want := sha256.Sum256(raw)
+	assert.Equal(t, want[:], h1)
+}
+
+// ComputeHash follows the hash selected by the parameters.
+func TestComputeHashFollowsHashID(t *testing.T) {
+	p, err := newWithHash(t, ppproto.HashID_HASH_ID_SHA3_256)
+	require.NoError(t, err)
+	raw, err := p.Bytes()
+	require.NoError(t, err)
+	h, err := p.ComputeHash()
+	require.NoError(t, err)
+	want := sha3.Sum256(raw)
+	assert.Equal(t, want[:], h)
+
+	p.HashID = ppproto.HashID(99)
+	_, err = p.ComputeHash()
+	require.Error(t, err)
 }
 
 // A serialized PP carrying an unknown hash ID must not deserialize.

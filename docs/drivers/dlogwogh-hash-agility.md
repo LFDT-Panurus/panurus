@@ -33,7 +33,6 @@ These are not switched. They are frozen to SHA2-256 forever.
 | Type embedding (`HashToZr` of the token type) | Old and new tokens must share one type scalar. Mixed transactions need this. It is a public, deterministic map, not a Fiat-Shamir challenge. |
 | Pedersen and range-proof generators | They are stored in the PP. Old commitments keep their bases. |
 | Blinding-factor derivation | It is re-derived from stored randomness without the PP. A change would break reading old tokens. |
-| `PublicParams.ComputeHash` | The PP identity must stay stable across a hash switch. |
 
 ## Upgrade procedure
 
@@ -68,5 +67,6 @@ Operators must not publish a PP with a weaker `HashID` than the current one.
 
 ## Identity hash
 
-`PublicParams.ComputeHash` stays on SHA2-256 for every `HashID`.
-It identifies the PP version, so it must not change with the hash switch.
+`PublicParams.ComputeHash` digests the serialized PP with the hash selected by `HashID`.
+An unset `HashID` gives the SHA2-256 digest, so the identity of existing PP is unchanged.
+A PP that selects SHA3-256 has different bytes and a SHA3-256 identity.
