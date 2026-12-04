@@ -56,7 +56,7 @@ Any answer but `y` or `yes` stops it with exit 1.
 | Phase | Invariants |
 |---|---|
 | 0 | The [Phase 0 checks](#14-phase-0-checks) pass, in order. |
-| 1 | In a temporary worktree, it builds D (the docs commit), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. |
+| 1 | In a temporary worktree, it builds D (the docs commit), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. The module graph of R resolves with the proxy and an empty module cache, as in CI (`module-graph-check.sh`). |
 | 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`. The PR body has one line `D: <sha>`, `L: <sha>` (if present), `C: <sha>` and `R: <sha>` per commit. It exits. |
 | 3 | The merged trees of C and R equal the reviewed trees. No tag of the tag set exists. It pushes the tag set atomically. The proxy hashes equal a clone of C. Every tool installs with `go install`. |
 | 4 | It dispatches `release.yml` from `main` and `bom.yml` on the tag `vX`, watches the `release.yml` run and prints the draft Release URL. A failed `bom.yml` dispatch prints a warning with the command to run by hand, and the release goes on. |
@@ -84,7 +84,7 @@ Fresh start only:
 - no `export-ignore` or `export-subst` in `.gitattributes`;
 - the `version:` of `.goreleaser.yaml` equals `GORELEASER_CONFIG_VERSION` of `release.yml` on `origin/main`;
 - the milestone `vM.N.P` (an RC uses `vM.N.0`) is open;
-- last, `docs/releases/vX.md` exists.
+- last, `docs/releases/vX.md` exists and has at most `RELEASE_NOTES_MAX_BYTES` (125,000) bytes, the largest GitHub Release body.
 
 ### 1.5 Release commits
 
@@ -243,7 +243,7 @@ The `SECTIONS` table at the top of `changelog.sh` maps PR titles to sections, in
 
 | Section | PRs |
 |---|---|
-| Breaking changes | apidiff incompatible changes, and titles with `!` before the colon |
+| Breaking changes | one line with the number of apidiff incompatible changes, and titles with `!` before the colon |
 | Features | `feat` |
 | Fixes | `fix` |
 | Performance | `perf` |
@@ -273,6 +273,8 @@ Go: <version>
 ```
 
 The releaser adds `FSC breaking changes`, `Retractions` and an upgrade guide link by hand.
+
+`release.yml` uploads the note as the GitHub Release body, which takes at most 125,000 characters. When the note is over 100,000 bytes (`COMPACT_BYTES`), which leaves too little room for the releaser's edits, `changelog.sh` prints `changelog.sh: the note is over 100000 bytes, too close to the 125000 of a GitHub Release body; it lists the API changes as counts per package`. Then each module lists a table of counts per package for its incompatible and compatible changes, and one count for the mocks and test helpers. The section starts with `The full report: \`make api-report BASE=PREV HEAD=vX\`.` If the note is still too large, it prints `changelog.sh: WARNING: the note has <n> bytes, over the 125000 of a GitHub Release body; shorten it, or make release refuses it`. Phase 0 of `release.sh` refuses a note over `RELEASE_NOTES_MAX_BYTES` (125,000) bytes. If your edits pass the cap, shorten the API lists by hand, for example to counts per package.
 
 ## 5. release.yml
 

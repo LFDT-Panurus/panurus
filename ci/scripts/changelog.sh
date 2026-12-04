@@ -222,16 +222,25 @@ env -u MODULES -u TAGS BASE="$PREV" HEAD=HEAD FORMAT=json bash "$SCRIPTS_DIR/api
     die "api-report.sh BASE=$PREV failed"
 jq -e 'type == "array"' "$TMP/api.json" >/dev/null 2>&1 || die "api-report.sh did not print a JSON array"
 
-jq -r '.[] | select(.kind == "incompatible" and (.filtered | not)) | "- `\(.package)`: \(.message)"' "$TMP/api.json" >"$TMP/api-breaking" ||
+# API changes per module lists the incompatible changes; Breaking changes only counts them.
+n_incompatible="$(jq '[.[] | select(.kind == "incompatible" and (.filtered | not))] | length' "$TMP/api.json")" ||
     die "cannot parse the api-report.sh output"
-cat "$TMP/breaking" >>"$TMP/api-breaking"
-mv "$TMP/api-breaking" "$TMP/breaking"
+if [[ "$n_incompatible" != 0 ]]; then
+    echo "- apidiff reports incompatible API changes: ${n_incompatible}. See [API changes per module](#api-changes-per-module)." >"$TMP/api-breaking"
+    cat "$TMP/breaking" >>"$TMP/api-breaking"
+    mv "$TMP/api-breaking" "$TMP/breaking"
+fi
 
 ROOT_MODULE="$(GOWORK=off go list -mod=readonly -m -f '{{.Path}}')" || die "go list -m failed"
 
 # shellcheck disable=SC2016 # jq program, not shell expansion
+# With $compact, a module lists counts per package instead of every change.
 MODULE_JQ='
-def lines($xs): $xs | sort_by(.package) | map("- `\(.package)`: \(.message)") | join("\n");
+def changes($n): if $n == 1 then "1 change" else "\($n) changes" end;
+def counts($xs): changes($xs | length) + ". Count per package:\n\n| Package | Changes |\n|---|---|\n"
+  + ($xs | group_by(.package) | map({p: .[0].package, n: length}) | sort_by(-.n, .p)
+     | map("| `\(.p)` | \(.n) |") | join("\n"));
+def lines($xs): if $compact then counts($xs) else $xs | sort_by(.package) | map("- `\(.package)`: \(.message)") | join("\n") end;
 [.[] | select(.module == $m)] as $c
 | ($c | map(select(.filtered | not))) as $u
 | ($u | map(select(.kind == "incompatible"))) as $i
@@ -243,7 +252,9 @@ def lines($xs): $xs | sort_by(.package) | map("- `\(.package)`: \(.message)") | 
     ($u[] | select(.kind == "apidiff-failed") | "**apidiff failed**: the API changes of this module are unknown. \(.message | split("\n")[0])"),
     (if ($i | length) > 0 then "#### Incompatible\n\n" + lines($i) else empty end),
     (if ($k | length) > 0 then "#### Compatible\n\n" + lines($k) else empty end),
-    (if ($f | length) > 0 then "<details>\n<summary>Mocks and test helpers</summary>\n\n" + lines($f) + "\n\n</details>" else empty end)
+    (if ($f | length) == 0 then empty
+     elif $compact then changes($f | length) + " in mocks and test helpers."
+     else "<details>\n<summary>Mocks and test helpers</summary>\n\n" + lines($f) + "\n\n</details>" end)
   ]
 | join("\n\n")'
 
@@ -254,19 +265,28 @@ for m in $failed; do
     info "WARNING: apidiff failed for $m; its API changes are not in the notes"
 done
 
-{
-    { echo "$ROOT_MODULE"; jq -r '.[].module' "$TMP/api.json"; } | sort -u >"$TMP/modules"
+{ echo "$ROOT_MODULE"; jq -r '.[].module' "$TMP/api.json"; } | sort -u >"$TMP/modules"
+
+# api_section prints the API changes per module; $1 is true for counts per package.
+api_section() {
+    local compact="$1" m body
+    printf '## API changes per module\n\n'
+    if [[ "$compact" == true ]]; then
+        # shellcheck disable=SC2016 # Markdown backticks, not a command substitution
+        printf 'The full report: `make api-report BASE=%s HEAD=%s`.\n\n' "$PREV" "$VERSION"
+    fi
     while IFS= read -r m; do
         [[ -n "$m" ]] || continue
         echo "### ${m}"
         echo
-        body="$(jq -r --arg m "$m" "$MODULE_JQ" "$TMP/api.json")" || die "cannot parse the api-report.sh output"
+        body="$(jq -r --arg m "$m" --argjson compact "$compact" "$MODULE_JQ" "$TMP/api.json")" ||
+            die "cannot parse the api-report.sh output"
         if [[ -n "$body" ]]; then
             echo "$body"
             echo
         fi
     done <"$TMP/modules"
-} >"$TMP/api"
+}
 
 # --- note -------------------------------------------------------------------
 
@@ -292,9 +312,29 @@ section() {
         rest="${s#*|}"
         section "${rest%%|*}" "$TMP/${s%%|*}"
     done
-    printf '## API changes per module\n\n'
-    cat "$TMP/api"
-} >"$TMP/note"
+} >"$TMP/head"
+
+# size prints the number of bytes of file $1.
+size() {
+    local n
+    n="$(wc -c <"$1")" || die "cannot read $1"
+    echo "${n//[[:space:]]/}"
+}
+
+# release.yml uploads the note as the GitHub Release body, which has a size cap. Above
+# COMPACT_BYTES, the note lists counts per package, which leaves room for the releaser's edits.
+COMPACT_BYTES=100000
+api_section false >"$TMP/api" || die "cannot write the API changes"
+cat "$TMP/head" "$TMP/api" >"$TMP/note"
+if (($(size "$TMP/note") > COMPACT_BYTES)); then
+    info "the note is over $COMPACT_BYTES bytes, too close to the $RELEASE_NOTES_MAX_BYTES of a GitHub Release body; it lists the API changes as counts per package"
+    api_section true >"$TMP/api" || die "cannot write the API changes"
+    cat "$TMP/head" "$TMP/api" >"$TMP/note"
+fi
+n="$(size "$TMP/note")"
+if ((n > RELEASE_NOTES_MAX_BYTES)); then
+    info "WARNING: the note has $n bytes, over the $RELEASE_NOTES_MAX_BYTES of a GitHub Release body; shorten it, or make release refuses it"
+fi
 
 if [[ "$DRY" == 1 ]]; then
     echo "=== ${NOTES} ==="

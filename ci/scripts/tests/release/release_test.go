@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,6 +252,10 @@ func TestPhase0Refusals(t *testing.T) {
 			writeNotes(r, rc1)
 			commitPush(r, "docs(release): "+rc1+" notes")
 		}, want: "docs/releases/v0.29.0-rc.1.md is already on release-0.29"},
+		{name: "notes over the Release body cap", noNotes: true, setup: func(t *testing.T, r *scripttest.Repo) {
+			t.Helper()
+			r.WriteFiles(map[string]string{notesPath(rc1): notesContent(rc1) + strings.Repeat("x", 125000) + "\n"})
+		}, want: "docs/releases/v0.29.0-rc.1.md has " + strconv.Itoa(len(notesContent(rc1))+125001) + " bytes; a GitHub Release body takes at most 125000; shorten it"},
 		{name: "tool git missing", envf: toolsWithout("git"), want: "required tool git is not on PATH"},
 		{name: "tool go missing", envf: toolsWithout("go"), want: "required tool go is not on PATH"},
 		{name: "tool jq missing", envf: toolsWithout("jq"), want: "required tool jq is not on PATH"},
@@ -446,6 +451,52 @@ func TestDryFreshStart(t *testing.T) {
 	assert.Equal(t, "?? "+notesPath(rc1), r.Git("status", "--porcelain", "--untracked-files=all"))
 	for _, c := range r.GH.Calls() {
 		assert.NotContains(t, c, "create")
+	}
+}
+
+// TestDryModuleGraph checks that Phase 1 refuses an R whose module graph does not resolve with
+// the proxy, as CI resolves it: lib requires lib2, and the tool replaces lib but not lib2. L
+// bumps that require to vX, which the proxy serves only after the tag push.
+func TestDryModuleGraph(t *testing.T) {
+	t.Parallel()
+	for _, replaced := range []bool{false, true} {
+		t.Run("tool replaces lib2: "+strconv.FormatBool(replaced), func(t *testing.T) {
+			t.Parallel()
+			r := scripttest.New(t)
+			lib2 := scripttest.RootPath + "/lib2"
+			toolReplace := ""
+			if replaced {
+				toolReplace = "replace " + lib2 + " => ../../lib2\n"
+			}
+			edit(t, r, "Makefile", "GO_MODULES := . lib ", "GO_MODULES := . lib lib2 ")
+			edit(t, r, scripttest.LibDir+"/go.mod", "\n\nreplace ", "\nrequire "+lib2+" "+scripttest.BaseVersion+"\n\nreplace "+lib2+" => ../lib2\nreplace ")
+			edit(t, r, scripttest.ToolDir+"/go.mod", "replace "+scripttest.RootPath+"/lib ", toolReplace+"replace "+scripttest.RootPath+"/lib ")
+			goLine := strings.TrimPrefix(runtime.Version(), "go")
+			r.WriteFiles(map[string]string{
+				"lib2/go.mod":    "module " + lib2 + "\n\ngo " + goLine + "\n",
+				"lib2/lib2.go":   "// Package lib2 is a second synthetic library.\npackage lib2\n\n// Name returns the name.\nfunc Name() string { return \"lib2\" }\n",
+				"lib/sub/sub.go": "// Package sub uses lib2.\npackage sub\n\nimport \"" + lib2 + "\"\n\n// Name returns the name of lib2.\nfunc Name() string { return lib2.Name() }\n",
+			})
+			r.Commit("chore: add lib2")
+			r.TagAll("v0.28.0", "HEAD")
+			r.Push("main")
+			r.ReleaseBranch("0.29")
+			greenGH(r)
+			writeNotes(r, rc1)
+			before := r.OriginRefs()
+
+			res := r.Run(script, []string{"VERSION=" + rc1, "DRY=1"})
+			if replaced {
+				require.Equal(t, 0, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+				assert.Contains(t, res.Stdout, "DRY=1: Phases 0 and 1 passed")
+			} else {
+				assert.Equal(t, 1, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+				assert.Contains(t, res.Stderr, "module graph of "+scripttest.ToolDir+" does not resolve")
+				assert.Contains(t, res.Stderr, "release.sh: phase 1: R: the module graph does not resolve with "+envValue(r, "RELEASE_PROXY"))
+			}
+			r.AssertNoWrites(before)
+			assertNothingLeft(t, r)
+		})
 	}
 }
 

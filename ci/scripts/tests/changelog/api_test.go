@@ -7,7 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package changelog_test
 
 import (
+	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -72,9 +74,11 @@ func TestAPIChanges(t *testing.T) {
 	require.Equal(t, 0, res.Code, "stdout: %s\nstderr: %s", res.Stdout, res.Stderr)
 	note := res.Stdout
 
-	// C12: the unfiltered incompatible change and the ! title are breaking; the removed mock is not.
+	// C12: the ! title is breaking, and one line counts the unfiltered incompatible changes, which
+	// API changes per module lists; the removed mock does not count.
 	breaking := section(note, "Breaking changes")
-	assert.Contains(t, breaking, "- `"+scripttest.RootPath+"`: Old: removed", note)
+	assert.Contains(t, breaking, apiPointer(1), note)
+	assert.NotContains(t, breaking, "Old: removed", "the apidiff lines are listed once, per module")
 	assert.Contains(t, breaking, entry("refactor(api)!: drop Old", 50, "alice"), note)
 	assert.NotContains(t, breaking, "FakeOld", note)
 	assert.NotContains(t, breaking, "Added", note)
@@ -97,6 +101,72 @@ func TestAPIChanges(t *testing.T) {
 	assert.Contains(t, tool, scripttest.RootPath+"/"+scripttest.ToolDir+" -> "+scripttest.RootPath+"/"+scripttest.ToolDir+"/v2", note)
 	// api-report.sh lists only modules with records; the notes add the root module.
 	assert.NotContains(t, note, "\n### "+scripttest.RootPath+"/"+scripttest.LibDir+"\n", "an unchanged submodule has no section")
+}
+
+// apiPointer returns the Breaking changes line that counts n incompatible API changes.
+func apiPointer(n int) string {
+	return "- apidiff reports incompatible API changes: " + strconv.Itoa(n) + ". See [API changes per module](#api-changes-per-module)."
+}
+
+// TestCompactAPI checks that a note over the compaction threshold lists the API changes as counts
+// per package, with the command of the full report, and fits the cap with room for edits. 1150
+// changes give a full note between the threshold (100000 bytes) and the cap (125000 bytes); 1500
+// changes give one over the cap.
+func TestCompactAPI(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{1150, 1500} {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
+			t.Parallel()
+			compactAPI(t, n)
+		})
+	}
+}
+
+func compactAPI(t *testing.T, n int) {
+	t.Helper()
+	var old, mocks strings.Builder
+	old.WriteString("package panurus\n")
+	mocks.WriteString("// Package mocks holds fakes.\npackage mocks\n")
+	for i := range n {
+		fmt.Fprintf(&old, "\n// OldFunctionWithALongNameToFillTheReleaseNote%04d goes away.\nfunc OldFunctionWithALongNameToFillTheReleaseNote%04d() {}\n", i, i)
+	}
+	fmt.Fprintf(&mocks, "\n// FakeOld goes away.\nfunc FakeOld() {}\n")
+	r := scripttest.New(t)
+	r.WriteFiles(map[string]string{"old.go": old.String(), "mocks/mock.go": mocks.String()})
+	r.Commit("chore: base API")
+	r.TagAll("v0.28.0", "HEAD")
+	r.GH.On("[]", "api")
+	r.Git("rm", "-q", "old.go", "mocks/mock.go")
+	r.WriteFiles(map[string]string{"added.go": "package panurus\n\n// Added is new.\nfunc Added() {}\n"})
+	r.Commit("chore: drop the old API")
+	r.ReleaseBranch("0.29")
+
+	res := r.Run(script, []string{"VERSION=v0.29.0", "DRY=1"})
+	require.Equal(t, 0, res.Code, "stdout: %s\nstderr: %s", res.Stdout, res.Stderr)
+	note := strings.TrimPrefix(res.Stdout, "=== docs/releases/v0.29.0.md ===\n")
+	assert.Less(t, len(note), 100000)
+	assert.Contains(t, section(note, "Breaking changes"), apiPointer(n), note)
+	assert.Contains(t, section(note, "API changes per module"), "The full report: `make api-report BASE=v0.28.0 HEAD=v0.29.0`.", note)
+	root := apiSection(note, scripttest.RootPath)
+	assert.Contains(t, root, "#### Incompatible\n\n"+strconv.Itoa(n)+" changes. Count per package:\n\n| Package | Changes |\n|---|---|\n| `"+scripttest.RootPath+"` | "+strconv.Itoa(n)+" |", root)
+	assert.Contains(t, root, "#### Compatible\n\n1 change. Count per package:\n\n| Package | Changes |\n|---|---|\n| `"+scripttest.RootPath+"` | 1 |", root)
+	assert.Contains(t, root, "1 change in mocks and test helpers.", root)
+	assert.NotContains(t, root, "OldFunctionWithALongName", "no apidiff line is listed")
+	assert.Contains(t, res.Stderr, "changelog.sh: the note is over 100000 bytes, too close to the 125000 of a GitHub Release body; it lists the API changes as counts per package")
+	assert.NotContains(t, res.Stderr, "WARNING: the note has")
+}
+
+// TestNoteOverCap checks that a note still over the cap after the compaction gets a warning.
+func TestNoteOverCap(t *testing.T) {
+	t.Parallel()
+	r := setup(t)
+	r.Commit("chore: " + strings.Repeat("x", 125000))
+	r.ReleaseBranch("0.29")
+
+	res := r.Run(script, []string{"VERSION=v0.29.0", "DRY=1"})
+	require.Equal(t, 0, res.Code, "stdout: %s\nstderr: %s", res.Stdout, res.Stderr)
+	assert.Contains(t, res.Stderr, "changelog.sh: WARNING: the note has ")
+	assert.Contains(t, res.Stderr, " bytes, over the 125000 of a GitHub Release body; shorten it, or make release refuses it")
 }
 
 // TestNewModules checks that submodules without a <dir>/PREV tag are listed as new modules (C19).
