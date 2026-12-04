@@ -2,18 +2,11 @@ module github.com/LFDT-Panurus/panurus/cmd/tokengen
 
 go 1.27.4
 
-replace (
-	github.com/LFDT-Panurus/panurus => ./../../
-	github.com/LFDT-Panurus/panurus/integration => ./../../integration
-	github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/state/cc/query => github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/state/cc/query v0.29.2
-	github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p => github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p v0.29.2
-)
-
 require (
 	github.com/IBM/idemix v0.4.0
 	github.com/IBM/mathlib v0.4.0
-	github.com/LFDT-Panurus/panurus v0.28.0
-	github.com/LFDT-Panurus/panurus/integration v0.27.0
+	github.com/LFDT-Panurus/panurus v0.29.0
+	github.com/LFDT-Panurus/panurus/integration v0.29.0
 	github.com/hyperledger-labs/fabric-smart-client v0.29.2
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.29.2
 	github.com/onsi/gomega v1.44.0

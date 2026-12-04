@@ -2,10 +2,8 @@ module github.com/LFDT-Panurus/panurus/cmd/token_validation_service
 
 go 1.27.4
 
-replace github.com/LFDT-Panurus/panurus => ./../../
-
 require (
-	github.com/LFDT-Panurus/panurus v0.28.0
+	github.com/LFDT-Panurus/panurus v0.29.0
 	github.com/hyperledger-labs/fabric-smart-client v0.29.2
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.29.2
 	github.com/stretchr/testify v1.12.1
@@ -131,5 +129,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.61.1 // indirect
 )
-
-replace github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p => github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p v0.29.2
