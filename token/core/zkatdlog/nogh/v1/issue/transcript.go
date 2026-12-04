@@ -40,7 +40,7 @@ func newIssueTranscript(pp *v1.PublicParams, proofType rp.ProofType, tokens []*m
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to hash public parameters")
 	}
-	tr, err := fiatshamir.NewSystemTranscript(math.Curves[pp.Curve], ppHash)
+	tr, err := fiatshamir.NewSystemTranscript(math.Curves[pp.Curve], ppHash, pp.HashSuite())
 	if err != nil {
 		return nil, err
 	}

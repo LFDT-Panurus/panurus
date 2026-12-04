@@ -30,11 +30,12 @@ to the public parameters and the action's statement.
 
 The transcript lives in the driver-neutral package `token/core/common/crypto/fiatshamir`
 (`zkatdlog/nogh/v1/crypto/common.Transcript` is an alias kept for existing code). It is a running
-SHA-256 state:
+hash state. Its hash suite (`token/core/common/crypto/hashsuite`) is fixed by the root and copied by
+clones. The zkatdlog driver takes it from `PublicParams.HashSuite()` ([Hash Agility](../drivers/dlogwogh-hash-agility.md)):
 
 | Function | Purpose |
 |---|---|
-| `NewSystemTranscript(curve, ppHash)` | The only way to seed a transcript: starts from the domain `"panurus-fs-v1"` and absorbs the public-parameters hash. |
+| `NewSystemTranscript(curve, ppHash, suite)` | The only way to seed a transcript: starts from the domain `"panurus-fs-v1"` and absorbs the public-parameters hash. A nil suite selects SHA2-256. |
 | `AbsorbLabeled(label, parts...)` | Absorbs a label and its parts as one message, each length-prefixed, so different inputs never encode to the same message. Used for labels and statements. |
 | `Absorb(msg)` | Absorbs one message. Used for per-round prover messages at fixed positions. |
 | `Squeeze()` | Derives a challenge from the state and absorbs it, so consecutive challenges differ. It fails with `ErrUnseededTranscript` on a transcript not created by `NewSystemTranscript` (or cloned from one), such as the zero value. |
@@ -55,7 +56,7 @@ call, so parameters loaded from bytes and the same parameters built in memory gi
 ## Roles
 
 ```
-NewSystemTranscript(curve, ppHash)                    system root
+NewSystemTranscript(curve, ppHash, suite)             system root
   └─ action helper: newTransferTranscript / newIssueTranscript    action context
        ├─ fresh root ─► TypeAndSum or SameType          protocol (top-level NIZK)
        └─ fresh root ─► RangeCorrectness

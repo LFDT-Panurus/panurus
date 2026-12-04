@@ -227,7 +227,7 @@ var testPPHash = []byte("sametype-test-pp")
 // create it. Prover and verifier each need their own, and so does every Verify call.
 func newTestTranscript(tb testing.TB, c *math.Curve) *fiatshamir.Transcript {
 	tb.Helper()
-	tr, err := fiatshamir.NewSystemTranscript(c, testPPHash)
+	tr, err := fiatshamir.NewSystemTranscript(c, testPPHash, nil)
 	require.NoError(tb, err)
 
 	return tr
@@ -257,7 +257,7 @@ func TestSameTypeIsBoundToItsRoot(t *testing.T) {
 	proof, err := prover.Prove()
 	require.NoError(t, err)
 
-	otherPP, err := fiatshamir.NewSystemTranscript(curve, []byte("other pp"))
+	otherPP, err := fiatshamir.NewSystemTranscript(curve, []byte("other pp"), nil)
 	require.NoError(t, err)
 	otherAction := newTestTranscript(t, curve)
 	otherAction.AbsorbLabeled("action", []byte("another statement"))

@@ -86,7 +86,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
-	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c).WithHashSuite(suite)
+	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
 
 	values := make([]uint64, len(tw))
 	blindingFactors := make([]*math.Zr, len(tw))
@@ -117,7 +117,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		pp.RangeProofParams.NumberOfRounds,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithHashSuite(suite)
+	)
 
 	return p, nil
 }

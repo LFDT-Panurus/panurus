@@ -98,7 +98,7 @@ func TestNewTransferTranscriptMatchesItsSpecification(t *testing.T) {
 
 	ppHash, err := pp.ZKHash()
 	require.NoError(t, err)
-	want, err := fiatshamir.NewSystemTranscript(c, ppHash)
+	want, err := fiatshamir.NewSystemTranscript(c, ppHash, pp.HashSuite())
 	require.NoError(t, err)
 	want.AbsorbLabeled("action", []byte("zkatdlog/transfer"), fiatshamir.Uint32(uint32(rp.RangeProofType)))
 	want.AbsorbLabeled("inputs", fiatshamir.G1Bytes(in...)...)

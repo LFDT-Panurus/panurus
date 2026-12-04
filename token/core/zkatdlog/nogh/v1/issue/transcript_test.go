@@ -36,7 +36,7 @@ func TestIssueProofSurvivesIssuerChanges(t *testing.T) {
 		t.Run(map[rp.ProofType]string{rp.RangeProofType: "bulletproof", rp.CSPRangeProofType: "csp"}[proofType], func(t *testing.T) {
 			ppA := newIssueTestPP(t, proofType)
 			curve := math.Curves[ppA.Curve]
-			tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", ppA.PedersenGenerators, curve)
+			tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", ppA.PedersenGenerators, curve, ppA.HashID)
 			require.NoError(t, err)
 			prover, err := NewProver(tw, tokens, ppA)
 			require.NoError(t, err)
@@ -109,7 +109,7 @@ func TestIssueProofIsBoundToTheProofType(t *testing.T) {
 	pp := newIssueTestPP(t, rp.RangeProofType)
 	require.NoError(t, pp.GenerateCSPRangeProofParameters(32))
 	curve := math.Curves[pp.Curve]
-	tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", pp.PedersenGenerators, curve)
+	tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", pp.PedersenGenerators, curve, pp.HashID)
 	require.NoError(t, err)
 	prover, err := NewBulletProofProver(tw, tokens, pp)
 	require.NoError(t, err)
@@ -132,7 +132,7 @@ func TestIssueProofIsBoundToTheProofType(t *testing.T) {
 func TestIssueRangeProofsDoNotVerifyUnderATransferRoot(t *testing.T) {
 	pp := newIssueTestPP(t, rp.RangeProofType)
 	curve := math.Curves[pp.Curve]
-	tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", pp.PedersenGenerators, curve)
+	tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", pp.PedersenGenerators, curve, pp.HashID)
 	require.NoError(t, err)
 	prover, err := NewBulletProofProver(tw, tokens, pp)
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func TestIssueRangeProofsDoNotVerifyUnderATransferRoot(t *testing.T) {
 	transferRoot := func() *fiatshamir.Transcript {
 		ppHash, err := pp.ZKHash()
 		require.NoError(t, err)
-		tr, err := fiatshamir.NewSystemTranscript(curve, ppHash)
+		tr, err := fiatshamir.NewSystemTranscript(curve, ppHash, pp.HashSuite())
 		require.NoError(t, err)
 		tr.AbsorbLabeled("action", []byte("zkatdlog/transfer"), fiatshamir.Uint32(uint32(rp.RangeProofType)))
 		tr.AbsorbLabeled("inputs")

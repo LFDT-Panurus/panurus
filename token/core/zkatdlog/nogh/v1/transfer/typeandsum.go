@@ -183,8 +183,6 @@ type TypeAndSumProofCommitments struct {
 
 // TypeAndSumProver produces a TypeAndSumProof.
 type TypeAndSumProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Inputs are Pedersen commitments to (Type, Value) of the inputs to be spent.
@@ -331,8 +329,6 @@ func (p *TypeAndSumProver) computeCommitments() (*TypeAndSumProofCommitments, *T
 
 // TypeAndSumVerifier verifies the validity of a TypeAndSumProof.
 type TypeAndSumVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Curve is the elliptic curve in which Pedersen commitments are computed.

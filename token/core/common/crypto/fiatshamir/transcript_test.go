@@ -110,7 +110,7 @@ var testPPHash = []byte("pp-hash-A")
 func newSystemTranscript(t *testing.T, ppHash []byte) *Transcript {
 	t.Helper()
 	require.NotEmpty(t, math.Curves)
-	tr, err := NewSystemTranscript(math.Curves[0], ppHash)
+	tr, err := NewSystemTranscript(math.Curves[0], ppHash, nil)
 	require.NoError(t, err)
 
 	return tr
@@ -125,10 +125,10 @@ func squeezeBytes(t *testing.T, tr *Transcript) []byte {
 }
 
 func TestNewSystemTranscriptRejectsBadInput(t *testing.T) {
-	_, err := NewSystemTranscript(nil, testPPHash)
+	_, err := NewSystemTranscript(nil, testPPHash, nil)
 	require.ErrorIs(t, err, ErrNilCurve)
 
-	_, err = NewSystemTranscript(math.Curves[0], nil)
+	_, err = NewSystemTranscript(math.Curves[0], nil, nil)
 	require.ErrorIs(t, err, ErrEmptyPPHash)
 }
 
@@ -207,7 +207,7 @@ func TestAbsorbLabeledIsDeterministicAndSequential(t *testing.T) {
 }
 
 func TestCloneStartsFromTheSameState(t *testing.T) {
-	root, err := NewSystemTranscript(math.Curves[0], []byte("pp hash"))
+	root, err := NewSystemTranscript(math.Curves[0], []byte("pp hash"), nil)
 	require.NoError(t, err)
 	root.AbsorbLabeled("action", []byte("statement"))
 

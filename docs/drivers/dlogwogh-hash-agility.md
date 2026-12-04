@@ -18,12 +18,14 @@ Any other value is rejected by `PublicParams.Validate` and by deserialization.
 Deserialization rejects an unknown ID too, so loaded parameters never carry one. Provers and verifiers do not re-check the ID.
 An unset `HashID` keeps the serialization of existing PP unchanged.
 `HASH_ID_SHA2_256` is serialized as unset, so both forms give the same PP bytes and hash.
-After you change `HashID` in memory, call `Validate`. It rebuilds the CSP transcript header.
+After you change `HashID` in memory, call `Validate`.
 
 The hash covers:
 - The blinding factor `y = H(type, value, r)` of new tokens (see [Blinding factor hash](#blinding-factor-hash)).
-- The Fiat-Shamir challenges of the type-and-sum proof and the same-type proof.
-- The transcript of the Bulletproof and CSP range proofs.
+- Every Fiat-Shamir transcript of the driver: the issue and transfer code creates each root with `fiatshamir.NewSystemTranscript(curve, ppHash, pp.HashSuite())`, and every proof and sub-protocol continues that root ([Fiat-Shamir Transcripts](../security/dlognogh_range_proof_transcripts.md)).
+
+The suites live in the driver-neutral package `token/core/common/crypto/hashsuite`.
+The driver package `zkatdlog/nogh/v1/crypto/hashsuite` maps a `HashID` to a suite (`FromID`, `Canonical`).
 
 ## What stays SHA2-256
 

@@ -15,7 +15,7 @@ import (
 // the inner CSP argument in a test that runs it directly). Every Prove and Verify call needs its
 // own: a transcript advances as it is used.
 func testRoot(c *mathlib.Curve) *fiatshamir.Transcript {
-	tr, err := fiatshamir.NewSystemTranscript(c, []byte("csp-test-pp"))
+	tr, err := fiatshamir.NewSystemTranscript(c, []byte("csp-test-pp"), nil)
 	if err != nil {
 		panic(err)
 	}

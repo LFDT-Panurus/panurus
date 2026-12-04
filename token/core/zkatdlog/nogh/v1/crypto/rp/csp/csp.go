@@ -87,8 +87,6 @@ func absorbCSPStatement(tr *fiatshamir.Transcript, generatorCount int) {
 
 // prover instantiates a CSP prover
 type prover struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite          hashsuite.Suite
 	Generators     []*mathlib.G1  // Generators for pedersen commitment
 	NumberOfRounds uint64         // log(length of vectors), assume power of 2
 	Commitment     *mathlib.G1    // Commitment to the witness

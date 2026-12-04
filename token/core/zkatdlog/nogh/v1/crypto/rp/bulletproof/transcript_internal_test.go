@@ -19,7 +19,7 @@ import (
 // testRoot returns a fresh standalone root transcript, as a caller would give a range proof.
 // Every Prove and Verify call needs its own.
 func testRoot(c *math.Curve) *fiatshamir.Transcript {
-	tr, err := fiatshamir.NewSystemTranscript(c, []byte("bulletproof-test-pp"))
+	tr, err := fiatshamir.NewSystemTranscript(c, []byte("bulletproof-test-pp"), nil)
 	if err != nil {
 		panic(err)
 	}
@@ -95,7 +95,7 @@ func TestRangeCorrectnessIsBoundToItsRoot(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, e.verifier(nil, e.coms).WithTranscript(testRoot(e.curve)).Verify(rc))
 
-	otherPP, err := fiatshamir.NewSystemTranscript(e.curve, []byte("other pp"))
+	otherPP, err := fiatshamir.NewSystemTranscript(e.curve, []byte("other pp"), nil)
 	require.NoError(t, err)
 	otherAction := testRoot(e.curve)
 	otherAction.AbsorbLabeled("action", []byte("another aggregator statement"))

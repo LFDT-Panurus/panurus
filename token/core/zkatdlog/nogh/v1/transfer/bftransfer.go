@@ -75,7 +75,6 @@ type BulletProofVerifier struct {
 
 // NewBulletProofVerifier returns a new BulletProofVerifier instance.
 func NewBulletProofVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
-	suite := pp.HashSuite()
 	// check if this is an ownership transfer (1 input, 1 output)
 	// if so, skip range proof as well-formedness proof is sufficient.
 	var rangeCorrectness *bulletproof.RangeCorrectnessVerifier
@@ -90,12 +89,12 @@ func NewBulletProofVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *Bu
 			pp.RangeProofParams.NumberOfRounds,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithHashSuite(suite)
+		)
 	}
 
 	return &BulletProofVerifier{
 		PP:               pp,
-		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]).WithHashSuite(suite),
+		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]),
 		RangeCorrectness: rangeCorrectness,
 	}
 }
@@ -193,7 +192,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 	if err != nil {
 		return nil, err
 	}
-	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c).WithHashSuite(suite)
+	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c)
 
 	// check if this is an ownership transfer
 	// if so, skip range proof, well-formedness proof is enough
@@ -220,7 +219,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 			pp.RangeProofParams.NumberOfRounds,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithHashSuite(suite)
+		)
 	}
 
 	return p, nil

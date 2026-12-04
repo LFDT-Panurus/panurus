@@ -15,11 +15,13 @@ import (
 
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core"
+	commonhashsuite "github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
 	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
@@ -741,6 +743,18 @@ func (p *PublicParams) SetAuditors(ids []driver.Identity) error {
 	return nil
 }
 
+// HashSuite returns the hash suite selected by the public parameters.
+// Deserialize and Validate reject unknown hash IDs, so parameters obtained from either never carry one.
+// HashSuite panics only on parameters whose HashID was set to an unknown value in code and never validated.
+func (p *PublicParams) HashSuite() commonhashsuite.Suite { //nolint:ireturn // factory for the hash suite abstraction
+	s, err := hashsuite.FromID(p.HashID)
+	if err != nil {
+		panic(errors.Wrapf(err, "public parameters not validated, hash id [%d]", p.HashID))
+	}
+
+	return s
+}
+
 // zkHashDomain is the domain separator of the hash returned by ZKHash.
 const zkHashDomain = "zkatdlog/nogh/v1/pp-zk-v1"
 
@@ -806,6 +820,8 @@ func appendPoints(dst []byte, points []*mathlib.G1) ([]byte, error) {
 	return dst, nil
 }
 
+// ComputeHash returns the digest of the serialized public parameters, under the hash selected by HashID.
+// It identifies the version. With HashID unset it is the SHA2-256 digest, as before.
 func (p *PublicParams) ComputeHash() ([]byte, error) {
 	suite, err := hashsuite.FromID(p.HashID)
 	if err != nil {

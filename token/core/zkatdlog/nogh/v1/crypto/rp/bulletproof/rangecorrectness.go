@@ -10,7 +10,6 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -69,8 +68,6 @@ func (r *RangeCorrectness) Validate(curve math.CurveID) error {
 
 // RangeCorrectnessProver manages the generation of a set of range proofs.
 type RangeCorrectnessProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// Commitments is the set of Pedersen commitments for which range proofs are generated.
 	Commitments []*math.G1
 	// Values is the set of underlying values.
@@ -98,13 +95,6 @@ type RangeCorrectnessProver struct {
 	Provider executor.ExecutorProvider
 	// transcript is the root transcript given by the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (p *RangeCorrectnessProver) WithHashSuite(s hashsuite.Suite) *RangeCorrectnessProver {
-	p.suite = s
-
-	return p
 }
 
 // NewRangeCorrectnessProver returns a new RangeCorrectnessProver.
@@ -208,8 +198,6 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 
 // RangeCorrectnessVerifier manages the verification of a set of range proofs.
 type RangeCorrectnessVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// Commitments is the set of Pedersen commitments being verified.
 	Commitments []*math.G1
 	// PedersenParameters are the generators (G, H).
@@ -233,13 +221,6 @@ type RangeCorrectnessVerifier struct {
 	Provider executor.ExecutorProvider
 	// transcript is the root transcript given by the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (v *RangeCorrectnessVerifier) WithHashSuite(s hashsuite.Suite) *RangeCorrectnessVerifier {
-	v.suite = s
-
-	return v
 }
 
 // NewRangeCorrectnessVerifier returns a new RangeCorrectnessVerifier.

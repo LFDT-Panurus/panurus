@@ -14,7 +14,7 @@ import (
 // newTestRoot returns a fresh standalone root transcript, as a caller would give a range proof.
 // Every Prove and Verify call needs its own.
 func newTestRoot(c *math.Curve) *fiatshamir.Transcript {
-	tr, err := fiatshamir.NewSystemTranscript(c, []byte("bulletproof-test-pp"))
+	tr, err := fiatshamir.NewSystemTranscript(c, []byte("bulletproof-test-pp"), nil)
 	if err != nil {
 		panic(err)
 	}

@@ -92,8 +92,6 @@ type SameTypeRandomness struct {
 
 // SameTypeProver generates a proof that all issued tokens have the same type.
 type SameTypeProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// PedParams are the generators for Pedersen commitments.
 	PedParams []*math.G1
 	// Curve is the elliptic curve used for the proof.
@@ -187,8 +185,6 @@ func (p *SameTypeProver) computeCommitment() error {
 
 // SameTypeVerifier verifies a SameType proof.
 type SameTypeVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// PedParams are the generators for Pedersen commitments.
 	PedParams []*math.G1
 	// Curve is the elliptic curve used for verification.

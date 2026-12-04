@@ -151,8 +151,6 @@ func absorbRangeStatement(tr *fiatshamir.Transcript, numberOfBits uint64, vCommi
 }
 
 type rangeProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite       hashsuite.Suite
 	VCommitment *mathlib.G1 // commitment to value v
 	v           *mathlib.Zr // value
 	r           *mathlib.Zr // randomness to mask v
@@ -165,13 +163,6 @@ type rangeProver struct {
 
 	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (rp *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
-	rp.suite = s
-
-	return rp
 }
 
 func NewRangeProver(
@@ -474,8 +465,6 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 }
 
 type rangeVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite        hashsuite.Suite
 	VGenerators  []*mathlib.G1 // generators for the value commitment
 	AGenerators  []*mathlib.G1 // generators for the bits polynomial a(X)
 	BGenerators  []*mathlib.G1 // generators for b(X) at points {0, n+1, ..., 2n}
@@ -485,13 +474,6 @@ type rangeVerifier struct {
 
 	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (rv *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
-	rv.suite = s
-
-	return rv
 }
 
 func NewRangeVerifier(VGenerators []*mathlib.G1, AGenerators []*mathlib.G1, BGenerators []*mathlib.G1, VCommitment *mathlib.G1, numberOfBits uint64, curve *mathlib.Curve) *rangeVerifier {

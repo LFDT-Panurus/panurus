@@ -227,7 +227,7 @@ var testPPHash = []byte("typeandsum-test-pp")
 // create it. Prover and verifier each need their own.
 func newTestTranscript(tb testing.TB, c *math.Curve) *fiatshamir.Transcript {
 	tb.Helper()
-	tr, err := fiatshamir.NewSystemTranscript(c, testPPHash)
+	tr, err := fiatshamir.NewSystemTranscript(c, testPPHash, nil)
 	require.NoError(tb, err)
 
 	return tr
@@ -258,7 +258,7 @@ func TestTypeAndSumIsBoundToTheInheritedTranscript(t *testing.T) {
 		}, true},
 		{"other pp hash", func(t *testing.T, c *math.Curve) *fiatshamir.Transcript {
 			t.Helper()
-			tr, err := fiatshamir.NewSystemTranscript(c, []byte("other-pp"))
+			tr, err := fiatshamir.NewSystemTranscript(c, []byte("other-pp"), nil)
 			require.NoError(t, err)
 
 			return tr

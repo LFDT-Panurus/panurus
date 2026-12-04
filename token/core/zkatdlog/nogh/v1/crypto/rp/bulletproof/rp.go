@@ -11,7 +11,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	bls12381fr "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
@@ -197,8 +196,6 @@ func (p *RangeProof) Validate(curve math.CurveID) error {
 
 // rangeProver is an internal struct that manages the creation of a range proof.
 type rangeProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// value is the committed value to be proven within range.
 	value uint64
 	// blindingFactor is the randomness used for the value commitment.
@@ -226,13 +223,6 @@ type rangeProver struct {
 	Provider executor.ExecutorProvider
 	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (p *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
-	p.suite = s
-
-	return p
 }
 
 // NewRangeProver returns a rangeProver based on  the passed arguments
@@ -502,8 +492,6 @@ func (p *rangeProver) preprocess() ([]*math.Zr, []*math.Zr, *math.Zr, *RangeProo
 
 // rangeVerifier is an internal struct that manages the verification of a range proof.
 type rangeVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// Commitment is the Pedersen commitment to be verified.
 	Commitment *math.G1
 	// CommitmentGenerators are the (G, H) generators.
@@ -527,13 +515,6 @@ type rangeVerifier struct {
 	Provider executor.ExecutorProvider
 	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (v *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
-	v.suite = s
-
-	return v
 }
 
 // NewRangeVerifier returns a rangeVerifier based on the passed arguments
