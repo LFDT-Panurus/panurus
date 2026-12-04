@@ -372,6 +372,19 @@ check_notes() {
         die "docs/releases/$VERSION.md has $n bytes; a GitHub Release body takes at most $RELEASE_NOTES_MAX_BYTES; shorten it"
 }
 
+# check_fsc_support warns when the root go.mod requires an FSC minor that FSC no longer supports.
+# It does not refuse: a patch of an older line keeps its FSC minor.
+check_fsc_support() {
+    local fsc rc=0
+    fsc=$(go list -mod=readonly -m -f '{{.Version}}' "$RELEASE_FSC_PATH") || die "go list -m $RELEASE_FSC_PATH failed"
+    release_fsc_check "$fsc" || rc=$?
+    case $rc in
+    0) ;;
+    1) echo "release.sh: WARNING: $BRANCH requires FSC $fsc, which FSC no longer supports (FSC supports $RELEASE_FSC_SUPPORTED); line $LINE gets no FSC fixes. Bump FSC on $BRANCH first, or accept this" >&2 ;;
+    *) echo "release.sh: WARNING: cannot check whether FSC supports $fsc" >&2 ;;
+    esac
+}
+
 fresh_start_checks() {
     PHASE=0
     local cur st head base titles t
@@ -398,6 +411,7 @@ fresh_start_checks() {
     check_gitattributes
     check_goreleaser_config
     check_milestone
+    check_fsc_support
     check_notes
 }
 
@@ -515,6 +529,28 @@ phase1() {
 
 # ---------------------------------------------------------------- phase 2
 
+# pf prints a phase 2 error without exiting.
+pf() { echo "release.sh: phase 2: $*" >&2; }
+
+# set_pr_status sets the Status of the project item of the PR at URL $1 to RELEASE_PROJECT_STATUS.
+# gh pr create --project adds the item but cannot set its Status. It returns 1 on failure.
+set_pr_status() {
+    local url=$1 owner=${REPO%%/*} projects pid pnum fields fid oid item
+    projects=$(gh project list --owner "$owner" --format json) || { pf "gh project list failed"; return 1; }
+    pid=$(jq -r --arg t "$RELEASE_PROJECT" '[.projects[] | select(.title == $t)][0].id // empty' <<<"$projects") || { pf "cannot parse the projects of $owner"; return 1; }
+    pnum=$(jq -r --arg t "$RELEASE_PROJECT" '[.projects[] | select(.title == $t)][0].number // empty' <<<"$projects") || { pf "cannot parse the projects of $owner"; return 1; }
+    [[ -n $pid && $pnum =~ ^[0-9]+$ ]] || { pf "project $RELEASE_PROJECT of $owner not found"; return 1; }
+    fields=$(gh project field-list "$pnum" --owner "$owner" --format json) || { pf "gh project field-list failed"; return 1; }
+    fid=$(jq -r '[.fields[] | select(.name == "Status")][0].id // empty' <<<"$fields") || { pf "cannot parse the fields of project $pnum"; return 1; }
+    oid=$(jq -r --arg s "$RELEASE_PROJECT_STATUS" '[.fields[] | select(.name == "Status")][0].options[]? | select(.name == $s) | .id' <<<"$fields") ||
+        { pf "cannot parse the fields of project $pnum"; return 1; }
+    [[ -n $fid && -n $oid ]] || { pf "project $RELEASE_PROJECT has no Status '$RELEASE_PROJECT_STATUS'"; return 1; }
+    item=$(rw gh project item-add "$pnum" --owner "$owner" --url "$url" --format json --jq .id) || { pf "gh project item-add failed"; return 1; }
+    [[ -n $item ]] || { pf "gh project item-add printed no item id"; return 1; }
+    rw gh project item-edit --id "$item" --project-id "$pid" --field-id "$fid" --single-select-option-id "$oid" >/dev/null ||
+        { pf "gh project item-edit failed"; return 1; }
+}
+
 phase2() {
     PHASE=2
     local heads open body url
@@ -533,6 +569,8 @@ phase2() {
     url=$(rw gh pr create --base "$BRANCH" --head "rel/$VERSION" --title "chore(release): $VERSION" --body "$body" \
         --assignee @me --label "$RELEASE_LABEL" --milestone "$MILESTONE" --project "$RELEASE_PROJECT") || die "gh pr create failed"
     say "release PR: $url"
+    set_pr_status "$url" || die "the release PR is open, but its Status is not $RELEASE_PROJECT_STATUS; set it by hand"
+    say "release PR Status: $RELEASE_PROJECT_STATUS"
     say "get a second maintainer's approval, rebase-merge it, then rerun make release VERSION=$VERSION"
 }
 

@@ -27,7 +27,7 @@ here=${BASH_SOURCE[0]%/*}
 source "$here/lib/release-common.sh"
 
 readonly PROG="api-report.sh"
-readonly FILTER_RE='(^|/)(mocks?|fakes?|testutils)(\.|/|:|$)'
+readonly FILTER_RE='(^|/)(mocks?|fakes?|testutils)(\.|/|:|$)|(^|/)ci/scripts(\.|/|:|$)'
 readonly ROOT_TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 
 die() {

@@ -25,7 +25,7 @@ FINAL_RE=$RELEASE_FINAL_RE
 BREAKING_TITLE_RE='^[A-Za-z]+(\([^)]*\))?!: '
 
 # SECTIONS are the sections of the note, in order, as "key|heading|patterns". A PR title with
-# "!" before ": " goes to breaking; else to the first section with a shell pattern that matches
+# "!" before ": ", or a PR with the breaking-change label, goes to breaking; else to the first section with a shell pattern that matches
 # it; else to other.
 SECTIONS=(
     "breaking|Breaking changes|"
@@ -140,6 +140,14 @@ FSC_VERSION="$(GOWORK=off go list -mod=readonly -m -f '{{.Version}}' "$FSC_PATH"
 [[ -n "$FSC_VERSION" ]] || die "the root go.mod does not require $FSC_PATH"
 GO_VERSION="$(GOWORK=off go list -mod=readonly -m -f '{{.GoVersion}}')" || die "go list -m failed"
 [[ -n "$GO_VERSION" ]] || die "the root go.mod has no go directive"
+FSC_SUPPORT=""
+fsc_rc=0
+release_fsc_check "$FSC_VERSION" || fsc_rc=$?
+case $fsc_rc in
+    0) ;;
+    1) FSC_SUPPORT="WARNING: FSC supports only $RELEASE_FSC_SUPPORTED; line ${LINE} gets no FSC fixes" ;;
+    *) info "WARNING: cannot check whether FSC supports $FSC_VERSION" ;;
+esac
 FSC_COMMIT=""
 if [[ "$FSC_VERSION" =~ [.-][0-9]{14}-([0-9a-f]{12})$ ]]; then
     FSC_COMMIT="${BASH_REMATCH[1]}"
@@ -186,6 +194,18 @@ section_of() {
     echo other
 }
 
+# compat_paragraph prints the first paragraph of the "Compatibility" section of the Markdown on
+# stdin as one line, or nothing when there is no such section or it is empty.
+compat_paragraph() {
+    awk '
+        { sub(/\r$/, "") }
+        st == 0 { if (tolower($0) ~ /^#+[ \t]+compatibility[ \t]*$/) st = 1; next }
+        st == 1 { if ($0 ~ /^#/) exit; if ($0 ~ /[^ \t]/) { out = $0; st = 2 } next }
+        st == 2 { if ($0 !~ /[^ \t]/ || $0 ~ /^#/) exit; out = out " " $0 }
+        END { gsub(/[ \t]+/, " ", out); sub(/^ /, "", out); sub(/ $/, "", out); print out }
+    '
+}
+
 git log --format='%H %s' "${PREV}..HEAD" >"$TMP/commits" || die "git log ${PREV}..HEAD failed"
 while IFS= read -r line; do
     sha="${line%% *}"
@@ -206,14 +226,24 @@ while IFS= read -r line; do
         continue
     fi
     echo "$pr" >>"$TMP/seen"
-    view="$(gh pr view "$pr" --repo "$REPO" --json title,author,url)" || die "gh pr view $pr failed"
+    view="$(gh pr view "$pr" --repo "$REPO" --json title,author,url,labels,body)" || die "gh pr view $pr failed"
     title="$(jq -r '.title // empty' <<<"$view")" || die "cannot parse PR #$pr"
     author="$(jq -r '.author.login // empty' <<<"$view")" || die "cannot parse PR #$pr"
     url="$(jq -r '.url // empty' <<<"$view")" || die "cannot parse PR #$pr"
     [[ -n "$title" && -n "$author" && -n "$url" ]] || die "PR #$pr lacks a title, author or URL"
     title="${title#\[${BRANCH}\] }"
     section="$(section_of "$title")"
+    # The label marks a break that the title does not.
+    if [[ "$section" != breaking ]] &&
+        [[ "$(jq -r --arg l "$RELEASE_BREAKING_LABEL" 'any(.labels[]?; .name == $l)' <<<"$view")" == true ]]; then
+        section=breaking
+    fi
     echo "- ${title} ([#${pr}](${url})) @${author}" >>"$TMP/$section"
+    # The first paragraph of the Compatibility section of the PR body, so that the releaser need not read the bodies.
+    compat="$(jq -r '.body // ""' <<<"$view" | compat_paragraph)" || die "cannot read the body of PR #$pr"
+    if [[ -n "$compat" ]]; then
+        echo "  - Compatibility: ${compat}" >>"$TMP/$section"
+    fi
 done <"$TMP/commits"
 
 # --- API changes ------------------------------------------------------------
@@ -303,6 +333,9 @@ section() {
     echo "# ${VERSION}"
     echo
     echo "FSC: ${FSC_VERSION}"
+    if [[ -n "$FSC_SUPPORT" ]]; then
+        echo "${FSC_SUPPORT}"
+    fi
     if [[ -n "$FSC_COMMIT" ]]; then
         echo "FSC commit: ${FSC_COMMIT} (TODO: reason)"
     fi

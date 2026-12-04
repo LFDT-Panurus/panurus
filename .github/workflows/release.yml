@@ -220,7 +220,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft --verify-tag
-            --notes-file "docs/releases/$VERSION.md")
+            --title "Panurus $VERSION" --notes-file "docs/releases/$VERSION.md")
           if [ "$FINAL" != "true" ]; then args+=(--prerelease); fi
           if [ "$LATEST" = "true" ]; then args+=(--latest); else args+=(--latest=false); fi
           args+=(dist/*.tar.gz dist/checksums.txt)

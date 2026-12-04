@@ -451,7 +451,7 @@ var ghReads = map[string]bool{
 	"auth status": true, "pr list": true, "pr view": true, "pr checks": true, "pr diff": true, "pr status": true,
 	"run list": true, "run view": true, "run watch": true, "release view": true, "release list": true,
 	"repo view": true, "issue list": true, "issue view": true, "label list": true, "workflow list": true,
-	"workflow view": true,
+	"workflow view": true, "project list": true, "project field-list": true,
 }
 
 // IsWrite reports whether a gh call (args without "gh") may change remote state.

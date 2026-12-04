@@ -416,6 +416,45 @@ func TestPhase0Accepts(t *testing.T) {
 	}
 }
 
+// TestFSCSupportWarning checks that Phase 0 warns, without refusing, when FSC no longer supports the FSC
+// minor that the release branch requires (issue 2940).
+func TestFSCSupportWarning(t *testing.T) {
+	t.Parallel()
+	tagsArg := "repos/hyperledger-labs/fabric-smart-client/tags?per_page=100"
+	for name, tc := range map[string]struct {
+		tags string // empty: no rule, gh fails
+		want string // a line of stderr; empty: no FSC warning
+	}{
+		"not supported": {
+			tags: `[{"name":"v0.31.0"},{"name":"v0.30.2"},{"name":"v0.9.0"}]`,
+			want: "release.sh: WARNING: " + branch + " requires FSC " + scripttest.FSCVersion + ", which FSC no longer supports (FSC supports v0.30 and v0.31); line 0.29 gets no FSC fixes.",
+		},
+		"supported": {tags: `[{"name":"v0.10.0"},{"name":"v0.9.1"}]`},
+		"cannot tell": {
+			want: "release.sh: WARNING: cannot check whether FSC supports " + scripttest.FSCVersion,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := fixture(t)
+			writeNotes(r, rc1)
+			if tc.tags != "" {
+				r.GH.On(tc.tags, "api", tagsArg)
+			}
+
+			res := r.Run(script, []string{"VERSION=" + rc1, "DRY=1"})
+			require.Equal(t, 0, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+			assert.Contains(t, res.Stdout, "DRY=1: Phases 0 and 1 passed")
+			if tc.want == "" {
+				assert.NotContains(t, res.Stderr, "release.sh: WARNING: "+branch+" requires FSC")
+				assert.NotContains(t, res.Stderr, "cannot check whether FSC")
+			} else {
+				assert.Contains(t, res.Stderr, tc.want)
+			}
+		})
+	}
+}
+
 func TestDryFreshStart(t *testing.T) {
 	t.Parallel()
 	r := fixture(t)
@@ -728,6 +767,90 @@ func TestDeclinedPrompt(t *testing.T) {
 	r.AssertNoWrites(before)
 }
 
+const prURL = "https://github.com/LFDT-Panurus/panurus/pull/7"
+
+// projectGH makes the fake gh answer pr create and the project commands of Phase 2.
+func projectGH(r *scripttest.Repo) {
+	r.GH.On(prURL+"\n", "pr", "create")
+	r.GH.On(`{"projects":[{"id":"PVT_other","number":2,"title":"Other"},{"id":"PVT_1","number":3,"title":"Panurus"}]}`, "project", "list")
+	r.GH.On(`{"fields":[{"id":"F_name","name":"Title"},{"id":"F_status","name":"Status","options":`+
+		`[{"id":"O_prog","name":"In Progress"},{"id":"O_rev","name":"In Review"}]}]}`, "project", "field-list")
+	r.GH.On(`{"id":"PVTI_1"}`, "project", "item-add")
+	r.GH.On("", "project", "item-edit")
+}
+
+// skipUnlessE2E skips the tests that run Phases 1 and 2, which take seconds.
+func skipUnlessE2E(t *testing.T) {
+	t.Helper()
+	if os.Getenv("RELEASE_E2E") != "1" {
+		t.Skip("set RELEASE_E2E=1 to run Phase 2 of release.sh")
+	}
+}
+
+// TestPhase2SetsStatus checks that Phase 2 sets the Status of the release PR to In Review (issue 2940).
+func TestPhase2SetsStatus(t *testing.T) {
+	skipUnlessE2E(t)
+	t.Parallel()
+	r := fixture(t)
+	writeNotes(r, rc1)
+	projectGH(r)
+
+	res := r.Run(script, []string{"VERSION=" + rc1, "YES=1"})
+	require.Equal(t, 0, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	assert.Contains(t, res.Stdout, "release PR Status: In Review")
+
+	var order []string
+	for _, c := range r.GH.WriteCalls() {
+		order = append(order, strings.Join(c[:2], " "))
+	}
+	assert.Equal(t, []string{"pr create", "project item-add", "project item-edit"}, order)
+	assert.Equal(t, strings.Join([]string{"project", "item-add", "3", "--owner", "LFDT-Panurus", "--url", prURL, "--format", "json", "--jq", ".id"}, "\x00"),
+		writeCall(t, r, "project", "item-add"))
+	assert.Equal(t, strings.Join([]string{"project", "item-edit", "--id", "PVTI_1", "--project-id", "PVT_1", "--field-id", "F_status",
+		"--single-select-option-id", "O_rev"}, "\x00"), writeCall(t, r, "project", "item-edit"))
+}
+
+// TestPhase2StatusFailures checks that a failure to set the Status stops release.sh with the PR open
+// and the manual step in the message.
+func TestPhase2StatusFailures(t *testing.T) {
+	skipUnlessE2E(t)
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		setup func(r *scripttest.Repo)
+		want  string
+	}{
+		"no project": {func(r *scripttest.Repo) {
+			r.GH.On(`{"projects":[{"id":"PVT_other","number":2,"title":"Other"}]}`, "project", "list")
+		}, "project Panurus of LFDT-Panurus not found"},
+		"project list fails": {func(r *scripttest.Repo) {
+			r.GH.Fail(1, "HTTP 502", "project", "list")
+		}, "gh project list failed"},
+		"no In Review option": {func(r *scripttest.Repo) {
+			r.GH.On(`{"fields":[{"id":"F_status","name":"Status","options":[{"id":"O_prog","name":"In Progress"}]}]}`, "project", "field-list")
+		}, "project Panurus has no Status 'In Review'"},
+		"item-add fails": {func(r *scripttest.Repo) {
+			r.GH.Fail(1, "missing scope", "project", "item-add")
+		}, "gh project item-add failed"},
+		"item-edit fails": {func(r *scripttest.Repo) {
+			r.GH.Fail(1, "boom", "project", "item-edit")
+		}, "gh project item-edit failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := fixture(t)
+			writeNotes(r, rc1)
+			projectGH(r)
+			tc.setup(r)
+
+			res := r.Run(script, []string{"VERSION=" + rc1, "YES=1"})
+			assert.Equal(t, 1, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+			assert.Contains(t, res.Stdout, "release PR: "+prURL)
+			assert.Contains(t, res.Stderr, "release.sh: phase 2: "+tc.want)
+			assert.Contains(t, res.Stderr, "the release PR is open, but its Status is not In Review; set it by hand")
+		})
+	}
+}
+
 type download struct{ Sum, GoModSum string }
 
 // TestE2E runs Phases 1 to 3 through the tag push, then Phase 4 on a queued run.
@@ -738,14 +861,14 @@ func TestE2E(t *testing.T) {
 	t.Parallel()
 	r := fixture(t)
 	writeNotes(r, rc1)
-	r.GH.On("https://github.com/LFDT-Panurus/panurus/pull/7\n", "pr", "create")
+	projectGH(r)
 
 	// Phases 0 to 2.
 	res := r.Run(script, []string{"VERSION=" + rc1, "YES=1"})
 	require.Equal(t, 0, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
 	assert.Contains(t, res.Stdout, "release PR: https://github.com/LFDT-Panurus/panurus/pull/7")
 	writes := r.GH.WriteCalls()
-	require.Len(t, writes, 1)
+	require.Len(t, writes, 3)
 	create := strings.Join(writes[0], "\x00")
 	for _, want := range []string{"--base\x00" + branch, "--head\x00rel/" + rc1, "--title\x00chore(release): " + rc1,
 		"--assignee\x00@me", "--label\x00release", "--milestone\x00v0.29.0", "--project\x00Panurus"} {
@@ -783,7 +906,7 @@ func TestE2E(t *testing.T) {
 		assert.Equal(t, "tag", r.Cmd("", nil, "git", "--git-dir", r.Origin, "cat-file", "-t", "refs/tags/"+tag)[:3])
 		assert.Equal(t, mergedC, strings.TrimSpace(r.Cmd("", nil, "git", "--git-dir", r.Origin, "rev-parse", tag+"^{commit}")))
 	}
-	assert.Len(t, r.GH.WriteCalls(), 1, "Phase 4 watched the queued run without a dispatch")
+	assert.Len(t, r.GH.WriteCalls(), 3, "Phase 4 watched the queued run without a dispatch")
 	assert.Contains(t, res.Stdout, "watching release.yml run 55")
 	assertNoTemp(t, r)
 	e2eResume(t, r, refs)

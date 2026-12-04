@@ -260,9 +260,9 @@ func TestWorkflowRelease(t *testing.T) {
 			wantOutputPart string
 		}{
 			{name: "RC", env: []string{"VERSION=v0.29.0-rc.1", "FINAL=false", "LATEST=false", "DRY_RUN=false"},
-				want: []string{"--draft", "--prerelease", "--latest=false", "--verify-tag", "--notes-file docs/releases/v0.29.0-rc.1.md"}},
+				want: []string{"--draft", "--prerelease", "--latest=false", "--verify-tag", "--title Panurus v0.29.0-rc.1", "--notes-file docs/releases/v0.29.0-rc.1.md"}},
 			{name: "highest final", env: []string{"VERSION=v0.29.0", "FINAL=true", "LATEST=true", "DRY_RUN=false"},
-				want: []string{"--draft", "--latest "}, notWant: []string{"--prerelease", "--latest=false"}},
+				want: []string{"--draft", "--title Panurus v0.29.0 ", "--latest "}, notWant: []string{"--prerelease", "--latest=false"}},
 			{name: "older final", env: []string{"VERSION=v0.28.2", "FINAL=true", "LATEST=false", "DRY_RUN=false"},
 				want: []string{"--draft", "--latest=false"}, notWant: []string{"--prerelease"}},
 			{name: "dry run", env: []string{"VERSION=v0.29.0", "FINAL=true", "LATEST=true", "DRY_RUN=true"}, noCall: true,
