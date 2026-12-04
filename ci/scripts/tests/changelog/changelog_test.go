@@ -312,6 +312,54 @@ func TestDryWritesNothing(t *testing.T) {
 	r.AssertNoWrites(before)
 }
 
+// TestCompatibility checks that the breaking-change label moves a PR to Breaking changes, and that the first
+// paragraph of the Compatibility section of a PR body follows its entry (issue 2940).
+func TestCompatibility(t *testing.T) {
+	t.Parallel()
+	r := setup(t)
+	type view struct {
+		Title  string `json:"title"`
+		Author struct {
+			Login string `json:"login"`
+		} `json:"author"`
+		URL    string `json:"url"`
+		Labels []struct {
+			Name string `json:"name"`
+		} `json:"labels"`
+		Body string `json:"body"`
+	}
+	add := func(number int, title, body string, labels ...string) {
+		sha := r.CommitPR(title, number)
+		mapPR(t, r, sha, newPull(number, true, "main"))
+		v := view{Title: title, URL: prURL(number), Body: body}
+		v.Author.Login = "alice"
+		for _, l := range labels {
+			v.Labels = append(v.Labels, struct {
+				Name string `json:"name"`
+			}{l})
+		}
+		data, err := json.Marshal(v)
+		require.NoError(t, err)
+		r.GH.On(string(data), "pr", "view", strconv.Itoa(number))
+	}
+	add(10, "feat(zk): new framework", "## Summary\nx\n\n### Compatibility\nThis breaks the wire format.\nProvers must upgrade.\n\n### Testing\nt\n", "breaking-change")
+	add(11, "fix(ttx): deliver metadata", "## Compatibility\r\nA node without the fix rejects it.\r\n\r\nMore.\n")
+	add(12, "feat: label only", "no section", "breaking-change", "other")
+	add(13, "fix: plain", "## Compatibility\n\n## Testing\nt\n", "bug")
+	add(14, "fix: heading text only", "see Compatibility below\n")
+	r.ReleaseBranch("0.29")
+
+	res := r.Run(script, []string{"VERSION=v0.29.0", "DRY=1"})
+	require.Equal(t, 0, res.Code, res.Stderr)
+	note := res.Stdout
+	// git log lists the newest commit first.
+	assert.Equal(t, entry("feat: label only", 12, "alice")+"\n"+entry("feat(zk): new framework", 10, "alice")+
+		"\n  - Compatibility: This breaks the wire format. Provers must upgrade.", section(note, "Breaking changes"))
+	assert.Equal(t, entry("fix: heading text only", 14, "alice")+"\n"+entry("fix: plain", 13, "alice")+"\n"+
+		entry("fix(ttx): deliver metadata", 11, "alice")+"\n  - Compatibility: A node without the fix rejects it.", section(note, "Fixes"))
+	assert.Empty(t, section(note, "Features"))
+}
+
 func TestFSCPseudoVersion(t *testing.T) {
 	t.Parallel()
 	r := setup(t)
@@ -331,6 +379,51 @@ func TestFSCPseudoVersion(t *testing.T) {
 	res := r.Run(script, []string{"VERSION=v0.29.0", "DRY=1"})
 	require.Equal(t, 0, res.Code, res.Stderr)
 	assert.Contains(t, res.Stdout, "\nFSC: "+pseudo+"\nFSC commit: abcdefabcdef (TODO: reason)\nGo: ")
+}
+
+// TestFSCSupport checks that the note warns when FSC no longer supports the FSC minor of the line (issue 2940).
+func TestFSCSupport(t *testing.T) {
+	t.Parallel()
+	const (
+		tagsArg = "repos/hyperledger-labs/fabric-smart-client/tags?per_page=100"
+		warning = "FSC: v0.9.0\nWARNING: FSC supports only v0.30 and v0.31; line 0.29 gets no FSC fixes\nGo: "
+	)
+	for name, tc := range map[string]struct {
+		tags       string // the FSC tags answered by the fake gh; empty: no rule, gh fails
+		wantNote   string
+		wantStderr string
+	}{
+		"minor not supported": {
+			tags:     `[{"name":"v0.31.1"},{"name":"v0.30.2"},{"name":"v0.9.0"},{"name":"v0.29.2"},{"name":"v0.32.0-rc.1"}]`,
+			wantNote: warning,
+		},
+		"minor supported": {
+			tags:     `[{"name":"v0.10.1"},{"name":"v0.9.0"},{"name":"v0.8.3"}]`,
+			wantNote: "FSC: v0.9.0\nGo: ",
+		},
+		"cannot tell": {
+			wantNote: "FSC: v0.9.0\nGo: ", wantStderr: "WARNING: cannot check whether FSC supports v0.9.0",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := setup(t)
+			r.ReleaseBranch("0.29")
+			if tc.tags != "" {
+				r.GH.On(tc.tags, "api", tagsArg)
+			}
+
+			res := r.Run(script, []string{"VERSION=v0.29.0", "DRY=1"})
+			require.Equal(t, 0, res.Code, res.Stderr)
+			assert.Contains(t, res.Stdout, "\n"+tc.wantNote)
+			assert.Equal(t, strings.Contains(tc.wantNote, "WARNING"), strings.Contains(res.Stdout, "WARNING"), res.Stdout)
+			if tc.wantStderr != "" {
+				assert.Contains(t, res.Stderr, tc.wantStderr)
+			} else {
+				assert.NotContains(t, res.Stderr, "cannot check whether FSC")
+			}
+		})
+	}
 }
 
 func TestRefusals(t *testing.T) {

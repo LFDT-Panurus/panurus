@@ -188,6 +188,7 @@ func TestFilterPackages(t *testing.T) {
 	pkgs := map[string]bool{
 		"mock": true, "mocks": true, "fake": true, "fakes": true, "testutils": true, "x/mock": true,
 		"mockery": false, "testutil": false, "fakery": false,
+		"ci/scripts": true, "ci/scripts/tests/probe": true, "ci/scriptsx": false, "cix/scripts": false,
 	}
 	base := map[string]string{}
 	head := map[string]string{}
@@ -210,7 +211,7 @@ func TestFilterPackages(t *testing.T) {
 
 	res := r.Run("api-report.sh", []string{"BASE=v0.1.0", "MODULES=."})
 	require.Equal(t, 0, res.Code, res.Stderr)
-	assert.Contains(t, res.Stdout, "<details><summary>Filtered changes (6)</summary>\n")
+	assert.Contains(t, res.Stdout, "<details><summary>Filtered changes (8)</summary>\n")
 	details := res.Stdout[strings.Index(res.Stdout, "<details>"):]
 	visible := res.Stdout[:strings.Index(res.Stdout, "<details>")]
 	for p, filtered := range pkgs {
@@ -221,6 +222,28 @@ func TestFilterPackages(t *testing.T) {
 			assert.Contains(t, visible, "#### `"+root+"/"+p+"`\n")
 		}
 	}
+}
+
+// TestCIScriptsTestPackageFiltered checks that a new package under ci/scripts, which holds test code only,
+// is filtered and is not counted as a compatible change (issue 2940).
+func TestCIScriptsTestPackageFiltered(t *testing.T) {
+	t.Parallel()
+	r := setup(t, nil)
+	r.WriteFiles(map[string]string{
+		"ci/scripts/tests/probe/probe_test.go": "package probe\n\nimport \"testing\"\n\nfunc TestProbe(t *testing.T) {}\n",
+		"ci/scripts/tests/probe/doc.go":        "// Package probe is a probe.\npackage probe\n",
+		"added.go":                             "package panurus\n\n// Added is new.\nfunc Added() {}\n",
+	})
+	r.Commit("feat: add probe")
+
+	got := map[string]bool{}
+	for _, c := range report(t, r, "BASE=v0.1.0", "MODULES=.") {
+		got[c.Message] = c.Filtered
+	}
+	assert.Equal(t, map[string]bool{
+		"Added: added": false,
+		"package " + root + "/ci/scripts/tests/probe: added": true,
+	}, got)
 }
 
 // TestIntegrationTestHelpersFiltered checks that Test* helpers are filtered in integration only (A9).

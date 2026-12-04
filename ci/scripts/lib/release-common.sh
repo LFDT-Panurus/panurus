@@ -21,6 +21,11 @@ RELEASE_REPO=LFDT-Panurus/panurus
 RELEASE_ROOT=github.com/$RELEASE_REPO
 RELEASE_ORIGIN_RE="[:/]${RELEASE_REPO}(\\.git)?\$"
 
+# RELEASE_FSC_REPO is the GitHub repository of FSC. RELEASE_FSC_PATH is its module path.
+# FSC supports only its latest two minors.
+RELEASE_FSC_REPO=hyperledger-labs/fabric-smart-client
+RELEASE_FSC_PATH=github.com/$RELEASE_FSC_REPO
+
 # ---------------------------------------------------------------- versions and commits
 
 # RELEASE_VERSION_RE is the VERSION expression: vM.N.P or vM.N.P-rc.K, no leading zeros, K >= 1.
@@ -53,6 +58,8 @@ RELEASE_BREAKING_LABEL=breaking-change
 # The backport label of line M.N is ${RELEASE_BACKPORT_LABEL_PREFIX}release-M.N.
 RELEASE_BACKPORT_LABEL_PREFIX=backport/
 RELEASE_PROJECT=Panurus
+# RELEASE_PROJECT_STATUS is the Status of the project that a release PR gets (AGENTS.md).
+RELEASE_PROJECT_STATUS="In Review"
 RELEASE_CHANNEL='#panurus'
 RELEASE_ENVIRONMENT=release
 RELEASE_RULESETS=("Release branches" "Release-branch creation" "Tag creation" "Tag immutability")
@@ -108,6 +115,22 @@ release_parse_go_modules() {
         seen+="$d "
     done
     RELEASE_MODULES=("${entries[@]}")
+}
+
+# release_fsc_check checks the FSC version $1 against the two latest FSC minors, read from the
+# tags of RELEASE_FSC_REPO with gh. It returns 0 when FSC supports the minor of $1, 1 when it
+# does not, and 2 when it cannot tell (gh failed, no final FSC tag, or $1 is a v0.0.0 pseudo-version).
+# It sets RELEASE_FSC_SUPPORTED to "vA.B and vC.D" when it knows the minors.
+release_fsc_check() {
+    local tags minors want
+    RELEASE_FSC_SUPPORTED=""
+    [[ $1 =~ ^v([0-9]+)\.([0-9]+)\.[0-9]+ && $1 != v0.0.0-* ]] || return 2
+    want="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+    tags=$(gh api --paginate "repos/$RELEASE_FSC_REPO/tags?per_page=100" --jq '.[].name' 2>/dev/null) || return 2
+    minors=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$tags" | sed -E 's/\.[0-9]+$//' | sort -u -t. -k1.2,1n -k2,2n | tail -n 2) || return 2
+    [[ -n $minors ]] || return 2
+    RELEASE_FSC_SUPPORTED=${minors//$'\n'/ and }
+    [[ $'\n'$minors$'\n' == *$'\n'$want$'\n'* ]] || return 1
 }
 
 # release_modpath prints the module path of GO_MODULES entry $1 for major $2: from major 2,

@@ -52,7 +52,7 @@ Run `make release-preflight`. It prints `OK`, `NOT OK` with the fix, or `CHECK` 
 - You have the Maintain or Admin role ([Roles](release-process.md#2-roles)).
 - `gh` has the `repo`, `workflow` and `project` scopes: `gh auth refresh -s workflow,project`.
 - origin is `LFDT-Panurus/panurus`: `git remote get-url origin`.
-- `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset, in the shell and in `go env -w`. If a shell rc file sets one, every new shell sets it again. Remove it there, or run each release command with `env -u <name>`, for example `env -u GOPRIVATE make release VERSION=vX`.
+- `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset, in the shell and in `go env -w`. If a shell rc file sets one, every new shell sets it again. Remove it there, or run each release command with `env -u <name>`, for example `env -u GOPRIVATE make release VERSION=vX`. Type the `env -u` prefix in the command. Do not store it in a variable (`E="env -u GOPRIVATE"; $E make release ...`): zsh does not split the variable into words, and the command fails.
 - The tools are installed: `make install-tools`.
 - A second maintainer is available to approve the release PR.
 
@@ -122,13 +122,15 @@ Run this section for each RC, for `vM.N.0` and for each patch.
     - add `## FSC breaking changes` if any;
     - for a patch, justify any dependency minor or `go` bump;
     - add `## Retractions` and the burned versions, if any;
-    - add to `## Breaking changes` each PR that breaks a wire format, a protocol or the stored data without `!` in its title. Its PR body says so, for example in a Compatibility section.
+    - links to files of the repository: use `blob/release-M.N/...` or `blob/main/...`. A link to `blob/vX/...` returns 404 until the tag push, and `linkspector` fails the release PR on it;
+    - check the `FSC:` line. If the note says `WARNING: FSC supports only ...`, the line gets no FSC fixes. Say so in the release PR, or bump FSC on `release-M.N` first ([Support window](release-process.md#66-support-window-and-end-of-life));
+    - `make changelog` lists in `## Breaking changes` the PRs with the `breaking-change` label, and shows the first paragraph of a Compatibility section under each PR. Add to `## Breaking changes` each PR that breaks a wire format, a protocol or the stored data without `!` in its title. Its PR body says so, for example in a Compatibility section.
 
     Leave the file uncommitted. Keep a copy of your edits outside the repository, for example `cp docs/releases/vX.md ~/vX.md`. `make changelog` refuses to overwrite the file. To regenerate it, delete it and rerun, then reapply your edits from the copy. Regenerating loses every edit in the file.
 
     If `make changelog` prints `WARNING: PREV ... has no published GitHub Release`, `PREV` may be burned. See [If vX is burned](#71-if-vx-is-burned).
 
-3. Open the release PR: `make release VERSION=vX`. It checks, builds D, L, C and R, then asks before it pushes `rel/vX` and opens the release PR with the notes. Run it in an interactive terminal: without one, each `[y/N]` reads end of input and declines.
+3. Open the release PR: `make release VERSION=vX`. It checks, builds D, L, C and R, then asks before it pushes `rel/vX` and opens the release PR with the notes. Run it in an interactive terminal: without one, each `[y/N]` reads end of input and declines. An agent or a script can run `make release ... DRY=1`, the `release-*` and `*-status` targets and `make changelog`. It cannot run Phase 2 or Phases 3 and 4: a person answers the prompts. The script also sets the Status of the release PR to `In Review`.
 4. Wait for the required checks. A second maintainer approves the release PR. Rebase-merge it with the GitHub button, never with the Mergify queue: the queue squash-merges. Then delete the local notes: `rm docs/releases/vX.md`. The branch now holds the file, and the untracked copy blocks `git switch`.
 5. Tag and build: `make release VERSION=vX`. It prints the tag set and the commit C, then asks before the tag push. It checks the proxy, runs the smoke test and asks before it dispatches `release.yml` and `bom.yml`. It ends with the draft Release URL. If the `bom.yml` dispatch fails, run the command that the warning prints.
 

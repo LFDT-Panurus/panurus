@@ -496,7 +496,7 @@ func TestPhase2(t *testing.T) {
 				c.setup(t, r)
 			}
 			writeNotes(r, c.version)
-			r.GH.On("https://github.com/LFDT-Panurus/panurus/pull/7\n", "pr", "create")
+			projectGH(r)
 			base := r.Git("rev-parse", "origin/"+branch)
 
 			res := r.Run(script, []string{"VERSION=" + c.version, "YES=1"})
@@ -506,7 +506,7 @@ func TestPhase2(t *testing.T) {
 			assert.Equal(t, c.leftover, strings.Contains(res.Stdout, "delete the branch rel/"+c.version+" on origin, which has no open PR [y/N]"))
 
 			writes := r.GH.WriteCalls()
-			require.Len(t, writes, 1, "gh writes: %v", writes)
+			require.Len(t, writes, 3, "gh writes: %v", writes)
 			create := strings.Join(writes[0], "\x00")
 			for _, want := range []string{"pr\x00create", "--base\x00" + branch, "--head\x00rel/" + c.version,
 				"--title\x00chore(release): " + c.version, "--assignee\x00@me", "--label\x00release",

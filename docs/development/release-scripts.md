@@ -49,7 +49,7 @@ This page is the contract of the scripts and workflows that run a Panurus releas
 - the tag push;
 - the dispatch of `release.yml` and `bom.yml`. One prompt covers both.
 
-Any answer but `y` or `yes` stops it with exit 1.
+Any answer but `y` or `yes`, or end of input, stops it with exit 1. So Phases 2 to 4 need a person at a terminal. `YES=1` answers yes to every prompt. It is test-only: an agent or a script must not set it, because it approves each write for the person.
 
 ### 1.3 Phases
 
@@ -57,7 +57,7 @@ Any answer but `y` or `yes` stops it with exit 1.
 |---|---|
 | 0 | The [Phase 0 checks](#14-phase-0-checks) pass, in order. |
 | 1 | In a temporary worktree, it builds D (the docs commit), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. The module graph of R resolves with the proxy and an empty module cache, as in CI (`module-graph-check.sh`). |
-| 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`. The PR body has one line `D: <sha>`, `L: <sha>` (if present), `C: <sha>` and `R: <sha>` per commit. It exits. |
+| 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`, and the project Status `In Review`. The PR body has one line `D: <sha>`, `L: <sha>` (if present), `C: <sha>` and `R: <sha>` per commit. It exits. |
 | 3 | The merged trees of C and R equal the reviewed trees. No tag of the tag set exists. It pushes the tag set atomically. The proxy hashes equal a clone of C. Every tool installs with `go install`. |
 | 4 | It dispatches `release.yml` from `main` and `bom.yml` on the tag `vX`, watches the `release.yml` run and prints the draft Release URL. A failed `bom.yml` dispatch prints a warning with the command to run by hand, and the release goes on. |
 
@@ -84,6 +84,7 @@ Fresh start only:
 - no `export-ignore` or `export-subst` in `.gitattributes`;
 - the `version:` of `.goreleaser.yaml` equals `GORELEASER_CONFIG_VERSION` of `release.yml` on `origin/main`;
 - the milestone `vM.N.P` (an RC uses `vM.N.0`) is open;
+- FSC supports the FSC minor of the root `go.mod`. It warns on stderr, `release.sh: WARNING: release-M.N requires FSC vX, which FSC no longer supports (FSC supports vA.B and vC.D); line M.N gets no FSC fixes. ...`, and goes on: a patch of an older line keeps its FSC minor. When it cannot read the FSC tags, it warns `cannot check whether FSC supports vX`;
 - last, `docs/releases/vX.md` exists and has at most `RELEASE_NOTES_MAX_BYTES` (125,000) bytes, the largest GitHub Release body.
 
 ### 1.5 Release commits
@@ -210,7 +211,7 @@ The script tests check these codes. Run a script directly to get its code: throu
 
 | Problem | Handling |
 |---|---|
-| Mocks, fakes, `testutils`, and the `Test*` helpers of the modules in `RELEASE_REPORT_ONLY_MODULES` | The script filters them and collapses them in a `<details>` block. |
+| Mocks, fakes, `testutils`, the packages under `ci/scripts` (test code), and the `Test*` helpers of the modules in `RELEASE_REPORT_ONLY_MODULES` | The script filters them and collapses them in a `<details>` block. |
 | A module path rename shows no changes | The script prints **MODULE PATH CHANGED**. |
 | A false positive on a release branch | The `breaking-change` label ([Gates](release-process.md#92-gates)). |
 | Tightened generic constraints are not reported | Review them by hand. |
@@ -243,7 +244,7 @@ The `SECTIONS` table at the top of `changelog.sh` maps PR titles to sections, in
 
 | Section | PRs |
 |---|---|
-| Breaking changes | one line with the number of apidiff incompatible changes, and titles with `!` before the colon |
+| Breaking changes | one line with the number of apidiff incompatible changes, PRs with the `breaking-change` label, and titles with `!` before the colon |
 | Features | `feat` |
 | Fixes | `fix` |
 | Performance | `perf` |
@@ -252,12 +253,17 @@ The `SECTIONS` table at the top of `changelog.sh` maps PR titles to sections, in
 | Dependencies | `chore(deps)`, `Bump*` |
 | Other | anything else |
 
+A PR whose body has a Compatibility heading (any level) gets a line `  - Compatibility: <first paragraph>` under its entry, in its section. A PR that breaks a wire format, a protocol or the stored data and has neither `!` in its title nor the label still needs a manual move to Breaking changes.
+
+When FSC supports only its latest two minors and the FSC minor of the root `go.mod` is older, the note has a line `WARNING: FSC supports only vA.B and vC.D; line M.N gets no FSC fixes` after the `FSC:` line. `changelog.sh` reads the FSC tags with `gh api`. When it cannot read them, or the version is a `v0.0.0` pseudo-version, it prints `changelog.sh: WARNING: cannot check whether FSC supports <version>` and adds no line.
+
 The template, without empty sections:
 
 ```
 # vX
 
 FSC: <version>
+WARNING: FSC supports only ...   (only when FSC no longer supports the minor)
 FSC commit: <sha> (TODO: reason)   (only when FSC is a pseudo-version)
 Go: <version>
 
@@ -288,7 +294,7 @@ It guarantees:
 - `GITHUB_REF` is `refs/heads/main`;
 - the checked-out commit is the commit of the tag `vX`;
 - the `version:` of the tag's `.goreleaser.yaml` equals `GORELEASER_CONFIG_VERSION`; otherwise the step "Check the goreleaser config version" fails before the build;
-- it creates a draft only;
+- it creates a draft only, titled `Panurus vX`;
 - outside a dry run, it refuses when a Release for `vX` exists.
 
 The step "Compute the Release flags" sets the flags: an RC is a pre-release; a final version is latest only when it is the highest final root tag. The `build` job has `contents: read`. The `publish` job has `contents: write` and the environment `release`.
