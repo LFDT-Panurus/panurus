@@ -22,6 +22,8 @@ import (
 // TestTransferUpgradeWitnessValidate_NilInputs checks that TransferUpgradeWitnessValidate returns an error,
 // not a panic, on a nil input, a nil input token, or a nil input commitment.
 func TestTransferUpgradeWitnessValidate_NilInputs(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BN254)
 	require.NoError(t, err)
 	curve := math.Curves[pp.Curve]

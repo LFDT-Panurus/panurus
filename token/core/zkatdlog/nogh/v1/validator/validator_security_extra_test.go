@@ -54,6 +54,8 @@ import (
 // listed issuer naming an arbitrary (here, forged) input is fully accepted. The
 // durable owner-authorization fix is expected to flip this case to a rejection.
 func TestSecurityGHSA8pg92ph5j563_IssueWithInputs(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		restricted bool
@@ -134,6 +136,8 @@ func TestSecurityGHSA8pg92ph5j563_IssueWithInputs(t *testing.T) {
 // before the action validators run, shifting all subsequent signature reads.
 // The request must be rejected — not panicked — regardless of the shift.
 func TestSecurityCursorMixedIssueTransferExtraAuditorSig(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Build a mixed request: the existing issue action + the existing transfer action.
@@ -186,6 +190,8 @@ func TestSecurityCursorMixedIssueTransferExtraAuditorSig(t *testing.T) {
 // Without the explicit len==0 guard, bytes.Equal(nil, nil) returns true, which
 // would allow a free-claim of an ownerless fabtoken via upgrade.
 func TestTransferUpgradeWitnessNilOwners(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -246,6 +252,8 @@ func TestTransferUpgradeWitnessNilOwners(t *testing.T) {
 // confirming the duplicate-detection mechanism that drives the
 // "appeared more than one time" rejection at the common.Validator level.
 func TestSecurityHTLC_DualLockOutputMetadataCollision(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -279,6 +287,8 @@ func TestSecurityHTLC_DualLockOutputMetadataCollision(t *testing.T) {
 // TransferUpgradeWitnessValidate and TransferHTLCValidate each inspect their own
 // domains independently; neither should panic or produce a false accept.
 func TestSecurityHTLC_UpgradeWitnessCombination(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -358,6 +368,8 @@ func TestSecurityHTLC_UpgradeWitnessCombination(t *testing.T) {
 // Clock skew between nodes is an operational concern; this test documents and
 // regression-pins the single-node, local-clock behavior.
 func TestSecurityHTLC_ClockSkewBoundary(t *testing.T) {
+	t.Parallel()
+
 	validSenderID, _ := identity.WrapWithType(x509.IdentityType, []byte("sender1"))
 	validRecipientID, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient1"))
 
@@ -439,6 +451,8 @@ func TestSecurityHTLC_ClockSkewBoundary(t *testing.T) {
 // TestSecurityP9_GetInputsNilActionInput verifies that GetInputs does not panic
 // when the Inputs slice contains a nil ActionInput entry (P-9).
 func TestSecurityP9_GetInputsNilActionInput(t *testing.T) {
+	t.Parallel()
+
 	action := &transfer.Action{
 		Inputs: []*transfer.ActionInput{
 			nil,
@@ -460,6 +474,8 @@ func TestSecurityP9_GetInputsNilActionInput(t *testing.T) {
 // returns an error (not a panic) when given an out-of-bounds index or a nil
 // output entry (P-9).
 func TestSecurityP9_SerializeOutputAtBoundsCheck(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -515,6 +531,8 @@ func TestSecurityP9_SerializeOutputAtBoundsCheck(t *testing.T) {
 // This test documents and pins the binding between proof and commitment set,
 // ensuring the property is continuously regression-tested.
 func TestSecurityZKProofCrossActionSwap(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Deserialize the two transfer actions from the swap request (which contains
@@ -582,6 +600,8 @@ func TestSecurityZKProofCrossActionSwap(t *testing.T) {
 // computing the message to sign, but VerifyTokenRequestFromRaw checks the
 // version field on the deserialized request and must reject Version=0.
 func TestSecurityFR_Version0Rejected(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -619,6 +639,8 @@ func TestSecurityFR_Version0Rejected(t *testing.T) {
 // This ensures the deployment guard surfaces the misconfiguration explicitly
 // without changing the tokenisation runtime behaviour.
 func TestPublicParamsDeploymentWarning(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -656,6 +678,8 @@ func TestPublicParamsDeploymentWarning(t *testing.T) {
 // and will trigger the race detector if the implementation ever inadvertently
 // shares a Backend across calls.
 func TestSecurityBackendCursorConcurrentUse(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithTransfer.Bytes()

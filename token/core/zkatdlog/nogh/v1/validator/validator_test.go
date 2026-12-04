@@ -39,18 +39,28 @@ const (
 )
 
 func TestValidator(t *testing.T) {
+	t.Parallel()
+
 	for _, identityType := range []identity.Type{idemix.IdentityType, idemixnym.IdentityType} {
 		for _, proofType := range []rp.ProofType{rp.RangeProofType, rp.CSPRangeProofType} {
 			t.Run("Validator is called correctly with a non-anonymous issue action", func(t *testing.T) {
+				t.Parallel()
+
 				testVerifyNoErrorOnAction(t, IssueAction, identityType, proofType)
 			})
 			t.Run("validator is called correctly with a transfer action", func(t *testing.T) {
+				t.Parallel()
+
 				testVerifyNoErrorOnAction(t, TransferAction, identityType, proofType)
 			})
 			t.Run("validator is called correctly with a redeem action", func(t *testing.T) {
+				t.Parallel()
+
 				testVerifyNoErrorOnAction(t, RedeemAction, identityType, proofType)
 			})
 			t.Run("engine is called correctly with atomic swap", func(t *testing.T) {
+				t.Parallel()
+
 				configurations, err := benchmark.NewSetupConfigurationsWithParams(
 					benchmark.SetupParams{
 						IdemixTestdataPath: "./../testdata",
@@ -72,6 +82,8 @@ func TestValidator(t *testing.T) {
 				require.Len(t, actions, 2)
 			})
 			t.Run("when the sender's signature is not valid: wrong txID", func(t *testing.T) {
+				t.Parallel()
+
 				configurations, err := benchmark.NewSetupConfigurationsWithParams(
 					benchmark.SetupParams{
 						IdemixTestdataPath: "./../testdata",

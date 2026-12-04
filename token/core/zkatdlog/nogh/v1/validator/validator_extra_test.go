@@ -65,6 +65,8 @@ func (m *mockSignatureProvider) Signatures() [][]byte {
 }
 
 func TestIssueValidateErrors(t *testing.T) {
+	t.Parallel()
+
 	configurations, err := benchmark.NewSetupConfigurations("./../testdata", []uint64{testUseCaseExtra.Bits}, []math.CurveID{testUseCaseExtra.CurveID}, idemixnym.IdentityType)
 	require.NoError(t, err)
 	env, err := testing2.NewEnv(testUseCaseExtra, configurations)
@@ -149,6 +151,8 @@ func TestIssueValidateErrors(t *testing.T) {
 }
 
 func TestTransferSignatureValidateErrors(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -220,6 +224,8 @@ func TestTransferSignatureValidateErrors(t *testing.T) {
 }
 
 func TestTransferUpgradeWitnessValidateErrors(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -287,6 +293,8 @@ func TestTransferUpgradeWitnessValidateErrors(t *testing.T) {
 }
 
 func TestTransferZKProofValidateErrors(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -308,6 +316,8 @@ func TestTransferZKProofValidateErrors(t *testing.T) {
 }
 
 func TestTransferHTLCValidateErrors(t *testing.T) {
+	t.Parallel()
+
 	validSenderID, _ := identity.WrapWithType(x509.IdentityType, []byte("owner1"))
 	validRecipientID, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
 
@@ -468,6 +478,8 @@ func TestTransferHTLCValidateErrors(t *testing.T) {
 }
 
 func TestDeserializeActionsErrors(t *testing.T) {
+	t.Parallel()
+
 	ad := &validator.ActionDeserializer{PublicParams: &v1.PublicParams{Curve: testUseCaseExtra.CurveID}}
 	tr := &driver.TokenRequest{
 		Actions: []*driver.TypedAction{
