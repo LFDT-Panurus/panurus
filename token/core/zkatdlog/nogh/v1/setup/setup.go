@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
-	"crypto/sha256"
 	"encoding/binary"
 	math3 "math"
 	"math/bits"
@@ -762,16 +761,22 @@ const zkHashDomain = "zkatdlog/nogh/v1/pp-zk-v1"
 // seeds every Fiat–Shamir root transcript (fiatshamir.NewSystemTranscript).
 //
 // It covers only the components the zero-knowledge proofs use: the curve, the
-// Pedersen generators and the range-proof parameters. Issuers, auditors, the
+// Pedersen generators and the range-proof parameters. It is digested with the hash
+// selected by HashID, so an unset HashID and HASH_ID_SHA2_256 give the same value. Issuers, auditors, the
 // idemix keys, the quantity precision and ExtraData are not covered, so changing
 // them does not invalidate proofs. It is therefore not the hash of the serialized
 // parameters (see ComputeHash).
 //
-// It is computed from the fields on every call and does not validate them.
+// It is computed from the fields on every call and does not validate them, except
+// that it rejects an unknown HashID.
 func (p *PublicParams) ZKHash() ([]byte, error) {
+	suite, err := hashsuite.FromID(p.HashID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
+	}
 	buf := appendField(nil, []byte(zkHashDomain))
 	buf = appendField(buf, binary.BigEndian.AppendUint64(nil, uint64(p.Curve))) // #nosec G115 -- a curve ID
-	buf, err := appendPoints(buf, p.PedersenGenerators)
+	buf, err = appendPoints(buf, p.PedersenGenerators)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "invalid pedersen generators")
 	}
@@ -794,9 +799,10 @@ func (p *PublicParams) ZKHash() ([]byte, error) {
 		}
 		buf = appendField(buf, binary.BigEndian.AppendUint64(nil, cpp.BitLength))
 	}
-	sum := sha256.Sum256(buf)
+	h := suite.New()
+	_, _ = h.Write(buf) // hash.Hash.Write never returns an error
 
-	return sum[:], nil
+	return h.Sum(nil), nil
 }
 
 // appendField appends the 8-byte big-endian length of b, then b, so consecutive

@@ -83,6 +83,9 @@ Operators must not publish a PP with a weaker `HashID` than the current one.
 
 ## Identity hash
 
+`PublicParams.ZKHash`, which seeds every transcript root, is digested with the hash selected by `HashID`.
+An unset `HashID` and `HASH_ID_SHA2_256` give the same value.
+
 `PublicParams.ComputeHash` digests the serialized PP with the hash selected by `HashID`.
 An unset `HashID` gives the SHA2-256 digest, so the identity of existing PP is unchanged.
 A PP that selects SHA3-256 has different bytes and a SHA3-256 identity.

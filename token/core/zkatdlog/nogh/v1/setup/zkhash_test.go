@@ -7,9 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
+	"crypto/sha3"
+	"encoding/binary"
 	"testing"
 
 	math3 "github.com/IBM/mathlib"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/stretchr/testify/assert"
@@ -152,4 +155,43 @@ func TestZKHashRejectsNilGenerators(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestZKHashUsesHashID(t *testing.T) {
+	pp := newZKHashTestPP(t, rp.RangeProofType)
+	unset := zkHashOf(t, pp)
+
+	pp.HashID = ppproto.HashID_HASH_ID_SHA2_256
+	assert.Equal(t, unset, zkHashOf(t, pp), "unset and SHA2-256 select the same hash")
+
+	pp.HashID = ppproto.HashID_HASH_ID_SHA3_256
+	sha3Hash := zkHashOf(t, pp)
+	assert.NotEqual(t, unset, sha3Hash, "the hash ID changes the hash")
+
+	// The same preimage as under SHA2-256, digested with SHA3-256.
+	h := sha3.New256()
+	_, _ = h.Write(zkHashBuffer(t, pp))
+	assert.Equal(t, h.Sum(nil), sha3Hash)
+
+	pp.HashID = ppproto.HashID(99)
+	_, err := pp.ZKHash()
+	require.Error(t, err, "an unknown hash ID is rejected")
+}
+
+// zkHashBuffer rebuilds the ZKHash preimage of a Bulletproof pp.
+func zkHashBuffer(t *testing.T, pp *PublicParams) []byte {
+	t.Helper()
+	buf := appendField(nil, []byte(zkHashDomain))
+	buf = appendField(buf, binary.BigEndian.AppendUint64(nil, uint64(pp.Curve))) // #nosec G115 -- a curve ID
+	buf, err := appendPoints(buf, pp.PedersenGenerators)
+	require.NoError(t, err)
+	rpp := pp.RangeProofParams
+	buf = appendField(buf, []byte("bulletproof"))
+	for _, gens := range [][]*math3.G1{rpp.LeftGenerators, rpp.RightGenerators, {rpp.P, rpp.Q}} {
+		buf, err = appendPoints(buf, gens)
+		require.NoError(t, err)
+	}
+	buf = appendField(buf, binary.BigEndian.AppendUint64(nil, rpp.BitLength))
+
+	return appendField(buf, binary.BigEndian.AppendUint64(nil, rpp.NumberOfRounds))
 }

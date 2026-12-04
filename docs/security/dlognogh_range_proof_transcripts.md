@@ -45,7 +45,8 @@ clones. The zkatdlog driver takes it from `PublicParams.HashSuite()` ([Hash Agil
 The public-parameters hash is `setup.PublicParams.ZKHash()`. It covers only the components of the
 public parameters that the proofs use: the curve, the Pedersen generators and the range-proof
 parameters (generators, `P`, `Q`, bit length, number of rounds). Because the root binds it, these
-components are bound without being absorbed again.
+components are bound without being absorbed again. It is digested with the hash that `HashID`
+selects, so it also follows a hash switch.
 
 The other components (issuers, auditors, idemix issuer keys, quantity precision, `ExtraData`) are
 not covered. Changing them, for example rotating an issuer, does not invalidate proofs. So
