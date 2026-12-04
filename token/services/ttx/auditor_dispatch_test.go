@@ -319,3 +319,29 @@ func TestRegisterAuditorView_AmbiguousWildcards(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "several auditors match")
 }
+
+// The dispatcher does not check the config: a view registered without a TMS ID receives
+// the request of any TMS and rejects an unknown one itself.
+func TestAuditorDispatcher_Call_WildcardViewGetsUnconfiguredTMS(t *testing.T) {
+	t.Parallel()
+	unconfigured := token.TMSID{Network: "n", Channel: "c", Namespace: "not-in-config"}
+	ran := false
+	def := &namedView{name: "default", run: func(view.Context) (any, error) {
+		ran = true
+
+		return nil, assert.AnError
+	}}
+	d := ttx.NewAuditorDispatcherForTest(map[token.TMSID]view.View{{}: def})
+	src := &fakeSession{ch: make(chan *view.Message, 1)}
+	src.ch <- &view.Message{Payload: auditRequest(t, unconfigured), Status: view.OK}
+	ctx := &mock.Context{}
+	ctx.ContextReturns(t.Context())
+	ctx.SessionReturns(src)
+	ctx.RunViewStub = func(v view.View, _ ...view.RunViewOption) (any, error) {
+		return v.Call(ctx)
+	}
+
+	_, err := d.Call(ctx)
+	require.ErrorIs(t, err, assert.AnError, "the error comes from the view")
+	assert.True(t, ran, "the dispatcher ran the view without checking the config")
+}

@@ -52,7 +52,8 @@ FSC keeps one responder per initiator view type, so a later registration replace
 `ttx.RegisterAuditorView` therefore adds the auditor view to one dispatcher that is registered once per node.
 A local audit picks the view by the TMS ID of the transaction.
 A remote audit reads the TMS ID from the first message, then runs the view of that TMS.
-An exact TMS ID wins. An unset field of a registered ID is a wildcard, so a view registered without a TMS ID serves any TMS.
+An exact TMS ID wins. An unset field of a registered ID is a wildcard, so a view registered without a TMS ID receives the request of any TMS.
+The dispatcher does not check the node configuration: the view rejects a TMS that is not configured (`ReceiveTransaction` fails to get its management service).
 A request that matches no auditor, or several, fails.
 
 ## Audit Management
