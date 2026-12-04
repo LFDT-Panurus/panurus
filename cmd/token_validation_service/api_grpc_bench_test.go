@@ -25,7 +25,7 @@ func BenchmarkAPIGRPC(b *testing.B) {
 	nodeConfPath := path.Join(testdataPath, "fsc", "nodes", "test-node.0")
 	clientConfPath := path.Join(nodeConfPath, "client-config.yaml")
 
-	err := GenerateConfigWS(testdataPath)
+	err := fscbench.GenerateConfig(testdataPath)
 	require.NoError(b, err)
 
 	n, err := SetupNodeP2P(nodeConfPath, fscbench.NamedFactory{

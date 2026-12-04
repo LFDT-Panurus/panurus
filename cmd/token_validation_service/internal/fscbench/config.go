@@ -5,7 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 */
 
 // Package fscbench is a minimal FSC node benchmark harness: node config
-// generation, a gRPC view client and the benchmark loops.
+// generation, a gRPC view client and the benchmark loops. It is derived from
+// the FSC integration/benchmark packages.
 package fscbench
 
 import (
@@ -29,6 +30,9 @@ const (
 	grpcPort = 8099
 	p2pPort  = 8100
 	nodeName = "test-node"
+
+	// certValidity is long, so that config generated once stays usable.
+	certValidity = 10 * 365 * 24 * time.Hour
 )
 
 var coreTemplate = template.Must(template.New("core").Parse(`---
@@ -38,21 +42,21 @@ fsc:
   id: {{.Name}}
   identity:
     cert:
-      file: {{.Cert}}
+      file: {{printf "%q" .Cert}}
     key:
-      file: {{.Key}}
+      file: {{printf "%q" .Key}}
   view:
     remote:
       enabled: true
       backends: [grpc]
       clients:
-      - {{.Cert}}
+      - {{printf "%q" .Cert}}
   tls:
     enabled: true
     cert:
-      file: {{.Cert}}
+      file: {{printf "%q" .Cert}}
     key:
-      file: {{.Key}}
+      file: {{printf "%q" .Key}}
     clientAuthRequired: false
   grpc:
     enabled: true
@@ -79,8 +83,8 @@ fsc:
 
 var clientTemplate = template.Must(template.New("client").Parse(`address: 127.0.0.1:{{.GRPCPort}}
 signerconfig:
-  identitypath: {{.Cert}}
-  keypath: {{.Key}}
+  identitypath: {{printf "%q" .Cert}}
+  keypath: {{printf "%q" .Key}}
 `))
 
 // GenerateConfig writes, under testdataDir/fsc/nodes/test-node.0, the
@@ -125,6 +129,7 @@ func writeTemplate(path string, t *template.Template, data any) error {
 	}
 	if err := t.Execute(f, data); err != nil {
 		_ = f.Close()
+
 		return errors.Wrapf(err, "failed writing [%s]", path)
 	}
 
@@ -138,12 +143,16 @@ func newMaterial() (certPEM, keyPEM []byte, err error) {
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "failed generating node key")
 	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "failed generating serial number")
+	}
 	now := time.Now()
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
+		SerialNumber: serial,
 		Subject:      pkix.Name{CommonName: nodeName + ".fsc.example.com"},
 		NotBefore:    now.Add(-time.Hour),
-		NotAfter:     now.Add(24 * time.Hour),
+		NotAfter:     now.Add(certValidity),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 		DNSNames:     []string{nodeName, nodeName + ".fsc.example.com", "localhost"},

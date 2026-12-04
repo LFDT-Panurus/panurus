@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -75,6 +76,7 @@ func createClients(numConn int, confPath string) ([]*ViewClient, func(), error) 
 		cc, closer, err := SetupClient(confPath)
 		if err != nil {
 			closeAll()
+
 			return nil, nil, err
 		}
 		ccs = append(ccs, cc)
@@ -206,6 +208,7 @@ func warmup(ccs []*ViewClient, fid string, in []byte) error {
 				for range 100 {
 					if err := caller(context.Background()); err != nil {
 						errs <- err
+
 						return
 					}
 				}
@@ -256,7 +259,13 @@ func RunRemoteBenchmarkSuite(cfg RemoteBenchmarkConfig) {
 					fmt.Printf("%s/w=%v/nc=%d-%v\t\t ", cfg.BenchName, wl.Name, nc, nw)
 
 					warmDeadline := time.Now().Add(cfg.WarmupDur)
-					hist := runDeadline(roundRobin(ccs, wl.Name, in), nw, warmDeadline, warmDeadline.Add(cfg.BenchTime))
+					hist, failed := runDeadline(roundRobin(ccs, wl.Name, in), nw, warmDeadline, warmDeadline.Add(cfg.BenchTime))
+					if hist.Count == 0 {
+						panic(fmt.Sprintf("no successful call (%d failed)", failed))
+					}
+					if failed > 0 {
+						fmt.Fprintf(os.Stderr, "warning: %d calls failed\n", failed)
+					}
 					printHistogram(hist, cfg.BenchTime)
 				}
 			}
@@ -267,12 +276,14 @@ func RunRemoteBenchmarkSuite(cfg RemoteBenchmarkConfig) {
 }
 
 // runDeadline runs numWorker workers until endDeadline and returns the merged
-// latency histogram of the calls that started after warmDeadline.
-func runDeadline(pick func() func(ctx context.Context) error, numWorker int, warmDeadline, endDeadline time.Time) *stats.Histogram {
+// latency histogram of the calls that started after warmDeadline, and the
+// number of failed calls.
+func runDeadline(pick func() func(ctx context.Context) error, numWorker int, warmDeadline, endDeadline time.Time) (*stats.Histogram, uint64) {
 	ctx, cancel := context.WithDeadline(context.Background(), endDeadline)
 	defer cancel()
 
 	hists := make([]*stats.Histogram, numWorker)
+	var failed atomic.Uint64
 	var wg sync.WaitGroup
 	for slot := range numWorker {
 		wg.Go(func() {
@@ -280,7 +291,10 @@ func runDeadline(pick func() func(ctx context.Context) error, numWorker int, war
 			for ctx.Err() == nil {
 				start := time.Now()
 				err := pick()(ctx)
-				if err == nil && start.After(warmDeadline) {
+				switch {
+				case err != nil && ctx.Err() == nil:
+					failed.Add(1)
+				case err == nil && start.After(warmDeadline):
 					_ = hist.Add(time.Since(start).Nanoseconds())
 				}
 			}
@@ -294,7 +308,7 @@ func runDeadline(pick func() func(ctx context.Context) error, numWorker int, war
 		merged.Merge(h)
 	}
 
-	return merged
+	return merged, failed.Load()
 }
 
 // printHistogram prints TPS and latency percentiles in testing.BenchmarkResult format.
@@ -316,6 +330,7 @@ func percentile(p float64, h *stats.Histogram) int64 {
 	for _, bucket := range h.Buckets {
 		if have+bucket.Count >= need {
 			percent := float64(need-have) / float64(bucket.Count)
+
 			return int64((1.0-percent)*bucket.LowBound + percent*bucket.LowBound*(1.0+histogramOptions.GrowthFactor))
 		}
 		have += bucket.Count

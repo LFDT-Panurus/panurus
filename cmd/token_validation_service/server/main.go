@@ -22,7 +22,7 @@ func main() {
 	nodeConfPath := path.Join(testdataPath, "fsc", "nodes", "test-node.0")
 
 	// we generate our testdata
-	err := bench.GenerateConfigWS(testdataPath)
+	err := fscbench.GenerateConfig(testdataPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "Failed to generate config: %v\n", err)
 		os.Exit(1)

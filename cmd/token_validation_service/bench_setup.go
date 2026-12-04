@@ -15,12 +15,7 @@ import (
 	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
 )
 
-// GenerateConfigWS generates the node and client config with websocket transport.
-func GenerateConfigWS(testdataDir string) error {
-	return fscbench.GenerateConfig(testdataDir)
-}
-
-// SetupNodeP2P mirrors node.SetupNode and uses the default websocket transport.
+// SetupNodeP2P starts a node with the websocket transport and registers factories.
 func SetupNodeP2P(confPath string, factories ...fscbench.NamedFactory) (*fscnode.Node, error) {
 	n := fscnode.NewFromConfPath(confPath)
 
