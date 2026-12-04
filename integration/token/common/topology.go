@@ -12,7 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/topology"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/node"
-	nodepkg "github.com/hyperledger-labs/fabric-smart-client/pkg/node"
+	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
 	"github.com/onsi/gomega"
 )
 

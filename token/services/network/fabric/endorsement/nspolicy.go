@@ -47,7 +47,7 @@ func (p *NetworkDiscoveryProvider) Discover(network, channel, namespace string) 
 		return nil, errors.WithMessagef(err, "failed to get channel [%s] for network [%s]", channel, network)
 	}
 
-	peers, err := ch.Chaincode(namespace).Discover().Call()
+	peers, err := ch.Chaincode(namespace).Discover().Call(context.Background())
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to discover endorsers for namespace [%s]", namespace)
 	}

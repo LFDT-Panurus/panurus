@@ -14,7 +14,7 @@ import (
 	"time"
 
 	math "github.com/IBM/mathlib"
-	fscprofile "github.com/hyperledger-labs/fabric-smart-client/node/start/profile"
+	fscprofile "github.com/hyperledger-labs/fabric-smart-client/node/cli/profile"
 	"github.com/stretchr/testify/require"
 )
 

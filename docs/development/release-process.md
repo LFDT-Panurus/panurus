@@ -169,7 +169,6 @@ One PR lands them together in one rebase-merge, so no other commit can fall betw
 - Requires between Panurus modules may lag behind the latest release. Bump them by hand when a consumer needs it.
 - Never require `v0.0.0`, a placeholder pseudo-version (such as `v0.0.0-00010101000000-000000000000`) or an unpublished version. Consumers cannot resolve them.
 - Ask for a backport in the PR and say why the next minor is too late. A maintainer adds `backport/release-M.N` ([What can be backported](#51-what-can-be-backported)).
-- `/update-fsc` ([`update-fsc.md`](update-fsc.md)) targets FSC `main`, so it does not suit a release branch. [Patch releases](#64-patch-releases) say how to bump FSC there.
 
 ### 4.2 Changing a module that other modules use
 

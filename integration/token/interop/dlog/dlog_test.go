@@ -15,7 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/common/sdk/fdlog"
 	"github.com/LFDT-Panurus/panurus/integration/token/interop"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	nodepkg "github.com/hyperledger-labs/fabric-smart-client/pkg/node"
+	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
 	. "github.com/onsi/ginkgo/v2"
 )
 

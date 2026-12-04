@@ -1,1 +1,0 @@
-../../../docs/development/update-fsc.md

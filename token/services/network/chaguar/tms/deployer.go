@@ -11,6 +11,7 @@ import (
 	"os"
 	"reflect"
 
+	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -20,7 +21,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
-	"github.com/hyperledger/fabric-x-common/api/applicationpb"
 )
 
 var logger = logging.MustGetLogger()

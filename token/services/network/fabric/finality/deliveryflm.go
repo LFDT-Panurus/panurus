@@ -76,8 +76,8 @@ func newNormalizedLedger(l txLedger) *normalizedLedger {
 	return &normalizedLedger{inner: l}
 }
 
-func (l *normalizedLedger) GetTransactionByID(txID string) (*fabric.ProcessedTransaction, error) {
-	pt, err := l.inner.GetTransactionByID(txID)
+func (l *normalizedLedger) GetTransactionByID(ctx context.Context, txID string) (*fabric.ProcessedTransaction, error) {
+	pt, err := l.inner.GetTransactionByID(ctx, txID)
 	if err == nil {
 		return pt, nil
 	}

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Chaguar/common/api/applicationpb"
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
@@ -24,8 +26,6 @@ import (
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
 	fscfinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/finality"
-	"github.com/hyperledger/fabric-x-common/api/applicationpb"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 )
 
 var logger = logging.MustGetLogger()
@@ -50,14 +50,14 @@ type ConfigService interface {
 //go:generate counterfeiter -o mock/qs.go -fake-name QueryService . QueryService
 type QueryService interface {
 	// GetState returns the value for the given namespace and key
-	GetState(ns cdriver.Namespace, key cdriver.PKey) (*cdriver.VaultValue, error)
+	GetState(ctx context.Context, ns cdriver.Namespace, key cdriver.PKey) (*cdriver.VaultValue, error)
 	// GetStates returns the values for the given namespaces and keys
-	GetStates(map[cdriver.Namespace][]cdriver.PKey) (map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue, error)
+	GetStates(ctx context.Context, m map[cdriver.Namespace][]cdriver.PKey) (map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue, error)
 	// GetTransactionStatus returns the status of the given transaction
-	GetTransactionStatus(txID string) (int32, error)
-	GetTransactionStatuses(txIDs []string) (map[string]int32, error)
-	GetConfigTransaction() (*queryservice.ConfigTransactionInfo, error)
-	GetNamespacePolicies() (*applicationpb.NamespacePolicies, error)
+	GetTransactionStatus(ctx context.Context, txID string) (int32, error)
+	GetTransactionStatuses(ctx context.Context, txIDs []string) (map[string]int32, error)
+	GetConfigTransaction(ctx context.Context) (*queryservice.ConfigTransactionInfo, error)
+	GetNamespacePolicies(ctx context.Context) (*applicationpb.NamespacePolicies, error)
 }
 
 // Listener is an alias for ndriver.FinalityListener
@@ -184,7 +184,7 @@ func (l *ListenerEvent) process(ctx context.Context) error {
 		if err != nil {
 			return errors.Wrapf(err, "can't create for token request [%s]", l.TxID)
 		}
-		v, err := l.QueryService.GetState(l.Namespace, key)
+		v, err := l.QueryService.GetState(ctx, l.Namespace, key)
 		if err != nil {
 			return errors.Wrapf(err, "can't get state for token request [%s]", l.TxID)
 		}
@@ -223,7 +223,7 @@ func (t *TxCheck) Process(ctx context.Context) error {
 	logger.Debugf("[TxCheck] check for transaction [%s]", t.TxID)
 
 	var err error
-	s, err := t.QueryService.GetTransactionStatus(t.TxID)
+	s, err := t.QueryService.GetTransactionStatus(ctx, t.TxID)
 	if err != nil {
 		return errors.Wrapf(err, "can't get status for tx [%s]", t.TxID)
 	}
@@ -241,7 +241,7 @@ func (t *TxCheck) Process(ctx context.Context) error {
 		if err != nil {
 			return errors.Wrapf(err, "can't create for token request [%s]", t.TxID)
 		}
-		v, err := t.QueryService.GetState(t.Namespace, key)
+		v, err := t.QueryService.GetState(ctx, t.Namespace, key)
 		if err != nil {
 			return errors.Wrapf(err, "can't get state for token request [%s]", t.TxID)
 		}
@@ -369,7 +369,7 @@ func (n *NSListenerManager) AddFinalityListener(namespace string, txID string, l
 // batchStatusQuerier is implemented by query services that resolve many
 // transaction statuses in a single round-trip.
 type batchStatusQuerier interface {
-	GetTransactionStatuses(txIDs []string) (map[string]int32, error)
+	GetTransactionStatuses(ctx context.Context, txIDs []string) (map[string]int32, error)
 }
 
 // pollLoop sweeps the pending set every pollInterval until ctx is canceled.
@@ -415,7 +415,7 @@ func (n *NSListenerManager) pollOnce(ctx context.Context) {
 	}
 
 	for _, chunk := range chunkTxIDs(ids, n.batchSize) {
-		statuses, err := n.getStatuses(chunk)
+		statuses, err := n.getStatuses(ctx, chunk)
 		if err != nil {
 			logger.Warnf("finality poller: status query for %d txs failed: %v", len(chunk), err)
 
@@ -429,13 +429,13 @@ func (n *NSListenerManager) pollOnce(ctx context.Context) {
 // supports it, otherwise one call per tx. In the per-tx path a failing query
 // only skips that tx: a not-yet-committed tx returns an error, and it must not
 // fail the whole chunk.
-func (n *NSListenerManager) getStatuses(txIDs []string) (map[string]int32, error) {
+func (n *NSListenerManager) getStatuses(ctx context.Context, txIDs []string) (map[string]int32, error) {
 	if bq, ok := n.queryService.(batchStatusQuerier); ok {
-		return bq.GetTransactionStatuses(txIDs)
+		return bq.GetTransactionStatuses(ctx, txIDs)
 	}
 	out := make(map[string]int32, len(txIDs))
 	for _, txID := range txIDs {
-		s, err := n.queryService.GetTransactionStatus(txID)
+		s, err := n.queryService.GetTransactionStatus(ctx, txID)
 		if err != nil {
 			logger.Debugf("finality poller: status for [%s]: %v", txID, err)
 
@@ -463,7 +463,7 @@ func (n *NSListenerManager) resolveBatch(ctx context.Context, statuses map[strin
 		return
 	}
 
-	hashes, ok := n.fetchTokenRequestHashes(terminals)
+	hashes, ok := n.fetchTokenRequestHashes(ctx, terminals)
 	if !ok {
 		// Keep terminals pending and retry next sweep rather than notify without a hash.
 		return
@@ -504,13 +504,13 @@ func (n *NSListenerManager) collectTerminals(statuses map[string]int32) []termin
 
 // fetchTokenRequestHashes batch-queries the token-request hashes of the valid terminals, by tx ID.
 // ok is false if the query failed.
-func (n *NSListenerManager) fetchTokenRequestHashes(terminals []terminalTx) (hashes map[string][]byte, ok bool) {
+func (n *NSListenerManager) fetchTokenRequestHashes(ctx context.Context, terminals []terminalTx) (hashes map[string][]byte, ok bool) {
 	hashQuery, keyToTx := n.tokenRequestHashQuery(terminals)
 	hashes = make(map[string][]byte, len(keyToTx))
 	if len(hashQuery) == 0 {
 		return hashes, true
 	}
-	states, err := n.queryService.GetStates(hashQuery)
+	states, err := n.queryService.GetStates(ctx, hashQuery)
 	if err != nil {
 		logger.Warnf("finality poller: token-request-hash batch query failed: %v", err)
 

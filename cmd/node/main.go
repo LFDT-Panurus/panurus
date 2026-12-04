@@ -10,14 +10,15 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/common/sdk/chaguardlog"
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/sdk/party"
 	fscnode "github.com/hyperledger-labs/fabric-smart-client/node"
+	"github.com/hyperledger-labs/fabric-smart-client/node/cli"
 )
 
 func main() {
-	n := fscnode.New()
+	n := fscnode.NewFromConfPath("")
 	if err := n.InstallSDK(party.NewFrom(chaguardlog.NewSDK(n))); err != nil {
 		panic(err)
 	}
-	n.Execute(func() error {
+	cli.Execute(n, func() error {
 		return nil
 	})
 }

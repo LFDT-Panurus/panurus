@@ -11,12 +11,13 @@ import (
 	"encoding/asn1"
 	"sort"
 
+	"log/slog"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"go.uber.org/zap/zapcore"
 )
 
 var (
@@ -145,7 +146,7 @@ func marshalEnvelope(t *Transaction) ([]byte, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to marshal envelope")
 	}
-	if logger.IsEnabledFor(zapcore.DebugLevel) {
+	if logger.IsEnabledFor(slog.LevelDebug) {
 		logger.Debugf("transaction envelope [%s]", utils.Hashable(t.Envelope.String()))
 	}
 

@@ -2,18 +2,20 @@
 package mock
 
 import (
+	"context"
 	"sync"
 
+	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
-	"github.com/hyperledger/fabric-x-common/api/applicationpb"
 )
 
 type QueryService struct {
-	GetConfigTransactionStub        func() (*queryservice.ConfigTransactionInfo, error)
+	GetConfigTransactionStub        func(context.Context) (*queryservice.ConfigTransactionInfo, error)
 	getConfigTransactionMutex       sync.RWMutex
 	getConfigTransactionArgsForCall []struct {
+		arg1 context.Context
 	}
 	getConfigTransactionReturns struct {
 		result1 *queryservice.ConfigTransactionInfo
@@ -23,9 +25,10 @@ type QueryService struct {
 		result1 *queryservice.ConfigTransactionInfo
 		result2 error
 	}
-	GetNamespacePoliciesStub        func() (*applicationpb.NamespacePolicies, error)
+	GetNamespacePoliciesStub        func(context.Context) (*applicationpb.NamespacePolicies, error)
 	getNamespacePoliciesMutex       sync.RWMutex
 	getNamespacePoliciesArgsForCall []struct {
+		arg1 context.Context
 	}
 	getNamespacePoliciesReturns struct {
 		result1 *applicationpb.NamespacePolicies
@@ -35,11 +38,12 @@ type QueryService struct {
 		result1 *applicationpb.NamespacePolicies
 		result2 error
 	}
-	GetStateStub        func(driver.Namespace, driver.PKey) (*driver.VaultValue, error)
+	GetStateStub        func(context.Context, driver.Namespace, driver.PKey) (*driver.VaultValue, error)
 	getStateMutex       sync.RWMutex
 	getStateArgsForCall []struct {
-		arg1 driver.Namespace
-		arg2 driver.PKey
+		arg1 context.Context
+		arg2 driver.Namespace
+		arg3 driver.PKey
 	}
 	getStateReturns struct {
 		result1 *driver.VaultValue
@@ -49,10 +53,11 @@ type QueryService struct {
 		result1 *driver.VaultValue
 		result2 error
 	}
-	GetStatesStub        func(map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error)
+	GetStatesStub        func(context.Context, map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error)
 	getStatesMutex       sync.RWMutex
 	getStatesArgsForCall []struct {
-		arg1 map[driver.Namespace][]driver.PKey
+		arg1 context.Context
+		arg2 map[driver.Namespace][]driver.PKey
 	}
 	getStatesReturns struct {
 		result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
@@ -62,10 +67,11 @@ type QueryService struct {
 		result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
 		result2 error
 	}
-	GetTransactionStatusStub        func(string) (int32, error)
+	GetTransactionStatusStub        func(context.Context, string) (int32, error)
 	getTransactionStatusMutex       sync.RWMutex
 	getTransactionStatusArgsForCall []struct {
-		arg1 string
+		arg1 context.Context
+		arg2 string
 	}
 	getTransactionStatusReturns struct {
 		result1 int32
@@ -75,10 +81,11 @@ type QueryService struct {
 		result1 int32
 		result2 error
 	}
-	GetTransactionStatusesStub        func([]string) (map[string]int32, error)
+	GetTransactionStatusesStub        func(context.Context, []string) (map[string]int32, error)
 	getTransactionStatusesMutex       sync.RWMutex
 	getTransactionStatusesArgsForCall []struct {
-		arg1 []string
+		arg1 context.Context
+		arg2 []string
 	}
 	getTransactionStatusesReturns struct {
 		result1 map[string]int32
@@ -92,17 +99,18 @@ type QueryService struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *QueryService) GetConfigTransaction() (*queryservice.ConfigTransactionInfo, error) {
+func (fake *QueryService) GetConfigTransaction(arg1 context.Context) (*queryservice.ConfigTransactionInfo, error) {
 	fake.getConfigTransactionMutex.Lock()
 	ret, specificReturn := fake.getConfigTransactionReturnsOnCall[len(fake.getConfigTransactionArgsForCall)]
 	fake.getConfigTransactionArgsForCall = append(fake.getConfigTransactionArgsForCall, struct {
-	}{})
+		arg1 context.Context
+	}{arg1})
 	stub := fake.GetConfigTransactionStub
 	fakeReturns := fake.getConfigTransactionReturns
-	fake.recordInvocation("GetConfigTransaction", []interface{}{})
+	fake.recordInvocation("GetConfigTransaction", []interface{}{arg1})
 	fake.getConfigTransactionMutex.Unlock()
 	if stub != nil {
-		return stub()
+		return stub(arg1)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -116,10 +124,17 @@ func (fake *QueryService) GetConfigTransactionCallCount() int {
 	return len(fake.getConfigTransactionArgsForCall)
 }
 
-func (fake *QueryService) GetConfigTransactionCalls(stub func() (*queryservice.ConfigTransactionInfo, error)) {
+func (fake *QueryService) GetConfigTransactionCalls(stub func(context.Context) (*queryservice.ConfigTransactionInfo, error)) {
 	fake.getConfigTransactionMutex.Lock()
 	defer fake.getConfigTransactionMutex.Unlock()
 	fake.GetConfigTransactionStub = stub
+}
+
+func (fake *QueryService) GetConfigTransactionArgsForCall(i int) context.Context {
+	fake.getConfigTransactionMutex.RLock()
+	defer fake.getConfigTransactionMutex.RUnlock()
+	argsForCall := fake.getConfigTransactionArgsForCall[i]
+	return argsForCall.arg1
 }
 
 func (fake *QueryService) GetConfigTransactionReturns(result1 *queryservice.ConfigTransactionInfo, result2 error) {
@@ -148,17 +163,18 @@ func (fake *QueryService) GetConfigTransactionReturnsOnCall(i int, result1 *quer
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetNamespacePolicies() (*applicationpb.NamespacePolicies, error) {
+func (fake *QueryService) GetNamespacePolicies(arg1 context.Context) (*applicationpb.NamespacePolicies, error) {
 	fake.getNamespacePoliciesMutex.Lock()
 	ret, specificReturn := fake.getNamespacePoliciesReturnsOnCall[len(fake.getNamespacePoliciesArgsForCall)]
 	fake.getNamespacePoliciesArgsForCall = append(fake.getNamespacePoliciesArgsForCall, struct {
-	}{})
+		arg1 context.Context
+	}{arg1})
 	stub := fake.GetNamespacePoliciesStub
 	fakeReturns := fake.getNamespacePoliciesReturns
-	fake.recordInvocation("GetNamespacePolicies", []interface{}{})
+	fake.recordInvocation("GetNamespacePolicies", []interface{}{arg1})
 	fake.getNamespacePoliciesMutex.Unlock()
 	if stub != nil {
-		return stub()
+		return stub(arg1)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -172,10 +188,17 @@ func (fake *QueryService) GetNamespacePoliciesCallCount() int {
 	return len(fake.getNamespacePoliciesArgsForCall)
 }
 
-func (fake *QueryService) GetNamespacePoliciesCalls(stub func() (*applicationpb.NamespacePolicies, error)) {
+func (fake *QueryService) GetNamespacePoliciesCalls(stub func(context.Context) (*applicationpb.NamespacePolicies, error)) {
 	fake.getNamespacePoliciesMutex.Lock()
 	defer fake.getNamespacePoliciesMutex.Unlock()
 	fake.GetNamespacePoliciesStub = stub
+}
+
+func (fake *QueryService) GetNamespacePoliciesArgsForCall(i int) context.Context {
+	fake.getNamespacePoliciesMutex.RLock()
+	defer fake.getNamespacePoliciesMutex.RUnlock()
+	argsForCall := fake.getNamespacePoliciesArgsForCall[i]
+	return argsForCall.arg1
 }
 
 func (fake *QueryService) GetNamespacePoliciesReturns(result1 *applicationpb.NamespacePolicies, result2 error) {
@@ -204,19 +227,20 @@ func (fake *QueryService) GetNamespacePoliciesReturnsOnCall(i int, result1 *appl
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetState(arg1 driver.Namespace, arg2 driver.PKey) (*driver.VaultValue, error) {
+func (fake *QueryService) GetState(arg1 context.Context, arg2 driver.Namespace, arg3 driver.PKey) (*driver.VaultValue, error) {
 	fake.getStateMutex.Lock()
 	ret, specificReturn := fake.getStateReturnsOnCall[len(fake.getStateArgsForCall)]
 	fake.getStateArgsForCall = append(fake.getStateArgsForCall, struct {
-		arg1 driver.Namespace
-		arg2 driver.PKey
-	}{arg1, arg2})
+		arg1 context.Context
+		arg2 driver.Namespace
+		arg3 driver.PKey
+	}{arg1, arg2, arg3})
 	stub := fake.GetStateStub
 	fakeReturns := fake.getStateReturns
-	fake.recordInvocation("GetState", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetState", []interface{}{arg1, arg2, arg3})
 	fake.getStateMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -230,17 +254,17 @@ func (fake *QueryService) GetStateCallCount() int {
 	return len(fake.getStateArgsForCall)
 }
 
-func (fake *QueryService) GetStateCalls(stub func(driver.Namespace, driver.PKey) (*driver.VaultValue, error)) {
+func (fake *QueryService) GetStateCalls(stub func(context.Context, driver.Namespace, driver.PKey) (*driver.VaultValue, error)) {
 	fake.getStateMutex.Lock()
 	defer fake.getStateMutex.Unlock()
 	fake.GetStateStub = stub
 }
 
-func (fake *QueryService) GetStateArgsForCall(i int) (driver.Namespace, driver.PKey) {
+func (fake *QueryService) GetStateArgsForCall(i int) (context.Context, driver.Namespace, driver.PKey) {
 	fake.getStateMutex.RLock()
 	defer fake.getStateMutex.RUnlock()
 	argsForCall := fake.getStateArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *QueryService) GetStateReturns(result1 *driver.VaultValue, result2 error) {
@@ -269,18 +293,19 @@ func (fake *QueryService) GetStateReturnsOnCall(i int, result1 *driver.VaultValu
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetStates(arg1 map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error) {
+func (fake *QueryService) GetStates(arg1 context.Context, arg2 map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error) {
 	fake.getStatesMutex.Lock()
 	ret, specificReturn := fake.getStatesReturnsOnCall[len(fake.getStatesArgsForCall)]
 	fake.getStatesArgsForCall = append(fake.getStatesArgsForCall, struct {
-		arg1 map[driver.Namespace][]driver.PKey
-	}{arg1})
+		arg1 context.Context
+		arg2 map[driver.Namespace][]driver.PKey
+	}{arg1, arg2})
 	stub := fake.GetStatesStub
 	fakeReturns := fake.getStatesReturns
-	fake.recordInvocation("GetStates", []interface{}{arg1})
+	fake.recordInvocation("GetStates", []interface{}{arg1, arg2})
 	fake.getStatesMutex.Unlock()
 	if stub != nil {
-		return stub(arg1)
+		return stub(arg1, arg2)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -294,17 +319,17 @@ func (fake *QueryService) GetStatesCallCount() int {
 	return len(fake.getStatesArgsForCall)
 }
 
-func (fake *QueryService) GetStatesCalls(stub func(map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error)) {
+func (fake *QueryService) GetStatesCalls(stub func(context.Context, map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error)) {
 	fake.getStatesMutex.Lock()
 	defer fake.getStatesMutex.Unlock()
 	fake.GetStatesStub = stub
 }
 
-func (fake *QueryService) GetStatesArgsForCall(i int) map[driver.Namespace][]driver.PKey {
+func (fake *QueryService) GetStatesArgsForCall(i int) (context.Context, map[driver.Namespace][]driver.PKey) {
 	fake.getStatesMutex.RLock()
 	defer fake.getStatesMutex.RUnlock()
 	argsForCall := fake.getStatesArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *QueryService) GetStatesReturns(result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue, result2 error) {
@@ -333,18 +358,19 @@ func (fake *QueryService) GetStatesReturnsOnCall(i int, result1 map[driver.Names
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetTransactionStatus(arg1 string) (int32, error) {
+func (fake *QueryService) GetTransactionStatus(arg1 context.Context, arg2 string) (int32, error) {
 	fake.getTransactionStatusMutex.Lock()
 	ret, specificReturn := fake.getTransactionStatusReturnsOnCall[len(fake.getTransactionStatusArgsForCall)]
 	fake.getTransactionStatusArgsForCall = append(fake.getTransactionStatusArgsForCall, struct {
-		arg1 string
-	}{arg1})
+		arg1 context.Context
+		arg2 string
+	}{arg1, arg2})
 	stub := fake.GetTransactionStatusStub
 	fakeReturns := fake.getTransactionStatusReturns
-	fake.recordInvocation("GetTransactionStatus", []interface{}{arg1})
+	fake.recordInvocation("GetTransactionStatus", []interface{}{arg1, arg2})
 	fake.getTransactionStatusMutex.Unlock()
 	if stub != nil {
-		return stub(arg1)
+		return stub(arg1, arg2)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -358,17 +384,17 @@ func (fake *QueryService) GetTransactionStatusCallCount() int {
 	return len(fake.getTransactionStatusArgsForCall)
 }
 
-func (fake *QueryService) GetTransactionStatusCalls(stub func(string) (int32, error)) {
+func (fake *QueryService) GetTransactionStatusCalls(stub func(context.Context, string) (int32, error)) {
 	fake.getTransactionStatusMutex.Lock()
 	defer fake.getTransactionStatusMutex.Unlock()
 	fake.GetTransactionStatusStub = stub
 }
 
-func (fake *QueryService) GetTransactionStatusArgsForCall(i int) string {
+func (fake *QueryService) GetTransactionStatusArgsForCall(i int) (context.Context, string) {
 	fake.getTransactionStatusMutex.RLock()
 	defer fake.getTransactionStatusMutex.RUnlock()
 	argsForCall := fake.getTransactionStatusArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *QueryService) GetTransactionStatusReturns(result1 int32, result2 error) {
@@ -397,23 +423,24 @@ func (fake *QueryService) GetTransactionStatusReturnsOnCall(i int, result1 int32
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetTransactionStatuses(arg1 []string) (map[string]int32, error) {
-	var arg1Copy []string
-	if arg1 != nil {
-		arg1Copy = make([]string, len(arg1))
-		copy(arg1Copy, arg1)
+func (fake *QueryService) GetTransactionStatuses(arg1 context.Context, arg2 []string) (map[string]int32, error) {
+	var arg2Copy []string
+	if arg2 != nil {
+		arg2Copy = make([]string, len(arg2))
+		copy(arg2Copy, arg2)
 	}
 	fake.getTransactionStatusesMutex.Lock()
 	ret, specificReturn := fake.getTransactionStatusesReturnsOnCall[len(fake.getTransactionStatusesArgsForCall)]
 	fake.getTransactionStatusesArgsForCall = append(fake.getTransactionStatusesArgsForCall, struct {
-		arg1 []string
-	}{arg1Copy})
+		arg1 context.Context
+		arg2 []string
+	}{arg1, arg2Copy})
 	stub := fake.GetTransactionStatusesStub
 	fakeReturns := fake.getTransactionStatusesReturns
-	fake.recordInvocation("GetTransactionStatuses", []interface{}{arg1Copy})
+	fake.recordInvocation("GetTransactionStatuses", []interface{}{arg1, arg2Copy})
 	fake.getTransactionStatusesMutex.Unlock()
 	if stub != nil {
-		return stub(arg1)
+		return stub(arg1, arg2)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -427,17 +454,17 @@ func (fake *QueryService) GetTransactionStatusesCallCount() int {
 	return len(fake.getTransactionStatusesArgsForCall)
 }
 
-func (fake *QueryService) GetTransactionStatusesCalls(stub func([]string) (map[string]int32, error)) {
+func (fake *QueryService) GetTransactionStatusesCalls(stub func(context.Context, []string) (map[string]int32, error)) {
 	fake.getTransactionStatusesMutex.Lock()
 	defer fake.getTransactionStatusesMutex.Unlock()
 	fake.GetTransactionStatusesStub = stub
 }
 
-func (fake *QueryService) GetTransactionStatusesArgsForCall(i int) []string {
+func (fake *QueryService) GetTransactionStatusesArgsForCall(i int) (context.Context, []string) {
 	fake.getTransactionStatusesMutex.RLock()
 	defer fake.getTransactionStatusesMutex.RUnlock()
 	argsForCall := fake.getTransactionStatusesArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *QueryService) GetTransactionStatusesReturns(result1 map[string]int32, result2 error) {

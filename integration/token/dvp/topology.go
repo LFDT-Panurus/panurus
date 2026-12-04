@@ -18,7 +18,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/api"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	nodepkg "github.com/hyperledger-labs/fabric-smart-client/pkg/node"
+	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
 )
 
 type Opts struct {

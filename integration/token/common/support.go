@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package common
 
 import (
+	"context"
 	"time"
 
 	token2 "github.com/LFDT-Panurus/panurus/integration/token"
@@ -22,7 +23,7 @@ func CheckFinality(network *integration.Infrastructure, id *token2.NodeReference
 	if id == nil || len(id.Id()) == 0 {
 		return
 	}
-	_, err := network.Client(id.ReplicaName()).CallView("TxFinality", common.JSONMarshall(&views.TxFinality{
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "TxFinality", common.JSONMarshall(&views.TxFinality{
 		TxID:    txID,
 		TMSID:   tmsID,
 		Timeout: 30 * time.Second,
@@ -41,7 +42,7 @@ func CheckEndorserFinality(network *integration.Infrastructure, id *token2.NodeR
 	if tmsID == nil {
 		tmsID = &token.TMSID{}
 	}
-	_, err := network.Client(id.ReplicaName()).CallView("EndorserFinality", common.JSONMarshall(&endorser.Finality{
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "EndorserFinality", common.JSONMarshall(&endorser.Finality{
 		TxID:    txID,
 		Network: tmsID.Network,
 		Channel: tmsID.Channel,

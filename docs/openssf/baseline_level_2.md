@@ -32,7 +32,7 @@ abbreviated; the authoritative text is the
 
 | Control | Requirement | Status | Evidence / notes |
 |---------|-------------|--------|------------------|
-| `OSPS-DO-06.01` | Documentation describes how the project selects, obtains and tracks dependencies | **Partially Met** | How dependencies are *obtained and tracked* is documented: Go modules, `make tidy`, the `tidy-check` gate, and the [FSC update runbook](../development/update-fsc.md) for the main upstream dependency. There is no documented policy for how a new dependency is *selected* or vetted before adoption. |
+| `OSPS-DO-06.01` | Documentation describes how the project selects, obtains and tracks dependencies | **Partially Met** | How dependencies are *obtained and tracked* is documented: Go modules, `make tidy`, the `tidy-check` gate. There is no documented policy for how a new dependency is *selected* or vetted before adoption. |
 | `OSPS-DO-07.01` | Documentation includes build instructions, with required libraries and SDKs | **Met** | [Testing guide](../development/testing.md) ("Getting Started", "Prerequisites"), [Makefile guide](../development/makefile.md), [tools](../development/tools.md), and the setup sequence in [AGENTS.md](../../AGENTS.md). |
 
 ## Governance

@@ -66,11 +66,11 @@ func newRemoteNodeHarness(t *testing.T, node view.Identity, nodeOf ...func(view.
 	es, err := endpoint.NewService(bs)
 	require.NoError(t, err)
 	for i, n := range []view.Identity{node, view.Identity("another_node_identity")} {
-		_, err = es.AddResolver(fmt.Sprintf("node%d", i), "", map[string]string{"P2P": fmt.Sprintf("localhost:%d", i+1)}, nil, n)
+		_, err = es.AddResolver(fmt.Sprintf("node%d", i), "", "", map[string]string{"P2P": fmt.Sprintf("localhost:%d", i+1)}, nil, n)
 		require.NoError(t, err)
 	}
 	// a resolver without an identity: Resolve returns an empty identity and no error
-	_, err = es.AddResolver(ghostNode, "", map[string]string{"P2P": "localhost:3"}, nil, nil)
+	_, err = es.AddResolver(ghostNode, "", "", map[string]string{"P2P": "localhost:3"}, nil, nil)
 	require.NoError(t, err)
 	base := h.testCtx.ctx.GetServiceStub
 	h.testCtx.ctx.GetServiceStub = func(v any) (any, error) {

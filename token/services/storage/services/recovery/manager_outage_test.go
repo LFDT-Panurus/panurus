@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar"
@@ -25,7 +26,6 @@ import (
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	fscx_ledger "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/ledger"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
@@ -94,7 +94,7 @@ func (c *fakeChannel) Committer() fdriver.Committer { return nil }
 // finality.TTXRecoveryHandler -> chaguar ledger -> FSC fabric.Ledger -> FSC
 // fabricx ledger, which takes its committer client from newClient.
 func newTTXHandler(newClient func(skip string) (committerpb.SidecarServiceClient, string, error)) recovery2.Handler {
-	fsxLedger := fscx_ledger.NewWithClientFactory(newClient, nil, context.Background())
+	fsxLedger := fscx_ledger.NewWithClientFactory(newClient, nil)
 	ch := fabric.NewChannel(nil, nil, &fakeChannel{l: fsxLedger})
 	chLedger := chaguar.NewLedger(ch, "net", nil, nil)
 
@@ -113,7 +113,7 @@ func sidecarFactory(s *fakeSidecar) func(string) (committerpb.SidecarServiceClie
 // committer answers GetTxByID with rpcErr.
 func fsxLedgerErr(t *testing.T, txID string, rpcErr error) error {
 	t.Helper()
-	_, err := fscx_ledger.New(&fakeSidecar{err: rpcErr}, nil, context.Background()).GetTransactionByID(txID)
+	_, err := fscx_ledger.New(&fakeSidecar{err: rpcErr}, nil).GetTransactionByID(context.Background(), txID)
 	require.Error(t, err)
 
 	return err

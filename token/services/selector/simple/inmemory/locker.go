@@ -13,12 +13,13 @@ import (
 	"sync"
 	"time"
 
+	"log/slog"
+
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/simple"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"go.uber.org/zap/zapcore"
 )
 
 var (
@@ -282,7 +283,7 @@ func (o holderObservation) logReclaimFailed(ctx context.Context, id *token2.ID, 
 
 // alreadyLocked is what Lock returns for a token e holds.
 func alreadyLocked(e *lockEntry) (string, error) {
-	if logger.IsEnabledFor(zapcore.DebugLevel) {
+	if logger.IsEnabledFor(slog.LevelDebug) {
 		return e.TxID, errors.Errorf("already locked by [%s]", e)
 	}
 

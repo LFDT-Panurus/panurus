@@ -17,7 +17,6 @@ This page contains link to the development guidelines and more.
 - [SQL Query DSL](./sql-query-dsl.md): The query builder used by the SQL stores, including bound parameters and pagination.
 - [Mock Files Generation](./mock.md)
 - [AI Agents Best Practices](./ai_agents.md)
-- [Update fabric-smart-client](./update-fsc.md): Runbook for bumping the `fabric-smart-client` dependency to the latest `main`.
 - [Tools: tokengen](./tokengen.md)
 - [Tools: tokendiag](./tokendiag.md)
 - [Tools: txgen (load generator)](./txgen.md)

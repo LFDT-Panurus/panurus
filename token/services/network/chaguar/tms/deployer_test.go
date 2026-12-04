@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Chaguar/common/api/applicationpb"
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token"
 	tokenconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
@@ -21,8 +23,6 @@ import (
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/vault"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
-	"github.com/hyperledger/fabric-x-common/api/applicationpb"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,7 +77,7 @@ func TestDeployPublicParametersRaw_UsesVersionFromFetcher(t *testing.T) {
 
 	// Verify the real ppService queried the query service with correct parameters
 	require.Equal(t, 1, qs.GetStateCallCount())
-	ns, key := qs.GetStateArgsForCall(0)
+	_, ns, key := qs.GetStateArgsForCall(0)
 	require.Equal(t, committerpb.MetaNamespaceID, ns)
 	require.Equal(t, "ns", key)
 }

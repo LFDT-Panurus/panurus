@@ -151,7 +151,7 @@ func newDistributionListTestContext(t *testing.T, longTerm view.Identity) *distr
 	bindings.GetLongTermReturns(longTerm, nil)
 	es, err := endpoint.NewService(bindings)
 	require.NoError(t, err)
-	_, err = es.AddResolver("remote-node", "", nil, nil, longTerm)
+	_, err = es.AddResolver("remote-node", "", "", nil, nil, longTerm)
 	require.NoError(t, err)
 
 	c.ctx = &fakeViewContext{t: t}

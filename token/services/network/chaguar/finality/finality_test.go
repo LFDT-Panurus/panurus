@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,7 +54,7 @@ func TestListenerEvent_Process_Valid(t *testing.T) {
 	assert.Equal(t, txID, mockKT.CreateTokenRequestKeyArgsForCall(0))
 
 	assert.Equal(t, 1, mockQS.GetStateCallCount())
-	ns, k := mockQS.GetStateArgsForCall(0)
+	_, ns, k := mockQS.GetStateArgsForCall(0)
 	assert.Equal(t, namespace, ns)
 	assert.Equal(t, key, k)
 
@@ -133,7 +133,8 @@ func TestListenerEvent_Process_Unknown_TxCheckSucceeds(t *testing.T) {
 
 	// TxCheck should have been executed
 	assert.Equal(t, 1, mockQS.GetTransactionStatusCallCount())
-	assert.Equal(t, txID, mockQS.GetTransactionStatusArgsForCall(0))
+	_, gotQSTxID := mockQS.GetTransactionStatusArgsForCall(0)
+	assert.Equal(t, txID, gotQSTxID)
 
 	// Should fetch token request hash since status is valid
 	assert.Equal(t, 1, mockKT.CreateTokenRequestKeyCallCount())
@@ -220,7 +221,7 @@ func TestListenerEvent_Process_RetriesOnTransientError(t *testing.T) {
 
 	var attempts int
 	// Fail twice, succeed on third attempt
-	mockQS.GetStateStub = func(_ string, _ string) (*cdriver.VaultValue, error) {
+	mockQS.GetStateStub = func(_ context.Context, _ string, _ string) (*cdriver.VaultValue, error) {
 		attempts++
 		if attempts < 3 {
 			return nil, errors.New("transient peer error")
@@ -386,7 +387,8 @@ func TestTxCheck_Process_Valid(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, mockQS.GetTransactionStatusCallCount())
-	assert.Equal(t, txID, mockQS.GetTransactionStatusArgsForCall(0))
+	_, gotQSTxID := mockQS.GetTransactionStatusArgsForCall(0)
+	assert.Equal(t, txID, gotQSTxID)
 
 	assert.Equal(t, 1, mockKT.CreateTokenRequestKeyCallCount())
 	assert.Equal(t, 1, mockQS.GetStateCallCount())
@@ -689,7 +691,7 @@ func TestNSListenerManager_FallbackSkipsFailingTx(t *testing.T) {
 	listenerB := &mock.Listener{}
 
 	// txA is not yet committed and errors on the per-tx query; txB is committed.
-	mockQS.GetTransactionStatusCalls(func(txID string) (int32, error) {
+	mockQS.GetTransactionStatusCalls(func(_ context.Context, txID string) (int32, error) {
 		if txID == "txA" {
 			return 0, errors.New("transaction not found")
 		}

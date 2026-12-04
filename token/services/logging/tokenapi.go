@@ -7,8 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package logging
 
 import (
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
-	"go.uber.org/zap/zapcore"
+	"log/slog"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/logging"
 )
 
 // tokenAPIReplacements maps this package's path, which FSC resolves as the caller of
@@ -22,7 +23,7 @@ type DebugLogger struct {
 
 // DebugEnabled reports whether the wrapped logger emits debug records.
 func (l DebugLogger) DebugEnabled() bool {
-	return l.IsEnabledFor(zapcore.DebugLevel)
+	return l.IsEnabledFor(slog.LevelDebug)
 }
 
 // tokenAPIRoot is the "panurus" logger every token API logger derives from. It is

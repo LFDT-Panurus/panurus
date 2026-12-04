@@ -63,7 +63,7 @@ type blockFromScanner interface {
 // ledgerHeightProvider is the subset of fabric.Ledger used by Delivery: the
 // current ledger height, which is where a fresh block scan resumes.
 type ledgerHeightProvider interface {
-	GetLedgerInfo() (*fabric.LedgerInfo, error)
+	GetLedgerInfo(ctx context.Context) (*fabric.LedgerInfo, error)
 }
 
 // LedgerInfoRetry is the retry budget for the ledger-height read that decides
@@ -171,7 +171,7 @@ func (d *Delivery) ledgerHeight(ctx context.Context) (uint64, error) {
 	runner := utils.NewRetryRunnerWithJitter(d.Logger, attempts, delay, maxDelay, ledgerInfoBackoffMultiplier, 0)
 	err := runner.RunWithErrorsContext(ctx, func() (bool, error) {
 		attempt++
-		info, err := d.Ledger.GetLedgerInfo()
+		info, err := d.Ledger.GetLedgerInfo(ctx)
 		switch {
 		case err != nil:
 			failures = append(failures, err)

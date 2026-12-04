@@ -109,7 +109,7 @@ func (n *CronListenerManager) AddLookupListener(namespace string, key string, li
 
 	task := gocron.NewTask(func() {
 		logger.Debugf("[KeyCheck] check for key [%s:%s]", namespace, key)
-		v, err := n.queryService.GetState(namespace, key)
+		v, err := n.queryService.GetState(context.Background(), namespace, key)
 		if err == nil && v != nil && len(v.Raw) != 0 {
 			logger.Debugf("[KeyCheck] key [%s:%s] found, notify listener", namespace, key)
 			listener.OnStatus(context.Background(), key, v.Raw)
@@ -157,7 +157,7 @@ func (n *CronListenerManager) RemoveLookupListener(id string, listener Listener)
 	if j, ok := n.jobs[listener]; ok {
 		err := n.scheduler.RemoveJob(j.ID())
 		if err != nil {
-			logger.Warningf("failed removing job [%s]: %s", j.ID(), err)
+			logger.Warnf("failed removing job [%s]: %s", j.ID(), err)
 		}
 		delete(n.jobs, listener)
 	}
@@ -216,7 +216,7 @@ func NewPermanentJob(namespace string, key string, listener Listener, queryServi
 // is detected.
 func (j *PermanentJob) Run() {
 	logger.Debugf("[PermanentKeyCheck] check for key [%s:%s]", j.namespace, j.key)
-	v, err := j.queryService.GetState(j.namespace, j.key)
+	v, err := j.queryService.GetState(context.Background(), j.namespace, j.key)
 	if err == nil && v != nil && len(v.Raw) != 0 {
 		newHash := token.Hashable(v.Raw).Raw()
 		if !bytes.Equal(j.lastValue, newHash) {

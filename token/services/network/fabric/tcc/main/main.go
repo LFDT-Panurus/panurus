@@ -37,11 +37,11 @@ type serverConfig struct {
 func main() {
 	config := loadServerConfig()
 
-	logging.Init(logging.Config{
+	assertNoError(logging.Init(logging.Config{
 		Format:  config.LogFormat,
 		LogSpec: config.LogLevel,
 		Writer:  os.Stderr,
-	})
+	}), "cannot initialise logging")
 
 	limits, err := tcc.NewEnvResourceLimitsProvider().ResourceLimits()
 	assertNoError(err, "cannot resolve validation resource limits")

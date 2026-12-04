@@ -20,6 +20,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
 	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
 
+	"log/slog"
+
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common5 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
@@ -27,7 +29,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"go.uber.org/zap/zapcore"
 )
 
 const (
@@ -407,7 +408,7 @@ func (db *TokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration
 // NOW() returns timestamptz; created_at is also TIMESTAMPTZ, so both sides of
 // the age comparison are timezone-consistent.
 func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Duration) error {
-	if !db.Logger.IsEnabledFor(zapcore.InfoLevel) {
+	if !db.Logger.IsEnabledFor(slog.LevelInfo) {
 		return nil
 	}
 	tokenLocks, tokenRequests := q.Table(db.Table.TokenLocks), q.Table(db.Table.Requests)

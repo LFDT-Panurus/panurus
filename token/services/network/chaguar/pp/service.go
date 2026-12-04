@@ -7,6 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package pp
 
 import (
+	"context"
+
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
@@ -14,7 +17,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/vault"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 )
 
 var logger = logging.MustGetLogger()
@@ -65,7 +67,7 @@ func (f *PublicParametersService) Fetch(network driver.Network, channel driver.C
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed creating setup key")
 	}
-	value, err := qs.GetState(namespace, k)
+	value, err := qs.GetState(context.Background(), namespace, k)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting state")
 	}
@@ -92,7 +94,7 @@ func (f *PublicParametersService) FetchSetupHashVersion(network driver.Network, 
 	if err != nil {
 		return 0, false, errors.Wrapf(err, "failed creating setup hash key")
 	}
-	value, err := qs.GetState(namespace, k)
+	value, err := qs.GetState(context.Background(), namespace, k)
 	if err != nil {
 		return 0, false, errors.Wrapf(err, "failed getting state")
 	}
@@ -104,7 +106,7 @@ func (f *PublicParametersService) FetchSetupHashVersion(network driver.Network, 
 }
 
 // FetchNamespaceVersion retrieves the current namespace policy version from the
-// ledger using qs.GetState(committerpb.MetaNamespaceID, namespace). This queries the same
+// ledger using qs.GetState(context.Background(), committerpb.MetaNamespaceID, namespace). This queries the same
 // committerpb.MetaNamespaceID key and vault.UnmarshalVersion protobuf varint decoding
 // used by the Chaguar vault marshaller (platform/fabricx/core/vault/marshal.go) to derive
 // NsVersion for ordinary token transactions.
@@ -117,7 +119,7 @@ func (f *PublicParametersService) FetchNamespaceVersion(network driver.Network, 
 		return 0, errors.Wrapf(err, "failed getting query service for [%s/%s]", network, channel)
 	}
 
-	value, err := qs.GetState(committerpb.MetaNamespaceID, namespace)
+	value, err := qs.GetState(context.Background(), committerpb.MetaNamespaceID, namespace)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed reading _meta version for namespace [%s]", namespace)
 	}

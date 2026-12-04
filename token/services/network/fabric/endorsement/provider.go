@@ -230,7 +230,7 @@ func NewEndorserService(tmsProvider *token2.ManagementServiceProvider, fabricPro
 }
 
 func (e *EndorserService) ReceiveTx(ctx view.Context) (*endorser.Transaction, error) {
-	_, tx, err := endorser.NewTransactionFromBytes(ctx, session.ReadFirstMessageOrPanic(ctx))
+	tx, err := endorser.NewTransactionFromBytes(ctx, session.ReadFirstMessageOrPanic(ctx))
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to received transaction for approval")
 	}
@@ -243,7 +243,7 @@ func (e *EndorserService) Endorse(ctx view.Context, tx *endorser.Transaction, id
 }
 
 func (e *EndorserService) NewTransaction(context view.Context, opts ...fabric.TransactionOption) (*endorser.Transaction, error) {
-	_, tx, err := endorser.NewTransaction(context, opts...)
+	tx, err := endorser.NewTransaction(context, opts...)
 
 	return tx, err
 }

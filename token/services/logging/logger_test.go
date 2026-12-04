@@ -30,7 +30,7 @@ func TestLoggerDebugAllocs(t *testing.T) {
 	allocs := testing.AllocsPerRun(runs, func() {
 		logDebug()
 	})
-	assert.GreaterOrEqual(t, allocs, float64(2))
+	assert.GreaterOrEqual(t, allocs, float64(1))
 	allocs = testing.AllocsPerRun(runs, func() {
 		logDebugf()
 	})
@@ -44,11 +44,11 @@ func TestModuleLevelLoggerWorks(t *testing.T) {
 	var buf bytes.Buffer
 
 	// Initialize logging with the buffer as the writer
-	logging.Init(logging.Config{
+	require.NoError(t, logging.Init(logging.Config{
 		LogSpec:      "info",
 		Writer:       &buf,
 		OtelSanitize: false,
-	})
+	}))
 
 	// Create a new logger after initialization
 	testLogger := logging.MustGetLogger()
