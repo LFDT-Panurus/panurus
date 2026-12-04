@@ -183,6 +183,7 @@ Before marking a task complete, update or create the relevant documentation unde
 - Keep docs consistent with code: function names, message fields, flow diagrams, and examples must match the implementation.
 - New `docs/` pages must follow the existing style (Markdown, same heading hierarchy as neighbouring files).
 - If no existing doc page covers the changed area, create `docs/<subsystem>/<topic>.md` and add a link from the nearest index or README.
+- **Cryptographic inventory**: if a change touches a cryptographic primitive, curve, hash, signature scheme or crypto dependency version (`IBM/mathlib`, `IBM/idemix`, `consensys/gnark-crypto`, `golang.org/x/crypto`), update [docs/security/crypto_inventory.md](docs/security/crypto_inventory.md) in the same PR.
 
 ### Automation Runbooks (Workflow Rule)
 Reusable, agent-agnostic step-by-step procedures live under `docs/development/` and are
