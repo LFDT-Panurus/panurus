@@ -9,7 +9,7 @@ import (
 	"path"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/integration/benchmark/node"
+	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
 	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +21,7 @@ func BenchmarkAPI(b *testing.B) {
 	err := GenerateConfigWS(testdataPath)
 	require.NoError(b, err)
 
-	n, err := SetupNodeP2P(nodeConfPath, node.NamedFactory{
+	n, err := SetupNodeP2P(nodeConfPath, fscbench.NamedFactory{
 		Name:    "token-validation-service",
 		Factory: &TokenValidationServiceViewFactory{},
 	})
@@ -36,12 +36,12 @@ func BenchmarkAPI(b *testing.B) {
 	paramsSlice, err := NewTokenValidationParamsSlice(*TestRoot)
 	require.NoError(b, err)
 
-	wl := node.Workload{
+	wl := fscbench.Workload{
 		Name:    "token-validation-service",
 		Factory: &TokenValidationServiceViewFactory{},
 		Params:  paramsSlice[0],
 	}
 
 	b.ResetTimer()
-	node.RunAPIBenchmark(b, vm, wl)
+	fscbench.RunAPIBenchmark(b, vm, wl)
 }

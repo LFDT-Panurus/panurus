@@ -9,29 +9,19 @@ package bench
 import (
 	"context"
 
-	"github.com/hyperledger-labs/fabric-smart-client/integration"
-	"github.com/hyperledger-labs/fabric-smart-client/integration/benchmark/node"
-	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
+	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
 	fscnode "github.com/hyperledger-labs/fabric-smart-client/node"
 	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
 	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
 )
 
-// GenerateConfigWS mirrors node.GenerateConfig but uses websocket transport.
-// (node.GenerateConfig uses default LibP2P)
+// GenerateConfigWS generates the node and client config with websocket transport.
 func GenerateConfigWS(testdataDir string) error {
-	fscTopology := fsc.NewTopology()
-	fscTopology.P2PCommunicationType = fsc.WebSocket
-	fscTopology.SetLogging("error", "")
-	fscTopology.AddNodeByName("test-node")
-
-	_, err := integration.GenerateAt(8099, testdataDir, false, fscTopology)
-
-	return err
+	return fscbench.GenerateConfig(testdataDir)
 }
 
 // SetupNodeP2P mirrors node.SetupNode and uses the default websocket transport.
-func SetupNodeP2P(confPath string, factories ...node.NamedFactory) (*fscnode.Node, error) {
+func SetupNodeP2P(confPath string, factories ...fscbench.NamedFactory) (*fscnode.Node, error) {
 	n := fscnode.NewFromConfPath(confPath)
 
 	if err := n.InstallSDK(viewsdk.NewSDK(n)); err != nil {
