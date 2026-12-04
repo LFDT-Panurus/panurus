@@ -14,7 +14,7 @@ import (
 
 	bench "github.com/LFDT-Panurus/panurus/cmd/token_validation_service"
 
-	"github.com/hyperledger-labs/fabric-smart-client/integration/benchmark/node"
+	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
 )
 
 func main() {
@@ -22,14 +22,14 @@ func main() {
 	nodeConfPath := path.Join(testdataPath, "fsc", "nodes", "test-node.0")
 
 	// we generate our testdata
-	err := bench.GenerateConfigWS(testdataPath)
+	err := fscbench.GenerateConfig(testdataPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "Failed to generate config: %v\n", err)
 		os.Exit(1)
 	}
 
 	// create server
-	n, err := bench.SetupNodeP2P(nodeConfPath, node.NamedFactory{
+	n, err := bench.SetupNodeP2P(nodeConfPath, fscbench.NamedFactory{
 		Name:    "token-validation-service",
 		Factory: &bench.TokenValidationServiceViewFactory{},
 	})

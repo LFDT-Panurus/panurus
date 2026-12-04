@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/integration/benchmark"
+	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
@@ -98,6 +98,6 @@ func BenchmarkLocalTokenValidation(b *testing.B) {
 				_, _ = pool.nextView().Call(nil)
 			}
 		})
-		benchmark.ReportTPS(b)
+		fscbench.ReportTPS(b)
 	})
 }

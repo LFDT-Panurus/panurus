@@ -10,7 +10,7 @@ import (
 	"path"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/integration/benchmark/node"
+	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/benchmark/flags"
 )
@@ -25,10 +25,10 @@ func BenchmarkAPIGRPC(b *testing.B) {
 	nodeConfPath := path.Join(testdataPath, "fsc", "nodes", "test-node.0")
 	clientConfPath := path.Join(nodeConfPath, "client-config.yaml")
 
-	err := GenerateConfigWS(testdataPath)
+	err := fscbench.GenerateConfig(testdataPath)
 	require.NoError(b, err)
 
-	n, err := SetupNodeP2P(nodeConfPath, node.NamedFactory{
+	n, err := SetupNodeP2P(nodeConfPath, fscbench.NamedFactory{
 		Name:    "token-validation-service",
 		Factory: &TokenValidationServiceViewFactory{},
 	})
@@ -40,11 +40,11 @@ func BenchmarkAPIGRPC(b *testing.B) {
 	paramsSlice, err := NewTokenValidationParamsSlice(*TestRoot)
 	require.NoError(b, err)
 
-	wl := node.Workload{
+	wl := fscbench.Workload{
 		Name:    "token-validation-service",
 		Factory: &TokenValidationServiceViewFactory{},
 		Params:  paramsSlice[0],
 	}
 
-	node.RunAPIGRPCBenchmark(b, wl, clientConfPath, *numConn)
+	fscbench.RunAPIGRPCBenchmark(b, wl, clientConfPath, *numConn)
 }

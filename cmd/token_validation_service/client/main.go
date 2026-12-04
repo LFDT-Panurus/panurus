@@ -39,7 +39,7 @@ import (
 	"time"
 
 	bench "github.com/LFDT-Panurus/panurus/cmd/token_validation_service"
-	"github.com/hyperledger-labs/fabric-smart-client/integration/benchmark/node"
+	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
 	"google.golang.org/grpc/benchmark/flags"
 )
 
@@ -68,16 +68,16 @@ func main() {
 	params := paramsSlice[0]
 	fmt.Println("Sending Pre-computing ZK proof...")
 
-	zkpWorkload := node.Workload{
+	zkpWorkload := fscbench.Workload{
 		Name:    "token-validation-service",
 		Factory: &bench.TokenValidationServiceViewFactory{},
 		Params:  params,
 	}
 
-	selected := make([]node.Workload, 0, len(*workloadFlag))
+	selected := make([]fscbench.Workload, 0, len(*workloadFlag))
 	selected = append(selected, zkpWorkload)
 
-	node.RunRemoteBenchmarkSuite(node.RemoteBenchmarkConfig{
+	fscbench.RunRemoteBenchmarkSuite(fscbench.RemoteBenchmarkConfig{
 		Workloads:      selected,
 		ClientConfPath: clientConfPath,
 		ConnCounts:     *numConn,
