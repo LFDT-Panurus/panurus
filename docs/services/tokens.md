@@ -129,7 +129,8 @@ Its `blinding_factor_mode` field gives the role of the `blinding_factor` field:
 
 In `HASHED` mode, a discrete-log-capable adversary can no longer open `C` to other attributes by shifting `y`.
 It must find a relation on `H` instead, which succeeds with probability `O(t²/q)` for `t` random oracle queries, where `q` is the order of `Zr` (ROM, not QROM).
-`H` is domain-separated SHA-256 expanded to 512 bits and reduced into `Zr`.
+`H` is the hash named by the metadata `hash_id` (SHA2-256 when unset), domain-separated, expanded to 512 bits and reduced into `Zr`.
+In memory, `comm.Metadata.HashID` holds this ID as an `int32`. It is driver-defined, and zero means SHA2-256.
 
 The mode is not part of the ledger token, the token format, or the actions.
 See [Upgrading `DIRECT` tokens to `HASHED`](../upgradability.md#upgrading-direct-tokens-to-hashed).

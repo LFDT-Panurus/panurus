@@ -21,6 +21,7 @@ An unset `HashID` keeps the serialization of existing PP unchanged.
 After you change `HashID` in memory, call `Validate`. It rebuilds the CSP transcript header.
 
 The hash covers:
+- The blinding factor `y = H(type, value, r)` of new tokens (see [Blinding factor hash](#blinding-factor-hash)).
 - The Fiat-Shamir challenges of the type-and-sum proof and the same-type proof.
 - The transcript of the Bulletproof and CSP range proofs.
 
@@ -32,7 +33,19 @@ These are not switched. They are frozen to SHA2-256 forever.
 | :--- | :--- |
 | Type embedding (`HashToZr` of the token type) | Old and new tokens must share one type scalar. Mixed transactions need this. It is a public, deterministic map, not a Fiat-Shamir challenge. |
 | Pedersen and range-proof generators | They are stored in the PP. Old commitments keep their bases. |
-| Blinding-factor derivation | It is re-derived from stored randomness without the PP. A change would break reading old tokens. |
+
+## Blinding factor hash
+
+A reader re-derives `y` from the stored randomness `r` without the PP. So the metadata records the hash.
+`TokenMetadata.hash_id` is set from the PP when the metadata is created (`GetTokensWithWitness`).
+It is read back from the metadata, never from the current PP.
+
+- Unset means SHA2-256. Metadata written before this field keep their meaning.
+- It is written in `HASHED` mode only. A `hash_id` in `DIRECT` mode is rejected.
+- An unknown `hash_id` is rejected on read and on write.
+- Spending an old token keeps its input metadata on the old hash. The new outputs record the hash of the current PP.
+
+Tests: `TestMetadataRecordsHash`, `TestMetadataMixedHashes`, `TestMetadataHashIDOnTheWire` (`token`), `FuzzMetadataDeserialize`, and the sender test in `transfer`.
 
 ## Upgrade procedure
 
@@ -51,6 +64,7 @@ After the update:
 Nodes that predate this field ignore `hash_id` and keep verifying with SHA2-256.
 Upgrade every validator before you publish a PP with `HASH_ID_SHA3_256`.
 Otherwise peers disagree on the validity of the same transaction.
+Wallets and auditors that predate `TokenMetadata.hash_id` also ignore it. They derive `y` with SHA2-256 and cannot open tokens created under SHA3-256. Upgrade them first too.
 
 ## Downgrade protection
 

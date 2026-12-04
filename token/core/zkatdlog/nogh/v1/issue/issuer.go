@@ -50,7 +50,7 @@ func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*
 		return nil, nil, ErrInvalidPublicParameters
 	}
 	// Generate tokens with their corresponding witnesses (value and blinding factor).
-	tokens, tw, err := token.GetTokensWithWitness(values, i.Type, i.PublicParams.PedersenGenerators, math.Curves[i.PublicParams.Curve])
+	tokens, tw, err := token.GetTokensWithWitness(values, i.Type, i.PublicParams.PedersenGenerators, math.Curves[i.PublicParams.Curve], i.PublicParams.HashID)
 	if err != nil {
 		return nil, nil, errors.Join(ErrGetTokensFailed, err)
 	}
@@ -89,6 +89,7 @@ func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*
 			Value:          tw[j].Value,
 			BlindingFactor: tw[j].BlindingFactor,
 			Randomness:     tw[j].Randomness,
+			HashID:         tw[j].HashID,
 			Issuer:         signerRaw,
 		}
 	}

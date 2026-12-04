@@ -444,7 +444,7 @@ func TestScenario2_AliceTakesHerPaymentBackFromBob(t *testing.T) {
 	// As the sender, Alice creates the token: she picks the value and the
 	// blinding factor, so she knows the secret opening. She keeps that too.
 	commitments, openings, err := zktoken.GetTokensWithWitness(
-		[]uint64{100}, "USD", pp.PedersenGenerators, curve)
+		[]uint64{100}, "USD", pp.PedersenGenerators, curve, 0)
 	require.NoError(t, err)
 
 	bobsToken := &zktoken.Token{Owner: bob.OwnerID, Data: commitments[0]}

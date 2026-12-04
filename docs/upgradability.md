@@ -44,6 +44,7 @@ To shorten that window, owners can spend their tokens to themselves.
 *   **Ledger**: token bytes, token formats, and action wire format are unchanged. `DIRECT` and `HASHED` tokens are indistinguishable on the ledger.
 *   **Existing metadata**: it has no mode field, so it reads as `DIRECT`. Stored data and test vectors stay valid.
 *   **Unknown modes**: a reader rejects a mode it does not know. It never falls back to `DIRECT`.
+*   **Hash ID**: `TokenMetadata.hash_id` names the hash that derives `y` in `HASHED` mode. Absent means SHA2-256, so existing metadata stay valid. A reader rejects an unknown `hash_id`, and any `hash_id` in `DIRECT` mode. See [Hash Agility](drivers/dlogwogh-hash-agility.md#blinding-factor-hash).
 *   **Mixed versions**: a node without this change ignores the mode and reads `r` as `y`. The opening check then fails. It fails safe, but the error is not specific: `output does not match provided opening` (`ErrTokenMismatch`).
     An upgraded node always writes `HASHED` metadata when it issues or transfers, and no setting turns this off.
 

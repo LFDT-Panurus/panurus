@@ -85,6 +85,16 @@ func OrDefault(s Suite) Suite { //nolint:ireturn // factory for the hash suite a
 	return s
 }
 
+// Canonical maps HASH_ID_SHA2_256 to the unspecified value. Both select SHA2-256,
+// so this makes equal data serialize equally.
+func Canonical(id pp.HashID) pp.HashID {
+	if id == pp.HashID_HASH_ID_SHA2_256 {
+		return pp.HashID_HASH_ID_UNSPECIFIED
+	}
+
+	return id
+}
+
 // FromID returns the suite for id. The unset value selects SHA2-256.
 // It rejects any other id, so an unknown hash is never used.
 func FromID(id pp.HashID) (Suite, error) { //nolint:ireturn // factory for the hash suite abstraction

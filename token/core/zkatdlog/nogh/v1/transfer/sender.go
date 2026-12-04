@@ -83,10 +83,11 @@ func (s *Sender) GenerateZKTransfer(ctx context.Context, values []uint64, owners
 			Type:           s.InputInformation[i].Type,
 			BlindingFactor: s.InputInformation[i].BlindingFactor,
 			Randomness:     s.InputInformation[i].Randomness,
+			HashID:         s.InputInformation[i].HashID,
 		}
 	}
 	logger.DebugfContext(ctx, "Get tokens with witness")
-	out, outtw, err := token.GetTokensWithWitness(values, s.InputInformation[0].Type, s.PublicParams.PedersenGenerators, math.Curves[s.PublicParams.Curve])
+	out, outtw, err := token.GetTokensWithWitness(values, s.InputInformation[0].Type, s.PublicParams.PedersenGenerators, math.Curves[s.PublicParams.Curve], s.PublicParams.HashID)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "cannot generate transfer")
 	}
@@ -113,6 +114,7 @@ func (s *Sender) GenerateZKTransfer(ctx context.Context, values []uint64, owners
 			Value:          outtw[i].Value,
 			BlindingFactor: outtw[i].BlindingFactor,
 			Randomness:     outtw[i].Randomness,
+			HashID:         outtw[i].HashID,
 		}
 	}
 

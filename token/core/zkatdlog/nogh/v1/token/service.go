@@ -196,7 +196,7 @@ func (s *TokensService) DeserializeToken(ctx context.Context, outputFormat token
 	}
 	pp := s.PublicParametersManager.PublicParams()
 	curve := math2.Curves[pp.Curve]
-	tokens, meta, err := GetTokensWithWitness([]uint64{value}, fabToken.Type, pp.PedersenGenerators, curve)
+	tokens, meta, err := GetTokensWithWitness([]uint64{value}, fabToken.Type, pp.PedersenGenerators, curve, pp.HashID)
 	if err != nil {
 		return nil, nil, nil, errors.Wrapf(err, "failed to compute commitment")
 	}

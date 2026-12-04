@@ -14,6 +14,7 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/common/crypto/math"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -192,7 +193,7 @@ func newTransferEnv(benchmarkCase *benchmark2.Case, configurations *benchmark.Se
 	for i := range values {
 		values[i] = uint64(i)*10 + 10
 	}
-	baseTokens, metadata, err := v1token.GetTokensWithWitness(values, "ABC", pp.PedersenGenerators, math.Curves[pp.Curve])
+	baseTokens, metadata, err := v1token.GetTokensWithWitness(values, "ABC", pp.PedersenGenerators, math.Curves[pp.Curve], ppproto.HashID_HASH_ID_UNSPECIFIED)
 	if err != nil {
 		return nil, err
 	}

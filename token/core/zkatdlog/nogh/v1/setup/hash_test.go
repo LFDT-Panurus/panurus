@@ -15,6 +15,7 @@ import (
 	math3 "github.com/IBM/mathlib"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
 	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
@@ -40,7 +41,7 @@ func TestHashIDRoundTrip(t *testing.T) {
 		require.NoError(t, err)
 		q := &PublicParams{DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1}
 		require.NoError(t, q.Deserialize(raw))
-		assert.Equal(t, normalizeHashID(id), q.HashID)
+		assert.Equal(t, hashsuite.Canonical(id), q.HashID)
 		require.NoError(t, q.Validate())
 		require.NotNil(t, q.HashSuite())
 	}

@@ -12,6 +12,7 @@ import (
 	math "github.com/IBM/mathlib"
 	fabtokenv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/upgrade"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/upgrade/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
@@ -77,7 +78,7 @@ func newCommUpgradeEnv(t *testing.T) *commUpgradeEnv {
 func (e *commUpgradeEnv) newCommToken(t *testing.T, pp *setup.PublicParams, value uint64) token.LedgerToken {
 	t.Helper()
 	curve := math.Curves[pp.Curve]
-	commitments, metadata, err := token2.GetTokensWithWitness([]uint64{value}, testTokenType, pp.PedersenGenerators, curve)
+	commitments, metadata, err := token2.GetTokensWithWitness([]uint64{value}, testTokenType, pp.PedersenGenerators, curve, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 
 	output := &token2.Token{Owner: []byte(testTokenOwnerRaw), Data: commitments[0]}

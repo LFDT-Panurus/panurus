@@ -15,6 +15,7 @@ import (
 	math "github.com/IBM/mathlib"
 	noghutils "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	noghactions "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/audit"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/audit/mock"
 	zkatdlog "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/driver"
@@ -1013,7 +1014,7 @@ func createTransferWithBogusOutput(t *testing.T, pp *v1.PublicParams, hashed boo
 
 	c := math.Curves[pp.Curve]
 	if hashed {
-		_, forged, err := token.GetTokensWithWitness([]uint64{15}, inf[0].Type, pp.PedersenGenerators, c)
+		_, forged, err := token.GetTokensWithWitness([]uint64{15}, inf[0].Type, pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 		require.NoError(t, err)
 		require.NotNil(t, forged[0].Randomness)
 		inf[0] = forged[0]

@@ -10,6 +10,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
@@ -36,7 +37,7 @@ func TestBulletProofVerifierRejectsInfinityInRangeCorrectnessProof(t *testing.T)
 	pp, err := v1.Setup(32, nil, math.BN254)
 	require.NoError(t, err)
 
-	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve)
+	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	prover, err := issue.NewProver(tw, tokens, pp)
 	require.NoError(t, err)
@@ -82,7 +83,7 @@ func TestBulletProofVerifierRejectsTruncatedRangeCorrectnessProof(t *testing.T) 
 	pp, err := v1.Setup(32, nil, math.BN254)
 	require.NoError(t, err)
 
-	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve)
+	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	prover, err := issue.NewProver(tw, tokens, pp)
 	require.NoError(t, err)

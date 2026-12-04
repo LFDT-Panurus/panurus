@@ -499,7 +499,7 @@ func (p *PublicParams) Serialize() ([]byte, error) {
 		QuantityPrecision:      p.QuantityPrecision,
 		Metadata:               p.ExtraData,
 		GeneratorDomain:        p.GeneratorDomain,
-		HashId:                 normalizeHashID(p.HashID),
+		HashId:                 hashsuite.Canonical(p.HashID),
 	}
 	raw, err := proto.Marshal(publicParams)
 	if err != nil {
@@ -619,7 +619,7 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", publicParams.HashId)
 	}
 	// Canonical form: an explicit SHA2-256 on the wire is read as unspecified.
-	p.HashID = normalizeHashID(publicParams.HashId)
+	p.HashID = hashsuite.Canonical(publicParams.HashId)
 
 	return nil
 }
@@ -829,15 +829,6 @@ func (p *PublicParams) initCSPTranscriptHeader() error {
 	p.CSPRangeProofParams.RPTranscriptHeader = tr.State()
 
 	return nil
-}
-
-// normalizeHashID maps HASH_ID_SHA2_256 to the unspecified value, so equal parameters serialize equally.
-func normalizeHashID(id pp.HashID) pp.HashID {
-	if id == pp.HashID_HASH_ID_SHA2_256 {
-		return pp.HashID_HASH_ID_UNSPECIFIED
-	}
-
-	return id
 }
 
 func (p *PublicParams) String() string {

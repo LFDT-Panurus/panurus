@@ -18,6 +18,7 @@ import (
 
 	actions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
 	math "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
+	pp "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	v1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -156,8 +157,11 @@ type TokenMetadata struct {
 	Issuer *v1.Identity `protobuf:"bytes,4,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	// blinding_factor_mode says how to open the commitment and what blinding_factor means
 	BlindingFactorMode BlindingFactorMode `protobuf:"varint,5,opt,name=blinding_factor_mode,json=blindingFactorMode,proto3,enum=panurus.token.zkatdlog.v1.BlindingFactorMode" json:"blinding_factor_mode,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// hash_id is the hash that derives y from r in HASHED mode. It is set from the public parameters
+	// when the metadata is created. Unset means SHA2-256. It must be unset in DIRECT mode.
+	HashId        pp.HashID `protobuf:"varint,6,opt,name=hash_id,json=hashId,proto3,enum=panurus.token.zkatdlog.v1.HashID" json:"hash_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TokenMetadata) Reset() {
@@ -223,6 +227,13 @@ func (x *TokenMetadata) GetBlindingFactorMode() BlindingFactorMode {
 		return x.BlindingFactorMode
 	}
 	return BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT
+}
+
+func (x *TokenMetadata) GetHashId() pp.HashID {
+	if x != nil {
+		return x.HashId
+	}
+	return pp.HashID(0)
 }
 
 // TransferActionInput represents an input token being spent in a privacy-preserving transfer.
@@ -768,16 +779,17 @@ var File_token_core_zkatdlog_nogh_protos_v1_noghactions_proto protoreflect.FileD
 
 const file_token_core_zkatdlog_nogh_protos_v1_noghactions_proto_rawDesc = "" +
 	"\n" +
-	"4token/core/zkatdlog/nogh/protos/v1/noghactions.proto\x12\x19panurus.token.zkatdlog.v1\x1a-token/core/fabtoken/protos/v1/ftactions.proto\x1a1token/core/zkatdlog/nogh/protos/v1/noghmath.proto\x1a#token/driver/protos/v1/common.proto\"P\n" +
+	"4token/core/zkatdlog/nogh/protos/v1/noghactions.proto\x12\x19panurus.token.zkatdlog.v1\x1a-token/core/fabtoken/protos/v1/ftactions.proto\x1a1token/core/zkatdlog/nogh/protos/v1/noghmath.proto\x1a/token/core/zkatdlog/nogh/protos/v1/noghpp.proto\x1a#token/driver/protos/v1/common.proto\"P\n" +
 	"\x05Token\x12\x14\n" +
 	"\x05owner\x18\x01 \x01(\fR\x05owner\x121\n" +
-	"\x04data\x18\x02 \x01(\v2\x1d.panurus.token.zkatdlog.v1.G1R\x04data\"\xbc\x02\n" +
+	"\x04data\x18\x02 \x01(\v2\x1d.panurus.token.zkatdlog.v1.G1R\x04data\"\xf8\x02\n" +
 	"\rTokenMetadata\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.panurus.token.zkatdlog.v1.ZrR\x05value\x12F\n" +
 	"\x0fblinding_factor\x18\x03 \x01(\v2\x1d.panurus.token.zkatdlog.v1.ZrR\x0eblindingFactor\x129\n" +
 	"\x06issuer\x18\x04 \x01(\v2!.panurus.token.driver.v1.IdentityR\x06issuer\x12_\n" +
-	"\x14blinding_factor_mode\x18\x05 \x01(\x0e2-.panurus.token.zkatdlog.v1.BlindingFactorModeR\x12blindingFactorMode\"\xf1\x01\n" +
+	"\x14blinding_factor_mode\x18\x05 \x01(\x0e2-.panurus.token.zkatdlog.v1.BlindingFactorModeR\x12blindingFactorMode\x12:\n" +
+	"\ahash_id\x18\x06 \x01(\x0e2!.panurus.token.zkatdlog.v1.HashIDR\x06hashId\"\xf1\x01\n" +
 	"\x13TransferActionInput\x12;\n" +
 	"\btoken_id\x18\x01 \x01(\v2 .panurus.token.driver.v1.TokenIDR\atokenId\x126\n" +
 	"\x05input\x18\x02 \x01(\v2 .panurus.token.zkatdlog.v1.TokenR\x05input\x12e\n" +
@@ -852,8 +864,9 @@ var file_token_core_zkatdlog_nogh_protos_v1_noghactions_proto_goTypes = []any{
 	(*math.G1)(nil),                           // 13: panurus.token.zkatdlog.v1.G1
 	(*math.Zr)(nil),                           // 14: panurus.token.zkatdlog.v1.Zr
 	(*v1.Identity)(nil),                       // 15: panurus.token.driver.v1.Identity
-	(*v1.TokenID)(nil),                        // 16: panurus.token.driver.v1.TokenID
-	(*actions.Token)(nil),                     // 17: panurus.token.fabtoken.v1.Token
+	(pp.HashID)(0),                            // 16: panurus.token.zkatdlog.v1.HashID
+	(*v1.TokenID)(nil),                        // 17: panurus.token.driver.v1.TokenID
+	(*actions.Token)(nil),                     // 18: panurus.token.fabtoken.v1.Token
 }
 var file_token_core_zkatdlog_nogh_protos_v1_noghactions_proto_depIdxs = []int32{
 	13, // 0: panurus.token.zkatdlog.v1.Token.data:type_name -> panurus.token.zkatdlog.v1.G1
@@ -861,29 +874,30 @@ var file_token_core_zkatdlog_nogh_protos_v1_noghactions_proto_depIdxs = []int32{
 	14, // 2: panurus.token.zkatdlog.v1.TokenMetadata.blinding_factor:type_name -> panurus.token.zkatdlog.v1.Zr
 	15, // 3: panurus.token.zkatdlog.v1.TokenMetadata.issuer:type_name -> panurus.token.driver.v1.Identity
 	0,  // 4: panurus.token.zkatdlog.v1.TokenMetadata.blinding_factor_mode:type_name -> panurus.token.zkatdlog.v1.BlindingFactorMode
-	16, // 5: panurus.token.zkatdlog.v1.TransferActionInput.token_id:type_name -> panurus.token.driver.v1.TokenID
-	1,  // 6: panurus.token.zkatdlog.v1.TransferActionInput.input:type_name -> panurus.token.zkatdlog.v1.Token
-	4,  // 7: panurus.token.zkatdlog.v1.TransferActionInput.upgrade_witness:type_name -> panurus.token.zkatdlog.v1.TransferActionInputUpgradeWitness
-	17, // 8: panurus.token.zkatdlog.v1.TransferActionInputUpgradeWitness.output:type_name -> panurus.token.fabtoken.v1.Token
-	14, // 9: panurus.token.zkatdlog.v1.TransferActionInputUpgradeWitness.blinding_factor:type_name -> panurus.token.zkatdlog.v1.Zr
-	1,  // 10: panurus.token.zkatdlog.v1.TransferActionOutput.token:type_name -> panurus.token.zkatdlog.v1.Token
-	3,  // 11: panurus.token.zkatdlog.v1.TransferAction.inputs:type_name -> panurus.token.zkatdlog.v1.TransferActionInput
-	5,  // 12: panurus.token.zkatdlog.v1.TransferAction.outputs:type_name -> panurus.token.zkatdlog.v1.TransferActionOutput
-	6,  // 13: panurus.token.zkatdlog.v1.TransferAction.proof:type_name -> panurus.token.zkatdlog.v1.Proof
-	11, // 14: panurus.token.zkatdlog.v1.TransferAction.metadata:type_name -> panurus.token.zkatdlog.v1.TransferAction.MetadataEntry
-	15, // 15: panurus.token.zkatdlog.v1.TransferAction.issuer:type_name -> panurus.token.driver.v1.Identity
-	16, // 16: panurus.token.zkatdlog.v1.IssueActionInput.id:type_name -> panurus.token.driver.v1.TokenID
-	1,  // 17: panurus.token.zkatdlog.v1.IssueActionOutput.token:type_name -> panurus.token.zkatdlog.v1.Token
-	15, // 18: panurus.token.zkatdlog.v1.IssueAction.issuer:type_name -> panurus.token.driver.v1.Identity
-	8,  // 19: panurus.token.zkatdlog.v1.IssueAction.inputs:type_name -> panurus.token.zkatdlog.v1.IssueActionInput
-	9,  // 20: panurus.token.zkatdlog.v1.IssueAction.outputs:type_name -> panurus.token.zkatdlog.v1.IssueActionOutput
-	6,  // 21: panurus.token.zkatdlog.v1.IssueAction.proof:type_name -> panurus.token.zkatdlog.v1.Proof
-	12, // 22: panurus.token.zkatdlog.v1.IssueAction.metadata:type_name -> panurus.token.zkatdlog.v1.IssueAction.MetadataEntry
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	16, // 5: panurus.token.zkatdlog.v1.TokenMetadata.hash_id:type_name -> panurus.token.zkatdlog.v1.HashID
+	17, // 6: panurus.token.zkatdlog.v1.TransferActionInput.token_id:type_name -> panurus.token.driver.v1.TokenID
+	1,  // 7: panurus.token.zkatdlog.v1.TransferActionInput.input:type_name -> panurus.token.zkatdlog.v1.Token
+	4,  // 8: panurus.token.zkatdlog.v1.TransferActionInput.upgrade_witness:type_name -> panurus.token.zkatdlog.v1.TransferActionInputUpgradeWitness
+	18, // 9: panurus.token.zkatdlog.v1.TransferActionInputUpgradeWitness.output:type_name -> panurus.token.fabtoken.v1.Token
+	14, // 10: panurus.token.zkatdlog.v1.TransferActionInputUpgradeWitness.blinding_factor:type_name -> panurus.token.zkatdlog.v1.Zr
+	1,  // 11: panurus.token.zkatdlog.v1.TransferActionOutput.token:type_name -> panurus.token.zkatdlog.v1.Token
+	3,  // 12: panurus.token.zkatdlog.v1.TransferAction.inputs:type_name -> panurus.token.zkatdlog.v1.TransferActionInput
+	5,  // 13: panurus.token.zkatdlog.v1.TransferAction.outputs:type_name -> panurus.token.zkatdlog.v1.TransferActionOutput
+	6,  // 14: panurus.token.zkatdlog.v1.TransferAction.proof:type_name -> panurus.token.zkatdlog.v1.Proof
+	11, // 15: panurus.token.zkatdlog.v1.TransferAction.metadata:type_name -> panurus.token.zkatdlog.v1.TransferAction.MetadataEntry
+	15, // 16: panurus.token.zkatdlog.v1.TransferAction.issuer:type_name -> panurus.token.driver.v1.Identity
+	17, // 17: panurus.token.zkatdlog.v1.IssueActionInput.id:type_name -> panurus.token.driver.v1.TokenID
+	1,  // 18: panurus.token.zkatdlog.v1.IssueActionOutput.token:type_name -> panurus.token.zkatdlog.v1.Token
+	15, // 19: panurus.token.zkatdlog.v1.IssueAction.issuer:type_name -> panurus.token.driver.v1.Identity
+	8,  // 20: panurus.token.zkatdlog.v1.IssueAction.inputs:type_name -> panurus.token.zkatdlog.v1.IssueActionInput
+	9,  // 21: panurus.token.zkatdlog.v1.IssueAction.outputs:type_name -> panurus.token.zkatdlog.v1.IssueActionOutput
+	6,  // 22: panurus.token.zkatdlog.v1.IssueAction.proof:type_name -> panurus.token.zkatdlog.v1.Proof
+	12, // 23: panurus.token.zkatdlog.v1.IssueAction.metadata:type_name -> panurus.token.zkatdlog.v1.IssueAction.MetadataEntry
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_token_core_zkatdlog_nogh_protos_v1_noghactions_proto_init() }

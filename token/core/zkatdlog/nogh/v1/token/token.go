@@ -11,6 +11,8 @@ import (
 	fabtokenv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	noghv1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	protosv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
@@ -131,10 +133,16 @@ func computeTokens(tw []*Metadata, pp []*math.G1, c *math.Curve) ([]*math.G1, er
 // For each token, it draws fresh randomness r from a cryptographically secure generator
 // and commits with the blinding factor y = H(type, value, r).
 // The metadata is always in HASHED mode, and no setting turns this off.
+// hashID is the hash of the public parameters. It derives y, and the metadata records it,
+// so that later readers derive y with the same hash even after the parameters change it.
 // Nodes without HASHED support cannot open these commitments; see docs/upgradability.md for the rollout order.
-func GetTokensWithWitness(values []uint64, tokenType token.Type, pp []*math.G1, c *math.Curve) ([]*math.G1, []*Metadata, error) {
+func GetTokensWithWitness(values []uint64, tokenType token.Type, pp []*math.G1, c *math.Curve, hashID ppproto.HashID) ([]*math.G1, []*Metadata, error) {
 	if c == nil {
 		return nil, nil, errors.New("cannot get tokens with witness: please initialize curve")
+	}
+	suite, err := hashsuite.FromID(hashID)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "cannot get tokens with witness")
 	}
 	rand, err := c.Rand()
 	if err != nil {
@@ -144,7 +152,7 @@ func GetTokensWithWitness(values []uint64, tokenType token.Type, pp []*math.G1, 
 	bfs := make([]*math.Zr, len(values))
 	for i, v := range values {
 		rs[i] = c.NewRandomZr(rand)
-		bfs[i], err = deriveBlindingFactor(c, tokenType, math2.NewCachedZrFromInt(c, v), rs[i])
+		bfs[i], err = deriveBlindingFactor(suite, c, tokenType, math2.NewCachedZrFromInt(c, v), rs[i])
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "cannot get tokens with witness")
 		}
@@ -155,6 +163,7 @@ func GetTokensWithWitness(values []uint64, tokenType token.Type, pp []*math.G1, 
 	}
 	for i := range tw {
 		tw[i].Randomness = rs[i]
+		tw[i].HashID = int32(hashsuite.Canonical(hashID))
 	}
 
 	return coms, tw, nil
@@ -239,13 +248,22 @@ func (m *Metadata) Deserialize(b []byte, curve math.CurveID) error {
 	}
 	// the mode says what the wire field carries
 	var randomness, blindingFactor *math.Zr
+	var hashID int32
 	switch metadata.BlindingFactorMode {
 	case actions.BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT:
+		if metadata.HashId != ppproto.HashID_HASH_ID_UNSPECIFIED {
+			return errors.New("failed to deserialize metadata: hash id set in direct mode")
+		}
 		blindingFactor = bf
 	case actions.BlindingFactorMode_BLINDING_FACTOR_MODE_HASHED:
-		// the wire field carries r, and y is derived on the passed curve
+		// the wire field carries r, and y is derived on the passed curve with the recorded hash
+		suite, err := hashsuite.FromID(metadata.HashId)
+		if err != nil {
+			return errors.Wrapf(err, "failed to deserialize metadata")
+		}
+		hashID = int32(hashsuite.Canonical(metadata.HashId))
 		randomness = bf
-		blindingFactor, err = deriveBlindingFactor(math.Curves[curve], tokenType, value, bf)
+		blindingFactor, err = deriveBlindingFactor(suite, math.Curves[curve], tokenType, value, bf)
 		if err != nil {
 			return errors.Wrapf(err, "failed to derive blinding factor")
 		}
@@ -256,6 +274,7 @@ func (m *Metadata) Deserialize(b []byte, curve math.CurveID) error {
 	m.Value = value
 	m.BlindingFactor = blindingFactor
 	m.Randomness = randomness
+	m.HashID = hashID
 	m.Issuer = nil
 	if metadata.Issuer != nil {
 		m.Issuer = metadata.Issuer.Raw
@@ -273,13 +292,23 @@ func (m *Metadata) Serialize() ([]byte, error) {
 	// in hashed mode, the wire field carries r, and y is derived
 	wireBF := m.BlindingFactor
 	mode := actions.BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT
-	if m.Randomness != nil {
+	var hashID ppproto.HashID
+	if m.Randomness == nil {
+		if m.HashID != 0 {
+			return nil, errors.New("failed to serialize metadata: hash id set without randomness")
+		}
+	} else {
+		suite, err := hashsuite.FromID(ppproto.HashID(m.HashID))
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to serialize metadata")
+		}
+		hashID = hashsuite.Canonical(ppproto.HashID(m.HashID))
 		// the reader derives y from r on the curve of the value, so r must be on that curve, and y must match
 		if m.Value == nil || m.BlindingFactor == nil ||
 			m.Value.CurveID() != m.Randomness.CurveID() || m.Value.CurveID() != m.BlindingFactor.CurveID() {
 			return nil, errors.New("failed to serialize metadata: value, blinding factor and randomness must be on the same curve")
 		}
-		y, err := deriveBlindingFactor(math.Curves[m.Value.CurveID()], m.Type, m.Value, m.Randomness)
+		y, err := deriveBlindingFactor(suite, math.Curves[m.Value.CurveID()], m.Type, m.Value, m.Randomness)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to serialize metadata")
 		}
@@ -300,6 +329,7 @@ func (m *Metadata) Serialize() ([]byte, error) {
 		Issuer:         &protosv1.Identity{Raw: m.Issuer},
 
 		BlindingFactorMode: mode,
+		HashId:             hashID,
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed serializing token")
@@ -314,6 +344,7 @@ func (m *Metadata) Clone() *Metadata {
 		Type:           m.Type,
 		BlindingFactor: m.BlindingFactor,
 		Randomness:     m.Randomness,
+		HashID:         m.HashID,
 		Issuer:         m.Issuer,
 		Value:          m.Value,
 	}

@@ -13,6 +13,8 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	actions2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens/core/comm"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
@@ -29,12 +31,12 @@ func TestGetTokensWithWitness_HashedBlinding(t *testing.T) {
 			for i := range pp.PedersenGenerators {
 				pp.PedersenGenerators[i] = c.HashToG1([]byte{byte(i), 'p', 'q'})
 			}
-			coms, metas, err := GetTokensWithWitness([]uint64{10, 20}, "COIN", pp.PedersenGenerators, c)
+			coms, metas, err := GetTokensWithWitness([]uint64{10, 20}, "COIN", pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 			require.NoError(t, err)
 
 			for i, m := range metas {
 				require.NotNil(t, m.Randomness)
-				y, err := deriveBlindingFactor(c, "COIN", m.Value, m.Randomness)
+				y, err := deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", m.Value, m.Randomness)
 				require.NoError(t, err)
 				assert.True(t, y.Equals(m.BlindingFactor))
 
@@ -48,7 +50,7 @@ func TestGetTokensWithWitness_HashedBlinding(t *testing.T) {
 			// tampered randomness yields a different y and an invalid opening
 			tampered := metas[0].Clone()
 			tampered.Randomness = c.NewZrFromInt(7)
-			tampered.BlindingFactor, err = deriveBlindingFactor(c, tampered.Type, tampered.Value, tampered.Randomness)
+			tampered.BlindingFactor, err = deriveBlindingFactor(hashsuite.SHA2_256(), c, tampered.Type, tampered.Value, tampered.Randomness)
 			require.NoError(t, err)
 			_, err = (&Token{Data: coms[0]}).ToClear(tampered, pp)
 			require.ErrorIs(t, err, ErrTokenMismatch)
@@ -59,7 +61,7 @@ func TestGetTokensWithWitness_HashedBlinding(t *testing.T) {
 func TestMetadataSerialization_HashedBlinding(t *testing.T) {
 	pp := newFormatsTestPP(t, 64, "pq")
 	c := math.Curves[math.BN254]
-	_, metas, err := GetTokensWithWitness([]uint64{10}, "COIN", pp.PedersenGenerators, c)
+	_, metas, err := GetTokensWithWitness([]uint64{10}, "COIN", pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	m := metas[0]
 	m.Issuer = []byte("issuer")
@@ -234,26 +236,30 @@ func TestMetadataDeserialize_Mode(t *testing.T) {
 func TestDeriveBlindingFactor(t *testing.T) {
 	c := math.Curves[math.BN254]
 	v, r := c.NewZrFromInt(10), c.NewZrFromInt(99)
-	y, err := deriveBlindingFactor(c, "COIN", v, r)
+	y, err := deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", v, r)
 	require.NoError(t, err)
-	y2, err := deriveBlindingFactor(c, "COIN", v, r)
+	y2, err := deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", v, r)
 	require.NoError(t, err)
 	assert.True(t, y.Equals(y2))
 
 	for name, f := range map[string]func() (*math.Zr, error){
-		"type":  func() (*math.Zr, error) { return deriveBlindingFactor(c, "EUR", v, r) },
-		"value": func() (*math.Zr, error) { return deriveBlindingFactor(c, "COIN", c.NewZrFromInt(11), r) },
-		"r":     func() (*math.Zr, error) { return deriveBlindingFactor(c, "COIN", v, c.NewZrFromInt(100)) },
+		"type": func() (*math.Zr, error) { return deriveBlindingFactor(hashsuite.SHA2_256(), c, "EUR", v, r) },
+		"value": func() (*math.Zr, error) {
+			return deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", c.NewZrFromInt(11), r)
+		},
+		"r": func() (*math.Zr, error) {
+			return deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", v, c.NewZrFromInt(100))
+		},
 	} {
 		other, err := f()
 		require.NoError(t, err)
 		assert.False(t, y.Equals(other), name)
 	}
-	_, err = deriveBlindingFactor(c, "COIN", nil, r)
+	_, err = deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", nil, r)
 	require.Error(t, err)
-	_, err = deriveBlindingFactor(c, "COIN", v, nil)
+	_, err = deriveBlindingFactor(hashsuite.SHA2_256(), c, "COIN", v, nil)
 	require.Error(t, err)
-	_, err = deriveBlindingFactor(nil, "COIN", v, r)
+	_, err = deriveBlindingFactor(hashsuite.SHA2_256(), nil, "COIN", v, r)
 	require.Error(t, err)
 }
 
@@ -267,7 +273,7 @@ func TestDLogAttackFails(t *testing.T) {
 	p0, p1 := c.GenG1.Mul(c.NewRandomZr(rand.Reader)), c.GenG1.Mul(c.NewRandomZr(rand.Reader))
 	pp.PedersenGenerators = []*math.G1{p0, p1, p1.Mul(d)}
 
-	coms, metas, err := GetTokensWithWitness([]uint64{100}, "COIN", pp.PedersenGenerators, c)
+	coms, metas, err := GetTokensWithWitness([]uint64{100}, "COIN", pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	tok := &Token{Owner: []byte("o"), Data: coms[0]}
 	x, xp := metas[0].Value, c.NewZrFromInt(1000)
@@ -287,7 +293,7 @@ func TestDLogAttackFails(t *testing.T) {
 
 	// an attacker-chosen r for x' derives a y that does not open the commitment
 	attempt := &Metadata{Type: "COIN", Value: xp, Randomness: c.NewRandomZr(rand.Reader)}
-	attempt.BlindingFactor, err = deriveBlindingFactor(c, attempt.Type, attempt.Value, attempt.Randomness)
+	attempt.BlindingFactor, err = deriveBlindingFactor(hashsuite.SHA2_256(), c, attempt.Type, attempt.Value, attempt.Randomness)
 	require.NoError(t, err)
 	raw, err := attempt.Serialize()
 	require.NoError(t, err)
@@ -302,7 +308,7 @@ func TestDLogAttackFails(t *testing.T) {
 func TestMetadataSerialize_RejectsInconsistentHashed(t *testing.T) {
 	pp := newFormatsTestPP(t, 64, "pq")
 	c := math.Curves[math.BN254]
-	_, metas, err := GetTokensWithWitness([]uint64{10}, "COIN", pp.PedersenGenerators, c)
+	_, metas, err := GetTokensWithWitness([]uint64{10}, "COIN", pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	_, err = metas[0].Serialize()
 	require.NoError(t, err)
@@ -333,13 +339,18 @@ func TestMetadataSerialize_RejectsInconsistentHashed(t *testing.T) {
 func FuzzMetadataDeserialize(f *testing.F) {
 	c := math.Curves[math.BN254]
 	pp := newFormatsTestPP(f, 64, "fuzz")
-	_, metas, err := GetTokensWithWitness([]uint64{1}, "COIN", pp.PedersenGenerators, c)
+	_, metas, err := GetTokensWithWitness([]uint64{1}, "COIN", pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(f, err)
 	good, err := metas[0].Serialize()
 	require.NoError(f, err)
 	legacy, err := (&Metadata{Type: "COIN", Value: c.NewZrFromInt(1), BlindingFactor: c.NewZrFromInt(2)}).Serialize()
 	require.NoError(f, err)
+	_, metasSHA3, err := GetTokensWithWitness([]uint64{1}, "COIN", pp.PedersenGenerators, c, ppproto.HashID_HASH_ID_SHA3_256)
+	require.NoError(f, err)
+	goodSHA3, err := metasSHA3[0].Serialize()
+	require.NoError(f, err)
 	f.Add(good)
+	f.Add(goodSHA3)
 	f.Add(legacy)
 	f.Add([]byte{})
 	f.Add(good[:len(good)/2])
@@ -358,6 +369,7 @@ func FuzzMetadataDeserialize(f *testing.F) {
 		requireZrEqual(t, m.Value, got.Value)
 		requireZrEqual(t, m.BlindingFactor, got.BlindingFactor)
 		requireZrEqual(t, m.Randomness, got.Randomness)
+		require.Equal(t, m.HashID, got.HashID)
 	})
 }
 
