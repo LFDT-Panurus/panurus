@@ -18,4 +18,11 @@ token:
       lruSize: 100
       lruBuffer: 50
       listenerTimeout: 30s
+{{- if ValidationLimits }}
+  validation:
+    limits:
+{{- range ValidationLimits }}
+      {{ .Key }}: {{ .Value }}
+{{- end }}
+{{- end }}
 `
