@@ -578,7 +578,7 @@ func TransferCashForTMSID(
 
 // TransferCashWithSameOwnerSignature is like TransferCash, but the transfer asks for the same-owner signature.
 func TransferCashWithSameOwnerSignature(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, amount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference) string {
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("transfer", common.JSONMarshall(&views.Transfer{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "transfer", common.JSONMarshall(&views.Transfer{
 		Auditor:            auditor.Id(),
 		Wallet:             wallet,
 		Type:               typ,
