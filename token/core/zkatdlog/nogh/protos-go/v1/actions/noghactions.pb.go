@@ -12,16 +12,15 @@
 package actions
 
 import (
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
-
 	actions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
 	math "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
 	pp "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	v1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
 )
 
 const (
@@ -505,9 +504,12 @@ type TransferAction struct {
 	// metadata contains application-specific data for this transfer
 	Metadata map[string][]byte `protobuf:"bytes,5,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// issuer is the identity that signs the transfer action in redeem scenarios
-	Issuer        *v1.Identity `protobuf:"bytes,6,opt,name=issuer,proto3" json:"issuer,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Issuer *v1.Identity `protobuf:"bytes,6,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	// same_owner_signature, if true, means that all inputs have the same owner, who signs the
+	// request once, for the combination of the input owners
+	SameOwnerSignature bool `protobuf:"varint,7,opt,name=same_owner_signature,json=sameOwnerSignature,proto3" json:"same_owner_signature,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *TransferAction) Reset() {
@@ -580,6 +582,13 @@ func (x *TransferAction) GetIssuer() *v1.Identity {
 		return x.Issuer
 	}
 	return nil
+}
+
+func (x *TransferAction) GetSameOwnerSignature() bool {
+	if x != nil {
+		return x.SameOwnerSignature
+	}
+	return false
 }
 
 // IssueActionInput represents a token being redeemed (burned) during issuance.
@@ -803,14 +812,15 @@ const file_token_core_zkatdlog_nogh_protos_v1_noghactions_proto_rawDesc = "" +
 	"\x05proof\x18\x01 \x01(\fH\x00R\x05proof\x12(\n" +
 	"\x0fcsp_based_proof\x18\x02 \x01(\fH\x00R\rcspBasedProofB\f\n" +
 	"\n" +
-	"proof_type\"\xc2\x03\n" +
+	"proof_type\"\xf4\x03\n" +
 	"\x0eTransferAction\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12F\n" +
 	"\x06inputs\x18\x02 \x03(\v2..panurus.token.zkatdlog.v1.TransferActionInputR\x06inputs\x12I\n" +
 	"\aoutputs\x18\x03 \x03(\v2/.panurus.token.zkatdlog.v1.TransferActionOutputR\aoutputs\x126\n" +
 	"\x05proof\x18\x04 \x01(\v2 .panurus.token.zkatdlog.v1.ProofR\x05proof\x12S\n" +
 	"\bmetadata\x18\x05 \x03(\v27.panurus.token.zkatdlog.v1.TransferAction.MetadataEntryR\bmetadata\x129\n" +
-	"\x06issuer\x18\x06 \x01(\v2!.panurus.token.driver.v1.IdentityR\x06issuer\x1a;\n" +
+	"\x06issuer\x18\x06 \x01(\v2!.panurus.token.driver.v1.IdentityR\x06issuer\x120\n" +
+	"\x14same_owner_signature\x18\a \x01(\bR\x12sameOwnerSignature\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"Z\n" +

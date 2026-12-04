@@ -13,6 +13,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -230,6 +231,34 @@ func TestTransferService_DeserializeTransferAction(t *testing.T) {
 		_, err := w.DeserializeTransferAction([]byte("raw"))
 		require.ErrorIs(t, err, errTest)
 		assert.GreaterOrEqual(t, p.counter.addCount, 2)
+	})
+}
+
+// resolverTransferService is a transfer service that resolves owner signers.
+type resolverTransferService struct {
+	*mock.TransferService
+	signers []driver.Identity
+}
+
+func (r *resolverTransferService) OwnerSigners(context.Context, driver.TransferAction) ([]driver.Identity, error) {
+	return r.signers, nil
+}
+
+func TestTransferService_OwnerSigners(t *testing.T) {
+	t.Run("forwards to the inner resolver", func(t *testing.T) {
+		inner := &resolverTransferService{TransferService: &mock.TransferService{}, signers: []driver.Identity{driver.Identity("c")}}
+		var w driver.TransferService = NewTransferService(inner, newTestProvider())
+		r, ok := w.(sameowner.OwnerSignersResolver)
+		require.True(t, ok)
+		signers, err := r.OwnerSigners(t.Context(), nil)
+		require.NoError(t, err)
+		assert.Equal(t, inner.signers, signers)
+	})
+
+	t.Run("inner is not a resolver", func(t *testing.T) {
+		w := NewTransferService(&mock.TransferService{}, newTestProvider())
+		_, err := w.OwnerSigners(t.Context(), nil)
+		require.ErrorContains(t, err, "does not resolve owner signers")
 	})
 }
 

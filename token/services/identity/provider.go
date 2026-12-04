@@ -15,6 +15,7 @@ import (
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 )
@@ -417,4 +418,28 @@ func (p *Provider) registerEphemeralSigner(descriptor *idriver.IdentityDescripto
 	if !alias.IsNone() {
 		p.ephemeralSigners[alias.UniqueID()] = descriptor.Signer
 	}
+}
+
+// signerDeriver is implemented by signer deserializers that can derive a signer from audit info.
+type signerDeriver interface {
+	DeriveSigner(ctx context.Context, identity []byte, auditInfo []byte) (driver.Signer, error)
+}
+
+// DeriveSigner returns a signer for identity derived from auditInfo, for identities that have no
+// registered signer, such as the combination of several owner identities.
+// The signer is not registered: identity stays unknown to IsMe and GetSigner.
+func (p *Provider) DeriveSigner(ctx context.Context, identity driver.Identity, auditInfo []byte) (driver.Signer, error) {
+	d, ok := p.deserializer.(signerDeriver)
+	if !ok || utils.IsNil(p.deserializer) {
+		return nil, errors.Errorf("cannot derive a signer for [%s]: not supported", identity)
+	}
+	signer, err := d.DeriveSigner(ctx, identity, auditInfo)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed deriving signer for [%s]", identity)
+	}
+	if utils.IsNil(signer) {
+		return nil, errors.Errorf("no signer derived for [%s]", identity)
+	}
+
+	return signer, nil
 }

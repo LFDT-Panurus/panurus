@@ -14,6 +14,8 @@ import (
 var (
 	// ErrInvalidInputs is returned when the number of token inputs is invalid
 	ErrInvalidInputs = errors.New("invalid number of token inputs, expected at least 1")
+	// ErrSameOwnerNotEnabled is returned when a transfer action uses a same-owner signature that is not enabled.
+	ErrSameOwnerNotEnabled = errors.New("same-owner signature not enabled")
 	// ErrMissingIssuer is returned when an issuer is missing on a redeem action
 	ErrMissingIssuer = errors.New("On Redeem action, must have at least one issuer")
 	// ErrFabTokenNotFound is returned when the fabtoken token is not found in the witness

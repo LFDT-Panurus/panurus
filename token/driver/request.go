@@ -807,6 +807,9 @@ type TransferMetadata struct {
 	// ExtraSigners is the list of extra identities that are not part of the transfer action per se
 	// but needs to sign the request
 	ExtraSigners []AuditableIdentity
+	// OwnerSigners, if not empty, replaces the input senders as the owner identities
+	// that must sign this transfer
+	OwnerSigners []AuditableIdentity
 	// Issuer contains the identity of the issuer to sign the transfer action
 	Issuer AuditableIdentity
 }
@@ -834,6 +837,10 @@ func (t *TransferMetadata) ToProtos() (*request.TransferMetadata, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed marshalling extra signers: %w", err)
 	}
+	ownerSigners, err := ToProtoAuditableIdentitySliceFromAuditable(t.OwnerSigners)
+	if err != nil {
+		return nil, fmt.Errorf("failed marshalling owner signers: %w", err)
+	}
 
 	var issuer *request.AuditableIdentity
 	if t.Issuer.Identity != nil {
@@ -847,6 +854,7 @@ func (t *TransferMetadata) ToProtos() (*request.TransferMetadata, error) {
 		Inputs:       inputs,
 		Outputs:      outputs,
 		ExtraSigners: extraSigners,
+		OwnerSigners: ownerSigners,
 		Issuer:       issuer,
 	}, nil
 }
@@ -865,6 +873,14 @@ func (t *TransferMetadata) FromProtos(transferMetadata *request.TransferMetadata
 	t.ExtraSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.ExtraSigners)
 	if err != nil {
 		return fmt.Errorf("failed unmarshalling extra signers: %w", err)
+	}
+	// keep OwnerSigners nil when absent, so that the optimization stays opt-in
+	t.OwnerSigners = nil
+	if len(transferMetadata.OwnerSigners) != 0 {
+		t.OwnerSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.OwnerSigners)
+		if err != nil {
+			return fmt.Errorf("failed unmarshalling owner signers: %w", err)
+		}
 	}
 
 	if err := t.Issuer.FromProtos(transferMetadata.Issuer); err != nil {
@@ -917,7 +933,8 @@ func (t *TransferMetadata) TokenIDs() []*token.ID {
 }
 
 // Match verifies that the given action matches this metadata.
-// It performs a deep check of inputs, outputs, extra signers, and the issuer identity (if present).
+// It performs a deep check of inputs, outputs, extra signers, the issuer identity (if present), and
+// that owner signers are listed exactly when the action is same-owner signed.
 func (t *TransferMetadata) Match(action TransferAction) error {
 	// Validate the action's structure.
 	if err := action.Validate(); err != nil {
@@ -950,6 +967,20 @@ func (t *TransferMetadata) Match(action TransferAction) error {
 	// The metadata has Issuer as AuditableIdentity
 	if !t.Issuer.Identity.Equal(action.GetIssuer()) {
 		return fmt.Errorf("expected issuer [%s] but got [%s]", t.Issuer.Identity, action.GetIssuer().Bytes())
+	}
+
+	// Check that the metadata lists owner signers exactly when the action is same-owner signed.
+	sameOwner := false
+	if a, ok := action.(sameOwnerSignedAction); ok {
+		sameOwner = a.IsSameOwnerSigned()
+	}
+	if sameOwner != (len(t.OwnerSigners) != 0) {
+		return fmt.Errorf("expected same-owner signature [%v] but metadata lists [%d] owner signers", sameOwner, len(t.OwnerSigners))
+	}
+	for i, s := range t.OwnerSigners {
+		if s.Identity.IsNone() {
+			return fmt.Errorf("owner signer [%d] is empty", i)
+		}
 	}
 
 	return nil
@@ -1148,4 +1179,10 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 	}
 
 	return nil
+}
+
+// sameOwnerSignedAction is implemented by transfer actions that can carry one signature by the
+// owner of all their inputs (see sameowner.SignedAction).
+type sameOwnerSignedAction interface {
+	IsSameOwnerSigned() bool
 }

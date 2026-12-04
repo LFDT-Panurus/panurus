@@ -139,3 +139,23 @@ func (k *WrappedKeyManager) DeserializeSignerNoProbe(ctx context.Context, raw []
 
 	return pf.DeserializeSignerNoProbe(ctx, raw)
 }
+
+// signerDeriver is implemented by key managers that can derive a signer from audit info.
+type signerDeriver interface {
+	DeriveSigner(ctx context.Context, raw []byte, auditInfo []byte) (driver.Signer, error)
+}
+
+// DeriveSigner forwards to the wrapped KeyManager if it can derive signers (e.g. idemixnym).
+// Embedding the membership.KeyManager interface does not promote it. A remote wallet has no key to
+// derive from.
+func (k *WrappedKeyManager) DeriveSigner(ctx context.Context, raw []byte, auditInfo []byte) (driver.Signer, error) {
+	if k.IsRemote() {
+		return nil, errors.Errorf("cannot derive signers on remote wallet [%v]", k.id)
+	}
+	d, ok := k.KeyManager.(signerDeriver)
+	if !ok {
+		return nil, errors.Errorf("wrapped key manager [%T] cannot derive signers", k.KeyManager)
+	}
+
+	return d.DeriveSigner(ctx, raw, auditInfo)
+}

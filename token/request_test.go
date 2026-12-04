@@ -1413,3 +1413,65 @@ func TestRequest_ParseInputIDs_MixedTokenTypes(t *testing.T) {
 		assert.NotContains(t, err.Error(), "type is empty")
 	})
 }
+
+// TestRequest_TransferSigners_OwnerSigners tests that OwnerSigners replace the input senders
+func TestRequest_TransferSigners_OwnerSigners(t *testing.T) {
+	r := &Request{
+		Metadata: &driver.TokenRequestMetadata{
+			Actions: []*driver.ActionMetadataEntry{
+				{
+					ActionID: 7,
+					TransferMetadata: &driver.TransferMetadata{
+						Inputs: []*driver.TransferInputMetadata{
+							{Senders: []*driver.AuditableIdentity{{Identity: Identity("sender1")}}},
+							{Senders: []*driver.AuditableIdentity{{Identity: Identity("sender2")}}},
+						},
+						OwnerSigners: []driver.AuditableIdentity{{Identity: Identity("owner")}},
+						ExtraSigners: []driver.AuditableIdentity{{Identity: Identity("extra1")}},
+						Issuer:       driver.AuditableIdentity{Identity: Identity("issuer1")},
+					},
+				},
+			},
+		},
+	}
+
+	transfers := r.Transfers()
+	require.Len(t, transfers, 1)
+	assert.Len(t, transfers[0].Senders, 2)
+	assert.Equal(t, []Identity{Identity("owner")}, transfers[0].OwnerSigners)
+
+	assert.Equal(t, []Identity{Identity("owner"), Identity("issuer1"), Identity("extra1")}, r.TransferSigners())
+
+	withActions := r.TransferSignersWithActions()
+	require.Len(t, withActions, 3)
+	assert.Equal(t, Identity("owner"), withActions[0].Signer)
+	assert.Equal(t, Identity("issuer1"), withActions[1].Signer)
+	assert.Equal(t, Identity("extra1"), withActions[2].Signer)
+	for _, s := range withActions {
+		assert.Equal(t, uint32(7), s.ActionID)
+	}
+}
+
+// TestRequest_TransferSignersWithActions_Senders tests that senders sign when no OwnerSigners are set
+func TestRequest_TransferSignersWithActions_Senders(t *testing.T) {
+	r := &Request{
+		Metadata: &driver.TokenRequestMetadata{
+			Actions: []*driver.ActionMetadataEntry{
+				{
+					TransferMetadata: &driver.TransferMetadata{
+						Inputs: []*driver.TransferInputMetadata{
+							{Senders: []*driver.AuditableIdentity{{Identity: Identity("sender1")}}},
+							{Senders: []*driver.AuditableIdentity{{Identity: Identity("sender2")}}},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	assert.Equal(t, []Identity{Identity("sender1"), Identity("sender2")}, r.TransferSigners())
+	withActions := r.TransferSignersWithActions()
+	require.Len(t, withActions, 2)
+	assert.Equal(t, Identity("sender1"), withActions[0].Signer)
+	assert.Equal(t, Identity("sender2"), withActions[1].Signer)
+}

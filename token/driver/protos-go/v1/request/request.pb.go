@@ -12,13 +12,12 @@
 package request
 
 import (
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
-
 	v1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
 )
 
 const (
@@ -269,7 +268,9 @@ type TransferMetadata struct {
 	// issuer is the identity that signs the transfer in redeem scenarios, with audit information
 	Issuer *AuditableIdentity `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	// extra_signers are additional identities that must sign this transfer, with their audit information
-	ExtraSigners  []*AuditableIdentity `protobuf:"bytes,4,rep,name=extra_signers,json=extraSigners,proto3" json:"extra_signers,omitempty"`
+	ExtraSigners []*AuditableIdentity `protobuf:"bytes,4,rep,name=extra_signers,json=extraSigners,proto3" json:"extra_signers,omitempty"`
+	// owner_signers, if not empty, replaces the input senders as the owner identities that must sign this transfer
+	OwnerSigners  []*AuditableIdentity `protobuf:"bytes,5,rep,name=owner_signers,json=ownerSigners,proto3" json:"owner_signers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -328,6 +329,13 @@ func (x *TransferMetadata) GetIssuer() *AuditableIdentity {
 func (x *TransferMetadata) GetExtraSigners() []*AuditableIdentity {
 	if x != nil {
 		return x.ExtraSigners
+	}
+	return nil
+}
+
+func (x *TransferMetadata) GetOwnerSigners() []*AuditableIdentity {
+	if x != nil {
+		return x.OwnerSigners
 	}
 	return nil
 }
@@ -1262,12 +1270,13 @@ const file_token_driver_protos_v1_request_proto_rawDesc = "" +
 	"\bmetadata\x18\x01 \x01(\fR\bmetadata\x12\x1d\n" +
 	"\n" +
 	"audit_info\x18\x02 \x01(\fR\tauditInfo\x12H\n" +
-	"\treceivers\x18\x03 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\treceivers\"\xb2\x02\n" +
+	"\treceivers\x18\x03 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\treceivers\"\x83\x03\n" +
 	"\x10TransferMetadata\x12F\n" +
 	"\x06inputs\x18\x01 \x03(\v2..panurus.token.driver.v1.TransferInputMetadataR\x06inputs\x12A\n" +
 	"\aoutputs\x18\x02 \x03(\v2'.panurus.token.driver.v1.OutputMetadataR\aoutputs\x12B\n" +
 	"\x06issuer\x18\x03 \x01(\v2*.panurus.token.driver.v1.AuditableIdentityR\x06issuer\x12O\n" +
-	"\rextra_signers\x18\x04 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\fextraSigners\"Q\n" +
+	"\rextra_signers\x18\x04 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\fextraSigners\x12O\n" +
+	"\rowner_signers\x18\x05 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\fownerSigners\"Q\n" +
 	"\x12IssueInputMetadata\x12;\n" +
 	"\btoken_id\x18\x01 \x01(\v2 .panurus.token.driver.v1.TokenIDR\atokenId\"\xac\x02\n" +
 	"\rIssueMetadata\x12B\n" +
@@ -1376,33 +1385,34 @@ var file_token_driver_protos_v1_request_proto_depIdxs = []int32{
 	3,  // 5: panurus.token.driver.v1.TransferMetadata.outputs:type_name -> panurus.token.driver.v1.OutputMetadata
 	1,  // 6: panurus.token.driver.v1.TransferMetadata.issuer:type_name -> panurus.token.driver.v1.AuditableIdentity
 	1,  // 7: panurus.token.driver.v1.TransferMetadata.extra_signers:type_name -> panurus.token.driver.v1.AuditableIdentity
-	21, // 8: panurus.token.driver.v1.IssueInputMetadata.token_id:type_name -> panurus.token.driver.v1.TokenID
-	1,  // 9: panurus.token.driver.v1.IssueMetadata.issuer:type_name -> panurus.token.driver.v1.AuditableIdentity
-	5,  // 10: panurus.token.driver.v1.IssueMetadata.inputs:type_name -> panurus.token.driver.v1.IssueInputMetadata
-	3,  // 11: panurus.token.driver.v1.IssueMetadata.outputs:type_name -> panurus.token.driver.v1.OutputMetadata
-	1,  // 12: panurus.token.driver.v1.IssueMetadata.extra_signers:type_name -> panurus.token.driver.v1.AuditableIdentity
-	6,  // 13: panurus.token.driver.v1.ActionMetadata.issue_metadata:type_name -> panurus.token.driver.v1.IssueMetadata
-	4,  // 14: panurus.token.driver.v1.ActionMetadata.transfer_metadata:type_name -> panurus.token.driver.v1.TransferMetadata
-	7,  // 15: panurus.token.driver.v1.ActionMetadata.hashed_metadata:type_name -> panurus.token.driver.v1.HashedMetadata
-	8,  // 16: panurus.token.driver.v1.TokenRequestMetadata.metadata:type_name -> panurus.token.driver.v1.ActionMetadata
-	19, // 17: panurus.token.driver.v1.TokenRequestMetadata.application_metadata:type_name -> panurus.token.driver.v1.TokenRequestMetadata.ApplicationMetadataEntry
-	0,  // 18: panurus.token.driver.v1.TypedAction.type:type_name -> panurus.token.driver.v1.ActionType
-	10, // 19: panurus.token.driver.v1.Action.typed_action:type_name -> panurus.token.driver.v1.TypedAction
-	11, // 20: panurus.token.driver.v1.Action.hashed_action:type_name -> panurus.token.driver.v1.HashedAction
-	13, // 21: panurus.token.driver.v1.ActionSignature.signature:type_name -> panurus.token.driver.v1.Signature
-	20, // 22: panurus.token.driver.v1.AuditorSignature.identity:type_name -> panurus.token.driver.v1.Identity
-	13, // 23: panurus.token.driver.v1.AuditorSignature.signature:type_name -> panurus.token.driver.v1.Signature
-	14, // 24: panurus.token.driver.v1.RequestSignature.action_signature:type_name -> panurus.token.driver.v1.ActionSignature
-	15, // 25: panurus.token.driver.v1.RequestSignature.auditor_signature:type_name -> panurus.token.driver.v1.AuditorSignature
-	12, // 26: panurus.token.driver.v1.TokenRequest.actions:type_name -> panurus.token.driver.v1.Action
-	16, // 27: panurus.token.driver.v1.TokenRequest.signatures:type_name -> panurus.token.driver.v1.RequestSignature
-	17, // 28: panurus.token.driver.v1.TokenRequestWithMetadata.request:type_name -> panurus.token.driver.v1.TokenRequest
-	9,  // 29: panurus.token.driver.v1.TokenRequestWithMetadata.metadata:type_name -> panurus.token.driver.v1.TokenRequestMetadata
-	30, // [30:30] is the sub-list for method output_type
-	30, // [30:30] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	1,  // 8: panurus.token.driver.v1.TransferMetadata.owner_signers:type_name -> panurus.token.driver.v1.AuditableIdentity
+	21, // 9: panurus.token.driver.v1.IssueInputMetadata.token_id:type_name -> panurus.token.driver.v1.TokenID
+	1,  // 10: panurus.token.driver.v1.IssueMetadata.issuer:type_name -> panurus.token.driver.v1.AuditableIdentity
+	5,  // 11: panurus.token.driver.v1.IssueMetadata.inputs:type_name -> panurus.token.driver.v1.IssueInputMetadata
+	3,  // 12: panurus.token.driver.v1.IssueMetadata.outputs:type_name -> panurus.token.driver.v1.OutputMetadata
+	1,  // 13: panurus.token.driver.v1.IssueMetadata.extra_signers:type_name -> panurus.token.driver.v1.AuditableIdentity
+	6,  // 14: panurus.token.driver.v1.ActionMetadata.issue_metadata:type_name -> panurus.token.driver.v1.IssueMetadata
+	4,  // 15: panurus.token.driver.v1.ActionMetadata.transfer_metadata:type_name -> panurus.token.driver.v1.TransferMetadata
+	7,  // 16: panurus.token.driver.v1.ActionMetadata.hashed_metadata:type_name -> panurus.token.driver.v1.HashedMetadata
+	8,  // 17: panurus.token.driver.v1.TokenRequestMetadata.metadata:type_name -> panurus.token.driver.v1.ActionMetadata
+	19, // 18: panurus.token.driver.v1.TokenRequestMetadata.application_metadata:type_name -> panurus.token.driver.v1.TokenRequestMetadata.ApplicationMetadataEntry
+	0,  // 19: panurus.token.driver.v1.TypedAction.type:type_name -> panurus.token.driver.v1.ActionType
+	10, // 20: panurus.token.driver.v1.Action.typed_action:type_name -> panurus.token.driver.v1.TypedAction
+	11, // 21: panurus.token.driver.v1.Action.hashed_action:type_name -> panurus.token.driver.v1.HashedAction
+	13, // 22: panurus.token.driver.v1.ActionSignature.signature:type_name -> panurus.token.driver.v1.Signature
+	20, // 23: panurus.token.driver.v1.AuditorSignature.identity:type_name -> panurus.token.driver.v1.Identity
+	13, // 24: panurus.token.driver.v1.AuditorSignature.signature:type_name -> panurus.token.driver.v1.Signature
+	14, // 25: panurus.token.driver.v1.RequestSignature.action_signature:type_name -> panurus.token.driver.v1.ActionSignature
+	15, // 26: panurus.token.driver.v1.RequestSignature.auditor_signature:type_name -> panurus.token.driver.v1.AuditorSignature
+	12, // 27: panurus.token.driver.v1.TokenRequest.actions:type_name -> panurus.token.driver.v1.Action
+	16, // 28: panurus.token.driver.v1.TokenRequest.signatures:type_name -> panurus.token.driver.v1.RequestSignature
+	17, // 29: panurus.token.driver.v1.TokenRequestWithMetadata.request:type_name -> panurus.token.driver.v1.TokenRequest
+	9,  // 30: panurus.token.driver.v1.TokenRequestWithMetadata.metadata:type_name -> panurus.token.driver.v1.TokenRequestMetadata
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_token_driver_protos_v1_request_proto_init() }

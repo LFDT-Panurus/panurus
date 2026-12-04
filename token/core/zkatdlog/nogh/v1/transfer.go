@@ -15,7 +15,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -309,7 +311,12 @@ func (s *TransferService) Transfer(
 		ExtraSigners: nil,
 	}
 
-	// 8. If this is a redeem, select an issuer who can authorize it.
+	// 8. If requested, let the owner sign once for all inputs.
+	if err := s.addSameOwnerSignature(ctx, opts, transfer, ids, tokens, transferMetadata); err != nil {
+		return nil, nil, err
+	}
+
+	// 9. If this is a redeem, select an issuer who can authorize it.
 	// Issuer identities are not private in this driver (no audit info is generated for them),
 	// so only the plain identity is carried in the metadata.
 	if isRedeem {
@@ -420,4 +427,91 @@ func getTokenData(tokens []*token.Token) []*math.G1 {
 	}
 
 	return tokenData
+}
+
+// OwnerCombiner combines the owners of the inputs of a transfer action into one signing identity.
+type OwnerCombiner interface {
+	// CombineOwners returns the combination of owners, with the audit info its signer needs.
+	CombineOwners(ctx context.Context, owners []driver.Identity, auditInfos [][]byte, bind []byte) (*driver.AuditableIdentity, error)
+}
+
+// addSameOwnerSignature marks action as signed once by the combination of its input owners and sets
+// that combination as the only owner signer in the metadata, when opts ask for it and the inputs
+// have the same owner.
+// Otherwise it leaves action and metadata unchanged, so that each input owner signs.
+func (s *TransferService) addSameOwnerSignature(
+	ctx context.Context,
+	opts *driver.TransferOptions,
+	action *transfer.Action,
+	ids []*token2.ID,
+	tokens []*token.Token,
+	metadata *driver.TransferMetadata,
+) error {
+	if opts == nil || len(tokens) < 2 {
+		return nil
+	}
+	if requested, ok := opts.Attributes[sameowner.SignatureAttribute].(bool); !ok || !requested {
+		return nil
+	}
+	combiner, ok := s.IdentityDeserializer.(OwnerCombiner)
+	if !ok {
+		s.Logger.DebugfContext(ctx, "identity deserializer does not support same-owner signatures")
+
+		return nil
+	}
+	if len(metadata.Inputs) != len(tokens) {
+		return errors.Errorf("expected [%d] inputs metadata, got [%d]", len(tokens), len(metadata.Inputs))
+	}
+	owners := make([]driver.Identity, len(tokens))
+	auditInfos := make([][]byte, len(tokens))
+	for i, tok := range tokens {
+		in := metadata.Inputs[i]
+		if in == nil || len(in.Senders) != 1 || in.Senders[0] == nil {
+			return errors.Errorf("invalid metadata for input [%d]", i)
+		}
+		owners[i] = tok.Owner
+		auditInfos[i] = in.Senders[0].AuditInfo
+	}
+	bind, err := transfer.SameOwnerBinding(ids)
+	if err != nil {
+		return err
+	}
+	combined, err := combiner.CombineOwners(ctx, owners, auditInfos, bind)
+	if err != nil {
+		// the owners may differ, or their audit info may be invalid: the caller asked for the
+		// option, so make the fallback visible
+		s.Logger.Warnf("same-owner signature requested but inputs cannot be combined, each owner signs: [%s]", err)
+
+		return nil
+	}
+	action.SameOwnerSignature = true
+	metadata.OwnerSigners = []driver.AuditableIdentity{*combined}
+
+	return nil
+}
+
+// OwnerSigners returns the combination of the input owners of action, if action carries a
+// same-owner signature. It computes the combination as the validator does.
+func (s *TransferService) OwnerSigners(ctx context.Context, action driver.TransferAction) ([]driver.Identity, error) {
+	a, ok := action.(*transfer.Action)
+	if !ok {
+		return nil, errors.Errorf("invalid transfer action type [%T]", action)
+	}
+	if !a.SameOwnerSignature {
+		return nil, nil
+	}
+	provider, ok := s.IdentityDeserializer.(validator.CombinedOwnerVerifierProvider)
+	if !ok {
+		return nil, errors.New("identity deserializer does not support same-owner signatures")
+	}
+	owners, bind, err := a.SameOwnerStatement()
+	if err != nil {
+		return nil, err
+	}
+	combined, _, err := provider.GetCombinedOwnerVerifier(ctx, owners, bind)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed combining input owners")
+	}
+
+	return []driver.Identity{combined}, nil
 }

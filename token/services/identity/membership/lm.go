@@ -1186,6 +1186,21 @@ func (t *TypedSignerDeserializer) DeserializeSigner(ctx context.Context, _ idriv
 	return t.KeyManager.DeserializeSigner(ctx, raw)
 }
 
+// signerDeriver is implemented by key managers that can derive a signer from audit info.
+type signerDeriver interface {
+	DeriveSigner(ctx context.Context, raw []byte, auditInfo []byte) (tdriver.Signer, error)
+}
+
+// DeriveSigner derives a signer for raw from auditInfo, if the key manager supports it.
+func (t *TypedSignerDeserializer) DeriveSigner(ctx context.Context, _ idriver.IdentityType, raw []byte, auditInfo []byte) (tdriver.Signer, error) {
+	d, ok := t.KeyManager.(signerDeriver)
+	if !ok {
+		return nil, errors.Errorf("key manager [%T] cannot derive signers", t.KeyManager)
+	}
+
+	return d.DeriveSigner(ctx, raw, auditInfo)
+}
+
 func marshalOpts(opts any) (optsRaw []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {

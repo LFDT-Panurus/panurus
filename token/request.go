@@ -20,6 +20,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/driver/sameowner"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"google.golang.org/protobuf/proto"
 )
@@ -157,6 +158,12 @@ func WithTokenIDs(ids ...*token.ID) TransferOption {
 	}
 }
 
+// WithSameOwnerSignature asks the driver to let the owner of all the inputs of the transfer sign once
+// for them. If the driver does not support it, each input owner signs.
+func WithSameOwnerSignature() TransferOption {
+	return WithTransferAttribute(sameowner.SignatureAttribute, true)
+}
+
 // WithTransferAttribute adds a custom attribute to a transfer operation.
 func WithTransferAttribute(attr string, value any) TransferOption {
 	return func(o *TransferOptions) error {
@@ -209,6 +216,8 @@ type Issue struct {
 type Transfer struct {
 	// Senders is the list of identities of the senders
 	Senders []Identity
+	// OwnerSigners, if not empty, replaces Senders as the owner identities that must sign
+	OwnerSigners []Identity
 	// Receivers is the list of identities of the receivers
 	Receivers []Identity
 	// ExtraSigners is the list of extra identities that must sign the token request to make it valid.
@@ -217,6 +226,15 @@ type Transfer struct {
 	ExtraSigners []Identity
 	// Issuer
 	Issuer Identity
+}
+
+// ownerSigners returns the identities that must sign for the inputs.
+func (t *Transfer) ownerSigners() []Identity {
+	if len(t.OwnerSigners) != 0 {
+		return t.OwnerSigners
+	}
+
+	return t.Senders
 }
 
 // SignerWithAction associates a signer identity with its action ID.
@@ -1269,11 +1287,66 @@ func (r *Request) AppendSignatures(sigmas map[string][]byte) bool {
 	return all
 }
 
+// OwnerSignerAuditInfo returns the audit info of the passed owner signer, if a transfer of the
+// request lists it in its owner signers. The transfer service must confirm, from the transfer
+// action alone, that id signs for the inputs of that action: the metadata may come from another
+// party. It returns nil if no transfer lists id. A transfer without metadata does not list id.
+func (r *Request) OwnerSignerAuditInfo(ctx context.Context, id Identity) ([]byte, error) {
+	if r == nil || r.Metadata == nil || r.Actions == nil {
+		return nil, nil
+	}
+	for i, raw := range r.Actions.GetTransfers() {
+		transferMeta, err := r.Metadata.GetTransferMetadata(i)
+		if err != nil {
+			// no metadata for this action: it does not describe id, so the caller falls back
+			// to its usual way of finding the signer
+			continue
+		}
+		idx := slices.IndexFunc(transferMeta.OwnerSigners, func(s driver.AuditableIdentity) bool { return s.Identity.Equal(id) })
+		if idx < 0 {
+			continue
+		}
+		if err := r.checkOwnerSigner(ctx, i, raw, id); err != nil {
+			return nil, err
+		}
+
+		return transferMeta.OwnerSigners[idx].AuditInfo, nil
+	}
+
+	return nil, nil
+}
+
+// checkOwnerSigner checks that id is one of the owner signers of the i-th transfer action raw,
+// as its transfer service computes them.
+func (r *Request) checkOwnerSigner(ctx context.Context, i int, raw []byte, id Identity) error {
+	if r.TokenService == nil || r.TokenService.tms == nil {
+		return errors.New("cannot check owner signers: invalid token service in request")
+	}
+	ts := r.TokenService.tms.TransferService()
+	resolver, ok := ts.(sameowner.OwnerSignersResolver)
+	if !ok {
+		return fmt.Errorf("transfer [%d] lists owner signers, but its driver does not support them", i)
+	}
+	action, err := ts.DeserializeTransferAction(raw)
+	if err != nil {
+		return fmt.Errorf("failed deserializing transfer action [%d]"+": %w", i, err)
+	}
+	expected, err := resolver.OwnerSigners(ctx, action)
+	if err != nil {
+		return fmt.Errorf("failed resolving owner signers of transfer [%d]"+": %w", i, err)
+	}
+	if !slices.ContainsFunc(expected, id.Equal) {
+		return fmt.Errorf("owner signer [%s] does not sign for the inputs of transfer [%d]", id, i)
+	}
+
+	return nil
+}
+
 // TransferSigners returns all identities that must sign transfer actions.
 func (r *Request) TransferSigners() []Identity {
 	signers := make([]Identity, 0)
 	for _, transfer := range r.Transfers() {
-		signers = append(signers, transfer.Senders...)
+		signers = append(signers, transfer.ownerSigners()...)
 		if transfer.Issuer != nil { // add also the identity of the issuer, if specified
 			signers = append(signers, transfer.Issuer)
 		}
@@ -1344,7 +1417,7 @@ func (r *Request) TransferSignersWithActions() []SignerWithAction {
 			transferIndex++
 
 			// Add senders
-			for _, sender := range transfer.Senders {
+			for _, sender := range transfer.ownerSigners() {
 				signers = append(signers, SignerWithAction{
 					Signer:   sender,
 					ActionID: action.ActionID,
@@ -1401,7 +1474,7 @@ func (r *Request) BindActionsFrom(ctx context.Context, binder Binder, identity I
 	return nil
 }
 
-// bindTransferTo binds the senders, extra signers, and receivers of a transfer not owned by the caller to identity.
+// bindTransferTo binds the senders, owner signers, extra signers, and receivers of a transfer not owned by the caller to identity.
 func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Identity, transfer *driver.TransferMetadata) error {
 	// senders
 	for _, input := range transfer.Inputs {
@@ -1409,6 +1482,13 @@ func (r *Request) bindTransferTo(ctx context.Context, binder Binder, identity Id
 			if err := r.bindExternalIdentity(ctx, binder, identity, sender.Identity, "sender"); err != nil {
 				return fmt.Errorf("failed binding sender identities: %w", err)
 			}
+		}
+	}
+
+	// owner signers, which the node of the owner signs for in place of the senders
+	for _, os := range transfer.OwnerSigners {
+		if err := r.bindExternalIdentity(ctx, binder, identity, os.Identity, "owner signer"); err != nil {
+			return fmt.Errorf("failed binding owner signer identities: %w", err)
 		}
 	}
 
@@ -1473,8 +1553,13 @@ func (r *Request) Transfers() []*Transfer {
 			for i, es := range action.TransferMetadata.ExtraSigners {
 				extraSigners[i] = es.Identity
 			}
+			ownerSigners := make([]Identity, len(action.TransferMetadata.OwnerSigners))
+			for i, os := range action.TransferMetadata.OwnerSigners {
+				ownerSigners[i] = os.Identity
+			}
 			transfers = append(transfers, &Transfer{
 				Senders:      action.TransferMetadata.Senders(),
+				OwnerSigners: ownerSigners,
 				Receivers:    action.TransferMetadata.Receivers(),
 				ExtraSigners: extraSigners,
 				Issuer:       action.TransferMetadata.Issuer.Identity,

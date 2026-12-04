@@ -189,6 +189,14 @@ func (m *Metadata) filterTransfer(ctx context.Context, transfer *driver.Transfer
 			clone.Inputs[i].Senders = input.Senders
 		}
 	}
+	// Keep the owner signers, which replace the senders as signers. Their audit info follows the senders.
+	for _, signer := range transfer.OwnerSigners {
+		kept := driver.AuditableIdentity{Identity: signer.Identity}
+		if counter > 0 {
+			kept.AuditInfo = signer.AuditInfo
+		}
+		clone.OwnerSigners = append(clone.OwnerSigners, kept)
+	}
 
 	m.log().Debugf("keeping transfer with [%d] out of [%d] outputs", counter, len(transfer.Outputs))
 

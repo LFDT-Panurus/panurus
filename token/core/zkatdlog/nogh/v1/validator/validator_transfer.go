@@ -140,6 +140,14 @@ func TransferSignatureValidate(c context.Context, ctx *Context) error {
 		return ErrInvalidInputs
 	}
 
+	if ctx.TransferAction.SameOwnerSignature {
+		if err := verifyTransferSameOwnerSignature(c, ctx); err != nil {
+			return err
+		}
+
+		return verifyTransferRedeemIssuerSignature(c, ctx)
+	}
+
 	var signatures [][]byte
 	var inputToken []*token.Token
 	for i, in := range ctx.TransferAction.Inputs {
@@ -155,6 +163,56 @@ func TransferSignatureValidate(c context.Context, ctx *Context) error {
 	ctx.Signatures = signatures
 
 	return verifyTransferRedeemIssuerSignature(c, ctx)
+}
+
+// CombinedOwnerVerifierProvider returns the combination of input owners and the verifier of its signature.
+type CombinedOwnerVerifierProvider interface {
+	// GetCombinedOwnerVerifier returns the combination of owners bound to bind, and its verifier.
+	GetCombinedOwnerVerifier(ctx context.Context, owners []driver.Identity, bind []byte) (driver.Identity, driver.Verifier, error)
+}
+
+// verifyTransferSameOwnerSignature verifies the one signature of the combination of the input
+// owners, which then counts for every input.
+// The combination commits to an enrollment ID only if all the input owners do, so a valid
+// signature shows that one owner owns all the inputs.
+func verifyTransferSameOwnerSignature(c context.Context, ctx *Context) error {
+	inputs := ctx.TransferAction.Inputs
+	if len(inputs) < 2 {
+		return errors.Wrapf(transfer.ErrInvalidSameOwner, "got [%d] inputs, expected at least 2", len(inputs))
+	}
+	provider, ok := ctx.Deserializer.(CombinedOwnerVerifierProvider)
+	if !ok {
+		return errors.Wrap(ErrSameOwnerNotEnabled, "deserializer does not support same-owner signatures")
+	}
+	if utils.IsNil(ctx.SignatureProvider) {
+		return common.ErrNilSignatureProvider
+	}
+	owners, bind, err := ctx.TransferAction.SameOwnerStatement()
+	if err != nil {
+		return err
+	}
+	// SameOwnerStatement has checked that no input and no input token is nil
+	inputTokens := make([]*token.Token, len(inputs))
+	for i, in := range inputs {
+		inputTokens[i] = in.Token
+	}
+	combined, verifier, err := provider.GetCombinedOwnerVerifier(c, owners, bind)
+	if err != nil {
+		return errors.Wrap(err, "failed combining input owners")
+	}
+	sigma, err := ctx.SignatureProvider.HasBeenSignedBy(c, combined, verifier)
+	if err != nil {
+		return errors.Wrapf(err, "failed signature verification of combined owner [%s]", combined.UniqueID())
+	}
+	// one signature covers all inputs; keep ctx.Signatures aligned with the inputs
+	signatures := make([][]byte, len(inputs))
+	for i := range signatures {
+		signatures[i] = sigma
+	}
+	ctx.InputTokens = inputTokens
+	ctx.Signatures = signatures
+
+	return nil
 }
 
 // validateInputUpgradeWitness recomputes the commitment from input's upgrade witness (if any) and

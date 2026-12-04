@@ -62,6 +62,8 @@ message TransferMetadata {
   AuditableIdentity issuer = 3;
   // extra_signers are additional identities that must sign this transfer, with their audit information
   repeated AuditableIdentity extra_signers = 4;
+  // owner_signers, if not empty, replaces the input senders as the owner identities that must sign this transfer
+  repeated AuditableIdentity owner_signers = 5;
 }
 
 // IssueInputMetadata describes a token being redeemed during issuance.
