@@ -2,10 +2,8 @@ module github.com/LFDT-Panurus/panurus/cmd/skicleanup
 
 go 1.27.4
 
-replace github.com/LFDT-Panurus/panurus => ./../../
-
 require (
-	github.com/LFDT-Panurus/panurus v0.28.0
+	github.com/LFDT-Panurus/panurus v0.29.0
 	github.com/hyperledger-labs/fabric-smart-client v0.29.2
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/spf13/cobra v1.10.2
