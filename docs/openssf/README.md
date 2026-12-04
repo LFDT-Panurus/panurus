@@ -148,5 +148,6 @@ The assessment converges on a small number of themes rather than 20 unrelated it
 
 - [Security policy](../../SECURITY.md) — how to report a vulnerability
 - [Contributing](../../CONTRIBUTING.md) and [Development guidelines](../development/general.md)
+- [Cryptographic inventory](../security/crypto_inventory.md) — the primitives, curves and post-quantum status behind the drivers and identity services; input for the SBOM and CBOM work
 - [Selector resource limits](../security/selector_resource_limits.md) — a security-relevant design note
 - [CRA Stewards One-Pager](https://github.com/ossf/wg-globalcyberpolicy/blob/main/docs/CRA/stewards-one-pager.md) — the OpenSSF/LF steward guidance the CRA context above aligns with

@@ -67,6 +67,10 @@ they must be kept on the same tag as core. So:
 - **Pseudo-version off `main`**: keep them on the latest FSC tag that is not newer than
   the target commit, unless a later step's build error demands otherwise.
 
+The bump can also change the version of a cryptographic dependency (`IBM/mathlib`,
+`IBM/idemix`, `consensys/gnark-crypto`, `golang.org/x/crypto`). If `git diff` of `go.mod`
+shows one, update the [Cryptographic Inventory](../security/crypto_inventory.md) in the same PR.
+
 ### 3. Align pinned infra versions with FSC's Makefile
 
 FSC's own `Makefile` pins the Fabric/Chaguar versions its integration-test tooling
