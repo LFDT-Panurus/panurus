@@ -198,3 +198,7 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.61.1 // indirect
 )
+
+replace github.com/LFDT-Panurus/panurus => ./../../
+
+replace github.com/LFDT-Panurus/panurus/integration => ./../../integration
