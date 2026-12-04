@@ -104,6 +104,28 @@ func (db *BusyRetryWriteDB) ExecContext(ctx context.Context, query string, args 
 	}
 }
 
+// ExecTx runs fn inside a transaction, retrying the whole transaction while
+// SQLite reports the database as busy, using the same bounded backoff policy
+// as ExecContext.
+func (db *BusyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	for attempt := 0; ; attempt++ {
+		err := common4.RunTx(ctx, db.DB, fn)
+		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.SqlBusy) {
+			return err
+		}
+		if attempt >= db.maxRetries {
+			logger.WarnfContext(ctx, "sqlite busy after %d retries, giving up on transaction", db.maxRetries)
+
+			return err
+		}
+
+		logger.DebugfContext(ctx, "sqlite busy, retrying transaction (attempt %d/%d)", attempt+1, db.maxRetries)
+		if waitErr := sleepCtx(ctx, db.backoff(attempt)); waitErr != nil {
+			return err
+		}
+	}
+}
+
 // backoff returns the delay before the retry following attempt: the base delay
 // doubled per attempt, with up to 50% jitter so that writers contending for the
 // same lock do not all wake together.

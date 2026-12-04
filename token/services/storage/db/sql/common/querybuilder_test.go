@@ -367,7 +367,7 @@ func TestTokenSql(t *testing.T) {
 		IDs:      []*token.ID{{TxId: "a", Index: 1}},
 		WalletID: "me",
 	}, q.Table("A")))
-	assert.Equal(t, "(owner = $1) AND ((wallet_id = $2) OR (owner_wallet_id = $3)) AND ((A.tx_id, A.idx) IN (($4, $5))) AND (is_deleted = $6)", where, "join")
+	assert.Equal(t, "(owner = $1) AND (((wallet_id = $2) AND (spent = false)) OR (owner_wallet_id = $3)) AND ((A.tx_id, A.idx) IN (($4, $5))) AND (is_deleted = $6)", where, "join")
 	assert.Len(t, args, 6)
 }
 
@@ -459,6 +459,41 @@ func TestTokenSqlNoJoin(t *testing.T) {
 			compareArgs(t, tc.expectedArgs, actualArgs)
 		})
 	}
+}
+
+func TestHasTokenDetails_JoinedOwnershipSpent(t *testing.T) {
+	tokenTable := q.Table("tokens")
+
+	t.Run("unspent query filters ownership wallet_id branch on literal spent=false", func(t *testing.T) {
+		actualSQL, actualArgs := evalCondition(HasTokenDetails(driver2.QueryTokenDetailsParams{
+			WalletID:  "me",
+			TokenType: "USD",
+		}, tokenTable))
+		assert.Equal(t, "(owner = $1) AND (token_type = $2) AND (((wallet_id = $3) AND (spent = false)) OR (owner_wallet_id = $4)) AND (is_deleted = $5)", actualSQL)
+		compareArgs(t, []common2.Param{true, "USD", "me", "me", false}, actualArgs)
+	})
+
+	t.Run("IncludeDeleted omits spent=false on ownership wallet_id branch", func(t *testing.T) {
+		actualSQL, actualArgs := evalCondition(HasTokenDetails(driver2.QueryTokenDetailsParams{
+			WalletID:       "me",
+			IncludeDeleted: true,
+		}, tokenTable))
+		assert.Equal(t, "(owner = $1) AND ((wallet_id = $2) OR (owner_wallet_id = $3))", actualSQL)
+		compareArgs(t, []common2.Param{true, "me", "me"}, actualArgs)
+	})
+}
+
+func TestBuildUnspentTokensIteratorByQuery_LiteralSpentFalse(t *testing.T) {
+	store := &TokenStore{
+		table: tokenTables{Tokens: "tokens", Ownership: "tkn_own"},
+		ci:    newTestInterpreter(),
+	}
+	query, args := buildUnspentTokensIteratorByQuery(store, "bob", "USD")
+	assert.Contains(t, query, "(spent = false)")
+	assert.NotContains(t, query, "spent = $")
+	// Branch 1: owner, is_deleted, owner_wallet_id, token_type (4)
+	// Branch 2: owner, is_deleted, wallet_id, token_type (4) — spent=false is literal.
+	assert.Len(t, args, 8)
 }
 
 func TestIn(t *testing.T) {

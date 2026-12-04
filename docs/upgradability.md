@@ -572,6 +572,39 @@ Replace `<token_locks_table>` with the actual table name used by your deployment
 (e.g. `fsc_token_locks`). This migration is a no-op on **SQLite**, which stores all
 datetime values as text and is unaffected by the type name change.
 
+#### Ownership `spent` Column (TokenDB)
+
+The `Ownership` table (`<prefix>_tkn_own`) gained a `spent BOOLEAN NOT NULL DEFAULT false`
+column and a partial index `idx_wallet_unspent_<ownership_table>` on `(wallet_id) WHERE spent = false`
+so the planner can skip spent ownership history during unspent token selection. Fresh databases pick this up
+via `CREATE TABLE IF NOT EXISTS`; existing deployments must add the column before upgrading:
+
+```sql
+ALTER TABLE <ownership_table>
+  ADD COLUMN IF NOT EXISTS spent BOOLEAN NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_wallet_unspent_<ownership_table>
+  ON <ownership_table> ( wallet_id ) WHERE spent = false;
+```
+
+On **PostgreSQL**, `ADD COLUMN ... DEFAULT false` is a metadata-only operation and does
+not rewrite the table. Pre-existing rows remain `spent = false` and are still filtered
+correctly by `tokens.is_deleted = false`; to let the partial index skip historical spent
+rows immediately, run an optional one-off backfill:
+
+```sql
+UPDATE <ownership_table> o
+SET spent = true
+FROM <tokens_table> t
+WHERE o.tx_id = t.tx_id
+  AND o.idx = t.idx
+  AND t.is_deleted = true
+  AND o.spent = false;
+```
+
+On **SQLite**, use `ALTER TABLE <ownership_table> ADD COLUMN spent BOOLEAN NOT NULL DEFAULT false;`
+(SQLite does not support `IF NOT EXISTS` on `ADD COLUMN`).
+
 ---
 
 ## Serialization and Protocol Stability

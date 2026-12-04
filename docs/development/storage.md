@@ -113,7 +113,8 @@ therefore shaped around the predicates those queries use.
 | `idx_owner_wallet_part_<t>` | `owner_wallet_id, token_type` | `is_deleted = false AND owner = true` | Unspent tokens of a wallet and type. |
 | `idx_issued_<t>` | `redeemed, token_type` | `issuer = true` | Issued/redeemed balances. |
 | `idx_spendable_amount_<t>` | `owner_wallet_id, token_type, amount` | `is_deleted = false AND owner = true AND spendable = true` | Spendable tokens of a wallet and type, by amount. |
-| `idx_wallet_id_<o>` (on the ownership table) | `wallet_id` | — | Branch 2 of `UnspentTokensIteratorBy`, which filters on `ownership.wallet_id`; the primary key `(tx_id, idx, wallet_id)` cannot serve that predicate. |
+| `idx_wallet_id_<o>` (on the ownership table) | `wallet_id` | — | Full-history lookups by `ownership.wallet_id` (e.g. `QueryTokenDetails` with `IncludeDeleted`); the primary key `(tx_id, idx, wallet_id)` cannot serve that predicate. |
+| `idx_wallet_unspent_<o>` (on the ownership table) | `wallet_id` | `spent = false` | Branch 2 of `UnspentTokensIteratorBy`, which filters `ownership.wallet_id` with a literal `spent = false` predicate (so the partial index stays eligible under PostgreSQL generic plans; the planner still chooses between it and `idx_wallet_id_<o>` by cost), allowing the planner to skip spent history when selected. |
 
 `amount` is a `NUMERIC(78, 0)` mirror of the authoritative hex `quantity`, maintained on
 write by `StoreToken`. `idx_spendable_amount_<t>` makes it usable as a range: with equality on
@@ -208,10 +209,12 @@ retried a bounded number of times with exponential, jittered backoff instead of
 surfacing to the caller. Every SQLite store constructor wraps its handle; a test
 asserts that, so a new store that forgets to will fail.
 
-Only `Exec` and `ExecContext` are retried. `Begin` and `BeginTx` return a raw
-`*sql.Tx` whose statements go straight to the driver, because retrying one
-statement of a transaction is not meaningful — the whole transaction has to be
-replayed, and only the caller can decide to do that.
+`Exec` and `ExecContext` are retried per statement, and `ExecTx` retries a
+whole transaction callback under the same backoff policy. Direct `Begin` and
+`BeginTx` calls still return a raw `*sql.Tx` whose statements go straight to
+the driver, because retrying one statement of a transaction is not meaningful —
+the whole transaction has to be replayed, and only the caller can decide to do
+that.
 
 Two consequences for new code:
 
@@ -219,7 +222,8 @@ Two consequences for new code:
   connection (as Postgres advisory locks do), use its `Conn` method; do not
   reach for the concrete pool.
 * If a SQLite code path must tolerate write contention and needs a transaction,
-  handle the retry at the level of the whole transaction.
+  handle the retry at the level of the whole transaction (for example via
+  `ExecTx`).
 
 ### Time offsets are rendered by the interpreter
 

@@ -157,6 +157,43 @@ func (db *TokenStore) StoreToken(ctx context.Context, tr driver.TokenRecord, own
 	return nil
 }
 
+type txExecutor interface {
+	ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error
+}
+
+// TxBeginner is the narrow database handle required by RunTx.
+type TxBeginner interface {
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+}
+
+// RunTx executes fn inside a transaction on db, always rolling back on exit
+// (including on panic) unless Commit succeeded, ignoring sql.ErrTxDone when
+// the transaction is already closed.
+func RunTx(ctx context.Context, db TxBeginner, fn func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
+			logger.Errorf("error rolling back transaction: %s", rbErr.Error())
+		}
+	}()
+	if err := fn(tx); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+func execInTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error) error {
+	if ex, ok := wdb.(txExecutor); ok {
+		return ex.ExecTx(ctx, fn)
+	}
+
+	return RunTx(ctx, wdb, fn)
+}
+
 // DeleteTokens deletes multiple tokens at the same time (when spent, invalid or expired)
 func (db *TokenStore) DeleteTokens(ctx context.Context, deletedBy string, ids ...*token.ID) error {
 	logger.DebugfContext(ctx, "delete tokens [%s][%v]", deletedBy, ids)
@@ -169,16 +206,35 @@ func (db *TokenStore) DeleteTokens(ctx context.Context, deletedBy string, ids ..
 		return err
 	}
 
-	query, args := q.Update(db.table.Tokens).
+	tokensQuery, tokensArgs := q.Update(db.table.Tokens).
 		Set("is_deleted", true).
 		Set("spent_by", deletedBy).
 		Set("spent_at", time.Now().UTC()).
 		Where(HasTokens("tx_id", "idx", ids...)).
 		Format(db.ci)
-	logging.Debug(logger, query, args)
+	ownershipQuery, ownershipArgs := q.Update(db.table.Ownership).
+		Set("spent", true).
+		Where(HasTokens("tx_id", "idx", ids...)).
+		Format(db.ci)
 
-	if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
-		return errors.Wrapf(err, "error setting tokens to deleted [%v]", ids)
+	step := "beginning or committing delete tokens"
+	err := execInTx(ctx, db.writeDB, func(tx *sql.Tx) error {
+		step = "setting tokens to deleted"
+		logging.Debug(logger, tokensQuery, tokensArgs)
+		if _, execErr := tx.ExecContext(ctx, tokensQuery, tokensArgs...); execErr != nil {
+			return execErr
+		}
+		step = "setting ownerships to spent"
+		logging.Debug(logger, ownershipQuery, ownershipArgs)
+		if _, execErr := tx.ExecContext(ctx, ownershipQuery, ownershipArgs...); execErr != nil {
+			return execErr
+		}
+		step = "committing delete tokens"
+
+		return nil
+	})
+	if err != nil {
+		return errors.Wrapf(err, "error %s [%v]", step, ids)
 	}
 
 	return nil
@@ -278,8 +334,12 @@ func buildUnspentTokensIteratorByQuery(db *TokenStore, walletID string, tokenTyp
 	// unambiguously to ownership.wallet_id.
 	branch2Conds := []cond.Condition{
 		cond.Eq("owner", true),
+		// Keep is_deleted = false: re-storing a deleted token can add a new
+		// ownership row with default spent = false, and un-backfilled upgrades
+		// leave historical spent rows at spent = false.
 		cond.Eq("is_deleted", false),
 		cond.Eq("wallet_id", walletID),
+		unspentOwnershipCond(),
 	}
 	if len(tokenType) > 0 {
 		branch2Conds = append(branch2Conds, cond.Eq("token_type", tokenType))
@@ -1647,10 +1707,12 @@ func (db *TokenStore) GetSchema() string {
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			wallet_id TEXT NOT NULL,
+			spent BOOLEAN NOT NULL DEFAULT false,
 			PRIMARY KEY (tx_id, idx, wallet_id),
 			FOREIGN KEY (tx_id, idx) REFERENCES %s
 		);
 		CREATE INDEX IF NOT EXISTS idx_wallet_id_%s ON %s ( wallet_id );
+		CREATE INDEX IF NOT EXISTS idx_wallet_unspent_%s ON %s ( wallet_id ) WHERE spent = false;
 
 		-- Public Parameters
 		CREATE TABLE IF NOT EXISTS %s (
@@ -1689,7 +1751,7 @@ func (db *TokenStore) GetSchema() string {
 		db.table.Tokens, db.table.Tokens,
 		db.table.Tokens, db.table.Tokens,
 		db.table.Tokens, db.table.Tokens,
-		db.table.Ownership, db.table.Tokens, db.table.Ownership, db.table.Ownership,
+		db.table.Ownership, db.table.Tokens, db.table.Ownership, db.table.Ownership, db.table.Ownership, db.table.Ownership,
 		db.table.PublicParams, db.table.PublicParams, db.table.PublicParams,
 		db.table.Certifications, db.table.Tokens,
 		db.table.TokenSKICleanups, db.table.Tokens, db.table.TokenSKICleanups, db.table.TokenSKICleanups,
@@ -1842,7 +1904,7 @@ func (t *TokenTransaction) GetToken(ctx context.Context, tokenID token.ID, inclu
 }
 
 func (t *TokenTransaction) Delete(ctx context.Context, tokenID token.ID, deletedBy string) error {
-	// We don't delete audit tokens, and we keep the 'ownership' relation.
+	// We don't delete audit tokens, and we keep the 'ownership' relation marked spent.
 	query, args := q.Update(t.table.Tokens).
 		Set("is_deleted", true).
 		Set("spent_by", deletedBy).
@@ -1854,6 +1916,16 @@ func (t *TokenTransaction) Delete(ctx context.Context, tokenID token.ID, deleted
 
 	if _, err := t.tx.ExecContext(ctx, query, args...); err != nil {
 		return errors.Wrapf(err, "error setting token to deleted [%s]", tokenID.TxId)
+	}
+
+	query, args = q.Update(t.table.Ownership).
+		Set("spent", true).
+		Where(cond.And(cond.Eq("tx_id", tokenID.TxId), cond.Eq("idx", tokenID.Index))).
+		Format(t.ci)
+	logging.Debug(logger, query, args)
+
+	if _, err := t.tx.ExecContext(ctx, query, args...); err != nil {
+		return errors.Wrapf(err, "error setting ownership to spent [%s]", tokenID.TxId)
 	}
 
 	return nil
