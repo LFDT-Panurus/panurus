@@ -9,7 +9,7 @@ replace (
 )
 
 require (
-	github.com/LFDT-Panurus/panurus v0.28.0
+	github.com/LFDT-Panurus/panurus v0.29.0
 	github.com/hashicorp/vault/api v1.23.0
 	github.com/hyperledger-labs/fabric-smart-client v0.29.2
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.29.2
