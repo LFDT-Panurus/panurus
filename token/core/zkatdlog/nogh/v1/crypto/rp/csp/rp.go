@@ -10,9 +10,8 @@ import (
 	"math/big"
 
 	mathlib "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	bls12381fr "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	bn254fr "github.com/consensys/gnark-crypto/ecc/bn254/fr"
@@ -136,9 +135,22 @@ func (p *RangeProof) Validate(curve mathlib.CurveID) error {
 	return validateRangeProof(c, p)
 }
 
+// TranscriptDomain is the Fiat-Shamir domain label of the CSP range proof, absorbed together
+// with its statement into the transcript given by the caller.
+const TranscriptDomain = "CSPRange-v1"
+
+// absorbRangeStatement absorbs the range proof's label and statement into tr, the transcript
+// given by the caller, before any prover message. Prover and verifier both call it, with the
+// same arguments, so their transcripts cannot diverge.
+//
+// The statement is the number of bits and the value commitment. The V, A and B generators are not
+// absorbed: they come from the public parameters and are bound by the pp hash in the root
+// transcript.
+func absorbRangeStatement(tr *fiatshamir.Transcript, numberOfBits uint64, vCommitment *mathlib.G1) {
+	tr.AbsorbLabeled(TranscriptDomain, fiatshamir.Uint64(numberOfBits), vCommitment.Bytes())
+}
+
 type rangeProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite       hashsuite.Suite
 	VCommitment *mathlib.G1 // commitment to value v
 	v           *mathlib.Zr // value
 	r           *mathlib.Zr // randomness to mask v
@@ -149,14 +161,8 @@ type rangeProver struct {
 	NumberOfBits uint64         // number of bits n; the value must lie in [0, 2^n - 1]
 	Curve        *mathlib.Curve // curve
 
-	TranscriptHeader []byte
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (rp *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
-	rp.suite = s
-
-	return rp
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
 func NewRangeProver(
@@ -181,8 +187,11 @@ func NewRangeProver(
 	}
 }
 
-func (rp *rangeProver) WithTranscriptHeader(h []byte) *rangeProver {
-	rp.TranscriptHeader = h
+// WithTranscript sets the Fiat-Shamir transcript that Prove draws its challenges from and
+// passes on to the inner CSP argument: a root given by the caller (inside RangeCorrectness, a
+// clone of its root that already absorbed the output index). It returns the receiver.
+func (rp *rangeProver) WithTranscript(tr *fiatshamir.Transcript) *rangeProver {
+	rp.transcript = tr
 
 	return rp
 }
@@ -194,17 +203,12 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 	}
 
 	n := rp.NumberOfBits
-	// TranscriptHeader must be set: it seeds the Fiat-Shamir transcript with the public
-	// statement (VGenerators || AGenerators || BGenerators || NumberOfBits), and the inner
-	// CSP prover (cspP.Prove below) hard-fails on an empty header regardless, so there is no
-	// supported self-seeding fallback here.
-	if len(rp.TranscriptHeader) == 0 {
-		return nil, errors.New("invalid transcript header")
+	// The transcript is given by the caller; there is no self-seeding fallback.
+	if rp.transcript == nil {
+		return nil, fiatshamir.ErrMissingTranscript
 	}
-	tr := common.NewTranscript(rp.Curve, rp.suite)
-	tr.SetState(rp.TranscriptHeader)
-	// Absorb VCommitment
-	tr.Absorb(rp.VCommitment.Bytes())
+	tr := rp.transcript
+	absorbRangeStatement(tr, n, rp.VCommitment)
 
 	// Schnorr proof of knowledge for VCommitment = v·G_v + r·G_r.
 	// Prover samples blinding scalars, commits, then responds to the FS challenge.
@@ -444,7 +448,8 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 		witness:        wit,
 		realLen:        witSize,
 	}
-	cspProof, err := cspP.WithHashSuite(rp.suite).WithTranscriptHeader(rp.TranscriptHeader).Prove()
+	// The inner CSP continues this range proof's transcript.
+	cspProof, err := cspP.WithTranscript(tr).Prove()
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to generate CSP proof")
 	}
@@ -460,8 +465,6 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 }
 
 type rangeVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite        hashsuite.Suite
 	VGenerators  []*mathlib.G1 // generators for the value commitment
 	AGenerators  []*mathlib.G1 // generators for the bits polynomial a(X)
 	BGenerators  []*mathlib.G1 // generators for b(X) at points {0, n+1, ..., 2n}
@@ -469,22 +472,18 @@ type rangeVerifier struct {
 	NumberOfBits uint64        // number of bits n; the value must lie in [0, 2^n - 1]
 	Curve        *mathlib.Curve
 
-	TranscriptHeader []byte
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (rv *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
-	rv.suite = s
-
-	return rv
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
 func NewRangeVerifier(VGenerators []*mathlib.G1, AGenerators []*mathlib.G1, BGenerators []*mathlib.G1, VCommitment *mathlib.G1, numberOfBits uint64, curve *mathlib.Curve) *rangeVerifier {
 	return &rangeVerifier{VGenerators: VGenerators, AGenerators: AGenerators, BGenerators: BGenerators, VCommitment: VCommitment, NumberOfBits: numberOfBits, Curve: curve}
 }
 
-func (rv *rangeVerifier) WithTranscriptHeader(h []byte) *rangeVerifier {
-	rv.TranscriptHeader = h
+// WithTranscript sets the Fiat-Shamir transcript that Verify replays the challenges from: a root
+// given by the caller, built exactly as the prover's was. It returns the receiver.
+func (rv *rangeVerifier) WithTranscript(tr *fiatshamir.Transcript) *rangeVerifier {
+	rv.transcript = tr
 
 	return rv
 }
@@ -504,15 +503,12 @@ func (rv *rangeVerifier) Verify(proof *RangeProof) error {
 	}
 
 	n := rv.NumberOfBits
-	// TranscriptHeader must be set: see the matching comment in rangeProver.Prove. The inner
-	// CSP verifier (cspV.Verify below) hard-fails on an empty header regardless, so there is
-	// no supported self-seeding fallback here.
-	if len(rv.TranscriptHeader) == 0 {
-		return errors.New("invalid transcript header")
+	// The transcript is given by the caller; there is no self-seeding fallback.
+	if rv.transcript == nil {
+		return fiatshamir.ErrMissingTranscript
 	}
-	tr := common.NewTranscript(rv.Curve, rv.suite)
-	tr.SetState(rv.TranscriptHeader)
-	tr.Absorb(rv.VCommitment.Bytes())
+	tr := rv.transcript
+	absorbRangeStatement(tr, n, rv.VCommitment)
 
 	// Verify Schnorr PoK for VCommitment = v·G_v + r·G_r.
 	// Check: z_v·G_v + z_r·G_r == pokA + e·V
@@ -639,7 +635,8 @@ func (rv *rangeVerifier) Verify(proof *RangeProof) error {
 		Curve:          rv.Curve,
 	}
 
-	return cspV.WithHashSuite(rv.suite).WithTranscriptHeader(rv.TranscriptHeader).Verify(&proof.cspProof)
+	// The inner CSP continues this range proof's transcript.
+	return cspV.WithTranscript(tr).Verify(&proof.cspProof)
 }
 
 // toBits returns the n-bit little-endian representation of v as field elements,

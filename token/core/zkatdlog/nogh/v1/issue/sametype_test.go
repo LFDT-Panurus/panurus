@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -24,7 +25,7 @@ func TestSameTypeProof(t *testing.T) {
 	proof, err := prover.Prove()
 	require.NoError(t, err)
 	assert.NotNil(t, proof)
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(newTestTranscript(t, math.Curves[1])).Verify(proof)
 	require.NoError(t, err)
 }
 
@@ -64,7 +65,8 @@ func GetSameTypeProverAndVerifier(t *testing.T) (*issue.SameTypeProver, *issue.S
 
 	tokens := prepareTokens(t, pp)
 
-	return issue.NewSameTypeProver("ABC", blindingFactor, com, pp, math.Curves[1]), issue.NewSameTypeVerifier(tokens, pp, math.Curves[1])
+	return issue.NewSameTypeProver("ABC", blindingFactor, com, pp, math.Curves[1]).WithTranscript(newTestTranscript(t, curve)),
+		issue.NewSameTypeVerifier(tokens, pp, math.Curves[1])
 }
 
 func TestSameTypeDeserializeError(t *testing.T) {
@@ -75,7 +77,7 @@ func TestSameTypeDeserializeError(t *testing.T) {
 	// Partial data
 	curve := math.Curves[1]
 	rand, _ := curve.Rand()
-	raw, err := issue.NewSameTypeProver("ABC", curve.NewRandomZr(rand), curve.GenG1.Mul(curve.NewRandomZr(rand)), preparePedersenParameters(t), curve).Prove()
+	raw, err := issue.NewSameTypeProver("ABC", curve.NewRandomZr(rand), curve.GenG1.Mul(curve.NewRandomZr(rand)), preparePedersenParameters(t), curve).WithTranscript(newTestTranscript(t, curve)).Prove()
 	require.NoError(t, err)
 	serialized, err := raw.Serialize()
 	require.NoError(t, err)
@@ -98,14 +100,14 @@ func TestSameTypeVerifyError(t *testing.T) {
 
 	originalChallenge := proof.Challenge
 	proof.Challenge = curve.NewRandomZr(randReader)
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(newTestTranscript(t, curve)).Verify(proof)
 	require.ErrorIs(t, err, issue.ErrInvalidSameTypeProof)
 	proof.Challenge = originalChallenge
 
 	// Wrong commitment to type
 	originalCommitment := proof.CommitmentToType
 	proof.CommitmentToType = curve.GenG1.Mul(curve.NewRandomZr(randReader))
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(newTestTranscript(t, curve)).Verify(proof)
 	require.ErrorIs(t, err, issue.ErrInvalidSameTypeProof)
 	proof.CommitmentToType = originalCommitment
 }
@@ -156,13 +158,13 @@ func TestSameTypeVerify_ForgedCommitmentToType(t *testing.T) {
 	originalCommitment := proof.CommitmentToType
 	proof.CommitmentToType = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(newTestTranscript(t, curve)).Verify(proof)
 	require.Error(t, err, "T-GAP-C5: forged CommitmentToType must cause verification failure")
 	require.ErrorIs(t, err, issue.ErrInvalidSameTypeProof)
 
 	// Restore original and confirm the proof is still valid after restore.
 	proof.CommitmentToType = originalCommitment
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(newTestTranscript(t, curve)).Verify(proof)
 	require.NoError(t, err, "T-GAP-C5: restored proof must still pass verification")
 }
 
@@ -216,4 +218,78 @@ func TestBulletProofVerifierRejectsTruncatedSameTypeProof(t *testing.T) {
 	})
 	require.Error(t, verifyErr)
 	require.ErrorIs(t, verifyErr, issue.ErrInvalidIssueProof)
+}
+
+// testPPHash stands in for the public-parameters hash in the SameType tests.
+var testPPHash = []byte("sametype-test-pp")
+
+// newTestTranscript returns a fresh root transcript, as the issue prover or verifier would
+// create it. Prover and verifier each need their own, and so does every Verify call.
+func newTestTranscript(tb testing.TB, c *math.Curve) *fiatshamir.Transcript {
+	tb.Helper()
+	tr, err := fiatshamir.NewSystemTranscript(c, testPPHash, nil)
+	require.NoError(tb, err)
+
+	return tr
+}
+
+func TestSameTypeRequiresTranscript(t *testing.T) {
+	pp := preparePedersenParameters(t)
+	curve := math.Curves[1]
+	rand, err := curve.Rand()
+	require.NoError(t, err)
+	bf := curve.NewRandomZr(rand)
+	com := pp[0].Mul(curve.HashToZr([]byte("ABC")))
+	com.Add(pp[2].Mul(bf))
+
+	_, err = issue.NewSameTypeProver("ABC", bf, com, pp, curve).Prove()
+	require.ErrorIs(t, err, issue.ErrMissingTranscript)
+
+	prover, verifier := GetSameTypeProverAndVerifier(t)
+	proof, err := prover.Prove()
+	require.NoError(t, err)
+	require.ErrorIs(t, verifier.Verify(proof), issue.ErrMissingTranscript)
+}
+
+func TestSameTypeIsBoundToItsRoot(t *testing.T) {
+	curve := math.Curves[1]
+	prover, verifier := GetSameTypeProverAndVerifier(t)
+	proof, err := prover.Prove()
+	require.NoError(t, err)
+
+	otherPP, err := fiatshamir.NewSystemTranscript(curve, []byte("other pp"), nil)
+	require.NoError(t, err)
+	otherAction := newTestTranscript(t, curve)
+	otherAction.AbsorbLabeled("action", []byte("another statement"))
+
+	tests := []struct {
+		name string
+		tr   *fiatshamir.Transcript
+		ok   bool
+	}{
+		{"same root", newTestTranscript(t, curve), true},
+		{"other pp hash", otherPP, false},
+		{"other caller statement", otherAction, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := verifier.WithTranscript(tt.tr).Verify(proof)
+			if tt.ok {
+				require.NoError(t, err)
+
+				return
+			}
+			require.ErrorIs(t, err, issue.ErrInvalidSameTypeProof)
+		})
+	}
+}
+
+func TestSameTypeContinuesTheTranscript(t *testing.T) {
+	curve := math.Curves[1]
+	prover, _ := GetSameTypeProverAndVerifier(t)
+	before := prover.Transcript().State()
+	_, err := prover.Prove()
+	require.NoError(t, err)
+	assert.NotEqual(t, before, prover.Transcript().State(), "Prove must absorb into the transcript it was given")
+	assert.Equal(t, before, newTestTranscript(t, curve).State())
 }

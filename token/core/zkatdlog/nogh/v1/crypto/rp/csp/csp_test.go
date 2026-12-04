@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
+
 	math "github.com/IBM/mathlib"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/stretchr/testify/require"
@@ -49,8 +51,6 @@ func newCSPSetup(t *testing.T, curve *math.Curve, rounds uint64) *cspSetup {
 	// Value = ⟨linearForm, witness⟩  (scalar-field MSM)
 	value := math2.InnerProduct(linearForm, witness, curve)
 
-	transcriptHeader := []byte("transcriptHeader")
-
 	p := &prover{
 		Commitment:     com,
 		Generators:     generators,
@@ -60,7 +60,7 @@ func newCSPSetup(t *testing.T, curve *math.Curve, rounds uint64) *cspSetup {
 		Curve:          curve,
 		witness:        witness,
 	}
-	p.WithTranscriptHeader(transcriptHeader)
+	p.WithTranscript(testRoot(p.Curve))
 
 	v := &verifier{
 		Commitment:     com,
@@ -70,7 +70,7 @@ func newCSPSetup(t *testing.T, curve *math.Curve, rounds uint64) *cspSetup {
 		NumberOfRounds: rounds,
 		Curve:          curve,
 	}
-	v.WithTranscriptHeader(transcriptHeader)
+	v.WithTranscript(testRoot(v.Curve))
 
 	return &cspSetup{prover: p, verifier: v, curve: curve}
 }
@@ -89,7 +89,7 @@ func TestCSPProveVerify(t *testing.T) {
 				setup := newCSPSetup(t, math.Curves[curveID], r)
 
 				start := time.Now()
-				proof, err := setup.prover.Prove()
+				proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 				t.Logf("Time to prove nr %d = %d msec", r, time.Since(start).Milliseconds())
 				require.NoError(t, err)
 				require.NotNil(t, proof)
@@ -99,7 +99,7 @@ func TestCSPProveVerify(t *testing.T) {
 				require.Len(t, proof.VRight, int(r)) // #nosec G115
 
 				start = time.Now()
-				err = setup.verifier.Verify(proof)
+				err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 				t.Logf("Time to verify nr %d = %d msec", r, time.Since(start).Milliseconds())
 
 				require.NoError(t, err)
@@ -120,7 +120,7 @@ func TestCSPWrongCommitment(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Give verifier a random (wrong) commitment.
@@ -128,7 +128,7 @@ func TestCSPWrongCommitment(t *testing.T) {
 			require.NoError(t, err)
 			setup.verifier.Commitment = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "verification failed")
 		})
@@ -146,7 +146,7 @@ func TestCSPWrongValue(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Flip one bit in the value.
@@ -154,7 +154,7 @@ func TestCSPWrongValue(t *testing.T) {
 			require.NoError(t, err)
 			setup.verifier.Value = curve.NewRandomZr(rand)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "verification failed")
 		})
@@ -172,13 +172,13 @@ func TestCSPTamperedLeft(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Replace Left[0] with the generator (almost certainly wrong).
 			proof.Left[0] = curve.GenG1
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -195,14 +195,14 @@ func TestCSPTamperedVRight(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.VRight[0] = curve.NewRandomZr(rand)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -222,7 +222,7 @@ func TestCSPWrongVectorLength(t *testing.T) {
 			// Drop one generator to break the 2^rounds constraint.
 			setup.prover.Generators = setup.prover.Generators[:3]
 
-			_, err := setup.prover.Prove()
+			_, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "invalid length")
 		})
@@ -241,7 +241,7 @@ func TestCSPMalformedProof(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Drop one round from the proof.
@@ -250,7 +250,7 @@ func TestCSPMalformedProof(t *testing.T) {
 			proof.VLeft = proof.VLeft[:1]
 			proof.VRight = proof.VRight[:1]
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "invalid length")
 		})
@@ -304,39 +304,35 @@ func checkCSPSVector(t *testing.T, curveID math.CurveID) {
 	}
 }
 
-// TestCSP_TranscriptHeaderMismatch is T-GAP-C2: verifies that a CSP proof
-// generated with transcript header "A" is rejected when verified with
-// transcript header "B", and that no panic occurs.
+// TestCSP_TranscriptMismatch is T-GAP-C2: verifies that a CSP proof generated on one transcript
+// is rejected when verified on another, and that no panic occurs.
 //
-// The CSP Fiat-Shamir transform uses the transcript header as a domain
-// separator in the challenge computation. A single-byte difference produces
-// a completely different challenge sequence, causing the IPA verification
-// to fail. This test documents the availability-risk: if PP is stored and
-// reloaded with a different header encoding, all existing proofs become
-// unverifiable.
-func TestCSP_TranscriptHeaderMismatch(t *testing.T) {
+// The inner CSP continues the transcript of its caller, so its challenges depend on everything
+// absorbed before it (the pp hash, the caller's statement). A different starting state produces a
+// completely different challenge sequence, so verification fails.
+func TestCSP_TranscriptMismatch(t *testing.T) {
 	curves := []math.CurveID{math.BN254, math.BLS12_381_BBS_GURVY}
 	for _, curveID := range curves {
 		t.Run(fmt.Sprintf("curveID=%d", curveID), func(t *testing.T) {
 			curve := math.Curves[curveID]
-
-			// Build a setup using transcript header "headerA".
 			setup := newCSPSetup(t, curve, 2)
-			// The prover already has "transcriptHeader" set.
-			// Override to use a custom header for the prover only.
-			setup.prover.WithTranscriptHeader([]byte("headerA"))
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(curve)).Prove()
 			require.NoError(t, err)
 			require.NotNil(t, proof)
+			require.NoError(t, setup.verifier.WithTranscript(testRoot(curve)).Verify(proof))
 
-			// Verifier uses a different header — all challenges will differ.
-			setup.verifier.WithTranscriptHeader([]byte("headerB"))
-
+			// The verifier starts from another transcript: all challenges differ.
+			other := testRoot(curve)
+			other.AbsorbLabeled("caller", []byte("another statement"))
 			require.NotPanics(t, func() {
-				err = setup.verifier.Verify(proof)
-			}, "T-GAP-C2: transcript header mismatch must not panic")
-			require.Error(t, err, "T-GAP-C2: transcript header mismatch must cause verification failure")
+				err = setup.verifier.WithTranscript(other).Verify(proof)
+			}, "T-GAP-C2: transcript mismatch must not panic")
+			require.Error(t, err, "T-GAP-C2: transcript mismatch must cause verification failure")
+
+			// Without a transcript the verifier refuses to run.
+			setup.verifier.transcript = nil
+			require.ErrorIs(t, setup.verifier.Verify(proof), fiatshamir.ErrMissingTranscript)
 		})
 	}
 }

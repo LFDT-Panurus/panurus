@@ -23,7 +23,7 @@ func TestRangeVerifier_NilInputs(t *testing.T) {
 	proof, err := bulletproof.NewRangeProver(
 		setup.com, 115, []*math.G1{setup.G, setup.H}, setup.bf, setup.leftGens, setup.rightGens,
 		setup.P, setup.Q, setup.nr, setup.l, setup.curve, nil,
-	).Prove()
+	).WithTranscript(newTestRoot(setup.curve)).Prove()
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -41,7 +41,7 @@ func TestRangeVerifier_NilInputs(t *testing.T) {
 			v := bulletproof.NewRangeVerifier(
 				tc.com, tc.comGens, setup.leftGens, setup.rightGens,
 				tc.P, setup.Q, setup.nr, setup.l, setup.curve, nil,
-			)
+			).WithTranscript(newTestRoot(setup.curve))
 			require.NotPanics(t, func() { err = v.Verify(proof) })
 			require.Error(t, err)
 		})
@@ -87,7 +87,7 @@ func TestRangeCorrectnessVerifier_NilProof(t *testing.T) {
 	v := bulletproof.NewRangeCorrectnessVerifier(
 		[]*math.G1{setup.G, setup.H}, setup.leftGens, setup.rightGens, setup.P, setup.Q,
 		setup.l, setup.nr, setup.curve, nil,
-	)
+	).WithTranscript(newTestRoot(setup.curve))
 	require.NotPanics(t, func() { err = v.Verify(nil) })
 	require.Error(t, err)
 }

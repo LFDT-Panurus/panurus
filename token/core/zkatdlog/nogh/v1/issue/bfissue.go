@@ -52,6 +52,10 @@ func (p *BulletProof) Deserialize(bytes []byte, curve math.CurveID) error {
 type BulletProofProver struct {
 	// SameType is the prover for the same-type property.
 	SameType *SameTypeProver
+	// PP are the public parameters; their hash seeds the root transcripts.
+	PP *v1.PublicParams
+	// Tokens are the commitments to the issued tokens, part of the issue statement.
+	Tokens []*math.G1
 	// RangeCorrectness is the prover for the range correctness property.
 	RangeCorrectness *bulletproof.RangeCorrectnessProver
 }
@@ -72,8 +76,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		}
 	}
 	c := math.Curves[pp.Curve]
-	suite := pp.HashSuite()
-	p := &BulletProofProver{}
+	p := &BulletProofProver{PP: pp, Tokens: tokens}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)
 
@@ -83,7 +86,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
-	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c).WithHashSuite(suite)
+	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
 
 	values := make([]uint64, len(tw))
 	blindingFactors := make([]*math.Zr, len(tw))
@@ -114,21 +117,29 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		pp.RangeProofParams.NumberOfRounds,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithHashSuite(suite)
+	)
 
 	return p, nil
 }
 
 // Prove generates the zero-knowledge proof of validity.
 func (p *BulletProofProver) Prove() ([]byte, error) {
-	// Generate same-type proof.
-	st, err := p.SameType.Prove()
+	// Generate same-type proof, on its own fresh root of the issue proof.
+	root, err := newIssueTranscript(p.PP, rp.RangeProofType, p.Tokens)
+	if err != nil {
+		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
+	}
+	st, err := p.SameType.WithTranscript(root).Prove()
 	if err != nil {
 		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
 	}
 
-	// Generate range correctness proof.
-	rc, err := p.RangeCorrectness.Prove()
+	// Generate range correctness proof; the range proofs get their own fresh root.
+	rcRoot, err := newIssueTranscript(p.PP, rp.RangeProofType, p.Tokens)
+	if err != nil {
+		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
+	}
+	rc, err := p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 	if err != nil {
 		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
 	}

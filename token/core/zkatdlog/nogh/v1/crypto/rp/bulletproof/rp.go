@@ -7,12 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 package bulletproof
 
 import (
-	"math/big"
-
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
 	bls12381fr "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
@@ -20,32 +18,19 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// TranscriptDomain is the Fiat-Shamir domain separator for the Bulletproof
-// range proof transcript.
+// TranscriptDomain is the Fiat-Shamir domain label of the Bulletproof range proof,
+// absorbed together with its statement into the transcript given by the caller.
 const TranscriptDomain = "Bulletproof-RangeProof-v1"
 
-// absorbPublicStatement absorbs the public parameters of a Bulletproof range proof —
-// everything that is fixed before any proof-specific commitment exists — into tr,
-// immediately after it is seeded with InitHasherWithDomain(TranscriptDomain) and before the
-// value commitment. Binding these into the transcript means a proof produced under one set
-// of generators/bit-length cannot be replayed as if produced under another, even though the
-// verifier's own arithmetic already uses its own generators (so this is defense-in-depth,
-// not a demonstrated attack — see the CSP range proof's analogous
-// VGenerators||AGenerators||BGenerators||NumberOfBits absorption in csp/rp.go).
-// Prover and verifier must call this with the same arguments in the same order; it is a
-// plain function (not cached on PublicParams) deliberately: see the discussion on why a
-// stored/serialized transcript header is the wrong tradeoff here.
-func absorbPublicStatement(tr *common.Transcript, commitmentGenerators, leftGenerators, rightGenerators []*math.G1, bitLength uint64) {
-	for _, g := range commitmentGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	for _, g := range leftGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	for _, g := range rightGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	tr.Absorb(new(big.Int).SetUint64(bitLength).Bytes())
+// absorbRangeStatement absorbs the range proof's label and statement into tr, the transcript
+// given by the caller, before any prover message. Prover and verifier both call it, with the
+// same arguments, so their transcripts cannot diverge.
+//
+// The statement is the bit length, the auxiliary generators P and Q, and the value commitment.
+// The commitment generators (G, H) and the left/right generator vectors are not absorbed: they
+// come from the public parameters and are bound by the pp hash in the root transcript.
+func absorbRangeStatement(tr *fiatshamir.Transcript, bitLength uint64, P, Q, commitment *math.G1) {
+	tr.AbsorbLabeled(TranscriptDomain, fiatshamir.Uint64(bitLength), P.Bytes(), Q.Bytes(), commitment.Bytes())
 }
 
 // RangeProofData contains the elements of a Bulletproof-style range proof.
@@ -211,8 +196,6 @@ func (p *RangeProof) Validate(curve math.CurveID) error {
 
 // rangeProver is an internal struct that manages the creation of a range proof.
 type rangeProver struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// value is the committed value to be proven within range.
 	value uint64
 	// blindingFactor is the randomness used for the value commitment.
@@ -238,13 +221,8 @@ type rangeProver struct {
 	// Provider creates a fresh Executor for each Prove call.
 	// If nil, DefaultProvider (SerialProvider) is used.
 	Provider executor.ExecutorProvider
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (p *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
-	p.suite = s
-
-	return p
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
 // NewRangeProver returns a rangeProver based on  the passed arguments
@@ -276,9 +254,22 @@ func NewRangeProver(
 	}
 }
 
+// WithTranscript sets the Fiat-Shamir transcript that Prove draws its challenges from and
+// passes on to the inner-product argument: a root given by the caller (inside RangeCorrectness,
+// a clone of its root that already absorbed the output index). It returns the receiver.
+func (p *rangeProver) WithTranscript(tr *fiatshamir.Transcript) *rangeProver {
+	p.transcript = tr
+
+	return p
+}
+
 // Prove produces a RangeProof that shows that a committed value
 // v = \sum_{i=0}^{BitLength} b_i 2^i; b_i in {0, 1}
+// It fails with fiatshamir.ErrMissingTranscript if WithTranscript was not called.
 func (p *rangeProver) Prove() (*RangeProof, error) {
+	if p.transcript == nil {
+		return nil, fiatshamir.ErrMissingTranscript
+	}
 	// left = (b_i-z) + xU_i
 	// right = y^i((b_i-1+z)+xV_i)+2^iz^2
 
@@ -365,14 +356,10 @@ func (p *rangeProver) preprocess() ([]*math.Zr, []*math.Zr, *math.Zr, *RangeProo
 	// D is a hiding commitment thanks to eta
 	// D.Add(p.P.Mul(eta))
 
-	// Bind y, z, and (later) x to a single running transcript that absorbs
-	// the public statement, the commitment, C, D and then T1, T2, so x cannot be chosen
-	// before C and D are fixed (see common.Transcript for the Absorb/Squeeze pattern
-	// already used by the CSP range proof).
-	tr := common.NewTranscript(p.Curve, p.suite)
-	tr.InitHasherWithDomain(TranscriptDomain)
-	absorbPublicStatement(tr, p.CommitmentGenerators, p.LeftGenerators, p.RightGenerators, p.BitLength)
-	tr.Absorb(p.Commitment.Bytes())
+	// Bind y, z, and (later) x to the transcript given by the caller, which absorbs the
+	// statement, C, D and then T1, T2, so x cannot be chosen before C and D are fixed.
+	tr := p.transcript
+	absorbRangeStatement(tr, p.BitLength, p.P, p.Q, p.Commitment)
 	tr.Absorb(C.Bytes())
 	tr.Absorb(D.Bytes())
 	y, err := tr.Squeeze()
@@ -505,8 +492,6 @@ func (p *rangeProver) preprocess() ([]*math.Zr, []*math.Zr, *math.Zr, *RangeProo
 
 // rangeVerifier is an internal struct that manages the verification of a range proof.
 type rangeVerifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite hashsuite.Suite
 	// Commitment is the Pedersen commitment to be verified.
 	Commitment *math.G1
 	// CommitmentGenerators are the (G, H) generators.
@@ -528,13 +513,8 @@ type rangeVerifier struct {
 	// Provider creates a fresh Executor for each Prove call.
 	// If nil, DefaultProvider (SerialProvider) is used.
 	Provider executor.ExecutorProvider
-}
-
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (v *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
-	v.suite = s
-
-	return v
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
 // NewRangeVerifier returns a rangeVerifier based on the passed arguments
@@ -562,9 +542,21 @@ func NewRangeVerifier(
 	}
 }
 
+// WithTranscript sets the Fiat-Shamir transcript that Verify replays the challenges from: a
+// root given by the caller, built exactly as the prover's was. It returns the receiver.
+func (v *rangeVerifier) WithTranscript(tr *fiatshamir.Transcript) *rangeVerifier {
+	v.transcript = tr
+
+	return v
+}
+
 // Verify enables a rangeVerifier to check the validity of a RangeProof.
-// It returns nil if the proof is valid, or an error otherwise.
+// It returns nil if the proof is valid, or an error otherwise. It fails with
+// fiatshamir.ErrMissingTranscript if WithTranscript was not called.
 func (v *rangeVerifier) Verify(rp *RangeProof) error {
+	if v.transcript == nil {
+		return fiatshamir.ErrMissingTranscript
+	}
 	// check that the proof is well-formed
 	if rp == nil || rp.Data == nil {
 		return errors.New("invalid range proof: nil elements")
@@ -603,10 +595,8 @@ func (v *rangeVerifier) Verify(rp *RangeProof) error {
 	// commitment, C, D to derive y and z, then absorb T1, T2 to derive x. This binds x to
 	// the earlier commitments so it cannot be chosen independently of them (see preprocess
 	// in rp.go).
-	tr := common.NewTranscript(v.Curve, v.suite)
-	tr.InitHasherWithDomain(TranscriptDomain)
-	absorbPublicStatement(tr, v.CommitmentGenerators, v.LeftGenerators, v.RightGenerators, v.BitLength)
-	tr.Absorb(v.Commitment.Bytes())
+	tr := v.transcript
+	absorbRangeStatement(tr, v.BitLength, v.P, v.Q, v.Commitment)
 	tr.Absorb(rp.Data.C.Bytes())
 	tr.Absorb(rp.Data.D.Bytes())
 	y, err := tr.Squeeze()

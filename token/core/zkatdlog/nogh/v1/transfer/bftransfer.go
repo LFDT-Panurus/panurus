@@ -75,7 +75,6 @@ type BulletProofVerifier struct {
 
 // NewBulletProofVerifier returns a new BulletProofVerifier instance.
 func NewBulletProofVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
-	suite := pp.HashSuite()
 	// check if this is an ownership transfer (1 input, 1 output)
 	// if so, skip range proof as well-formedness proof is sufficient.
 	var rangeCorrectness *bulletproof.RangeCorrectnessVerifier
@@ -90,12 +89,12 @@ func NewBulletProofVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *Bu
 			pp.RangeProofParams.NumberOfRounds,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithHashSuite(suite)
+		)
 	}
 
 	return &BulletProofVerifier{
 		PP:               pp,
-		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]).WithHashSuite(suite),
+		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]),
 		RangeCorrectness: rangeCorrectness,
 	}
 }
@@ -108,8 +107,13 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 		return errors.Wrap(err, "invalid transfer proof")
 	}
 
-	// verify well-formedness of inputs and outputs (type and sum)
-	tspErr := v.TypeAndSum.Verify(proof.TypeAndSum)
+	// verify well-formedness of inputs and outputs (type and sum); TypeAndSum is a NIZK of the
+	// transfer proof and gets its own fresh root
+	root, err := newTransferTranscript(v.PP, rp.RangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
+	if err != nil {
+		return errors.Wrap(err, "invalid transfer proof")
+	}
+	tspErr := v.TypeAndSum.WithTranscript(root).Verify(proof.TypeAndSum)
 	if tspErr != nil {
 		return errors.Wrap(tspErr, "invalid transfer proof")
 	}
@@ -126,8 +130,13 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 				coms[i].Sub(commitmentToType)
 			}
 			v.RangeCorrectness.Commitments = coms
+			// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
+			rcRoot, err := newTransferTranscript(v.PP, rp.RangeProofType, v.TypeAndSum.Inputs, v.TypeAndSum.Outputs)
+			if err != nil {
+				return errors.Wrap(err, "invalid transfer proof")
+			}
 
-			return v.RangeCorrectness.Verify(proof.RangeCorrectness)
+			return v.RangeCorrectness.WithTranscript(rcRoot).Verify(proof.RangeCorrectness)
 		}
 	}
 
@@ -136,6 +145,7 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 
 // BulletProofProver produces a zero-knowledge proof that a Transfer Action is valid.
 type BulletProofProver struct {
+	PP               *v1.PublicParams
 	TypeAndSum       *TypeAndSumProver
 	RangeCorrectness *bulletproof.RangeCorrectnessProver
 }
@@ -146,8 +156,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 		return nil, errors.Wrap(ErrInvalidInputs, "cannot create bulletproof prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
-	suite := pp.HashSuite()
-	p := &BulletProofProver{}
+	p := &BulletProofProver{PP: pp}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
 	for i := range inputWitness {
@@ -183,7 +192,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 	if err != nil {
 		return nil, err
 	}
-	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c).WithHashSuite(suite)
+	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c)
 
 	// check if this is an ownership transfer
 	// if so, skip range proof, well-formedness proof is enough
@@ -210,7 +219,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 			pp.RangeProofParams.NumberOfRounds,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithHashSuite(suite)
+		)
 	}
 
 	return p, nil
@@ -224,14 +233,23 @@ func (p *BulletProofProver) Prove() ([]byte, error) {
 	var tsProof *TypeAndSumProof
 	var rangeProof *bulletproof.RangeCorrectness
 	if p.RangeCorrectness != nil {
-		var err error
-		rangeProof, err = p.RangeCorrectness.Prove()
+		// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
+		rcRoot, err := newTransferTranscript(p.PP, rp.RangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to generate range proof for transfer")
+		}
+		rangeProof, err = p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to generate range proof for transfer")
 		}
 	}
 
-	tsProof, err := p.TypeAndSum.Prove()
+	// TypeAndSum is a NIZK of the transfer proof: it gets its own fresh root.
+	root, err := newTransferTranscript(p.PP, rp.RangeProofType, p.TypeAndSum.Inputs, p.TypeAndSum.Outputs)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to generate transfer proof")
+	}
+	tsProof, err = p.TypeAndSum.WithTranscript(root).Prove()
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to generate transfer proof")
 	}

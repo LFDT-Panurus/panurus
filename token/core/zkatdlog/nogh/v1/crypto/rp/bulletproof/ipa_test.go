@@ -23,16 +23,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newStandaloneIPATranscript returns a freshly seeded transcript for a standalone IPA
-// proof/verification run (i.e. one not nested inside an enclosing range proof, which would
-// instead continue its own transcript into the IPA). Prover and verifier each call this to
-// get their own transcript instance; both are seeded identically, so they replay the same
-// challenge sequence as long as the absorbed statement matches.
+// newStandaloneIPATranscript returns a fresh root for a standalone IPA proof/verification run
+// (i.e. one not nested inside an enclosing range proof, which would instead continue its own
+// transcript into the IPA). Prover and verifier each call this to get their own instance; both
+// are seeded identically, so they replay the same challenge sequence as long as the absorbed
+// statement matches.
 func newStandaloneIPATranscript(curve *math.Curve) *common.Transcript {
-	tr := &common.Transcript{Curve: curve}
-	tr.InitHasherWithDomain(bulletproof.StandaloneIPATranscriptDomain)
-
-	return tr
+	return newTestRoot(curve)
 }
 
 type ipaSetup struct {

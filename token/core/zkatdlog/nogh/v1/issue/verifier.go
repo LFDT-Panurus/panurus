@@ -8,6 +8,7 @@ package issue
 
 import (
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/bulletproof"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -21,13 +22,14 @@ type BulletProofVerifier struct {
 	RangeCorrectness *bulletproof.RangeCorrectnessVerifier
 	// curveID is the curve the proof elements are expected to belong to.
 	curveID math.CurveID
+	// pp are the public parameters; their hash seeds the root transcripts.
+	pp *v1.PublicParams
 }
 
 // NewBulletProofVerifier instantiates a BulletProofVerifier for the given token commitments and public parameters.
 func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
-	v := &BulletProofVerifier{curveID: pp.Curve}
-	suite := pp.HashSuite()
-	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve]).WithHashSuite(suite)
+	v := &BulletProofVerifier{curveID: pp.Curve, pp: pp}
+	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
 	v.RangeCorrectness = bulletproof.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
 		pp.RangeProofParams.LeftGenerators,
@@ -38,7 +40,7 @@ func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProof
 		pp.RangeProofParams.NumberOfRounds,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithHashSuite(suite)
+	)
 
 	return v
 }
@@ -52,8 +54,12 @@ func (v *BulletProofVerifier) Verify(proof []byte) error {
 	if err != nil {
 		return errors.Join(ErrDeserializeProofFailed, err)
 	}
-	// Verify the same-type proof.
-	err = v.SameType.Verify(tp.SameType)
+	// Verify the same-type proof, on its own fresh root of the issue proof.
+	root, err := newIssueTranscript(v.pp, rp.RangeProofType, v.SameType.Tokens)
+	if err != nil {
+		return errors.Join(ErrInvalidIssueProof, err)
+	}
+	err = v.SameType.WithTranscript(root).Verify(tp.SameType)
 	if err != nil {
 		return errors.Join(ErrInvalidIssueProof, err)
 	}
@@ -69,7 +75,12 @@ func (v *BulletProofVerifier) Verify(proof []byte) error {
 		coms[i].Sub(commitmentToType)
 	}
 	v.RangeCorrectness.Commitments = coms
-	err = v.RangeCorrectness.Verify(tp.RangeCorrectness)
+	// The range proofs get their own fresh root of the issue proof.
+	rcRoot, err := newIssueTranscript(v.pp, rp.RangeProofType, v.SameType.Tokens)
+	if err != nil {
+		return errors.Join(ErrInvalidIssueProof, err)
+	}
+	err = v.RangeCorrectness.WithTranscript(rcRoot).Verify(tp.RangeCorrectness)
 	if err != nil {
 		return errors.Join(ErrInvalidIssueProof, err)
 	}

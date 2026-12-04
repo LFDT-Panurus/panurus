@@ -27,7 +27,7 @@ func FuzzCSPRangeProofDeserializeNoPanic(f *testing.F) {
 	setup, err := newRPSetup(math.Curves[math.BN254], 8, 42)
 	require.NoError(f, err)
 
-	proof, err := setup.prover.Prove()
+	proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 	require.NoError(f, err)
 	validBytes, err := proof.Serialize()
 	require.NoError(f, err)
@@ -49,7 +49,7 @@ func FuzzCSPRangeProofDeserializeNoPanic(f *testing.F) {
 			if err := p.Validate(math.BN254); err != nil {
 				return
 			}
-			_ = setup.verifier.Verify(p)
+			_ = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(p)
 		})
 	})
 }

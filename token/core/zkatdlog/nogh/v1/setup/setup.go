@@ -7,19 +7,19 @@ SPDX-License-Identifier: Apache-2.0
 package setup
 
 import (
+	"encoding/binary"
 	math3 "math"
-	"math/big"
 	"math/bits"
 	"strconv"
 
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core"
+	commonhashsuite "github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
 	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -66,10 +66,9 @@ type SetupParams struct {
 }
 
 type CSPRangeProofParams struct {
-	LeftGenerators     []*mathlib.G1
-	RightGenerators    []*mathlib.G1
-	BitLength          uint64
-	RPTranscriptHeader []byte
+	LeftGenerators  []*mathlib.G1
+	RightGenerators []*mathlib.G1
+	BitLength       uint64
 }
 
 func (rpp *CSPRangeProofParams) Validate(curveID mathlib.CurveID) error {
@@ -391,9 +390,6 @@ func NewWith(params SetupParams) (*PublicParams, error) {
 		return nil, errors.Errorf("unrecognized range proof type: %d", params.ProofType)
 	}
 
-	if err := pp.initCSPTranscriptHeader(); err != nil {
-		return nil, err
-	}
 	pp.MaxToken = pp.ComputeMaxTokenValue()
 
 	return pp, nil
@@ -721,10 +717,7 @@ func (p *PublicParams) GenerateRangeProofParameters(bitLength uint64) error {
 func (p *PublicParams) GenerateCSPRangeProofParameters(bitLength uint64) error {
 	p.CSPRangeProofParams = p.deriveCSPRangeProofParams(p.generatorLabel(), bitLength)
 
-	// Populate RPTranscriptHeader immediately rather than leaving it for the next
-	// Validate() call: a caller that generates CSP params and then proves/verifies
-	// without an intervening Validate() would otherwise see a nil header.
-	return p.initCSPTranscriptHeader()
+	return nil
 }
 
 func (p *PublicParams) AddAuditor(auditor driver.Identity) {
@@ -752,13 +745,85 @@ func (p *PublicParams) SetAuditors(ids []driver.Identity) error {
 // HashSuite returns the hash suite selected by the public parameters.
 // Deserialize and Validate reject unknown hash IDs, so parameters obtained from either never carry one.
 // HashSuite panics only on parameters whose HashID was set to an unknown value in code and never validated.
-func (p *PublicParams) HashSuite() hashsuite.Suite { //nolint:ireturn // factory for the hash suite abstraction
+func (p *PublicParams) HashSuite() commonhashsuite.Suite { //nolint:ireturn // factory for the hash suite abstraction
 	s, err := hashsuite.FromID(p.HashID)
 	if err != nil {
 		panic(errors.Wrapf(err, "public parameters not validated, hash id [%d]", p.HashID))
 	}
 
 	return s
+}
+
+// zkHashDomain is the domain separator of the hash returned by ZKHash.
+const zkHashDomain = "zkatdlog/nogh/v1/pp-zk-v1"
+
+// ZKHash returns the hash that binds zkatdlog proofs to these public parameters. It
+// seeds every Fiat–Shamir root transcript (fiatshamir.NewSystemTranscript).
+//
+// It covers only the components the zero-knowledge proofs use: the curve, the
+// Pedersen generators and the range-proof parameters. It is digested with the hash
+// selected by HashID, so an unset HashID and HASH_ID_SHA2_256 give the same value. Issuers, auditors, the
+// idemix keys, the quantity precision and ExtraData are not covered, so changing
+// them does not invalidate proofs. It is therefore not the hash of the serialized
+// parameters (see ComputeHash).
+//
+// It is computed from the fields on every call and does not validate them, except
+// that it rejects an unknown HashID.
+func (p *PublicParams) ZKHash() ([]byte, error) {
+	suite, err := hashsuite.FromID(p.HashID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
+	}
+	buf := appendField(nil, []byte(zkHashDomain))
+	buf = appendField(buf, binary.BigEndian.AppendUint64(nil, uint64(p.Curve))) // #nosec G115 -- a curve ID
+	buf, err = appendPoints(buf, p.PedersenGenerators)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "invalid pedersen generators")
+	}
+	if rpp := p.RangeProofParams; rpp != nil {
+		buf = appendField(buf, []byte("bulletproof"))
+		for _, gens := range [][]*mathlib.G1{rpp.LeftGenerators, rpp.RightGenerators, {rpp.P, rpp.Q}} {
+			if buf, err = appendPoints(buf, gens); err != nil {
+				return nil, errors.WithMessagef(err, "invalid range proof parameters")
+			}
+		}
+		buf = appendField(buf, binary.BigEndian.AppendUint64(nil, rpp.BitLength))
+		buf = appendField(buf, binary.BigEndian.AppendUint64(nil, rpp.NumberOfRounds))
+	}
+	if cpp := p.CSPRangeProofParams; cpp != nil {
+		buf = appendField(buf, []byte("csp"))
+		for _, gens := range [][]*mathlib.G1{cpp.LeftGenerators, cpp.RightGenerators} {
+			if buf, err = appendPoints(buf, gens); err != nil {
+				return nil, errors.WithMessagef(err, "invalid csp range proof parameters")
+			}
+		}
+		buf = appendField(buf, binary.BigEndian.AppendUint64(nil, cpp.BitLength))
+	}
+	h := suite.New()
+	_, _ = h.Write(buf) // hash.Hash.Write never returns an error
+
+	return h.Sum(nil), nil
+}
+
+// appendField appends the 8-byte big-endian length of b, then b, so consecutive
+// fields never encode ambiguously.
+func appendField(dst, b []byte) []byte {
+	dst = binary.BigEndian.AppendUint64(dst, uint64(len(b))) // #nosec G115 -- a slice length
+
+	return append(dst, b...)
+}
+
+// appendPoints appends the number of points, then each point as a field. It fails on a nil point.
+func appendPoints(dst []byte, points []*mathlib.G1) ([]byte, error) {
+	dst = appendField(dst, binary.BigEndian.AppendUint64(nil, uint64(len(points)))) // #nosec G115 -- a slice length
+	for i, g := range points {
+		if g == nil {
+			return nil, errors.Errorf("nil generator at index %d", i)
+		}
+		dst = appendField(dst, g.Bytes())
+	}
+
+	return dst, nil
 }
 
 // ComputeHash returns the digest of the serialized public parameters, under the hash selected by HashID.
@@ -786,8 +851,6 @@ func (p *PublicParams) ComputeHash() ([]byte, error) {
 
 // ComputeMaxTokenValue returns the largest value that can be committed to under the
 // configured range-proof parameters. It is a pure computation: it does not mutate p.
-// The CSP transcript header is computed by initCSPTranscriptHeader instead, which callers
-// are responsible for invoking before relying on p.CSPRangeProofParams.RPTranscriptHeader.
 func (p *PublicParams) ComputeMaxTokenValue() uint64 {
 	if p.RangeProofParams != nil {
 		return 1<<p.RangeProofParams.BitLength - 1
@@ -797,38 +860,6 @@ func (p *PublicParams) ComputeMaxTokenValue() uint64 {
 	}
 
 	return 0
-}
-
-// initCSPTranscriptHeader (re)computes p.CSPRangeProofParams.RPTranscriptHeader from the
-// public statement: PedersenGenerators || LeftGenerators || RightGenerators || NumberOfBits.
-// RPTranscriptHeader is never part of the wire encoding (CSPRangeProofParams.ToProtos omits
-// it), so every loader of a *PublicParams must call this explicitly before any CSP range
-// proof is produced or verified; NewWith and Validate below are the only two paths that do so.
-// It is idempotent and a no-op when p.CSPRangeProofParams is nil.
-func (p *PublicParams) initCSPTranscriptHeader() error {
-	if p.CSPRangeProofParams == nil {
-		return nil
-	}
-	suite, err := hashsuite.FromID(p.HashID)
-	if err != nil {
-		return errors.Wrapf(err, "invalid public parameters, hash id [%d]", p.HashID)
-	}
-	tr := common.NewTranscript(mathlib.Curves[p.Curve], suite)
-	tr.InitHasher()
-	for _, g := range p.PedersenGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	for _, g := range p.CSPRangeProofParams.LeftGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	for _, g := range p.CSPRangeProofParams.RightGenerators {
-		tr.Absorb(g.Bytes())
-	}
-	n := p.CSPRangeProofParams.BitLength
-	tr.Absorb(new(big.Int).SetUint64(n).Bytes())
-	p.CSPRangeProofParams.RPTranscriptHeader = tr.State()
-
-	return nil
 }
 
 func (p *PublicParams) String() string {
@@ -937,9 +968,6 @@ func (p *PublicParams) Validate() error {
 		return err
 	}
 
-	if err := p.initCSPTranscriptHeader(); err != nil {
-		return err
-	}
 	maxToken := p.ComputeMaxTokenValue()
 	if maxToken != p.MaxToken {
 		return errors.Errorf("invalid max token, [%d]!=[%d]", maxToken, p.MaxToken)

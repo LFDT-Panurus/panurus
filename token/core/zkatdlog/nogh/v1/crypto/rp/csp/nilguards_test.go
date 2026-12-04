@@ -23,7 +23,7 @@ func TestRangeCorrectnessVerifier_NilProof(t *testing.T) {
 		1,
 		curve,
 		nil,
-	).WithTranscriptHeader([]byte("a_transcript_header"))
+	).WithTranscript(testRoot(curve))
 
 	var err error
 	require.NotPanics(t, func() { err = v.Verify(nil) })

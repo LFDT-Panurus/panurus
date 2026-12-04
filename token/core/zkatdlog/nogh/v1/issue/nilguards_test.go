@@ -26,7 +26,7 @@ func TestSameTypeVerify_NilComponents(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var err error
-			require.NotPanics(t, func() { err = verifier.Verify(proof) })
+			require.NotPanics(t, func() { err = verifier.WithTranscript(newTestTranscript(t, math.Curves[1])).Verify(proof) })
 			require.ErrorIs(t, err, issue.ErrInvalidSameTypeProof)
 		})
 	}

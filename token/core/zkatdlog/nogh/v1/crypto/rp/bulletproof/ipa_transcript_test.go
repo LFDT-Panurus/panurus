@@ -80,8 +80,7 @@ func TestIPARoundChallengeIsNowChainedThroughTheTranscript(t *testing.T) {
 	L, R := randG1(), randG1()
 
 	squeezeAfter := func(priorAbsorb []byte) *math.Zr {
-		tr := &common.Transcript{Curve: curve}
-		tr.InitHasherWithDomain(StandaloneIPATranscriptDomain)
+		tr := testRoot(curve)
 		if priorAbsorb != nil {
 			tr.Absorb(priorAbsorb)
 		}

@@ -11,7 +11,7 @@ import (
 	"hash"
 
 	math "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	mathlib "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 )
 
 // TestAllCurvesSupported verifies that all critical tests run successfully
@@ -51,8 +50,7 @@ func TestAllCurvesSupported(t *testing.T) {
 
 func testTranscriptBasicOperations(t *testing.T, curve *mathlib.Curve) {
 	t.Helper()
-	tr := common.Transcript{Curve: curve}
-	tr.InitHasher()
+	tr := testRoot(curve)
 
 	// Test absorb and squeeze
 	tr.Absorb([]byte("test data"))
@@ -96,7 +94,6 @@ func testCSPProveVerify(t *testing.T, curve *mathlib.Curve) {
 		val = curve.ModAdd(val, curve.ModMul(lf[i], wit[i], curve.GroupOrder), curve.GroupOrder)
 	}
 
-	transcriptHeader := []byte("transcriptHeader")
 	// Create prover and generate proof
 	prover := &prover{
 		Commitment:     comm,
@@ -107,9 +104,9 @@ func testCSPProveVerify(t *testing.T, curve *mathlib.Curve) {
 		Curve:          curve,
 		witness:        wit,
 	}
-	prover.WithTranscriptHeader(transcriptHeader)
+	prover.WithTranscript(testRoot(prover.Curve))
 
-	proof, err := prover.Prove()
+	proof, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 	if err != nil {
 		t.Fatalf("Failed to generate proof: %v", err)
 	}
@@ -123,9 +120,9 @@ func testCSPProveVerify(t *testing.T, curve *mathlib.Curve) {
 		NumberOfRounds: rounds,
 		Curve:          curve,
 	}
-	verifier.WithTranscriptHeader(transcriptHeader)
+	verifier.WithTranscript(testRoot(verifier.Curve))
 
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(proof)
 	if err != nil {
 		t.Fatalf("Failed to verify proof: %v", err)
 	}
@@ -155,18 +152,17 @@ func testRangeProofBasic(t *testing.T, curve *mathlib.Curve) {
 	vComm := curve.MultiScalarMul(vGens, []*mathlib.Zr{v, r})
 
 	// Create prover and generate proof
-	transcriptHeader := []byte("transcriptHeader")
 	prover := NewRangeProver(vComm, v, r, vGens, aGens, bGens, n, curve)
-	prover.WithTranscriptHeader(transcriptHeader)
-	proof, err := prover.Prove()
+	prover.WithTranscript(testRoot(prover.Curve))
+	proof, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 	if err != nil {
 		t.Fatalf("Failed to generate range proof: %v", err)
 	}
 
 	// Verify proof
 	verifier := NewRangeVerifier(vGens, aGens, bGens, vComm, n, curve)
-	verifier.WithTranscriptHeader(transcriptHeader)
-	err = verifier.Verify(proof)
+	verifier.WithTranscript(testRoot(verifier.Curve))
+	err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(proof)
 	if err != nil {
 		t.Fatalf("Failed to verify range proof: %v", err)
 	}

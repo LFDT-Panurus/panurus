@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 	"github.com/stretchr/testify/require"
 )
 
@@ -204,20 +203,20 @@ func TestRangeVerifier_VerifyError(t *testing.T) {
 	}
 
 	// Many fields are nil in proof.Data
-	err := verifier.Verify(proof)
+	err := verifier.WithTranscript(testRoot(curve)).Verify(proof)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid range proof: nil elements")
 
 	proof.Data.InnerProduct = curve.NewZrFromUint64(1)
 	proof.Data.C = curve.GenG1
 	proof.Data.D = curve.GenG1
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(testRoot(curve)).Verify(proof)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid range proof: nil elements")
 
 	proof.Data.T1 = curve.GenG1
 	proof.Data.T2 = curve.GenG1
-	err = verifier.Verify(proof)
+	err = verifier.WithTranscript(testRoot(curve)).Verify(proof)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid range proof: nil elements")
 }
@@ -237,9 +236,9 @@ func TestChallengeXBoundToFullTranscript(t *testing.T) {
 	T2 := curve.GenG1.Mul(curve.NewRandomZr(rand))
 
 	deriveX := func(commitment, c, d *math.G1) *math.Zr {
-		tr := &common.Transcript{Curve: curve}
-		tr.InitHasherWithDomain(TranscriptDomain)
-		tr.Absorb(commitment.Bytes())
+		// The same sequence as preprocess / Verify: root, statement, C, D.
+		tr := testRoot(curve)
+		absorbRangeStatement(tr, 32, curve.GenG1, curve.GenG1.Mul(curve.NewZrFromInt(2)), commitment)
 		tr.Absorb(c.Bytes())
 		tr.Absorb(d.Bytes())
 		_, err := tr.Squeeze() // y

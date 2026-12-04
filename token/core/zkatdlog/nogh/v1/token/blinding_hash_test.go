@@ -11,10 +11,11 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	actions2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
 	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
+	zkhashsuite "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens/core/comm"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
@@ -61,13 +62,13 @@ func TestMetadataRecordsHash(t *testing.T) {
 		coms, metas, err := GetTokensWithWitness([]uint64{10}, "COIN", pp.PedersenGenerators, c, id)
 		require.NoError(t, err)
 		m := metas[0]
-		assert.Equal(t, int32(hashsuite.Canonical(id)), m.HashID)
+		assert.Equal(t, int32(zkhashsuite.Canonical(id)), m.HashID)
 
 		raw, err := m.Serialize()
 		require.NoError(t, err)
 		got := &Metadata{}
 		require.NoError(t, got.Deserialize(raw, math.BN254))
-		assert.Equal(t, int32(hashsuite.Canonical(id)), got.HashID)
+		assert.Equal(t, int32(zkhashsuite.Canonical(id)), got.HashID)
 		assert.True(t, got.BlindingFactor.Equals(m.BlindingFactor))
 		_, err = (&Token{Data: coms[0]}).ToClear(got, pp)
 		require.NoError(t, err)

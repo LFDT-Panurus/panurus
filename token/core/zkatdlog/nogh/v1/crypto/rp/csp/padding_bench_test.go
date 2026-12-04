@@ -71,7 +71,7 @@ func (pi *paddedInstance) proverRealLen(realLen uint64) *prover {
 		realLen:        realLen,
 	}
 
-	return p.WithTranscriptHeader([]byte("bench"))
+	return p.WithTranscript(testRoot(p.Curve))
 }
 
 func (pi *paddedInstance) verifier() *verifier {
@@ -86,7 +86,7 @@ func (pi *paddedInstance) verifier() *verifier {
 		Curve:          pi.curve,
 	}
 
-	return v.WithTranscriptHeader([]byte("bench"))
+	return v.WithTranscript(testRoot(v.Curve))
 }
 
 // bitCases maps a range bit-length n to (rounds, m) where m=2n+4 and
@@ -156,7 +156,7 @@ func BenchmarkRangeProofProve(b *testing.B) {
 			b.Run(fmt.Sprintf("%s/n=%d", c.name, tc.n), func(b *testing.B) {
 				b.ReportAllocs()
 				for range b.N {
-					if _, err := setup.prover.Prove(); err != nil {
+					if _, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove(); err != nil {
 						b.Fatal(err)
 					}
 				}

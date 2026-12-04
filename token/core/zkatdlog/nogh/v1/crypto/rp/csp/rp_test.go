@@ -53,7 +53,6 @@ func newRPSetup(curve *math.Curve, n uint64, value int64) (*rpSetup, error) {
 	r := curve.NewRandomZr(rand)
 	vComm := curve.MultiScalarMul(vGens, []*math.Zr{v, r})
 
-	transcriptHeader := []byte("transcript-header")
 	p := &rangeProver{
 		VGenerators:  vGens,
 		AGenerators:  aGens,
@@ -64,7 +63,7 @@ func newRPSetup(curve *math.Curve, n uint64, value int64) (*rpSetup, error) {
 		r:            r,
 		Curve:        curve,
 	}
-	p.WithTranscriptHeader(transcriptHeader)
+	p.WithTranscript(testRoot(p.Curve))
 	ver := &rangeVerifier{
 		VGenerators:  vGens,
 		AGenerators:  aGens,
@@ -73,7 +72,7 @@ func newRPSetup(curve *math.Curve, n uint64, value int64) (*rpSetup, error) {
 		NumberOfBits: n,
 		Curve:        curve,
 	}
-	ver.WithTranscriptHeader(transcriptHeader)
+	ver.WithTranscript(testRoot(ver.Curve))
 
 	return &rpSetup{prover: p, verifier: ver, curve: curve}, nil
 }
@@ -109,11 +108,11 @@ func TestRangeProofProveVerify(t *testing.T) {
 				setup, err := newRPSetup(math.Curves[curveID], tc.n, tc.value)
 				require.NoError(t, err)
 
-				proof, err := setup.prover.Prove()
+				proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 				require.NoError(t, err)
 				require.NotNil(t, proof)
 
-				err = setup.verifier.Verify(proof)
+				err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 				require.NoError(t, err)
 			})
 		}
@@ -161,10 +160,10 @@ func TestRangeProofOutOfRange(t *testing.T) {
 				r:            r,
 				Curve:        curve,
 			}
-			prover.WithTranscriptHeader([]byte("transcript-header"))
+			prover.WithTranscript(testRoot(prover.Curve))
 
 			// the proof is still generated, the verification will fail though
-			proof, err := prover.Prove()
+			proof, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			verifier := &rangeVerifier{
@@ -175,9 +174,9 @@ func TestRangeProofOutOfRange(t *testing.T) {
 				NumberOfBits: n,
 				Curve:        curve,
 			}
-			verifier.WithTranscriptHeader([]byte("transcript-header"))
+			verifier.WithTranscript(testRoot(verifier.Curve))
 
-			err = verifier.Verify(proof)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(proof)
 			require.Error(t, err, "out-of-range value must be rejected by verifier")
 		})
 	}
@@ -195,14 +194,14 @@ func TestRangeProofWrongCommitment(t *testing.T) {
 			setup, err := newRPSetup(curve, 2, 1)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			setup.verifier.VCommitment = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -220,14 +219,14 @@ func TestRangeProofTamperedPoKA(t *testing.T) {
 			setup, err := newRPSetup(curve, 2, 1)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.pokV.A = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "proof of knowledge")
 		})
@@ -246,14 +245,14 @@ func TestRangeProofTamperedPoKZ(t *testing.T) {
 			setup, err := newRPSetup(curve, 2, 1)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.pokV.Z[0] = curve.NewRandomZr(rand)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "proof of knowledge")
 		})
@@ -281,7 +280,7 @@ func BenchmarkBFProver(b *testing.B) {
 		b.Run(fmt.Sprintf("n=%d", tc.n), func(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
-				_, err := setup.prover.Prove()
+				_, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -303,11 +302,11 @@ func BenchmarkRangeProofVerify(b *testing.B) {
 	for _, tc := range cases {
 		setup, err := newRPSetup(curve, tc.n, tc.value)
 		require.NoError(b, err)
-		proof, err := setup.prover.Prove()
+		proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 		require.NoError(b, err)
 		b.Run(fmt.Sprintf("n=%d", tc.n), func(b *testing.B) {
 			for range b.N {
-				if err := setup.verifier.Verify(proof); err != nil {
+				if err := setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -325,7 +324,7 @@ func TestParallelBFProver(t *testing.T) {
 			return newRPSetup(math.Curves[c.CurveID], c.Bits, 1_000_000_000_000_000)
 		},
 		func(ctx context.Context, setup *rpSetup) error {
-			_, err := setup.prover.Prove()
+			_, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 
 			return err
 		},

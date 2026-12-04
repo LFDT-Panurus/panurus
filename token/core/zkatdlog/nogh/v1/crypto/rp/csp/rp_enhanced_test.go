@@ -313,7 +313,7 @@ func TestRangeProofSerializationRoundTrip(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 10)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Serialize
@@ -331,7 +331,7 @@ func TestRangeProofSerializationRoundTrip(t *testing.T) {
 			require.NoError(t, err)
 
 			// Verify deserialized proof
-			err = setup.verifier.Verify(proof2)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof2)
 			require.NoError(t, err)
 		})
 	}
@@ -378,10 +378,10 @@ func TestRangeProofZeroValue(t *testing.T) {
 			setup, err := newRPSetup(curve, 8, 0)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.NoError(t, err)
 		})
 	}
@@ -402,10 +402,10 @@ func TestRangeProofMaxValue(t *testing.T) {
 			setup, err := newRPSetup(curve, n, maxValue)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.NoError(t, err)
 		})
 	}
@@ -423,14 +423,14 @@ func TestRangeProofTamperedPComm(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 5)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.pComm = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -448,14 +448,14 @@ func TestRangeProofTamperedU(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 5)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.u = curve.NewRandomZr(rand)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -473,14 +473,14 @@ func TestRangeProofTamperedSComm(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 5)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.sComm = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -498,14 +498,14 @@ func TestRangeProofTamperedSEval(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 5)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			rand, err := curve.Rand()
 			require.NoError(t, err)
 			proof.sEval = curve.NewRandomZr(rand)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -526,10 +526,10 @@ func TestRangeProofDifferentCurves(t *testing.T) {
 			setup, err := newRPSetup(math.Curves[curveID], 4, 10)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.NoError(t, err)
 		})
 	}
@@ -551,10 +551,10 @@ func TestRangeProofConsecutiveValues(t *testing.T) {
 					setup, err := newRPSetup(curve, n, value)
 					require.NoError(t, err)
 
-					proof, err := setup.prover.Prove()
+					proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 					require.NoError(t, err)
 
-					err = setup.verifier.Verify(proof)
+					err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 					require.NoError(t, err)
 				})
 			}
@@ -581,10 +581,10 @@ func TestRangeProofLargeBitLength(t *testing.T) {
 			setup, err := newRPSetup(curve, n, value)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.NoError(t, err)
 		})
 	}
@@ -608,7 +608,7 @@ func TestRangeProofValidate(t *testing.T) {
 			setup, err := newRPSetup(curve, 4, 10)
 			require.NoError(t, err)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			err = proof.Validate(curveID)

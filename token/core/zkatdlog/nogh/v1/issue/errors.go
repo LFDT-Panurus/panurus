@@ -6,9 +6,15 @@ SPDX-License-Identifier: Apache-2.0
 
 package issue
 
-import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+import (
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+)
 
 var (
+	// ErrMissingTranscript is returned when a prover or verifier is used without the
+	// Fiat-Shamir transcript its caller must give it (see WithTranscript)
+	ErrMissingTranscript = fiatshamir.ErrMissingTranscript
 	// ErrOwnerTokenMismatch is returned when the number of owners does not match the number of tokens
 	ErrOwnerTokenMismatch = errors.New("number of owners does not match number of tokens")
 	// ErrNilOutput is returned when there is a nil output in an issue action

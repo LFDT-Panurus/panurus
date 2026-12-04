@@ -8,8 +8,7 @@ package csp
 
 import (
 	mathlib "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -73,10 +72,21 @@ type Proof struct {
 	Curve  *mathlib.Curve // elliptic curve
 }
 
+// cspDomain is the Fiat-Shamir domain label of the inner CSP argument.
+const cspDomain = "CSP-v1"
+
+// absorbCSPStatement absorbs the inner CSP's label and the size of its statement into the
+// transcript it continues. Prover and verifier both call it on entry; the commitment, linear form
+// and value are absorbed right after.
+//
+// The generators are not absorbed: inside a CSP range proof they are the public parameters'
+// generators padded with the curve generator, so the pp hash in the root transcript binds them.
+func absorbCSPStatement(tr *fiatshamir.Transcript, generatorCount int) {
+	tr.AbsorbLabeled(cspDomain, fiatshamir.Uint64(uint64(generatorCount))) // #nosec G115 -- a slice length
+}
+
 // prover instantiates a CSP prover
 type prover struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite          hashsuite.Suite
 	Generators     []*mathlib.G1  // Generators for pedersen commitment
 	NumberOfRounds uint64         // log(length of vectors), assume power of 2
 	Commitment     *mathlib.G1    // Commitment to the witness
@@ -95,18 +105,14 @@ type prover struct {
 	// transcript are unchanged. Zero (the default) disables the optimization.
 	realLen uint64
 
-	TranscriptHeader []byte
+	// transcript is the Fiat-Shamir transcript given by the caller (see WithTranscript).
+	transcript *fiatshamir.Transcript
 }
 
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (p *prover) WithHashSuite(s hashsuite.Suite) *prover {
-	p.suite = s
-
-	return p
-}
-
-func (p *prover) WithTranscriptHeader(h []byte) *prover {
-	p.TranscriptHeader = h
+// WithTranscript sets the transcript Prove continues: the transcript of the enclosing CSP range
+// proof, at the point where it hands over to the inner CSP. It returns the receiver.
+func (p *prover) WithTranscript(tr *fiatshamir.Transcript) *prover {
+	p.transcript = tr
 
 	return p
 }
@@ -125,13 +131,12 @@ func (p *prover) Prove() (*Proof, error) {
 		return nil, errors.Wrap(err, "invalid CSP prover inputs")
 	}
 
-	// Initialize transcript.
-	if len(p.TranscriptHeader) == 0 {
-		return nil, errors.New("invalid transcript header")
+	// Continue the transcript given by the caller.
+	if p.transcript == nil {
+		return nil, fiatshamir.ErrMissingTranscript
 	}
-
-	tr := common.NewTranscript(p.Curve, p.suite)
-	tr.SetState(p.TranscriptHeader)
+	tr := p.transcript
+	absorbCSPStatement(tr, len(p.Generators))
 
 	tr.Absorb(p.Commitment.Bytes())
 	for _, f := range p.LinearForm {
@@ -281,26 +286,19 @@ func (p *prover) Prove() (*Proof, error) {
 
 // verifier verifies a Proof against a public statement.
 type verifier struct {
-	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
-	suite            hashsuite.Suite
-	Commitment       *mathlib.G1   // Pedersen commitment C = MSM(gen, w)
-	Generators       []*mathlib.G1 // Commitment generators
-	LinearForm       []*mathlib.Zr // Coefficients of the linear form f
-	Value            *mathlib.Zr   // Claimed evaluation v = ⟨f, w⟩
-	NumberOfRounds   uint64        // log₂(vector length)
-	Curve            *mathlib.Curve
-	TranscriptHeader []byte
+	Commitment     *mathlib.G1   // Pedersen commitment C = MSM(gen, w)
+	Generators     []*mathlib.G1 // Commitment generators
+	LinearForm     []*mathlib.Zr // Coefficients of the linear form f
+	Value          *mathlib.Zr   // Claimed evaluation v = ⟨f, w⟩
+	NumberOfRounds uint64        // log₂(vector length)
+	Curve          *mathlib.Curve
+	transcript     *fiatshamir.Transcript // given by the caller (see WithTranscript)
 }
 
-// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
-func (v *verifier) WithHashSuite(s hashsuite.Suite) *verifier {
-	v.suite = s
-
-	return v
-}
-
-func (v *verifier) WithTranscriptHeader(h []byte) *verifier {
-	v.TranscriptHeader = h
+// WithTranscript sets the transcript Verify continues, built exactly as the prover's was. It
+// returns the receiver.
+func (v *verifier) WithTranscript(tr *fiatshamir.Transcript) *verifier {
+	v.transcript = tr
 
 	return v
 }
@@ -326,13 +324,12 @@ func (v *verifier) Verify(proof *Proof) error {
 		return errors.Wrap(err, "invalid CSP proof")
 	}
 
-	// Initialize transcript — must mirror Prove() exactly.
-	if len(v.TranscriptHeader) == 0 {
-		return errors.New("invalid transcript header")
+	// Continue the transcript given by the caller — must mirror Prove() exactly.
+	if v.transcript == nil {
+		return fiatshamir.ErrMissingTranscript
 	}
-
-	tr := common.NewTranscript(v.Curve, v.suite)
-	tr.SetState(v.TranscriptHeader)
+	tr := v.transcript
+	absorbCSPStatement(tr, len(v.Generators))
 
 	tr.Absorb(v.Commitment.Bytes())
 	for _, f := range v.LinearForm {

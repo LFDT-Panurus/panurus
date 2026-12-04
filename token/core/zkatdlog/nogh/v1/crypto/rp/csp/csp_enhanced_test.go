@@ -60,9 +60,9 @@ func TestCSPWithZeroWitness(t *testing.T) {
 				Curve:          curve,
 				witness:        witness,
 			}
-			p.WithTranscriptHeader([]byte("transcript-header"))
+			p.WithTranscript(testRoot(p.Curve))
 
-			proof, err := p.Prove()
+			proof, err := p.WithTranscript(testRoot(p.Curve)).Prove()
 			require.NoError(t, err)
 
 			v := &verifier{
@@ -73,11 +73,11 @@ func TestCSPWithZeroWitness(t *testing.T) {
 				NumberOfRounds: rounds,
 				Curve:          curve,
 			}
-			v.WithTranscriptHeader([]byte("transcript-header"))
+			v.WithTranscript(testRoot(v.Curve))
 
 			// All-zero witness ⇒ Left[i] and Right[i] are the identity element.
 			// The verifier must reject such proofs to close the soundness gap.
-			err = v.Verify(proof)
+			err = v.WithTranscript(testRoot(v.Curve)).Verify(proof)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "proof.Left validation failed")
 		})
@@ -122,9 +122,9 @@ func TestCSPWithMaxFieldElements(t *testing.T) {
 				Curve:          curve,
 				witness:        witness,
 			}
-			prover.WithTranscriptHeader([]byte("transcript-header"))
+			prover.WithTranscript(testRoot(prover.Curve))
 
-			proof, err := prover.Prove()
+			proof, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			verifier := &verifier{
@@ -135,9 +135,9 @@ func TestCSPWithMaxFieldElements(t *testing.T) {
 				NumberOfRounds: rounds,
 				Curve:          curve,
 			}
-			verifier.WithTranscriptHeader([]byte("transcript-header"))
+			verifier.WithTranscript(testRoot(verifier.Curve))
 
-			err = verifier.Verify(proof)
+			err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(proof)
 			require.NoError(t, err)
 		})
 	}
@@ -181,7 +181,7 @@ func TestCSPNonPowerOfTwoSize(t *testing.T) {
 				witness:        witness,
 			}
 
-			_, err = prover.Prove()
+			_, err = prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "invalid length")
 		})
@@ -208,7 +208,7 @@ func TestCSPEmptyVectors(t *testing.T) {
 				witness:        []*math.Zr{},
 			}
 
-			_, err := prover.Prove()
+			_, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.Error(t, err)
 		})
 	}
@@ -248,7 +248,7 @@ func TestCSPMismatchedGeneratorsWitness(t *testing.T) {
 				witness:        witness,
 			}
 
-			_, err = prover.Prove()
+			_, err = prover.WithTranscript(testRoot(prover.Curve)).Prove()
 			require.Error(t, err)
 		})
 	}
@@ -265,7 +265,7 @@ func TestCSPTamperedMultipleRounds(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 3) // 8 elements, 3 rounds
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Test tampering each round
@@ -292,7 +292,7 @@ func TestCSPTamperedMultipleRounds(t *testing.T) {
 					require.NoError(t, err)
 					tamperedProof.Left[round] = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-					err = setup.verifier.Verify(tamperedProof)
+					err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(tamperedProof)
 					require.Error(t, err)
 				})
 			}
@@ -386,7 +386,7 @@ func TestCSPVerifierRejectsWrongNumberOfRounds(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			testCases := []struct {
@@ -430,7 +430,7 @@ func TestCSPVerifierRejectsWrongNumberOfRounds(t *testing.T) {
 					}
 					tc.modifyProof(tamperedProof)
 
-					err := setup.verifier.Verify(tamperedProof)
+					err := setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(tamperedProof)
 					require.Error(t, err)
 					require.Contains(t, err.Error(), "invalid length")
 				})
@@ -484,10 +484,10 @@ func TestCSPWithIdentityGenerator(t *testing.T) {
 				Curve:          curve,
 				witness:        witness,
 			}
-			p.WithTranscriptHeader([]byte("transcript-header"))
+			p.WithTranscript(testRoot(p.Curve))
 
 			// Identity generator must be rejected by the prover before any proof is made.
-			_, err = p.Prove()
+			_, err = p.WithTranscript(testRoot(p.Curve)).Prove()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "generators validation failed")
 		})
@@ -510,10 +510,10 @@ func TestCSPLargeNumberOfRounds(t *testing.T) {
 			rounds := uint64(8) // 256 elements
 			setup := newCSPSetup(t, curve, rounds)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.NoError(t, err)
 		})
 	}
@@ -530,7 +530,7 @@ func TestCSPCommitmentMismatch(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Change commitment by adding a random point
@@ -539,7 +539,7 @@ func TestCSPCommitmentMismatch(t *testing.T) {
 			setup.verifier.Commitment = setup.verifier.Commitment.Copy()
 			setup.verifier.Commitment.Add(curve.GenG1.Mul(curve.NewRandomZr(rand)))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "verification failed")
 		})
@@ -557,7 +557,7 @@ func TestCSPLinearFormMismatch(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Change one coefficient in the linear form
@@ -565,7 +565,7 @@ func TestCSPLinearFormMismatch(t *testing.T) {
 			require.NoError(t, err)
 			setup.verifier.LinearForm[0] = curve.NewRandomZr(rand)
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
@@ -582,7 +582,7 @@ func TestCSPGeneratorMismatch(t *testing.T) {
 			curve := math.Curves[curveID]
 			setup := newCSPSetup(t, curve, 2)
 
-			proof, err := setup.prover.Prove()
+			proof, err := setup.prover.WithTranscript(testRoot(setup.prover.Curve)).Prove()
 			require.NoError(t, err)
 
 			// Change one generator
@@ -590,7 +590,7 @@ func TestCSPGeneratorMismatch(t *testing.T) {
 			require.NoError(t, err)
 			setup.verifier.Generators[0] = curve.GenG1.Mul(curve.NewRandomZr(rand))
 
-			err = setup.verifier.Verify(proof)
+			err = setup.verifier.WithTranscript(testRoot(setup.verifier.Curve)).Verify(proof)
 			require.Error(t, err)
 		})
 	}
