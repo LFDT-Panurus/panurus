@@ -19,8 +19,6 @@ import (
 // in FABRIC_LOGGING_SPEC, independent of the package the factory lives in, and that
 // they answer token.DebugEnabler, which gates the debug-only self-checks.
 func TestTokenLoggerFactoryNames(t *testing.T) {
-	t.Parallel()
-
 	for name, want := range map[string]string{
 		"tms":       "panurus.tms",
 		"net.ch.ns": "panurus.net.ch.ns",
@@ -28,7 +26,7 @@ func TestTokenLoggerFactoryNames(t *testing.T) {
 		l := tokenLoggerFactory(name)
 		dl, ok := l.(logging.DebugLogger)
 		require.True(t, ok, "name [%s]: got [%T]", name, l)
-		assert.Equal(t, want, dl.Zap().Name())
+		assert.Equal(t, want, loggerName(t, dl))
 		_, ok = l.(token.DebugEnabler)
 		assert.True(t, ok, "name [%s] must implement token.DebugEnabler", name)
 	}

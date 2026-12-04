@@ -72,7 +72,7 @@ func (v *EndorserSelectionCheckView) Call(context view.Context) (any, error) {
 	chaincode := channel.Chaincode(tmsID.Namespace)
 
 	// The selection leaves a usable set of endorsers, all of them inside it.
-	selected, err := chaincode.Discover().WithFilterByMSPIDs(selection.MSPIDs...).Call()
+	selected, err := chaincode.Discover().WithFilterByMSPIDs(selection.MSPIDs...).Call(context.Context())
 	assert.NoError(err, "failed discovering the endorsers of [%s] under %v", tmsID, selection.MSPIDs)
 	assert.True(len(selected) > 0, "selection %v leaves no endorser of [%s]", selection.MSPIDs, tmsID)
 	for _, mspID := range mspIDsOf(selected) {
@@ -85,7 +85,7 @@ func (v *EndorserSelectionCheckView) Call(context view.Context) (any, error) {
 	// organizations rather than against unrestricted discovery: discovery returns a
 	// minimal set of endorsers satisfying the namespace policy, which under a policy one
 	// organization can satisfy is a single organization either way.
-	excluded, err := chaincode.Discover().WithFilterByMSPIDs(v.ExcludedMSPIDs...).Call()
+	excluded, err := chaincode.Discover().WithFilterByMSPIDs(v.ExcludedMSPIDs...).Call(context.Context())
 	assert.NoError(err, "failed discovering the endorsers of [%s] under %v", tmsID, v.ExcludedMSPIDs)
 	assert.True(len(excluded) > 0,
 		"selection %v excludes nothing: %v hosts no endorser of [%s]", selection.MSPIDs, v.ExcludedMSPIDs, tmsID)

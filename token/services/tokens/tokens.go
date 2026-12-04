@@ -11,6 +11,8 @@ import (
 	"runtime/debug"
 	"slices"
 
+	"log/slog"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
@@ -20,7 +22,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"go.uber.org/zap/zapcore"
 )
 
 var logger = logging.MustGetLogger()
@@ -459,7 +460,7 @@ func parseOutput(
 	// process the output to identify the relations with the current TMS
 	issuerFlag := !output.Issuer.IsNone() && auth.Issued(ctx, output.Issuer, &output.Token)
 	ownerWalletID, ids, mine := auth.IsMine(ctx, &output.Token)
-	if logger.IsEnabledFor(zapcore.DebugLevel) {
+	if logger.IsEnabledFor(slog.LevelDebug) {
 		logOwnership(ctx, requestAnchor, output, ownerWalletID, ids, mine, issuerFlag)
 	}
 	if !mine && !auditorFlag && !issuerFlag {
@@ -494,7 +495,7 @@ func parseOutput(
 			Issuer:  issuerFlag,
 		},
 	}
-	if logger.IsEnabledFor(zapcore.DebugLevel) {
+	if logger.IsEnabledFor(slog.LevelDebug) {
 		logger.DebugfContext(ctx, "done parsing write key [%s]", output.ID(requestAnchor))
 	}
 

@@ -516,10 +516,10 @@ func TEmptyIdentityRejected(t *testing.T, db driver.IdentityStore) {
 
 func TIdentityNotifier(t *testing.T, db driver.IdentityStore) {
 	t.Helper()
-	logging.Init(logging.Config{
+	require.NoError(t, logging.Init(logging.Config{
 		Format:  "%{color}%{time:2006-01-02 15:04:05.000 MST} [%{module}] %{shortfunc} -> %{level:.4s} %{id:03x}%{color:reset} %{message}",
 		LogSpec: "debug",
-	})
+	}))
 	t.Helper()
 	ctx := t.Context()
 

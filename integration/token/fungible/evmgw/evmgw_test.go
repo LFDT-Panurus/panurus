@@ -18,7 +18,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/topology"
 	"github.com/hyperledger-labs/fabric-smart-client/integration"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/node"
+	"github.com/hyperledger-labs/fabric-smart-client/node"
 	. "github.com/onsi/ginkgo/v2"
 )
 

@@ -86,7 +86,7 @@ type viewUser struct {
 }
 
 func (u *viewUser) CallView(fid string, in []byte) (any, error) {
-	return u.client.CallView(fid, in)
+	return u.client.CallView(context.Background(), fid, in)
 }
 
 func (u *viewUser) Username() model.Username { return u.username }
@@ -167,7 +167,7 @@ func (u *viewUser) callView(fid string, input any) (any, error) {
 		Add(1)
 
 	start := time.Now()
-	result, err := u.client.CallViewWithContext(ctx, fid, marshaled)
+	result, err := u.client.CallView(ctx, fid, marshaled)
 
 	span.SetAttributes(tracing.Bool(successLabel, err == nil))
 	successType := metrics.SuccessValues[err == nil]

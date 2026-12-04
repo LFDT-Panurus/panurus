@@ -30,7 +30,7 @@ type fakeClient struct {
 	lastIn   atomic.Value
 }
 
-func (c *fakeClient) CallView(fid string, in []byte) (any, error) {
+func (c *fakeClient) CallView(_ context.Context, fid string, in []byte) (any, error) {
 	c.calls.Add(1)
 	c.lastFID.Store(fid)
 	c.lastIn.Store(in)
@@ -38,11 +38,7 @@ func (c *fakeClient) CallView(fid string, in []byte) (any, error) {
 	return c.callView(fid, in)
 }
 
-func (c *fakeClient) CallViewWithContext(_ context.Context, fid string, in []byte) (any, error) {
-	return c.CallView(fid, in)
-}
-
-func (c *fakeClient) StreamCallView(string, []byte) (*viewclient.Stream, error) {
+func (c *fakeClient) StreamCallView(context.Context, string, []byte) (*viewclient.Stream, error) {
 	return nil, errors.New("not implemented")
 }
 

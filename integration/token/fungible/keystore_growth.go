@@ -140,7 +140,7 @@ func TestKeystoreGrowth(network *integration.Infrastructure, auditorID string, c
 // issueCashToWallet issues to a runtime-registered wallet of node: such a wallet has no FSC endpoint
 // of its own, so the issuer contacts node and names the wallet.
 func issueCashToWallet(network *integration.Infrastructure, typ token.Type, amount uint64, node *token3.NodeReference, walletID string, auditor, issuer *token3.NodeReference) {
-	txIDBoxed, err := network.Client(issuer.ReplicaName()).CallView("issue", common.JSONMarshall(&views.IssueCash{
+	txIDBoxed, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "issue", common.JSONMarshall(&views.IssueCash{
 		Anonymous:         true,
 		Auditor:           auditor.Id(),
 		TokenType:         typ,
@@ -165,7 +165,7 @@ func GetKeystoreStats(network *integration.Infrastructure, ref *token3.NodeRefer
 }
 
 func getKeystoreStats(network *integration.Infrastructure, ref *token3.NodeReference) (*views.KeystoreStats, error) {
-	res, err := network.Client(ref.ReplicaName()).CallView("KeystoreStats", common.JSONMarshall(&views.KeystoreStatsQuery{}))
+	res, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "KeystoreStats", common.JSONMarshall(&views.KeystoreStatsQuery{}))
 	if err != nil {
 		return nil, err
 	}

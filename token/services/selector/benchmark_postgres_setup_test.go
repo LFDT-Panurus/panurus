@@ -56,7 +56,9 @@ func TestMain(m *testing.M) {
 	if spec == "" {
 		spec = "error"
 	}
-	logging.Init(logging.Config{LogSpec: spec})
+	if err := logging.Init(logging.Config{LogSpec: spec}); err != nil {
+		panic(err)
+	}
 	m.Run()
 }
 

@@ -9,13 +9,13 @@ package chaguar
 import (
 	"context"
 
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 )
 
 var logger = logging.MustGetLogger()
@@ -51,10 +51,9 @@ func NewLedger(ch *fabric.Channel, network string, keyTranslator translator.KeyT
 // Status returns the validation code of the transaction with the given ID.
 // It retrieves the transaction from the Fabric ledger and maps its internal
 // validation code to a driver.ValidationCode (Unknown, Valid, or Invalid).
-// FSC's underlying Ledger.GetTransactionByID takes no context, so ctx cannot bound the
-// query itself; it is used only for context-aware logging.
+// The query ends when ctx does.
 func (l *ledger) Status(ctx context.Context, id string) (driver.ValidationCode, error) {
-	tx, err := l.l.GetTransactionByID(id)
+	tx, err := l.l.GetTransactionByID(ctx, id)
 	if err != nil {
 		return driver.Unknown, errors.Wrapf(err, "failed to get transaction [%s]", id)
 	}
@@ -73,7 +72,7 @@ func (l *ledger) Status(ctx context.Context, id string) (driver.ValidationCode, 
 // GetTransactionStatus retrieves the current status and token request hash for a transaction.
 func (l *ledger) GetTransactionStatus(ctx context.Context, namespace, txID string) (status int, tokenRequestHash []byte, message string, err error) {
 	// Get the transaction from the ledger
-	tx, err := l.l.GetTransactionByID(txID)
+	tx, err := l.l.GetTransactionByID(ctx, txID)
 	if err != nil {
 		return driver.Unknown, nil, "", errors.Wrapf(err, "failed to get transaction [%s]", txID)
 	}

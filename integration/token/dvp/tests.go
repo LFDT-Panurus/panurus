@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package dvp
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -50,12 +51,12 @@ func TestAll(network *integration.Infrastructure, sel *token3.ReplicaSelector) {
 }
 
 func registerAuditor(network *integration.Infrastructure) {
-	_, err := network.Client("auditor").CallView("registerAuditor", nil)
+	_, err := network.Client("auditor").CallView(context.Background(), "registerAuditor", nil)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 }
 
 func issueCash(network *integration.Infrastructure, issuer *token3.NodeReference, buyer *token3.NodeReference) {
-	_, err := network.Client(issuer.ReplicaName()).CallView("issue_cash", common.JSONMarshall(cash.IssueCash{
+	_, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "issue_cash", common.JSONMarshall(cash.IssueCash{
 		IssuerWallet: "",
 		TokenType:    USD,
 		Quantity:     10,
@@ -66,7 +67,7 @@ func issueCash(network *integration.Infrastructure, issuer *token3.NodeReference
 }
 
 func issueHouse(network *integration.Infrastructure, valuation uint64, issuer *token3.NodeReference, seller *token3.NodeReference) string {
-	houseIDBoxed, err := network.Client(issuer.ReplicaName()).CallView("issue_house", common.JSONMarshall(house.IssueHouse{
+	houseIDBoxed, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "issue_house", common.JSONMarshall(house.IssueHouse{
 		IssuerWallet: "",
 		Recipient:    seller.Id(),
 		Address:      "5th Avenue",
@@ -79,7 +80,7 @@ func issueHouse(network *integration.Infrastructure, valuation uint64, issuer *t
 }
 
 func sellHouse(network *integration.Infrastructure, houseID string, seller *token3.NodeReference, buyer *token3.NodeReference) {
-	txIDBoxed, err := network.Client(seller.ReplicaName()).CallView("sell", common.JSONMarshall(views2.Sell{
+	txIDBoxed, err := network.Client(seller.ReplicaName()).CallView(context.Background(), "sell", common.JSONMarshall(views2.Sell{
 		HouseID: houseID,
 		Buyer:   buyer.Id(),
 	}))
@@ -88,7 +89,7 @@ func sellHouse(network *integration.Infrastructure, houseID string, seller *toke
 }
 
 func checkBalance(network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token2.Type, expected uint64) {
-	res, err := network.Client(ref.ReplicaName()).CallView("balance", common.JSONMarshall(&views2.BalanceQuery{
+	res, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "balance", common.JSONMarshall(&views2.BalanceQuery{
 		Wallet: wallet,
 		Type:   typ,
 	}))
@@ -103,7 +104,7 @@ func checkBalance(network *integration.Infrastructure, ref *token3.NodeReference
 }
 
 func queryHouse(network *integration.Infrastructure, client *token3.NodeReference, houseID string, address string, errorMsgs ...string) {
-	resBoxed, err := network.Client(client.ReplicaName()).CallView("queryHouse", common.JSONMarshall(house.GetHouse{
+	resBoxed, err := network.Client(client.ReplicaName()).CallView(context.Background(), "queryHouse", common.JSONMarshall(house.GetHouse{
 		HouseID: houseID,
 	}))
 	if len(errorMsgs) == 0 {

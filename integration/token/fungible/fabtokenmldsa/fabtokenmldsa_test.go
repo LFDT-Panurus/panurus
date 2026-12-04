@@ -14,7 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/common/sdk/ffabtoken"
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible"
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/topology"
-	nodepkg "github.com/hyperledger-labs/fabric-smart-client/pkg/node"
+	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
 	. "github.com/onsi/ginkgo/v2"
 )
 

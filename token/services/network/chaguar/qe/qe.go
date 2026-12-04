@@ -132,7 +132,7 @@ func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, id
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(context.Background(), map[driver.Namespace][]driver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
@@ -188,7 +188,7 @@ func (e *Executor) QuerySpentTokens(_ context.Context, namespace driver.Namespac
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(context.Background(), map[driver.Namespace][]driver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
@@ -218,7 +218,7 @@ func (e *Executor) QueryStates(_ context.Context, namespace driver.Namespace, ke
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(context.Background(), map[driver.Namespace][]driver.PKey{
 		namespace: keys,
 	})
 	if err != nil {

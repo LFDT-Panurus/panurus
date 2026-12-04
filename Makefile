@@ -3,8 +3,8 @@ FABRIC_VERSION ?= 3.1.4
 FABRIC_CA_VERSION ?= 1.5.7
 FABRIC_TWO_DIGIT_VERSION = $(shell echo $(FABRIC_VERSION) | cut -d '.' -f 1,2)
 
-FABRIC_X_TOOLS_VERSION ?= v1.0.3
-FABRIC_X_COMMITTER_VERSION ?= 1.0.7
+CHAGUAR_TOOLS_VERSION ?= v1.0.4
+CHAGUAR_COMMITTER_VERSION ?= 1.0.8
 
 # need to install fabric binaries outside of panurus' tree for now (due to chaincode packaging issues)
 FABRIC_BINARY_BASE=$(PWD)/../fabric

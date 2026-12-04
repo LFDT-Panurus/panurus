@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package chaguar
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"time"
@@ -412,7 +413,7 @@ func callSetupPublicParamsView(issuer api.RemoteViewClient, tms *tokentopology.T
 		return errors.Wrapf(err, "failed marshalling the public params setup request for [%s]", tms.ID())
 	}
 
-	if _, err := issuer.CallView(setupPublicParamsView, input); err != nil {
+	if _, err := issuer.CallView(context.Background(), setupPublicParamsView, input); err != nil {
 		return errors.Wrapf(err, "failed setting up the public params on [%s:%s:%s:%s]", tms.Network, tms.Channel, tms.Namespace, tms.Driver)
 	}
 

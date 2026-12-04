@@ -9,13 +9,13 @@ package pp_test
 import (
 	"testing"
 
+	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/vault"
-	"github.com/hyperledger/fabric-x-common/api/committerpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,7 +41,7 @@ func TestFetchSetupHashVersion(t *testing.T) {
 
 		// the version must be read for the key the endorser adds the versioned
 		// read dependency for, that is, the setup hash key
-		namespace, key := qs.GetStateArgsForCall(0)
+		_, namespace, key := qs.GetStateArgsForCall(0)
 		assert.Equal(t, "ns", namespace)
 		assert.Equal(t, setupHashKey, key)
 	})
@@ -103,7 +103,7 @@ func TestFetchNamespaceVersion_NilValue(t *testing.T) {
 	require.Equal(t, uint64(0), ver)
 
 	// verify correct namespace and key were queried
-	namespace, key := qs.GetStateArgsForCall(0)
+	_, namespace, key := qs.GetStateArgsForCall(0)
 	require.Equal(t, committerpb.MetaNamespaceID, namespace)
 	require.Equal(t, "ns", key)
 }
@@ -136,7 +136,7 @@ func TestFetchNamespaceVersion_ValidVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uint64(7), ver)
 
-	namespace, key := qs.GetStateArgsForCall(0)
+	_, namespace, key := qs.GetStateArgsForCall(0)
 	require.Equal(t, committerpb.MetaNamespaceID, namespace)
 	require.Equal(t, "ns", key)
 }

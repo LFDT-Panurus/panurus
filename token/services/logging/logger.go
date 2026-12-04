@@ -10,8 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
-	"go.uber.org/zap/zapcore"
+	"log/slog"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/logging"
 )
 
 const loggerNameSeparator = "."
@@ -22,8 +23,8 @@ type (
 	Config = logging.Config
 )
 
-func Init(config logging.Config) {
-	logging.Init(config)
+func Init(config logging.Config) error {
+	return logging.Init(config)
 }
 
 func MustGetLogger(params ...string) Logger {
@@ -60,7 +61,7 @@ func loggerName(parts ...string) string {
 // Debug is a workaround to reduce memory allocation when debug is disabled.
 // Indeed, the fabric logger performs an operation that allocate memory before checking the log level.
 func Debug(logger Logger, params ...any) {
-	if logger.IsEnabledFor(zapcore.DebugLevel) {
+	if logger.IsEnabledFor(slog.LevelDebug) {
 		logger.Debug(params...)
 	}
 }

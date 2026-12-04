@@ -87,10 +87,9 @@ func NewLedger(ch *fabric.Channel, network string, keyTranslator translator.KeyT
 }
 
 // Status retrieves the validation status of a transaction from the Fabric ledger.
-// FSC's underlying Ledger.GetTransactionByID takes no context, so ctx cannot bound the
 // query itself; it is used only for context-aware logging.
 func (l *ledger) Status(ctx context.Context, id string) (driver.ValidationCode, error) {
-	tx, err := l.l.GetTransactionByID(id)
+	tx, err := l.l.GetTransactionByID(ctx, id)
 	if err != nil {
 		return driver.Unknown, errors.Wrapf(err, "failed to get transaction [%s]", id)
 	}
@@ -106,7 +105,7 @@ func (l *ledger) Status(ctx context.Context, id string) (driver.ValidationCode, 
 // GetTransactionStatus retrieves the current status and token request hash for a transaction.
 func (l *ledger) GetTransactionStatus(ctx context.Context, namespace, txID string) (status int, tokenRequestHash []byte, message string, err error) {
 	// Get the transaction from the ledger
-	tx, err := l.l.GetTransactionByID(txID)
+	tx, err := l.l.GetTransactionByID(ctx, txID)
 	if err != nil {
 		return driver.Unknown, nil, "", errors.Wrapf(err, "failed to get transaction [%s]", txID)
 	}
@@ -376,7 +375,13 @@ func (n *Network) ComputeTxID(id *driver.TxID) string {
 		Nonce:   id.Nonce,
 		Creator: id.Creator,
 	}
-	res := n.n.TransactionManager().ComputeTxID(temp)
+	res, err := n.n.TransactionManager().ComputeTxID(temp)
+	if err != nil {
+		// Fabric never fails here; the driver interface has no error to return.
+		logger.Errorf("failed to compute tx id for [%s]: [%s]", id.String(), err)
+
+		return ""
+	}
 	id.Nonce = temp.Nonce
 	id.Creator = temp.Creator
 

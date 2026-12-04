@@ -65,7 +65,7 @@ func (c *serviceConfig) duration(key, deprecated string, def time.Duration) time
 		return v
 	}
 	if v := c.configuration.GetDuration(deprecated); v > 0 {
-		logger.Warningf("configuration key [%s] is deprecated, use [%s] instead", deprecated, key)
+		logger.Warnf("configuration key [%s] is deprecated, use [%s] instead", deprecated, key)
 
 		return v
 	}

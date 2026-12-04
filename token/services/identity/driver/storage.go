@@ -120,10 +120,6 @@ type IdentityDescriptor struct {
 	Ephemeral bool
 }
 
-// IdentityNotifier is an alias to the driver-level notifier.
-// It is used to subscribe to events in the identity storage.
-type IdentityNotifier = driver2.Notifier
-
 type (
 	// Operation defines the type of database operation (Insert, Update, etc.).
 	Operation = driver2.Operation

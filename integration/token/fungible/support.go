@@ -42,8 +42,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/common"
 	topology2 "github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fabric/topology"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/reporting/prometheus"
+	fsclogging "github.com/hyperledger-labs/fabric-smart-client/pkg/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	fsclogging "github.com/hyperledger-labs/fabric-smart-client/platform/common/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/onsi/gomega"
 	"github.com/prometheus/common/model"
@@ -72,7 +72,7 @@ func RegisterAuditor(network *integration.Infrastructure, auditor *token3.NodeRe
 }
 
 func RegisterAuditorForTMSID(network *integration.Infrastructure, auditor *token3.NodeReference, tmsId *token2.TMSID) {
-	_, err := network.Client(auditor.ReplicaName()).CallView("registerAuditor", common.JSONMarshall(&views.RegisterAuditor{
+	_, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "registerAuditor", common.JSONMarshall(&views.RegisterAuditor{
 		TMSID: tmsId,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -170,7 +170,7 @@ func issueCashForTMSID(
 	skipAuditorSignatureVerification bool,
 	expectedErrorMsgs []string,
 ) string {
-	txIDBoxed, err := network.Client(issuer.ReplicaName()).CallView("issue", common.JSONMarshall(&views.IssueCash{
+	txIDBoxed, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "issue", common.JSONMarshall(&views.IssueCash{
 		Anonymous:                        anonymous,
 		Auditor:                          auditor.Id(),
 		IssuerWallet:                     wallet,
@@ -219,7 +219,7 @@ func GetEndorsers(network *integration.Infrastructure, sel *token3.ReplicaSelect
 }
 
 func CheckAuditedTransactions(network *integration.Infrastructure, auditor *token3.NodeReference, expected []TransactionRecord, start *time.Time, end *time.Time) {
-	txsBoxed, err := network.Client(auditor.ReplicaName()).CallView("historyAuditing", common.JSONMarshall(&views.ListAuditedTransactions{
+	txsBoxed, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "historyAuditing", common.JSONMarshall(&views.ListAuditedTransactions{
 		From:            start,
 		To:              end,
 		SearchDirection: ttxdb.FromBeginning,
@@ -262,7 +262,7 @@ func CheckAuditedTransactions(network *integration.Infrastructure, auditor *toke
 // container: TestAll's own first history assertions would fail anyway on a used network,
 // but this check says why.
 func checkFreshNetwork(network *integration.Infrastructure, auditor *token3.NodeReference) {
-	txsBoxed, err := network.Client(auditor.ReplicaName()).CallView("historyAuditing", common.JSONMarshall(&views.ListAuditedTransactions{
+	txsBoxed, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "historyAuditing", common.JSONMarshall(&views.ListAuditedTransactions{
 		SearchDirection: ttxdb.FromBeginning,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred(), "failed to list the transactions audited by [%s]", auditor)
@@ -272,7 +272,7 @@ func checkFreshNetwork(network *integration.Infrastructure, auditor *token3.Node
 }
 
 func CheckAcceptedTransactions(network *integration.Infrastructure, id *token3.NodeReference, wallet string, expected []TransactionRecord, start *time.Time, end *time.Time, statuses []ttxdb.TxStatus, actionTypes ...ttxdb.ActionType) {
-	eIDBoxed, err := network.Client(id.ReplicaName()).CallView("GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
+	eIDBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
 		Wallet: wallet,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -287,7 +287,7 @@ func CheckAcceptedTransactions(network *integration.Infrastructure, id *token3.N
 		Statuses:        statuses,
 		SearchDirection: ttxdb.FromBeginning,
 	}
-	txsBoxed, err := network.Client(id.ReplicaName()).CallView("acceptedTransactionHistory", common.JSONMarshall(&params))
+	txsBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "acceptedTransactionHistory", common.JSONMarshall(&params))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	var txs []*ttxdb.TransactionRecord
 	common.JSONUnmarshal(txsBoxed.([]byte), &txs)
@@ -355,7 +355,7 @@ func CheckBalance(network *integration.Infrastructure, ref *token3.NodeReference
 
 func CheckBalanceForTMSID(network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected uint64, tmsID *token2.TMSID) {
 	gomega.Eventually(func(g gomega.Gomega, network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected uint64, tmsID *token2.TMSID) {
-		res, err := network.Client(ref.ReplicaName()).CallView("balance", common.JSONMarshall(&views.BalanceQuery{
+		res, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "balance", common.JSONMarshall(&views.BalanceQuery{
 			Wallet: wallet,
 			Type:   typ,
 			TMSID:  tmsID,
@@ -376,7 +376,7 @@ func CheckPolicyOwnedBalance(network *integration.Infrastructure, ref *token3.No
 }
 
 func CheckPolicyOwnedBalanceForTMSID(network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected uint64, tmsID *token2.TMSID) {
-	res, err := network.Client(ref.ReplicaName()).CallView("PolicyOwnedBalance", common.JSONMarshall(&views.PolicyOwnedBalanceQuery{
+	res, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "PolicyOwnedBalance", common.JSONMarshall(&views.PolicyOwnedBalanceQuery{
 		Wallet: wallet,
 		Type:   typ,
 		TMSID:  tmsID,
@@ -401,7 +401,7 @@ func CheckCoOwnedBalance(network *integration.Infrastructure, ref *token3.NodeRe
 // right after the sender's view returns races with the co-owner's own commit.
 func CheckCoOwnedBalanceForTMSID(network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected uint64, tmsID *token2.TMSID) {
 	gomega.Eventually(func(g gomega.Gomega, network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected uint64, tmsID *token2.TMSID) {
-		res, err := network.Client(ref.ReplicaName()).CallView("CoOwnedBalance", common.JSONMarshall(&views.CoOwnedBalanceQuery{
+		res, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "CoOwnedBalance", common.JSONMarshall(&views.CoOwnedBalanceQuery{
 			Wallet: wallet,
 			Type:   typ,
 			TMSID:  tmsID,
@@ -423,13 +423,13 @@ func CheckHolding(network *integration.Infrastructure, ref *token3.NodeReference
 
 func CheckHoldingForTMSID(network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected int64, auditor *token3.NodeReference, tmsID *token2.TMSID) {
 	gomega.Eventually(func(g gomega.Gomega, network *integration.Infrastructure, ref *token3.NodeReference, wallet string, typ token.Type, expected int64, auditor *token3.NodeReference, tmsID *token2.TMSID) {
-		eIDBoxed, err := network.Client(ref.ReplicaName()).CallView("GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
+		eIDBoxed, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
 			Wallet: wallet,
 			TMSID:  tmsID,
 		}))
 		g.Expect(err).NotTo(gomega.HaveOccurred())
 		eID := common.JSONUnmarshalString(eIDBoxed)
-		holdingBoxed, err := network.Client(auditor.ReplicaName()).CallView("holding", common.JSONMarshall(&views.CurrentHolding{
+		holdingBoxed, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "holding", common.JSONMarshall(&views.CurrentHolding{
 			EnrollmentID: eID,
 			TokenType:    typ,
 		}))
@@ -447,13 +447,13 @@ func CheckSpending(network *integration.Infrastructure, id *token3.NodeReference
 func CheckSpendingForTMSID(network *integration.Infrastructure, id *token3.NodeReference, wallet string, tokenType token.Type, auditor *token3.NodeReference, expected uint64, tmsId *token2.TMSID) {
 	// check spending
 	// first get the enrollment id
-	eIDBoxed, err := network.Client(id.ReplicaName()).CallView("GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
+	eIDBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
 		Wallet: wallet,
 		TMSID:  tmsId,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	eID := common.JSONUnmarshalString(eIDBoxed)
-	spendingBoxed, err := network.Client(auditor.ReplicaName()).CallView("spending", common.JSONMarshall(&views.CurrentSpending{
+	spendingBoxed, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "spending", common.JSONMarshall(&views.CurrentSpending{
 		EnrollmentID: eID,
 		TokenType:    tokenType,
 		TMSID:        tmsId,
@@ -469,7 +469,7 @@ func ListIssuerHistory(network *integration.Infrastructure, wallet string, typ t
 }
 
 func ListIssuerHistoryForTMSID(network *integration.Infrastructure, wallet string, typ token.Type, issuer *token3.NodeReference, tmsId *token2.TMSID) *token.IssuedTokens {
-	res, err := network.Client(issuer.ReplicaName()).CallView("historyIssuedToken", common.JSONMarshall(&views.ListIssuedTokens{
+	res, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "historyIssuedToken", common.JSONMarshall(&views.ListIssuedTokens{
 		Wallet:    wallet,
 		TokenType: typ,
 		TMSID:     tmsId,
@@ -489,7 +489,7 @@ func CheckIssuerBalance(network *integration.Infrastructure, issuer *token3.Node
 }
 
 func CheckIssuerBalanceForTMSID(network *integration.Infrastructure, issuer *token3.NodeReference, wallet string, typ token.Type, expectedIssued, expectedRedeemed, expectedNet uint64, tmsId *token2.TMSID) {
-	res, err := network.Client(issuer.ReplicaName()).CallView("issuerBalance", common.JSONMarshall(&views.IssuerBalanceQuery{
+	res, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "issuerBalance", common.JSONMarshall(&views.IssuerBalanceQuery{
 		Wallet:    wallet,
 		TokenType: typ,
 		TMSID:     tmsId,
@@ -509,7 +509,7 @@ func ListUnspentTokens(network *integration.Infrastructure, id *token3.NodeRefer
 }
 
 func ListUnspentTokensForTMSID(network *integration.Infrastructure, id *token3.NodeReference, wallet string, typ token.Type, tmsId *token2.TMSID) *token.UnspentTokens {
-	res, err := network.Client(id.ReplicaName()).CallView("history", common.JSONMarshall(&views.ListUnspentTokens{
+	res, err := network.Client(id.ReplicaName()).CallView(context.Background(), "history", common.JSONMarshall(&views.ListUnspentTokens{
 		Wallet:    wallet,
 		TokenType: typ,
 		TMSID:     tmsId,
@@ -537,7 +537,7 @@ func TransferCashForTMSID(
 	tmsId *token2.TMSID,
 	expectedErrorMsgs ...string,
 ) string {
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("transfer", common.JSONMarshall(&views.Transfer{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "transfer", common.JSONMarshall(&views.Transfer{
 		Auditor:      auditor.Id(),
 		Wallet:       wallet,
 		Type:         typ,
@@ -577,7 +577,7 @@ func TransferCashForTMSID(
 }
 
 func TransferCashNoFinalityCheck(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, amount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference) {
-	_, err := network.Client(sender.ReplicaName()).CallView("transfer", common.JSONMarshall(&views.Transfer{
+	_, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "transfer", common.JSONMarshall(&views.Transfer{
 		Auditor:      auditor.Id(),
 		Wallet:       wallet,
 		Type:         typ,
@@ -615,9 +615,9 @@ func TransferCashFromExternalWallet(
 		SenderChangeRecipientData: restRecipient,
 	})
 	if websSocket {
-		stream, err = network.WebClient(sender.ReplicaName()).StreamCallView("transfer", input)
+		stream, err = network.WebClient(sender.ReplicaName()).StreamCallView(context.Background(), "transfer", input)
 	} else {
-		stream, err = network.Client(sender.ReplicaName()).StreamCallView("transfer", input)
+		stream, err = network.Client(sender.ReplicaName()).StreamCallView(context.Background(), "transfer", input)
 	}
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
@@ -685,7 +685,7 @@ func TransferCashToExternalWallet(
 		RecipientData: recipientData,
 	})
 
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("transfer", input)
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "transfer", input)
 	if len(expectedErrorMsgs) == 0 {
 		txID := common.JSONUnmarshalString(txidBoxed)
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -750,9 +750,9 @@ func TransferCashFromAndToExternalWallet(
 		RecipientData:             recipientData,
 	})
 	if websSocket {
-		stream, err = network.WebClient(sender.ReplicaName()).StreamCallView("transfer", input)
+		stream, err = network.WebClient(sender.ReplicaName()).StreamCallView(context.Background(), "transfer", input)
 	} else {
-		stream, err = network.Client(sender.ReplicaName()).StreamCallView("transfer", input)
+		stream, err = network.Client(sender.ReplicaName()).StreamCallView(context.Background(), "transfer", input)
 	}
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
@@ -825,7 +825,7 @@ func TransferCashMultiActions(
 		})
 	}
 
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("transfer", common.JSONMarshall(transfer))
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "transfer", common.JSONMarshall(transfer))
 	if len(expectedErrorMsgs) == 0 {
 		txID := common.JSONUnmarshalString(txidBoxed)
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -847,7 +847,7 @@ func TransferCashMultiActions(
 		gomega.Expect(len(txInfo.EndorsementAcks)).To(gomega.BeEquivalentTo(len(signers)))
 		params := views.ListAcceptedTransactions{SenderWallet: wallet, IDs: []string{txID}}
 
-		txsBoxed, err := network.Client(receivers[0].Id()).CallView("acceptedTransactionHistory", common.JSONMarshall(&params))
+		txsBoxed, err := network.Client(receivers[0].Id()).CallView(context.Background(), "acceptedTransactionHistory", common.JSONMarshall(&params))
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())
 		var txs []*ttxdb.TransactionRecord
 		common.JSONUnmarshal(txsBoxed.([]byte), &txs)
@@ -883,7 +883,7 @@ func MaliciousTransferCash(
 	tmsId *token2.TMSID,
 	expectedErrorMsgs ...string,
 ) string {
-	txidBoxed, err := network.Client(id.ReplicaName()).CallView("MaliciousTransfer", common.JSONMarshall(&views.Transfer{
+	txidBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "MaliciousTransfer", common.JSONMarshall(&views.Transfer{
 		Auditor:      auditor.Id(),
 		Wallet:       wallet,
 		Type:         typ,
@@ -932,7 +932,7 @@ func PrepareTransferCash(
 	if tokenID != nil {
 		transferInput.TokenIDs = []*token.ID{tokenID}
 	}
-	txBoxed, err := network.Client(sender.ReplicaName()).CallView("prepareTransfer", common.JSONMarshall(transferInput))
+	txBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "prepareTransfer", common.JSONMarshall(transferInput))
 	if len(expectedErrorMsgs) == 0 {
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	} else {
@@ -949,7 +949,7 @@ func PrepareTransferCash(
 }
 
 func SetTransactionAuditStatus(network *integration.Infrastructure, id *token3.NodeReference, txID string, txStatus ttx.TxStatus) {
-	_, err := network.Client(id.ReplicaName()).CallView("SetTransactionAuditStatus", common.JSONMarshall(views.SetTransactionAuditStatus{
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "SetTransactionAuditStatus", common.JSONMarshall(views.SetTransactionAuditStatus{
 		TxID:   txID,
 		Status: txStatus,
 	}))
@@ -958,7 +958,7 @@ func SetTransactionAuditStatus(network *integration.Infrastructure, id *token3.N
 
 func SetTransactionOwnersStatus(network *integration.Infrastructure, txID string, txStatus ttx.TxStatus, ids ...string) {
 	for _, id := range ids {
-		_, err := network.Client(id).CallView("SetTransactionOwnerStatus", common.JSONMarshall(views.SetTransactionOwnerStatus{
+		_, err := network.Client(id).CallView(context.Background(), "SetTransactionOwnerStatus", common.JSONMarshall(views.SetTransactionOwnerStatus{
 			TxID:   txID,
 			Status: txStatus,
 		}))
@@ -967,14 +967,14 @@ func SetTransactionOwnersStatus(network *integration.Infrastructure, txID string
 }
 
 func TokenSelectorUnlock(network *integration.Infrastructure, id *token3.NodeReference, txID string) {
-	_, err := network.Client(id.ReplicaName()).CallView("TokenSelectorUnlock", common.JSONMarshall(views.TokenSelectorUnlock{
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "TokenSelectorUnlock", common.JSONMarshall(views.TokenSelectorUnlock{
 		TxID: txID,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 }
 
 func BroadcastPreparedTransferCash(network *integration.Infrastructure, id *token3.NodeReference, txID string, tx []byte, finality bool, expectedErrorMsgs ...string) {
-	_, err := network.Client(id.ReplicaName()).CallView("broadcastPreparedTransfer", common.JSONMarshall(&views.BroadcastPreparedTransfer{
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "broadcastPreparedTransfer", common.JSONMarshall(&views.BroadcastPreparedTransfer{
 		Tx:       tx,
 		Finality: finality,
 	}))
@@ -993,7 +993,7 @@ func BroadcastPreparedTransferCash(network *integration.Infrastructure, id *toke
 }
 
 func FinalityWithTimeout(network *integration.Infrastructure, id *token3.NodeReference, tx []byte, timeout time.Duration) {
-	elapsedBoxed, err := network.Client(id.ReplicaName()).CallView("FinalityWithTimeout", common.JSONMarshall(&views.FinalityWithTimeout{
+	elapsedBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "FinalityWithTimeout", common.JSONMarshall(&views.FinalityWithTimeout{
 		Tx:      tx,
 		Timeout: timeout,
 	}))
@@ -1009,7 +1009,7 @@ func GetTransactionInfo(network *integration.Infrastructure, id *token3.NodeRefe
 }
 
 func GetTransactionInfoForTMSID(network *integration.Infrastructure, id *token3.NodeReference, txnId string, tmsId *token2.TMSID) *ttx.TransactionInfo {
-	boxed, err := network.Client(id.ReplicaName()).CallView("transactionInfo", common.JSONMarshall(&views.TransactionInfo{
+	boxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "transactionInfo", common.JSONMarshall(&views.TransactionInfo{
 		TransactionID: txnId,
 		TMSID:         tmsId,
 	}))
@@ -1031,7 +1031,7 @@ func TransferCashByIDs(
 	failToRelease bool,
 	expectedErrorMsgs ...string,
 ) string {
-	txIDBoxed, err := network.Client(ref.ReplicaName()).CallView("transfer", common.JSONMarshall(&views.Transfer{
+	txIDBoxed, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "transfer", common.JSONMarshall(&views.Transfer{
 		Auditor:       auditor.Id(),
 		Wallet:        wallet,
 		Type:          "",
@@ -1060,7 +1060,7 @@ func TransferCashByIDs(
 }
 
 func TransferCashWithSelector(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, amount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference, expectedErrorMsgs ...string) {
-	txIDBoxed, err := network.Client(sender.ReplicaName()).CallView("transferWithSelector", common.JSONMarshall(&views.Transfer{
+	txIDBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "transferWithSelector", common.JSONMarshall(&views.Transfer{
 		Auditor:      auditor.Id(),
 		Wallet:       wallet,
 		Type:         typ,
@@ -1101,7 +1101,7 @@ func RedeemCashForTMSID(
 		issuerPublicParamsPublicKey = GetIssuerIdentity(tms, issuer.Id())
 	}
 
-	txID, err := network.Client(id.ReplicaName()).CallView("redeem", common.JSONMarshall(&views.Redeem{
+	txID, err := network.Client(id.ReplicaName()).CallView(context.Background(), "redeem", common.JSONMarshall(&views.Redeem{
 		Auditor:                     auditor.Id(),
 		Issuer:                      issuerName,
 		IssuerPublicParamsPublicKey: issuerPublicParamsPublicKey,
@@ -1128,7 +1128,7 @@ func RedeemCashForTMSID(
 // AuthorizeRedeemIssuer adds the passed issuer identity to the auditor's allow-list of issuers
 // authorized to approve redeem operations.
 func AuthorizeRedeemIssuer(network *integration.Infrastructure, auditor *token3.NodeReference, issuerIdentity []byte) {
-	_, err := network.Client(auditor.ReplicaName()).CallView("AuthorizeRedeemIssuer", common.JSONMarshall(&views.AuthorizeRedeemIssuer{
+	_, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "AuthorizeRedeemIssuer", common.JSONMarshall(&views.AuthorizeRedeemIssuer{
 		Issuer: issuerIdentity,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -1143,7 +1143,7 @@ func RedeemCashByIDs(network *integration.Infrastructure, networkName string, id
 		issuerSigningKey = GetIssuerIdentity(tms, issuer.Id())
 	}
 
-	txid, err := network.Client(id.ReplicaName()).CallView("redeem", common.JSONMarshall(&views.Redeem{
+	txid, err := network.Client(id.ReplicaName()).CallView(context.Background(), "redeem", common.JSONMarshall(&views.Redeem{
 		Auditor:                     auditor.Id(),
 		Issuer:                      issuerName,
 		IssuerPublicParamsPublicKey: issuerSigningKey,
@@ -1157,7 +1157,7 @@ func RedeemCashByIDs(network *integration.Infrastructure, networkName string, id
 }
 
 func SwapCash(network *integration.Infrastructure, id *token3.NodeReference, wallet string, typeLeft token.Type, amountLeft uint64, typRight token.Type, amountRight uint64, receiver *token3.NodeReference, auditor *token3.NodeReference) {
-	txid, err := network.Client(id.ReplicaName()).CallView("swap", common.JSONMarshall(&views.Swap{
+	txid, err := network.Client(id.ReplicaName()).CallView(context.Background(), "swap", common.JSONMarshall(&views.Swap{
 		Auditor:         auditor.Id(),
 		AliceWallet:     wallet,
 		FromAliceType:   typeLeft,
@@ -1178,7 +1178,7 @@ func CheckPublicParams(network *integration.Infrastructure, ids ...*token3.NodeR
 }
 
 func GetTXStatus(network *integration.Infrastructure, id *token3.NodeReference, txID string) *views.TxStatusResponse {
-	boxed, err := network.Client(id.ReplicaName()).CallView("TxStatus", common.JSONMarshall(&views.TxStatus{
+	boxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "TxStatus", common.JSONMarshall(&views.TxStatus{
 		TMSID: token2.TMSID{},
 		TxID:  txID,
 	}))
@@ -1198,7 +1198,7 @@ func CheckPublicParamsForTMSID(network *integration.Infrastructure, tmsId *token
 			}
 
 			for range eventualCheckTimeout / time.Second {
-				_, err := network.Client(replicaName).CallView("CheckPublicParamsMatch", common.JSONMarshall(&views.CheckPublicParamsMatch{
+				_, err := network.Client(replicaName).CallView(context.Background(), "CheckPublicParamsMatch", common.JSONMarshall(&views.CheckPublicParamsMatch{
 					TMSID: tmsId,
 				}))
 				if err == nil {
@@ -1209,7 +1209,7 @@ func CheckPublicParamsForTMSID(network *integration.Infrastructure, tmsId *token
 			}
 
 			// gomega.Eventually(func(g gomega.Gomega, replicaName string, tmsId *token2.TMSID, id *token3.NodeReference) {
-			// 	_, err := network.Client(replicaName).CallView("CheckPublicParamsMatch", common.JSONMarshall(&views.CheckPublicParamsMatch{
+			// 	_, err := network.Client(replicaName).CallView(context.Background(), "CheckPublicParamsMatch", common.JSONMarshall(&views.CheckPublicParamsMatch{
 			// 		TMSID: tmsId,
 			// 	}))
 			// 	g.Expect(err).NotTo(gomega.HaveOccurred(), "failed to check public params at [%s]", id)
@@ -1224,7 +1224,7 @@ func CheckPublicParamsForTMSID(network *integration.Infrastructure, tmsId *token
 func CheckPublicParamsMatch(network *integration.Infrastructure, tmsId *token2.TMSID, ids ...*token3.NodeReference) bool {
 	for _, id := range ids {
 		for _, replicaName := range id.AllNames() {
-			_, err := network.Client(replicaName).CallView("CheckPublicParamsMatch", common.JSONMarshall(&views.CheckPublicParamsMatch{
+			_, err := network.Client(replicaName).CallView(context.Background(), "CheckPublicParamsMatch", common.JSONMarshall(&views.CheckPublicParamsMatch{
 				TMSID: tmsId,
 			}))
 			if err != nil {
@@ -1331,14 +1331,14 @@ func UpdatePublicParamsAndWait(network *integration.Infrastructure, publicParams
 }
 
 func GetPublicParams(network *integration.Infrastructure, id *token3.NodeReference) []byte {
-	pp, err := network.Client(id.ReplicaName()).CallView("GetPublicParams", common.JSONMarshall(&views.GetPublicParams{}))
+	pp, err := network.Client(id.ReplicaName()).CallView(context.Background(), "GetPublicParams", common.JSONMarshall(&views.GetPublicParams{}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 	return pp.([]byte)
 }
 
 func DoesWalletExist(network *integration.Infrastructure, id *token3.NodeReference, wallet string, walletType int) bool {
-	boxed, err := network.Client(id.ReplicaName()).CallView("DoesWalletExist", common.JSONMarshall(&views.DoesWalletExist{
+	boxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "DoesWalletExist", common.JSONMarshall(&views.DoesWalletExist{
 		Wallet:     wallet,
 		WalletType: walletType,
 	}))
@@ -1361,7 +1361,7 @@ func DoesWalletExist(network *integration.Infrastructure, id *token3.NodeReferen
 func CheckOwnerStore(network *integration.Infrastructure, errorCheck func([]string) error, ids ...*token3.NodeReference) {
 	for _, id := range ids {
 		for _, replicaName := range id.AllNames() {
-			errorMessagesBoxed, err := network.Client(replicaName).CallView("CheckTTXDB", common.JSONMarshall(&views.CheckTTXDB{}))
+			errorMessagesBoxed, err := network.Client(replicaName).CallView(context.Background(), "CheckTTXDB", common.JSONMarshall(&views.CheckTTXDB{}))
 			gomega.Expect(err).NotTo(gomega.HaveOccurred())
 			var errorMessages []string
 			common.JSONUnmarshal(errorMessagesBoxed.([]byte), &errorMessages)
@@ -1375,7 +1375,7 @@ func CheckOwnerStore(network *integration.Infrastructure, errorCheck func([]stri
 }
 
 func CheckAuditorStore(network *integration.Infrastructure, auditor *token3.NodeReference, walletID string, errorCheck func([]string) error) {
-	errorMessagesBoxed, err := network.Client(auditor.ReplicaName()).CallView("CheckTTXDB", common.JSONMarshall(&views.CheckTTXDB{
+	errorMessagesBoxed, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "CheckTTXDB", common.JSONMarshall(&views.CheckTTXDB{
 		Auditor:         true,
 		AuditorWalletID: walletID,
 	}))
@@ -1391,7 +1391,7 @@ func CheckAuditorStore(network *integration.Infrastructure, auditor *token3.Node
 
 func PruneInvalidUnspentTokens(network *integration.Infrastructure, ids ...*token3.NodeReference) {
 	for _, id := range ids {
-		eIDBoxed, err := network.Client(id.ReplicaName()).CallView("PruneInvalidUnspentTokens", common.JSONMarshall(&views.PruneInvalidUnspentTokens{}))
+		eIDBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "PruneInvalidUnspentTokens", common.JSONMarshall(&views.PruneInvalidUnspentTokens{}))
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 		var deleted []*token.ID
@@ -1401,7 +1401,7 @@ func PruneInvalidUnspentTokens(network *integration.Infrastructure, ids ...*toke
 }
 
 func ListVaultUnspentTokens(network *integration.Infrastructure, id *token3.NodeReference) []*token.ID {
-	res, err := network.Client(id.ReplicaName()).CallView("ListVaultUnspentTokens", common.JSONMarshall(&views.ListVaultUnspentTokens{}))
+	res, err := network.Client(id.ReplicaName()).CallView(context.Background(), "ListVaultUnspentTokens", common.JSONMarshall(&views.ListVaultUnspentTokens{}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 	unspentTokens := &token.UnspentTokens{}
@@ -1417,12 +1417,12 @@ func ListVaultUnspentTokens(network *integration.Infrastructure, id *token3.Node
 }
 
 func CheckIfExistsInVault(network *integration.Infrastructure, id *token3.NodeReference, tokenIDs []*token.ID) {
-	_, err := network.Client(id.ReplicaName()).CallView("CheckIfExistsInVault", common.JSONMarshall(&views.CheckIfExistsInVault{IDs: tokenIDs}))
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "CheckIfExistsInVault", common.JSONMarshall(&views.CheckIfExistsInVault{IDs: tokenIDs}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 }
 
 func WhoDeletedToken(network *integration.Infrastructure, id *token3.NodeReference, tokenIDs []*token.ID, txIDs ...string) *views.WhoDeletedTokenResult {
-	boxed, err := network.Client(id.ReplicaName()).CallView("WhoDeletedToken", common.JSONMarshall(&views.WhoDeletedToken{
+	boxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "WhoDeletedToken", common.JSONMarshall(&views.WhoDeletedToken{
 		TokenIDs: tokenIDs,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -1544,7 +1544,7 @@ func CopyDBsTo(network *integration.Infrastructure, to string, ids ...*token3.No
 }
 
 func RegisterIssuerIdentity(network *integration.Infrastructure, id *token3.NodeReference, walletID, walletPath string) {
-	_, err := network.Client(id.ReplicaName()).CallView("RegisterIssuerIdentity", common.JSONMarshall(&views.RegisterIssuerWallet{
+	_, err := network.Client(id.ReplicaName()).CallView(context.Background(), "RegisterIssuerIdentity", common.JSONMarshall(&views.RegisterIssuerWallet{
 		ID:   walletID,
 		Path: walletPath,
 	}))
@@ -1554,7 +1554,7 @@ func RegisterIssuerIdentity(network *integration.Infrastructure, id *token3.Node
 
 func RegisterOwnerIdentity(ctx context.Context, network *integration.Infrastructure, id *token3.NodeReference, identityConfiguration token2.IdentityConfiguration) {
 	for _, replicaName := range id.AllNames() { // TODO: AF
-		_, err := network.Client(replicaName).CallView("RegisterOwnerIdentity", common.JSONMarshall(&views.RegisterOwnerIdentity{
+		_, err := network.Client(replicaName).CallView(context.Background(), "RegisterOwnerIdentity", common.JSONMarshall(&views.RegisterOwnerIdentity{
 			IdentityConfiguration: identityConfiguration,
 		}))
 		gomega.Expect(err).NotTo(gomega.HaveOccurred(), "cannot register owner identity at replica [%s]", replicaName)
@@ -1563,7 +1563,7 @@ func RegisterOwnerIdentity(ctx context.Context, network *integration.Infrastruct
 }
 
 func RegisterRecipientData(network *integration.Infrastructure, ref *token3.NodeReference, walletID string, rd *token2.RecipientData) {
-	_, err := network.Client(ref.ReplicaName()).CallView("RegisterRecipientData", common.JSONMarshall(&views.RegisterRecipientData{
+	_, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "RegisterRecipientData", common.JSONMarshall(&views.RegisterRecipientData{
 		WalletID:      walletID,
 		RecipientData: *rd,
 	}))
@@ -1572,7 +1572,7 @@ func RegisterRecipientData(network *integration.Infrastructure, ref *token3.Node
 }
 
 func CheckOwnerWalletIDs(network *integration.Infrastructure, owner *token3.NodeReference, ids ...string) {
-	idsBoxed, err := network.Client(owner.ReplicaName()).CallView("ListOwnerWalletIDsView", nil)
+	idsBoxed, err := network.Client(owner.ReplicaName()).CallView(context.Background(), "ListOwnerWalletIDsView", nil)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	var wIDs []string
 	common.JSONUnmarshal(idsBoxed.([]byte), &wIDs)
@@ -1583,14 +1583,14 @@ func CheckOwnerWalletIDs(network *integration.Infrastructure, owner *token3.Node
 }
 
 func RevokeIdentity(network *integration.Infrastructure, auditor *token3.NodeReference, rh string) {
-	_, err := network.Client(auditor.ReplicaName()).CallView("RevokeUser", common.JSONMarshall(&views.RevokeUser{
+	_, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "RevokeUser", common.JSONMarshall(&views.RevokeUser{
 		RH: rh,
 	}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 }
 
 func GetRevocationHandle(network *integration.Infrastructure, ref *token3.NodeReference) string {
-	rhBoxed, err := network.Client(ref.ReplicaName()).CallView("GetRevocationHandle", common.JSONMarshall(&views.GetRevocationHandle{}))
+	rhBoxed, err := network.Client(ref.ReplicaName()).CallView(context.Background(), "GetRevocationHandle", common.JSONMarshall(&views.GetRevocationHandle{}))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	rh := &views.RevocationHandle{}
 	common.JSONUnmarshal(rhBoxed.([]byte), rh)
@@ -1600,7 +1600,7 @@ func GetRevocationHandle(network *integration.Infrastructure, ref *token3.NodeRe
 }
 
 func SetKVSEntry(network *integration.Infrastructure, user *token3.NodeReference, key string, value string) {
-	_, err := network.Client(user.ReplicaName()).CallView("SetKVSEntry", common.JSONMarshall(&views.KVSEntry{
+	_, err := network.Client(user.ReplicaName()).CallView(context.Background(), "SetKVSEntry", common.JSONMarshall(&views.KVSEntry{
 		Key:   key,
 		Value: value,
 	}))
@@ -1608,7 +1608,7 @@ func SetKVSEntry(network *integration.Infrastructure, user *token3.NodeReference
 }
 
 func SetSpendableFlag(network *integration.Infrastructure, user *token3.NodeReference, tokenID token.ID, value bool) {
-	_, err := network.Client(user.ReplicaName()).CallView("SetSpendableFlag", common.JSONMarshall(&views.SetSpendableFlag{
+	_, err := network.Client(user.ReplicaName()).CallView(context.Background(), "SetSpendableFlag", common.JSONMarshall(&views.SetSpendableFlag{
 		TMSID:     token2.TMSID{},
 		TokenID:   tokenID,
 		Spendable: value,
@@ -1644,12 +1644,12 @@ func Withdraw(
 	var err error
 	if wpm != nil {
 		if webSocket {
-			stream, err = network.WebClient(user.ReplicaName()).StreamCallView("withdrawal", input)
+			stream, err = network.WebClient(user.ReplicaName()).StreamCallView(context.Background(), "withdrawal", input)
 		} else {
-			stream, err = network.Client(user.ReplicaName()).StreamCallView("withdrawal", input)
+			stream, err = network.Client(user.ReplicaName()).StreamCallView(context.Background(), "withdrawal", input)
 		}
 	} else {
-		txIDBoxed, err = network.Client(user.ReplicaName()).CallView("withdrawal", input)
+		txIDBoxed, err = network.Client(user.ReplicaName()).CallView(context.Background(), "withdrawal", input)
 	}
 
 	// Here we handle the sign requests
@@ -1739,7 +1739,7 @@ func TokensUpgrade(
 	if wpm != nil {
 		recipientData = wpm.RecipientData(user.Id(), wallet)
 	}
-	txid, err := network.Client(user.ReplicaName()).CallView("TokensUpgrade", common.JSONMarshall(&views.TokensUpgrade{
+	txid, err := network.Client(user.ReplicaName()).CallView(context.Background(), "TokensUpgrade", common.JSONMarshall(&views.TokensUpgrade{
 		Wallet:        wallet,
 		TokenType:     typ,
 		Issuer:        issuer.Id(),
@@ -1776,7 +1776,7 @@ func MultiSigLockCashForTMSID(network *integration.Infrastructure, sender *token
 		eids[i] = receivers[i].Id()
 		identities[i] = network.Identity(eids[i])
 	}
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("MultiSigLock", common.JSONMarshall(&views.MultiSigLock{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "MultiSigLock", common.JSONMarshall(&views.MultiSigLock{
 		Auditor:            auditor.Id(),
 		Wallet:             wallet,
 		Type:               typ,
@@ -1796,7 +1796,7 @@ func MultiSigSpendCash(network *integration.Infrastructure, sender *token3.NodeR
 }
 
 func MultiSigSpendCashForTMSID(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, receiver *token3.NodeReference, auditor *token3.NodeReference, tmsId *token2.TMSID) string {
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("MultiSigSpend", common.JSONMarshall(&views.MultiSigSpend{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "MultiSigSpend", common.JSONMarshall(&views.MultiSigSpend{
 		Auditor:   auditor.Id(),
 		Wallet:    wallet,
 		TMSID:     tmsId,
@@ -1831,7 +1831,7 @@ func PolicyLockCashForTMSID(
 	for i, r := range receivers {
 		parties[i] = network.Identity(r.Id())
 	}
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("PolicyLock", common.JSONMarshall(&views.PolicyLock{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "PolicyLock", common.JSONMarshall(&views.PolicyLock{
 		Auditor:       auditor.Id(),
 		Wallet:        wallet,
 		Type:          typ,
@@ -1853,7 +1853,7 @@ func PolicySpendCashOR(network *integration.Infrastructure, sender *token3.NodeR
 
 // PolicySpendCashORForTMSID is like PolicySpendCashOR but pins a specific TMSID.
 func PolicySpendCashORForTMSID(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, receiver *token3.NodeReference, auditor *token3.NodeReference, tmsID *token2.TMSID) string {
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("PolicySpend", common.JSONMarshall(&views.PolicySpend{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "PolicySpend", common.JSONMarshall(&views.PolicySpend{
 		Auditor:   auditor.Id(),
 		Wallet:    wallet,
 		TMSID:     tmsID,
@@ -1874,7 +1874,7 @@ func PolicySpendCashAND(network *integration.Infrastructure, sender *token3.Node
 
 // PolicySpendCashANDForTMSID is like PolicySpendCashAND but pins a specific TMSID.
 func PolicySpendCashANDForTMSID(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, receiver *token3.NodeReference, auditor *token3.NodeReference, tmsID *token2.TMSID) string {
-	txidBoxed, err := network.Client(sender.ReplicaName()).CallView("PolicySpend", common.JSONMarshall(&views.PolicySpend{
+	txidBoxed, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "PolicySpend", common.JSONMarshall(&views.PolicySpend{
 		Auditor:   auditor.Id(),
 		Wallet:    wallet,
 		TMSID:     tmsID,
@@ -1891,7 +1891,7 @@ func BindIssuerNetworkAndSigningIdentities(network *integration.Infrastructure, 
 	for _, node := range onNodes {
 		for _, nodeReplica := range node.AllNames() {
 			for _, issuerName := range issuer.AllNames() {
-				_, err := network.Client(nodeReplica).CallView("SetBinding", common.JSONMarshall(&views.Binding{
+				_, err := network.Client(nodeReplica).CallView(context.Background(), "SetBinding", common.JSONMarshall(&views.Binding{
 					FSCNodeIdentity: network.Identity(issuerName), // issuer's network node identity.
 					Alias:           issuerPublicKey,              // issuer's public key for the token issuance
 				}))
@@ -2017,7 +2017,7 @@ func CheckEndorserSelection(network *integration.Infrastructure, expectedMSPIDs,
 			// Discovery is retried: the peers of a channel that has just been brought up
 			// may not have gossiped the chaincode yet.
 			gomega.Eventually(func(g gomega.Gomega, replicaName string) {
-				_, err := network.Client(replicaName).CallView("EndorserSelectionCheck", common.JSONMarshall(&views.EndorserSelectionCheck{
+				_, err := network.Client(replicaName).CallView(context.Background(), "EndorserSelectionCheck", common.JSONMarshall(&views.EndorserSelectionCheck{
 					ExpectedMSPIDs: expectedMSPIDs,
 					ExcludedMSPIDs: excludedMSPIDs,
 				}))

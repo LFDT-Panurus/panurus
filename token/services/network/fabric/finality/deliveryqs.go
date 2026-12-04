@@ -32,7 +32,7 @@ const (
 var ErrTxNotFound = errors.New("transaction not found")
 
 type txLedger interface {
-	GetTransactionByID(txID string) (*fabric.ProcessedTransaction, error)
+	GetTransactionByID(ctx context.Context, txID string) (*fabric.ProcessedTransaction, error)
 }
 
 type blockScanner interface {
@@ -69,7 +69,7 @@ func (q *DeliveryScanQueryByID) queryByID(ctx context.Context, keys []driver.TxI
 	startDelivery := false
 	for _, txID := range keySet.ToSlice() {
 		logger.DebugfContext(ctx, "loading transaction [%s] from ledger...", txID)
-		pt, err := q.Ledger.GetTransactionByID(txID)
+		pt, err := q.Ledger.GetTransactionByID(ctx, txID)
 		if err == nil {
 			logger.DebugfContext(ctx, "transaction [%s] found on ledger", txID)
 			infos, err := q.Mapper.MapProcessedTx(pt)

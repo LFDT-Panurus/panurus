@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"log/slog"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
@@ -29,7 +31,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/sig"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
-	"go.uber.org/zap/zapcore"
 )
 
 // distributionListEntry represents a party in the transaction distribution list,
@@ -700,7 +701,7 @@ func (c *CollectEndorsementsView) distributeTxToParties(context view.Context, di
 		return nil
 	}
 
-	if logger.IsEnabledFor(zapcore.DebugLevel) {
+	if logger.IsEnabledFor(slog.LevelDebug) {
 		if err := c.tx.IsValid(context.Context()); err != nil {
 			return errors.Wrap(err, "failed verifying transaction content before distributing it")
 		}

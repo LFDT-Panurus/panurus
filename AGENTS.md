@@ -191,11 +191,6 @@ readable by any agent that reads this file — not just Claude Code. When Claude
 needs a `/slash-command` trigger for one, add a symlink at
 `.claude/skills/<name>/SKILL.md` pointing back at the doc, so there is one source of truth.
 
-- **Update `fabric-smart-client` to latest `main`**: [docs/development/update-fsc.md](docs/development/update-fsc.md)
-  (Claude Code: `/update-fsc`). Bumps the FSC dependency across every Go module, resolves
-  API/lint breakage until `make checks` and `make lint-auto-fix` are clean, then stops and
-  waits for the user's go-ahead before pushing a branch or opening the PR — the "never push
-  or open a PR without explicit go-ahead" rule above still applies to this runbook.
 - **Debugging Integration Tests**: [docs/development/debug-integration-tests.md](docs/development/debug-integration-tests.md)
   (Claude Code: `/debug-integration-tests`). Log locations, Docker/network inspection, and
   Ginkgo focus/skip techniques for diagnosing failing integration tests.

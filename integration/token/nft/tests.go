@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package nft
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -27,7 +28,7 @@ func TestAll(network *integration.Infrastructure, sel *token3.ReplicaSelector) {
 	// give some time to the nodes to get the public parameters
 	time.Sleep(10 * time.Second)
 
-	_, err := network.Client(auditor.ReplicaName()).CallView("registerAuditor", nil)
+	_, err := network.Client(auditor.ReplicaName()).CallView(context.Background(), "registerAuditor", nil)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	houseID := issueHouse(network, issuer, alice, 4)
 	queryHouse(network, alice, houseID, "5th Avenue")
@@ -38,7 +39,7 @@ func TestAll(network *integration.Infrastructure, sel *token3.ReplicaSelector) {
 }
 
 func issueHouse(network *integration.Infrastructure, issuer, recipient *token3.NodeReference, valuation uint64) string {
-	houseIDBoxed, err := network.Client(issuer.ReplicaName()).CallView("issue", common.JSONMarshall(views.IssueHouse{
+	houseIDBoxed, err := network.Client(issuer.ReplicaName()).CallView(context.Background(), "issue", common.JSONMarshall(views.IssueHouse{
 		IssuerWallet: "",
 		Recipient:    recipient.Id(),
 		Address:      "5th Avenue",
@@ -51,7 +52,7 @@ func issueHouse(network *integration.Infrastructure, issuer, recipient *token3.N
 }
 
 func transferHouse(network *integration.Infrastructure, houseID string, from, to *token3.NodeReference) {
-	txIDBoxed, err := network.Client(from.ReplicaName()).CallView("transfer", common.JSONMarshall(views.Transfer{
+	txIDBoxed, err := network.Client(from.ReplicaName()).CallView(context.Background(), "transfer", common.JSONMarshall(views.Transfer{
 		HouseID:   houseID,
 		Recipient: to.Id(),
 	}))
@@ -60,7 +61,7 @@ func transferHouse(network *integration.Infrastructure, houseID string, from, to
 }
 
 func queryHouse(network *integration.Infrastructure, client *token3.NodeReference, houseID string, address string, errorMsgs ...string) {
-	resBoxed, err := network.Client(client.ReplicaName()).CallView("queryHouse", common.JSONMarshall(views.GetHouse{
+	resBoxed, err := network.Client(client.ReplicaName()).CallView(context.Background(), "queryHouse", common.JSONMarshall(views.GetHouse{
 		HouseID: houseID,
 	}))
 	if len(errorMsgs) == 0 {

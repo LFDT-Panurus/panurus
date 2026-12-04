@@ -11,10 +11,11 @@ import (
 	"sync"
 	"time"
 
+	"log/slog"
+
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"go.uber.org/zap/zapcore"
 )
 
 // provisionRetryDelay is how long the background provisioning loop waits after a
@@ -95,7 +96,7 @@ func (c *RecipientDataCache) RecipientData(ctx context.Context) (*driver.Recipie
 	// start is only meaningful when the timing is actually going to be logged, so every read of
 	// it is guarded by the same check that sets it: time.Since and the argument boxing it feeds
 	// are evaluated eagerly, before Debugf gets to decide whether to format anything.
-	debug := c.Logger.IsEnabledFor(zapcore.DebugLevel)
+	debug := c.Logger.IsEnabledFor(slog.LevelDebug)
 	var start time.Time
 	if debug {
 		start = time.Now()

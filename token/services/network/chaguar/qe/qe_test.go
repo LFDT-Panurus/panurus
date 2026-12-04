@@ -369,7 +369,7 @@ func TestQuerySpentTokens_NilIDPreservesAlignment(t *testing.T) {
 	require.Equal(t, []bool{false, false, true}, res)
 
 	// Only the non-nil ids are queried on the ledger; the nil id is not.
-	queried := qs.GetStatesArgsForCall(0)
+	_, queried := qs.GetStatesArgsForCall(0)
 	require.Equal(t, map[driver.Namespace][]driver.PKey{testNamespace: {k1, k2}}, queried)
 }
 
@@ -414,7 +414,7 @@ func TestQuerySpentTokens_InteriorNilPreservesAlignment(t *testing.T) {
 	require.Equal(t, []bool{true, false, false}, res)
 
 	// The nil id is not queried; only tx1 and tx2 are.
-	queried := qs.GetStatesArgsForCall(0)
+	_, queried := qs.GetStatesArgsForCall(0)
 	require.Equal(t, map[driver.Namespace][]driver.PKey{testNamespace: {k1, k2}}, queried)
 }
 

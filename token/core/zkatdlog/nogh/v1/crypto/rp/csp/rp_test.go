@@ -14,7 +14,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/services/benchmark"
-	fscprofile "github.com/hyperledger-labs/fabric-smart-client/node/start/profile"
+	fscprofile "github.com/hyperledger-labs/fabric-smart-client/node/cli/profile"
 	"github.com/stretchr/testify/require"
 )
 

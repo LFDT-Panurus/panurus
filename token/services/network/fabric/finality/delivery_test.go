@@ -39,7 +39,7 @@ type fakeHeightLedger struct {
 	onCall func(n int)
 }
 
-func (l *fakeHeightLedger) GetLedgerInfo() (*fabric.LedgerInfo, error) {
+func (l *fakeHeightLedger) GetLedgerInfo(ctx context.Context) (*fabric.LedgerInfo, error) {
 	n := int(l.calls.Add(1))
 	r := l.results[min(n, len(l.results))-1]
 	if l.onCall != nil {

@@ -14,10 +14,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/sdk/tms"
 	"github.com/LFDT-Panurus/panurus/token/sdk/vault"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"go.uber.org/dig"
 )
 
 // RegisterTokenDriverDependencies registers the dependencies of the token drivers in the passed dig container.
@@ -34,7 +34,7 @@ import (
 //	   }
 //	   // ...
 //	}
-func RegisterTokenDriverDependencies(container dig.Container) error {
+func RegisterTokenDriverDependencies(container *dig.Container) error {
 	for _, provider := range []any{
 		func(s *tms.ConfigServiceWrapper) cdriver.ConfigService { return s },
 		func(p *id.Provider) cdriver.IdentityProvider { return fscIdentityProvider{p} },

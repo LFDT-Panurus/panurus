@@ -32,7 +32,7 @@ type fakeLedgerResult struct {
 	err error
 }
 
-func (f *fakeLedger) GetTransactionByID(txID string) (*fabric.ProcessedTransaction, error) {
+func (f *fakeLedger) GetTransactionByID(ctx context.Context, txID string) (*fabric.ProcessedTransaction, error) {
 	r, ok := f.results[txID]
 	if !ok {
 		// The real ledger's raw string error is normalized by normalizedLedger (deliveryflm.go)
