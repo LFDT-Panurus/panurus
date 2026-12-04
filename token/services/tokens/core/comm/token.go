@@ -40,6 +40,10 @@ type Metadata struct {
 	BlindingFactor *math.Zr
 	// Randomness is r, used in hashed mode. It is nil in direct mode, where BlindingFactor is free.
 	Randomness *math.Zr
+	// HashID is the driver-defined ID of the hash that derives BlindingFactor from Randomness.
+	// The public parameters set it when the metadata is created. Zero means SHA2-256.
+	// It is zero in direct mode.
+	HashID int32
 	// Issuer is the serialized identity of the token issuer, if applicable.
 	Issuer []byte
 }

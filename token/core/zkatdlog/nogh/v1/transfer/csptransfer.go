@@ -76,6 +76,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 		return nil, errors.Wrap(ErrInvalidInputs, "cannot create CSP-based prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
+	suite := pp.HashSuite()
 	p := &CSPBasedProver{}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
@@ -112,7 +113,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 	if err != nil {
 		return nil, err
 	}
-	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c)
+	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c).WithHashSuite(suite)
 
 	// check if this is an ownership transfer
 	// if so, skip range proof, well-formedness proof is enough
@@ -136,7 +137,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 			pp.CSPRangeProofParams.BitLength,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+		).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
 	}
 
 	return p, nil
@@ -180,6 +181,7 @@ type CSPVerifier struct {
 
 // NewCSPVerifier returns a new CSPVerifier instance.
 func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifier {
+	suite := pp.HashSuite()
 	// check if this is an ownership transfer (1 input, 1 output)
 	// if so, skip range proof as well-formedness proof is sufficient.
 	var rangeCorrectness *csp.RangeCorrectnessVerifier
@@ -191,12 +193,12 @@ func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifie
 			pp.CSPRangeProofParams.BitLength,
 			math.Curves[pp.Curve],
 			pp.ExecutorProvider,
-		).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+		).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
 	}
 
 	return &CSPVerifier{
 		PP:               pp,
-		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]),
+		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]).WithHashSuite(suite),
 		RangeCorrectness: rangeCorrectness,
 	}
 }

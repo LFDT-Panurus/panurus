@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
@@ -103,6 +104,28 @@ func TestSender(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, 3, env.fakeSigningIdentity.SignCallCount())
 				assert.Len(t, sig, 3)
+			})
+
+			// Inputs made under SHA2-256 are spent under SHA3-256 parameters: the outputs record SHA3-256.
+			t.Run("outputs record the hash of the public parameters", func(t *testing.T) {
+				env, err := newSenderEnvWithProofType(nil, 3, 2, pt.proofType)
+				require.NoError(t, err)
+				env.sender.PublicParams.HashID = ppproto.HashID_HASH_ID_SHA3_256
+
+				_, inf, err := env.sender.GenerateZKTransfer(t.Context(), env.outvalues, env.owners)
+				require.NoError(t, err)
+				for _, m := range inf {
+					assert.Equal(t, int32(ppproto.HashID_HASH_ID_SHA3_256), m.HashID)
+					raw, err := m.Serialize()
+					require.NoError(t, err)
+					got := &token.Metadata{}
+					require.NoError(t, got.Deserialize(raw, env.sender.PublicParams.Curve))
+					assert.Equal(t, int32(ppproto.HashID_HASH_ID_SHA3_256), got.HashID)
+					assert.True(t, got.BlindingFactor.Equals(m.BlindingFactor))
+				}
+				for _, m := range env.sender.InputInformation {
+					assert.Equal(t, int32(ppproto.HashID_HASH_ID_UNSPECIFIED), m.HashID)
+				}
 			})
 
 			t.Run("when signature fails", func(t *testing.T) {

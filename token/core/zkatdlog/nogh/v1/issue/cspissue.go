@@ -73,6 +73,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 		}
 	}
 	c := math.Curves[pp.Curve]
+	suite := pp.HashSuite()
 	p := &CSPBasedProver{}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)
@@ -83,7 +84,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
-	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
+	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c).WithHashSuite(suite)
 
 	values := make([]uint64, len(tw))
 	blindingFactors := make([]*math.Zr, len(tw))
@@ -110,7 +111,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 		pp.CSPRangeProofParams.BitLength,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+	).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
 
 	return p, nil
 }
@@ -155,7 +156,8 @@ type CSPVerifier struct {
 // NewCSPVerifier instantiates a CSPVerifier for the given token commitments and public parameters.
 func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
 	v := &CSPVerifier{curveID: pp.Curve}
-	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
+	suite := pp.HashSuite()
+	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve]).WithHashSuite(suite)
 	v.RangeCorrectness = csp.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
 		pp.CSPRangeProofParams.LeftGenerators,
@@ -163,7 +165,7 @@ func NewCSPVerifier(tokens []*math.G1, pp *v1.PublicParams) *CSPVerifier {
 		pp.CSPRangeProofParams.BitLength,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
+	).WithHashSuite(suite).WithTranscriptHeader(pp.CSPRangeProofParams.RPTranscriptHeader)
 
 	return v
 }

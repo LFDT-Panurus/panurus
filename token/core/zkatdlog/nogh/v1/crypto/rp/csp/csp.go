@@ -9,6 +9,7 @@ package csp
 import (
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -74,6 +75,8 @@ type Proof struct {
 
 // prover instantiates a CSP prover
 type prover struct {
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite          hashsuite.Suite
 	Generators     []*mathlib.G1  // Generators for pedersen commitment
 	NumberOfRounds uint64         // log(length of vectors), assume power of 2
 	Commitment     *mathlib.G1    // Commitment to the witness
@@ -93,6 +96,13 @@ type prover struct {
 	realLen uint64
 
 	TranscriptHeader []byte
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (p *prover) WithHashSuite(s hashsuite.Suite) *prover {
+	p.suite = s
+
+	return p
 }
 
 func (p *prover) WithTranscriptHeader(h []byte) *prover {
@@ -120,7 +130,7 @@ func (p *prover) Prove() (*Proof, error) {
 		return nil, errors.New("invalid transcript header")
 	}
 
-	tr := common.Transcript{Curve: p.Curve}
+	tr := common.NewTranscript(p.Curve, p.suite)
 	tr.SetState(p.TranscriptHeader)
 
 	tr.Absorb(p.Commitment.Bytes())
@@ -271,6 +281,8 @@ func (p *prover) Prove() (*Proof, error) {
 
 // verifier verifies a Proof against a public statement.
 type verifier struct {
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite            hashsuite.Suite
 	Commitment       *mathlib.G1   // Pedersen commitment C = MSM(gen, w)
 	Generators       []*mathlib.G1 // Commitment generators
 	LinearForm       []*mathlib.Zr // Coefficients of the linear form f
@@ -278,6 +290,13 @@ type verifier struct {
 	NumberOfRounds   uint64        // log₂(vector length)
 	Curve            *mathlib.Curve
 	TranscriptHeader []byte
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (v *verifier) WithHashSuite(s hashsuite.Suite) *verifier {
+	v.suite = s
+
+	return v
 }
 
 func (v *verifier) WithTranscriptHeader(h []byte) *verifier {
@@ -312,7 +331,7 @@ func (v *verifier) Verify(proof *Proof) error {
 		return errors.New("invalid transcript header")
 	}
 
-	tr := common.Transcript{Curve: v.Curve}
+	tr := common.NewTranscript(v.Curve, v.suite)
 	tr.SetState(v.TranscriptHeader)
 
 	tr.Absorb(v.Commitment.Bytes())

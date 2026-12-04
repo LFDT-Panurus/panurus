@@ -12,6 +12,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/common/crypto/math"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	issue2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
@@ -81,6 +82,29 @@ func TestIssuer(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, verifier.Verify(action.GetProof()))
 		})
+	}
+}
+
+// The issue metadata records the hash of the public parameters and reads back with it.
+func TestIssuerRecordsHash(t *testing.T) {
+	for _, id := range []ppproto.HashID{ppproto.HashID_HASH_ID_UNSPECIFIED, ppproto.HashID_HASH_ID_SHA3_256} {
+		pp := setup(t, 32, math.BN254)
+		pp.HashID = id
+
+		action, metas, err := issue2.NewIssuer("ABC", &mock.SigningIdentity{}, pp).
+			GenerateZKIssue([]uint64{10, 20}, [][]byte{[]byte("alice"), []byte("bob")})
+		require.NoError(t, err)
+		for i, m := range metas {
+			assert.Equal(t, int32(id), m.HashID)
+			raw, err := m.Serialize()
+			require.NoError(t, err)
+			got := &token.Metadata{}
+			require.NoError(t, got.Deserialize(raw, pp.Curve))
+			assert.Equal(t, m.HashID, got.HashID)
+			// the recorded hash opens the output commitment
+			_, err = (&token.Token{Data: action.Outputs[i].Data}).ToClear(got, pp)
+			require.NoError(t, err)
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	mathlib "github.com/IBM/mathlib"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	token2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -78,7 +79,7 @@ func FuzzProcessCommTokenNoPanic(f *testing.F) {
 	curve := mathlib.Curves[pp.Curve]
 
 	// a well-formed commitment together with the opening that produces it
-	commitments, metadata, err := token2.GetTokensWithWitness([]uint64{42}, token.Type("USD"), pp.PedersenGenerators, curve)
+	commitments, metadata, err := token2.GetTokensWithWitness([]uint64{42}, token.Type("USD"), pp.PedersenGenerators, curve, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(f, err)
 	output := &token2.Token{Owner: []byte("owner"), Data: commitments[0]}
 	tokenRaw, err := output.Serialize()

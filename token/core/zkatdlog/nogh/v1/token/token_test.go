@@ -15,6 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
 	actions2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	noghv1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
@@ -259,7 +260,7 @@ func TestGetTokensWithWitness(t *testing.T) {
 		c.GenG1.Mul(c.NewRandomZr(rand)),
 	}
 
-	tokens, metas, err := GetTokensWithWitness([]uint64{10, 20}, "COIN", pp, c)
+	tokens, metas, err := GetTokensWithWitness([]uint64{10, 20}, "COIN", pp, c, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	assert.Len(t, tokens, 2)
 	assert.Len(t, metas, 2)
@@ -276,7 +277,7 @@ func TestGetTokensWithWitness(t *testing.T) {
 	}
 
 	// Error cases
-	_, _, err = GetTokensWithWitness([]uint64{10}, "COIN", pp, nil)
+	_, _, err = GetTokensWithWitness([]uint64{10}, "COIN", pp, nil, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "please initialize curve")
 }

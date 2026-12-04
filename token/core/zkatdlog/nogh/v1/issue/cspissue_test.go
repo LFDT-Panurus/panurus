@@ -12,6 +12,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
+	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
@@ -51,7 +52,7 @@ func TestCSPVerifierRejectsTruncatedSameTypeProof(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve)
+	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	prover, err := issue.NewCSPBasedProver(tw, tokens, pp)
 	require.NoError(t, err)
@@ -106,7 +107,7 @@ func TestCSPVerifierRejectsTruncatedRangeCorrectnessProof(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve)
+	tokens, tw, err := token.GetTokensWithWitness([]uint64{10}, "ABC", pp.PedersenGenerators, curve, ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	prover, err := issue.NewCSPBasedProver(tw, tokens, pp)
 	require.NoError(t, err)
@@ -126,7 +127,7 @@ func TestCSPVerifierRejectsTruncatedRangeCorrectnessProof(t *testing.T) {
 		ProofType:     rp.CSPRangeProofType,
 	})
 	require.NoError(t, err)
-	foreignTokens, foreignTW, err := token.GetTokensWithWitness([]uint64{10}, "ABC", foreignPP.PedersenGenerators, math.Curves[foreignPP.Curve])
+	foreignTokens, foreignTW, err := token.GetTokensWithWitness([]uint64{10}, "ABC", foreignPP.PedersenGenerators, math.Curves[foreignPP.Curve], ppproto.HashID_HASH_ID_UNSPECIFIED)
 	require.NoError(t, err)
 	foreignProver, err := issue.NewCSPBasedProver(foreignTW, foreignTokens, foreignPP)
 	require.NoError(t, err)

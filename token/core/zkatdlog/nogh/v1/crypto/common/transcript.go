@@ -7,13 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 package common
 
 import (
-	"crypto/sha256"
-
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 )
 
+// Transcript is a Fiat-Shamir transcript. Its hash function is chosen by Suite.
 type Transcript struct {
+	// Suite is the hash suite. A nil Suite means hashsuite.SHA2_256() (SHA2-256).
+	Suite   hashsuite.Suite
 	fsState []byte
 	// scratch is a reused input buffer for Absorb's fsState||hashBytes
 	// concatenation. Without it, every Absorb call would append into a
@@ -22,6 +24,23 @@ type Transcript struct {
 	// CSP/range-proof round.
 	scratch []byte
 	Curve   *mathlib.Curve
+}
+
+// NewTranscript returns a transcript over curve using suite.
+// A nil suite selects hashsuite.SHA2_256().
+func NewTranscript(curve *mathlib.Curve, suite hashsuite.Suite) *Transcript {
+	return &Transcript{Curve: curve, Suite: suite}
+}
+
+func (tr *Transcript) suite() hashsuite.Suite { //nolint:ireturn // factory for the hash suite abstraction
+	return hashsuite.OrDefault(tr.Suite)
+}
+
+func (tr *Transcript) sum(data []byte) []byte {
+	h := tr.suite().New()
+	_, _ = h.Write(data)
+
+	return h.Sum(nil)
 }
 
 // InitHasher initializes the Fiat-Shamir transcript with proper domain separation.
@@ -33,8 +52,7 @@ func (tr *Transcript) InitHasher() {
 // InitHasherWithDomain initializes the transcript with a custom domain separator.
 // This provides domain separation between different proof types and protocol versions.
 func (tr *Transcript) InitHasherWithDomain(domainSeparator string) {
-	key := sha256.Sum256([]byte(domainSeparator))
-	tr.fsState = key[:]
+	tr.fsState = tr.sum([]byte(domainSeparator))
 }
 
 // Absorb the message from transcript
@@ -47,10 +65,10 @@ func (tr *Transcript) Absorb(hashBytes []byte) {
 	copy(buf, tr.fsState)
 	copy(buf[len(tr.fsState):], hashBytes)
 
-	newHash := sha256.Sum256(buf)
+	newHash := tr.sum(buf)
 	// fsState is replaced with a fresh array (not a view into scratch) so a
 	// slice previously returned by State() is never mutated by later Absorb calls.
-	tr.fsState = newHash[:]
+	tr.fsState = newHash
 }
 
 func (tr *Transcript) State() []byte {
@@ -60,7 +78,7 @@ func (tr *Transcript) State() []byte {
 // SetState restores a previously saved transcript state (see State), or seeds the
 // transcript with a caller-chosen header of any length (e.g. the CSP range proof's
 // WithTranscriptHeader). Both uses are safe: fsState is only ever fed into Absorb's
-// sha256(fsState||msg), which accepts any-length input.
+// H(fsState||msg), which accepts any-length input.
 func (tr *Transcript) SetState(state []byte) {
 	tr.fsState = state
 }
@@ -71,7 +89,7 @@ func (tr *Transcript) Squeeze() (*mathlib.Zr, error) {
 	if err != nil {
 		return nil, err
 	}
-	x := tr.Curve.HashToZr(raw)
+	x := tr.suite().HashToZr(tr.Curve, raw)
 	tr.Absorb(x.Bytes())
 
 	return x, nil

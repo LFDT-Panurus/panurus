@@ -10,6 +10,7 @@ package panurus.token.zkatdlog.v1;
 
 import "token/core/fabtoken/protos/v1/ftactions.proto";
 import "token/core/zkatdlog/nogh/protos/v1/noghmath.proto";
+import "token/core/zkatdlog/nogh/protos/v1/noghpp.proto";
 import "token/driver/protos/v1/common.proto";
 
 option go_package = "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions";
@@ -51,6 +52,9 @@ message TokenMetadata {
   panurus.token.driver.v1.Identity issuer = 4;
   // blinding_factor_mode says how to open the commitment and what blinding_factor means
   BlindingFactorMode blinding_factor_mode = 5;
+  // hash_id is the hash that derives y from r in HASHED mode. It is set from the public parameters
+  // when the metadata is created. Unset means SHA2-256. It must be unset in DIRECT mode.
+  HashID hash_id = 6;
 }
 
 // TransferActionInput represents an input token being spent in a privacy-preserving transfer.

@@ -12,6 +12,7 @@ import (
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	bls12381fr "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	bn254fr "github.com/consensys/gnark-crypto/ecc/bn254/fr"
@@ -136,6 +137,8 @@ func (p *RangeProof) Validate(curve mathlib.CurveID) error {
 }
 
 type rangeProver struct {
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite       hashsuite.Suite
 	VCommitment *mathlib.G1 // commitment to value v
 	v           *mathlib.Zr // value
 	r           *mathlib.Zr // randomness to mask v
@@ -147,6 +150,13 @@ type rangeProver struct {
 	Curve        *mathlib.Curve // curve
 
 	TranscriptHeader []byte
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (rp *rangeProver) WithHashSuite(s hashsuite.Suite) *rangeProver {
+	rp.suite = s
+
+	return rp
 }
 
 func NewRangeProver(
@@ -191,7 +201,7 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 	if len(rp.TranscriptHeader) == 0 {
 		return nil, errors.New("invalid transcript header")
 	}
-	tr := common.Transcript{Curve: rp.Curve}
+	tr := common.NewTranscript(rp.Curve, rp.suite)
 	tr.SetState(rp.TranscriptHeader)
 	// Absorb VCommitment
 	tr.Absorb(rp.VCommitment.Bytes())
@@ -434,7 +444,7 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 		witness:        wit,
 		realLen:        witSize,
 	}
-	cspProof, err := cspP.WithTranscriptHeader(rp.TranscriptHeader).Prove()
+	cspProof, err := cspP.WithHashSuite(rp.suite).WithTranscriptHeader(rp.TranscriptHeader).Prove()
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to generate CSP proof")
 	}
@@ -450,6 +460,8 @@ func (rp *rangeProver) Prove() (*RangeProof, error) {
 }
 
 type rangeVerifier struct {
+	// suite is the Fiat-Shamir hash suite. Nil selects SHA2-256.
+	suite        hashsuite.Suite
 	VGenerators  []*mathlib.G1 // generators for the value commitment
 	AGenerators  []*mathlib.G1 // generators for the bits polynomial a(X)
 	BGenerators  []*mathlib.G1 // generators for b(X) at points {0, n+1, ..., 2n}
@@ -458,6 +470,13 @@ type rangeVerifier struct {
 	Curve        *mathlib.Curve
 
 	TranscriptHeader []byte
+}
+
+// WithHashSuite sets the Fiat-Shamir hash suite. A nil suite selects SHA2-256.
+func (rv *rangeVerifier) WithHashSuite(s hashsuite.Suite) *rangeVerifier {
+	rv.suite = s
+
+	return rv
 }
 
 func NewRangeVerifier(VGenerators []*mathlib.G1, AGenerators []*mathlib.G1, BGenerators []*mathlib.G1, VCommitment *mathlib.G1, numberOfBits uint64, curve *mathlib.Curve) *rangeVerifier {
@@ -491,7 +510,7 @@ func (rv *rangeVerifier) Verify(proof *RangeProof) error {
 	if len(rv.TranscriptHeader) == 0 {
 		return errors.New("invalid transcript header")
 	}
-	tr := common.Transcript{Curve: rv.Curve}
+	tr := common.NewTranscript(rv.Curve, rv.suite)
 	tr.SetState(rv.TranscriptHeader)
 	tr.Absorb(rv.VCommitment.Bytes())
 
@@ -620,7 +639,7 @@ func (rv *rangeVerifier) Verify(proof *RangeProof) error {
 		Curve:          rv.Curve,
 	}
 
-	return cspV.WithTranscriptHeader(rv.TranscriptHeader).Verify(&proof.cspProof)
+	return cspV.WithHashSuite(rv.suite).WithTranscriptHeader(rv.TranscriptHeader).Verify(&proof.cspProof)
 }
 
 // toBits returns the n-bit little-endian representation of v as field elements,

@@ -120,7 +120,7 @@ For production deployments, use `BLS12_381_BBS`.
 
 ### 2.2 Hash Functions
 
-- **Challenge Hash ($H_{FS}$)**: $\{0,1\}^* \to \mathbb{Z}_r$ used for the Fiat-Shamir heuristic to make ZKPs non-interactive.
+- **Challenge Hash ($H_{FS}$)**: $\{0,1\}^* \to \mathbb{Z}_r$ used for the Fiat-Shamir heuristic to make ZKPs non-interactive. SHA2-256 by default, SHA3-256 if the public parameters say so. See [Hash Agility](dlogwogh-hash-agility.md).
 - **Type Hash ($H_{Type}$)**: $\{0,1\}^* \to \mathbb{Z}_r$ used to map token type strings (e.g., "USD") to the scalar field.
 - **Domain Generators**: The Pedersen generators $g_0, g_1, g_2$ are derived using hash-to-group $H_{G1}$ on public domain-separated strings of the form `"<Label>PedersenGenerators.<i>"`. See [Section 2.3](#23-generator-derivation) for the exact strings.
 
@@ -479,7 +479,7 @@ func commit(vector []*math.Zr, generators []*math.G1, c *math.Curve) (*math.G1, 
 
 #### Hashed blinding factor
 
-In `HASHED` mode, which is the default for new tokens, the blinding factor is $y = H(\text{type}, \text{value}, r)$ instead of a free value, where $r$ is fresh randomness. $H$ is domain-separated SHA-256, expanded to 512 bits and reduced into $\mathbb{Z}_r$.
+In `HASHED` mode, which is the default for new tokens, the blinding factor is $y = H(\text{type}, \text{value}, r)$ instead of a free value, where $r$ is fresh randomness. $H$ is the hash recorded in the metadata (SHA2-256 unless the metadata says SHA3-256), domain-separated, expanded to 512 bits and reduced into $\mathbb{Z}_r$. See [Hash Agility](dlogwogh-hash-agility.md#blinding-factor-hash).
 A discrete-log-capable adversary can then no longer shift the blinding factor of a `HASHED` opening to open the commitment to another value.
 This binding has two limits. Openers still accept `DIRECT` metadata, so a malicious sender can send a forged free blinding factor in `DIRECT` mode. No proof shows $y = H(\text{type}, \text{value}, r)$, so the validator does not enforce it.
 The ledger and the proofs are unchanged: only the openers of the commitment (the owner, the auditor, the issuer when redeeming) use $r$.
@@ -1185,6 +1185,7 @@ message TokenMetadata {
     Zr blinding_factor = 3;    // y in DIRECT mode, r in HASHED mode
     Identity issuer = 4;       // Issuer identity (for issue)
     BlindingFactorMode blinding_factor_mode = 5;  // DIRECT (0, default) or HASHED (1)
+    HashID hash_id = 6;        // hash that derives y from r (HASHED mode); unset = SHA2-256
 }
 ```
 
@@ -1195,9 +1196,9 @@ The `blinding_factor_mode` selects the role of `blinding_factor`:
 | `DIRECT` (0, or absent) | $y$ | $y$ (free) |
 | `HASHED` (1) | $r$ | $H(\text{type}, \text{value}, r)$, derived by the reader |
 
-The reader rejects any other value. It also rejects metadata without `value` or `blinding_factor`. The ledger token does not carry the mode. Spending a `DIRECT` token needs no extra step: the outputs get `HASHED` metadata.
+The `hash_id` names the hash $H$ in `HASHED` mode. The public parameters set it when the metadata is created. Unset means SHA2-256, so earlier metadata keep their meaning. The reader rejects an unknown `hash_id`, and any `hash_id` in `DIRECT` mode. It rejects any other mode value. It also rejects metadata without `value` or `blinding_factor`. The ledger token does not carry the mode. Spending a `DIRECT` token needs no extra step: the outputs get `HASHED` metadata.
 
-In memory, `Metadata` keeps y in `BlindingFactor` and r in `Randomness`. In `HASHED` mode, `Serialize` writes only r. `Deserialize` derives y from r and sets both fields.
+In memory, `Metadata` keeps y in `BlindingFactor`, r in `Randomness`, and the hash ID in `HashID` (an `int32`, so that the generic `comm` package does not import a driver proto). In `HASHED` mode, `Serialize` writes only r. `Deserialize` derives y from r and sets both fields.
 
 #### 10.4.2 Serialization Example
 
@@ -1210,13 +1211,23 @@ func (m *Metadata) Serialize() ([]byte, error) {
     // in HASHED mode, the wire field carries r, and y is derived
     wireBF := m.BlindingFactor
     mode := actions.BlindingFactorMode_BLINDING_FACTOR_MODE_DIRECT
-    if m.Randomness != nil {
+    var hashID pp.HashID
+    if m.Randomness == nil {
+        if m.HashID != 0 {
+            return nil, errors.New("failed to serialize metadata: hash id set without randomness")
+        }
+    } else {
+        suite, err := hashsuite.FromID(pp.HashID(m.HashID))
+        if err != nil {
+            return nil, errors.Wrapf(err, "failed to serialize metadata")
+        }
+        hashID = hashsuite.Canonical(pp.HashID(m.HashID))
         // the reader derives y from r on the curve of the value, so r must be on that curve, and y must match
         if m.Value == nil || m.BlindingFactor == nil ||
             m.Value.CurveID() != m.Randomness.CurveID() || m.Value.CurveID() != m.BlindingFactor.CurveID() {
             return nil, errors.New("failed to serialize metadata: value, blinding factor and randomness must be on the same curve")
         }
-        y, err := deriveBlindingFactor(math.Curves[m.Value.CurveID()], m.Type, m.Value, m.Randomness)
+        y, err := deriveBlindingFactor(suite, math.Curves[m.Value.CurveID()], m.Type, m.Value, m.Randomness)
         if err != nil {
             return nil, errors.Wrapf(err, "failed to serialize metadata")
         }
@@ -1236,6 +1247,7 @@ func (m *Metadata) Serialize() ([]byte, error) {
         BlindingFactor: blindingFactor,
         Issuer:         &pp.Identity{Raw: m.Issuer},
         BlindingFactorMode: mode,
+        HashId:             hashID,
     })
     if err != nil {
         return nil, errors.Wrapf(err, "failed serializing token")
@@ -1848,7 +1860,7 @@ type Metrics struct {
 **For Production Use**:
 - **Curve**: BLS12-381 (better security margins)
 - **Precision**: 64 bits (sufficient for most applications)
-- **Hash Function**: SHA-256 (for Fiat-Shamir)
+- **Hash Function**: SHA2-256 (default) or SHA3-256, selected by the public parameters. See [Hash Agility](dlogwogh-hash-agility.md)
 
 **For Development/Testing**:
 - **Curve**: BN254 (faster operations)

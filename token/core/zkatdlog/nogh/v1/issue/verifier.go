@@ -26,7 +26,8 @@ type BulletProofVerifier struct {
 // NewBulletProofVerifier instantiates a BulletProofVerifier for the given token commitments and public parameters.
 func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
 	v := &BulletProofVerifier{curveID: pp.Curve}
-	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
+	suite := pp.HashSuite()
+	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve]).WithHashSuite(suite)
 	v.RangeCorrectness = bulletproof.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
 		pp.RangeProofParams.LeftGenerators,
@@ -37,7 +38,7 @@ func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProof
 		pp.RangeProofParams.NumberOfRounds,
 		math.Curves[pp.Curve],
 		pp.ExecutorProvider,
-	)
+	).WithHashSuite(suite)
 
 	return v
 }
