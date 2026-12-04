@@ -118,3 +118,6 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.61.1 // indirect
 )
+
+// These tags declare the wrong module path .../token/services/identity/storage/kvs/hashicorp.
+retract [v0.14.2, v0.27.0]
