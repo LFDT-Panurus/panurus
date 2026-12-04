@@ -281,18 +281,30 @@ func (p *Platform) UpdatePublicParams(tms *topology2.TMS, publicParams []byte) {
 }
 
 func (p *Platform) GenerateExtension(node *sfcnode.Node) {
-	t, err := template.New("peer").Funcs(template.FuncMap{
-		"TokenSelector": func() string { return p.Topology.TokenSelector },
-	}).Parse(Extension)
-	gomega.Expect(err).NotTo(gomega.HaveOccurred())
-
-	ext := bytes.NewBufferString("")
-	err = t.Execute(io.MultiWriter(ext), p)
+	ext, err := p.extension()
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 	for _, uniqueName := range node.ReplicaUniqueNames() {
-		p.Context.AddExtension(uniqueName, TopologyName, ext.String())
+		p.Context.AddExtension(uniqueName, TopologyName, ext)
 	}
+}
+
+// extension renders the token section of the node configuration.
+func (p *Platform) extension() (string, error) {
+	t, err := template.New("peer").Funcs(template.FuncMap{
+		"TokenSelector":    func() string { return p.Topology.TokenSelector },
+		"ValidationLimits": func() []limitEntry { return limitEntries(p.Topology.ValidationLimits) },
+	}).Parse(Extension)
+	if err != nil {
+		return "", err
+	}
+
+	ext := bytes.NewBufferString("")
+	if err := t.Execute(io.MultiWriter(ext), p); err != nil {
+		return "", err
+	}
+
+	return ext.String(), nil
 }
 
 func (p *Platform) StartSession(cmd *exec.Cmd, name string) (*gexec.Session, error) {

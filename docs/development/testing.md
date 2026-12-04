@@ -376,6 +376,21 @@ network each; `-extras-{websocket,libp2p,replicas}` run one type each. To enable
 T2 in CI, widen `CHAGUAR_DLOG_EXTRAS_FILTER` in `chaguar.mk` rather than adding a job, and
 split the job per infrastructure type if it then gets close to the longest itest jobs.
 
+### Raising the Validation Limits
+
+The validators reject signatures over 4 KiB and requests over 256 KiB by default (see
+[Validation Resource Limits](../drivers/validation-resource-limits.md)). A topology whose signatures are
+larger, e.g. post-quantum ones, sets the limits with `Topology.SetValidationLimits`
+(`integration/nwo/token/limits.go`):
+
+```go
+tokenTopology := token.NewTopology()
+tokenTopology.SetValidationLimits(utils.ResourceLimits{MaxSignatureBytes: 128 << 10, MaxRequestBytes: 4 << 20})
+```
+
+The non-zero fields are written to every node as `token.validation.limits`; the others keep their default.
+The limits are consensus-relevant, so every node gets the same values.
+
 ### Enabling the Token Platform Without a TMS
 
 By default, an FSC node only gets `token: enabled: true` written into its generated

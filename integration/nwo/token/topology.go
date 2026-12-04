@@ -13,6 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/generators/crypto/zkatdlognoghv1"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/topology"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/node"
 	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
@@ -37,6 +38,10 @@ type Topology struct {
 
 	TokenSelector string
 	TMSs          []*topology.TMS
+
+	// ValidationLimits, when set, is written to every node as token.validation.limits. Fields left
+	// at zero keep the default. The limits are consensus-relevant: every validating node gets the same.
+	ValidationLimits *utils.ResourceLimits `yaml:"-"`
 
 	// TokenPlatformNodes lists FSC nodes that should have the token platform
 	// enabled independently of any TMS. Populated via EnableTokenPlatform.
