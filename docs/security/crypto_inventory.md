@@ -8,7 +8,7 @@ It supports post-quantum (PQ) migration planning.
 > or `golang.org/x/crypto`, a new dependency, and a new curve, hash or signature scheme.
 > Re-check the versions, curve identifiers and file references below.
 
-Facts on this page come from the code and the `go.mod` files at the time of writing (branch base `2d519249c`, last verified 2026-12-03; the `go.mod` files declare `go 1.27.4`).
+Facts on this page come from the code and the `go.mod` files at the time of writing (`main` at commit `5422825a8`, last verified 2026-12-04; the `go.mod` files declare `go 1.27.4`).
 The zkatsnark driver is not part of Panurus. It lives in `panurus-labs`, so this page does not cover it.
 Statements about security assumptions and post-quantum status come from the literature, not from the code.
 They are marked **(literature)**.
@@ -20,7 +20,7 @@ They are marked **(literature)**.
 | `github.com/IBM/mathlib` | v0.4.0 | Pairing-friendly curve groups G1, G2, Gt and scalars Zr. Used by zkatdlog and Idemix. It is also imported in `token/core/common/encoding/asn1`, `token/services/utils` and `token/services/tokens/core/comm`. |
 | `github.com/consensys/gnark-crypto` | v0.22.0 | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
 | `github.com/IBM/idemix` | v0.4.0 | Anonymous credentials (Idemix). |
-| Go standard library (`crypto/*`) | go directive 1.27.4 | ECDSA, ML-DSA, SHA-2, X.509, random numbers. |
+| Go standard library (`crypto/*`) | go directive 1.27.4 | ECDSA, ML-DSA, SHA-2, SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
 | `golang.org/x/crypto` | v0.59.0 | SHA-3, ChaCha20. |
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
@@ -56,12 +56,13 @@ The driver hides token type and value in Pedersen commitments and proves their v
 | Primitive | What it does | Owning package |
 |-----------|--------------|----------------|
 | Pedersen commitment over G1 | Commits to (type hash, value, blinding factor) with three generators. | `token/core/zkatdlog/nogh/v1/token` (the `commit` call in `token.go`), parameters in `.../setup` |
-| Hashed blinding factor | `y = SHA-256(domain, type, value, r)` expanded to 512 bits and reduced mod the group order. Binds the commitment to type and value. | `deriveBlindingFactor` in `token/core/zkatdlog/nogh/v1/token/blinding.go` |
+| Hashed blinding factor | `y = H(domain, type, value, r)` expanded to 512 bits and reduced mod the group order. `H` is the hash suite of the public parameters (SHA2-256 or SHA3-256), recorded in the token metadata. Binds the commitment to type and value. | `deriveBlindingFactor` in `token/core/zkatdlog/nogh/v1/token/blinding.go` |
 | Type-and-sum proof | Sigma protocol: inputs and outputs have the same type and equal total value. | `.../transfer/typeandsum.go` |
 | Same-type proof | Sigma protocol: all issued tokens have the same committed type. | `.../issue/sametype.go` |
 | Bulletproof range proof | Inner-product-argument (IPA) range proof for committed values. | `.../crypto/rp/bulletproof` |
 | CSP range proof | Compressed sigma-protocol range proof. | `.../crypto/rp/csp` |
-| Fiat-Shamir transcript | SHA-256 hash chain with domain separation. Challenges map to Zr through the curve's `HashToZr`. See [range-proof transcripts](dlognogh_range_proof_transcripts.md). | `.../crypto/common/transcript.go` |
+| Fiat-Shamir transcript | Hash chain with domain separation, over the hash suite of the public parameters. Challenges map to Zr through the suite's `HashToZr`. See [range-proof transcripts](dlognogh_range_proof_transcripts.md). | `token/core/common/crypto/fiatshamir` (`.../crypto/common/transcript.go` is an alias) |
+| Hash suite (hash agility) | `HashID` in the public parameters selects SHA2-256 (default) or SHA3-256 for the transcripts, the blinding factor and the public-parameters identity. Token-type embedding (`HashToZr`) and the Pedersen and range-proof generators stay on SHA2-256. See [hash agility](../drivers/dlogwogh-hash-agility.md). | `token/core/common/crypto/hashsuite`, `token/core/zkatdlog/nogh/v1/crypto/hashsuite` |
 | Fast RNG | ChaCha20-based random generator for the `BLS12_381_BBS_GURVY_FAST_RNG` curve variant. | `token/core/common/crypto/rng/rng.go` |
 | Upgrade proof | Signatures over a challenge, to prove ownership of tokens to upgrade. | `.../crypto/upgrade` |
 
@@ -90,8 +91,8 @@ The regression test data of the validation service uses `BLS12_381_BBS_GURVY` (`
 
 **Security assumptions (literature).**
 
-* Pedersen commitments: binding rests on the discrete-logarithm (DL) assumption in G1. The blinding factor is not uniform. It is `y = SHA-256(domain, type, value, r)`, so hiding rests on SHA-256 behaving as a random oracle, not on information-theoretic hiding. See [Open points](#open-points).
-* Sigma protocols and Bulletproof or CSP range proofs: soundness rests on DL in G1 in the random-oracle model. Non-interactivity uses the Fiat-Shamir transform with SHA-256. The code states no assumption for CSP. See [Open points](#open-points).
+* Pedersen commitments: binding rests on the discrete-logarithm (DL) assumption in G1. The blinding factor is not uniform. It is `y = H(domain, type, value, r)` with `H` the configured hash (SHA2-256 by default), so hiding rests on `H` behaving as a random oracle, not on information-theoretic hiding. See [Open points](#open-points).
+* Sigma protocols and Bulletproof or CSP range proofs: soundness rests on DL in G1 in the random-oracle model. Non-interactivity uses the Fiat-Shamir transform with the configured hash (SHA2-256 by default). The code states no assumption for CSP. See [Open points](#open-points).
 * The pairing is not used for these proofs. The pairing curves are chosen for the shared mathlib interface and for Idemix.
 
 **Post-quantum status (literature).** Not PQ-safe.
@@ -156,7 +157,7 @@ CBOMkit detects the following, so they appear in the CBOM built by `bom.yml`:
 | SHA-256 hashing (identifiers, keys, [store integrity](store_integrity_verification.md), transcript) | `crypto/sha256` | Many packages, for example `token/services/utils`, `token/services/network/common/rws/keys`, `token/services/storage/db/sql/dbpool`. |
 | Random numbers | `crypto/rand` | For example `token/services/ttx`, `token/services/nfttx`, `.../crypto/upgrade`. |
 | ChaCha20 stream cipher | `golang.org/x/crypto/chacha20` | `token/core/common/crypto/rng/rng.go` (fast RNG). |
-| SHA-3 | `golang.org/x/crypto/sha3` | `token/services/identity/x509/crypto/csp/csp.go`. |
+| SHA-3 | `golang.org/x/crypto/sha3`, `crypto/sha3` | `token/services/identity/x509/crypto/csp/csp.go` (x/crypto), `token/core/common/crypto/hashsuite` (standard library). |
 | ECDSA, ML-DSA, X.509 | `crypto/ecdsa`, `crypto/mldsa`, `crypto/x509` | `token/services/identity/x509`. `crypto/x509` is not recognized by CBOMkit. |
 
 The network backends (Fabric, Chaguar) bring their own cryptography, for example endorsement signatures in `token/services/network/chaguar/endorsement`. This page does not inventory them.
@@ -164,6 +165,6 @@ The network backends (Fabric, Chaguar) bring their own cryptography, for example
 ## Open points
 
 * No hand-written CBOM fragment exists yet for `IBM/mathlib`, `IBM/idemix` and `consensys/gnark-crypto`. The tracking issue is [panurus-labs#8](https://github.com/LFDT-Panurus/panurus-labs/issues/8).
-* Pedersen hiding with the SHA-256-derived blinding factor: the hiding argument and its post-quantum behaviour are not checked against the zkatdlog security proof.
+* Pedersen hiding with the hash-derived blinding factor: the hiding argument and its post-quantum behaviour are not checked against the zkatdlog security proof.
 * CSP range proof: the assumptions are not checked against the cited paper.
 * Legacy Idemix dlog scheme: the assumptions are not documented upstream. Unlinkability of past presentations under a quantum adversary is not analysed.
