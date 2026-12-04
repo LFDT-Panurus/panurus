@@ -46,6 +46,16 @@ sequenceDiagram
     Network-->>-TTX: Request Approved
 ```
 
+## Multiple TMSs on One Node
+
+FSC keeps one responder per initiator view type, so a later registration replaces an earlier one.
+`ttx.RegisterAuditorView` therefore adds the auditor view to one dispatcher that is registered once per node.
+A local audit picks the view by the TMS ID of the transaction.
+A remote audit reads the TMS ID from the first message, then runs the view of that TMS.
+An exact TMS ID wins. An unset field of a registered ID is a wildcard, so a view registered without a TMS ID receives the request of any TMS.
+The dispatcher does not check the node configuration: the view rejects a TMS that is not configured (`ReceiveTransaction` fails to get its management service).
+A request that matches no auditor, or several, fails.
+
 ## Audit Management
 
 Auditors use specialized wallets (Auditor Wallets) managed by the **Identity Service**. These wallets contain the cryptographic keys necessary to "open" the commitments and proofs found in privacy-preserving token transactions.

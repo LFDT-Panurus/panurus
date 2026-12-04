@@ -112,6 +112,8 @@ type ResponderView struct {
 	endorserService EndorserService
 	channelProvider ChannelProvider
 	behaviours      map[string]responderBehaviour
+	// tmsEnabled reports whether this node endorses for the given TMS. A nil value allows every TMS.
+	tmsEnabled func(token2.TMSID) bool
 }
 
 func newResponderView(
@@ -137,14 +139,15 @@ func newResponderView(
 // which behaviour handles it.
 func NewResponderView(
 	keyTranslator translator.KeyTranslator,
-	getTranslator TranslatorProviderFunc,
+	getTranslator TMSTranslatorProviderFunc,
 	endorserService EndorserService,
 	tokenManagementSystemProvider TokenManagementSystemProvider,
 	storageProvider StorageProvider,
 	channelProvider ChannelProvider,
 	ppValidator PublicParamsValidator,
+	tmsEnabled func(token2.TMSID) bool,
 ) *ResponderView {
-	return newResponderView(
+	v := newResponderView(
 		endorserService,
 		channelProvider,
 		&approvalBehaviour{
@@ -159,6 +162,9 @@ func NewResponderView(
 			tokenManagementSystemProvider: tokenManagementSystemProvider,
 		},
 	)
+	v.tmsEnabled = tmsEnabled
+
+	return v
 }
 
 func (r *ResponderView) Call(context view.Context) (any, error) {
@@ -284,6 +290,9 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	}
 	if len(tmsID.Network) == 0 || len(tmsID.Channel) == 0 || len(tmsID.Namespace) == 0 {
 		return nil, nil, errors.Wrapf(errors.Join(err, ErrInvalidTransient), "invalid tms id [%s]", tmsID)
+	}
+	if r.tmsEnabled != nil && !r.tmsEnabled(tmsID) {
+		return nil, nil, errors.Wrapf(ErrInvalidProposal, "this node is not an endorser for tms [%s]", tmsID)
 	}
 	logger.DebugfContext(ctx.Context(), "evaluate token request on TMS [%s]", tmsID)
 
@@ -429,7 +438,7 @@ func (r *ResponderView) endorse(ctx view.Context, request *Request, behaviour re
 // approvalBehaviour implements responderBehaviour for the token request approval protocol.
 type approvalBehaviour struct {
 	keyTranslator                 translator.KeyTranslator
-	getTranslator                 TranslatorProviderFunc
+	getTranslator                 TMSTranslatorProviderFunc
 	storageProvider               StorageProvider
 	tokenManagementSystemProvider TokenManagementSystemProvider
 }
@@ -599,7 +608,7 @@ func (b *approvalBehaviour) recordValidationFailure(ctx context.Context, request
 func (b *approvalBehaviour) translate(ctx context.Context, request *Request) error {
 	// prepare the rws as usual
 	txID := request.Anchor
-	w, err := b.getTranslator(txID, request.TMSID.Namespace, request.Rws)
+	w, err := b.getTranslator(request.TMSID, txID, request.Rws)
 	if err != nil {
 		return errors.Wrapf(err, "failed to get translator for tx [%s]", request.Anchor)
 	}
@@ -631,7 +640,7 @@ func (a *setupAction) GetSetupParameters() ([]byte, error) {
 
 // setupBehaviour implements responderBehaviour for the public parameters setup/update protocol.
 type setupBehaviour struct {
-	getTranslator                 TranslatorProviderFunc
+	getTranslator                 TMSTranslatorProviderFunc
 	ppValidator                   PublicParamsValidator
 	tokenManagementSystemProvider TokenManagementSystemProvider
 }
@@ -732,7 +741,7 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 }
 
 func (b *setupBehaviour) translate(ctx context.Context, request *Request) error {
-	w, err := b.getTranslator(request.Anchor, request.TMSID.Namespace, request.Rws)
+	w, err := b.getTranslator(request.TMSID, request.Anchor, request.Rws)
 	if err != nil {
 		return errors.Wrapf(err, "failed to get translator for tx [%s]", request.Anchor)
 	}

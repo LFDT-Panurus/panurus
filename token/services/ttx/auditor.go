@@ -142,8 +142,9 @@ func NewRegisterAuditorView(auditView view.View, opts ...token.ServiceOption) *R
 // Call registers the audit view as a responder for AuditingViewInitiator requests.
 // This allows the auditor to respond to audit requests from transaction initiators.
 func (r *RegisterAuditorView) Call(context view.Context) (any, error) {
-	// register responder
-	if err := view2.GetRegistry(context).RegisterResponder(r.AuditView, &AuditingViewInitiator{}); err != nil {
+	// FSC keeps one responder per initiator: the auditor views of all TMSs share one dispatcher.
+	// An unset TMS ID field is a wildcard, so no TMS is resolved here.
+	if err := registerAuditorView(view2.GetRegistry(context), r.TMSID, r.AuditView); err != nil {
 		return nil, errors.Wrapf(err, "failed to register auditor view")
 	}
 
@@ -272,7 +273,7 @@ func (a *AuditingViewInitiator) startLocal(context view.Context) (view.Session, 
 	}
 
 	// execute the auditor responder using the fake communication session
-	responderView, err := view2.GetRegistry(context).GetResponder(&AuditingViewInitiator{})
+	responderView, err := localAuditorView(view2.GetRegistry(context), a.tx.TMSID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get auditor view")
 	}

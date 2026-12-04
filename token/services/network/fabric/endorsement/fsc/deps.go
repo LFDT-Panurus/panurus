@@ -36,7 +36,11 @@ type Translator interface {
 	Write(ctx context.Context, action any) error
 }
 
+// TranslatorProviderFunc builds the translator of a single TMS.
 type TranslatorProviderFunc = func(txID string, namespace string, rws *fabric.RWSet) (Translator, error)
+
+// TMSTranslatorProviderFunc builds the translator of the given TMS.
+type TMSTranslatorProviderFunc = func(tmsID token.TMSID, txID string, rws *fabric.RWSet) (Translator, error)
 
 // EndorserService defines the behaviors of the FSC's fabric endorser service that are needed by this package
 //

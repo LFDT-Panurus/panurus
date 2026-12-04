@@ -145,7 +145,7 @@ func mockNewRequestApprovalResponderView(t *testing.T, overrideTMSID *token.TMSI
 
 	view := fsc.NewResponderView(
 		nil,
-		func(txID string, namespace string, rws *fabric.RWSet) (fsc.Translator, error) {
+		func(_ token.TMSID, txID string, rws *fabric.RWSet) (fsc.Translator, error) {
 			return &mock.Translator{}, nil
 		},
 		es,
@@ -153,6 +153,7 @@ func mockNewRequestApprovalResponderView(t *testing.T, overrideTMSID *token.TMSI
 		storageProvider,
 		channelProvider,
 		&mock.PublicParamsValidator{},
+		nil,
 	)
 
 	return &MockNewRequestApprovalResponderView{
@@ -227,6 +228,32 @@ func TestRequestApprovalResponderView(t *testing.T) {
 			expectError:      true,
 			expectErrorType:  fsc.ErrReceivedProposal,
 			expectErrContain: "transient map key [tmsID] does not exists",
+			verify: func(m *MockNewRequestApprovalResponderView, res any) {
+				assert.Equal(t, 0, m.rws.DoneCallCount())
+			},
+		},
+		{
+			name: "tms not enabled on this node",
+			setup: func() *MockNewRequestApprovalResponderView {
+				m := mockNewRequestApprovalResponderView(t, nil)
+				m.view = fsc.NewResponderView(
+					nil,
+					func(_ token.TMSID, _ string, _ *fabric.RWSet) (fsc.Translator, error) {
+						return &mock.Translator{}, nil
+					},
+					m.es,
+					m.tmsp,
+					&mock.StorageProvider{},
+					m.channelProvider,
+					&mock.PublicParamsValidator{},
+					func(token.TMSID) bool { return false },
+				)
+
+				return m
+			},
+			expectError:      true,
+			expectErrorType:  fsc.ErrReceivedProposal,
+			expectErrContain: "not an endorser for tms",
 			verify: func(m *MockNewRequestApprovalResponderView, res any) {
 				assert.Equal(t, 0, m.rws.DoneCallCount())
 			},

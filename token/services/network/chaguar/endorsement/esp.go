@@ -61,7 +61,7 @@ func NewServiceProvider(
 	l := &loader{
 		configService:                 configService,
 		viewManager:                   viewManager,
-		viewRegistry:                  viewRegistry,
+		responders:                    fsc.NewResponderRegistrar(viewRegistry),
 		identityProvider:              identityProvider,
 		keyTranslator:                 keyTranslator,
 		versionKeeperProvider:         versionKeeperProvider,
@@ -78,7 +78,7 @@ func NewServiceProvider(
 type loader struct {
 	configService                 common.Configuration
 	viewManager                   ViewManager
-	viewRegistry                  ViewRegistry
+	responders                    *fsc.ResponderRegistrar
 	identityProvider              IdentityProvider
 	keyTranslator                 translator.KeyTranslator
 	versionKeeperProvider         pp.VersionKeeperProvider
@@ -112,7 +112,7 @@ func (l *loader) load(tmsID token2.TMSID) (endorsement.Service, error) {
 		&NamespaceTxProcessor{},
 		tmsID,
 		configuration,
-		l.viewRegistry,
+		l.responders,
 		l.viewManager,
 		fns.IdentityProvider(),
 		l.keyTranslator,
