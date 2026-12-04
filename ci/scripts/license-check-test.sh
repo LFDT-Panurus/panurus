@@ -126,6 +126,18 @@ jq '.components[0].licenses = []' "$tmp/s/b.cdx.json" >"$tmp/s/c.cdx.json" && rm
 rc=0; "$check" -p "$tmp/policy.json" "$tmp/s" >/dev/null 2>&1 || rc=$?
 verdict "$((rc != 0))" "evidence license with an empty declared list" "rc=$rc"
 
+# An SBOM without components (a module with no dependencies) has no findings; the other SBOMs are still checked.
+rm -rf "$tmp/s" && mkdir "$tmp/s"
+jq -n '{bomFormat: "CycloneDX", metadata: {component: {name: "example.com/self/empty"}}}' >"$tmp/s/empty.cdx.json"
+rc=0; out=$("$check" -p "$tmp/policy.json" "$tmp/s" 2>&1) || rc=$?
+verdict "$((rc != 0))" "SBOM without components passes" "rc=$rc out=$out"
+sbom "$tmp/s/a.cdx.json" $S example.com/a v1.0.0 "$(id GPL-3.0-only)"
+rc=0; out=$("$check" -p "$tmp/policy.json" "$tmp/s" 2>&1) || rc=$?
+if [ "$rc" -eq 1 ] && grep -q '^FAIL  example.com/a@' <<<"$out"; then pass "SBOM without components does not hide another SBOM's finding"; else fail "SBOM without components next to a failing one: rc=$rc out=$out"; fi
+jq '.components = "x"' "$tmp/s/empty.cdx.json" >"$tmp/s/bad.cdx.json"
+rc=0; "$check" -p "$tmp/policy.json" "$tmp/s" >/dev/null 2>&1 || rc=$?
+verdict "$((rc != 2))" "components that is not an array exits 2" "rc=$rc"
+
 # Usage and policy errors exit 2.
 rc=0; "$check" >/dev/null 2>&1 || rc=$?
 verdict "$((rc != 2))" "no argument exits 2" "rc=$rc"

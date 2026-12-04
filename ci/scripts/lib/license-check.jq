@@ -57,7 +57,8 @@ $policy[0] as $p
     | (.metadata.component.name // "?") as $mod
     | (if ($p.warnOnlySbomModules | index($mod)) then "WARN" else "FAIL" end) as $sev
     | ($mod | split("/") | last) as $short
-    | .components[]
+    # A module without dependencies has no components field.
+    | (.components // [])[]
     | select(.name as $n | all($p.ignoreModulePrefixes[]; . as $x | ($n == $x or ($n | startswith($x + "/"))) | not))
     | dlics(.name; .version) as $dl
     | licscore($dl) as $sc
