@@ -62,3 +62,11 @@ func TestOrDefault(t *testing.T) {
 	require.Equal(t, pp.HashID_HASH_ID_SHA2_256, hashsuite.OrDefault(nil).ID())
 	require.Equal(t, pp.HashID_HASH_ID_SHA3_256, hashsuite.OrDefault(hashsuite.SHA3_256()).ID())
 }
+
+func TestCanonical(t *testing.T) {
+	assert.Equal(t, pp.HashID_HASH_ID_UNSPECIFIED, hashsuite.Canonical(pp.HashID_HASH_ID_UNSPECIFIED))
+	assert.Equal(t, pp.HashID_HASH_ID_UNSPECIFIED, hashsuite.Canonical(pp.HashID_HASH_ID_SHA2_256))
+	assert.Equal(t, pp.HashID_HASH_ID_SHA3_256, hashsuite.Canonical(pp.HashID_HASH_ID_SHA3_256))
+	// an unknown ID passes through, so FromID can still reject it
+	assert.Equal(t, pp.HashID(99), hashsuite.Canonical(pp.HashID(99)))
+}

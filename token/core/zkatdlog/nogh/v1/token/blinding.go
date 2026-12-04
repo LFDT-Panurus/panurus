@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package token
 
 import (
-	"crypto/sha256"
 	"encoding/binary"
 	"hash"
 
@@ -30,7 +29,7 @@ func deriveBlindingFactor(suite hashsuite.Suite, c *math.Curve, tokenType token.
 	if suite == nil || c == nil || value == nil || r == nil {
 		return nil, errors.New("cannot derive blinding factor: nil input")
 	}
-	h := make([]byte, 0, 2*sha256.Size) // both suites have a 32-byte digest
+	h := make([]byte, 0, 2*suite.New().Size())
 	for i := range byte(2) {
 		d := suite.New()
 		_, _ = d.Write([]byte{i}) // hash.Hash.Write never returns an error

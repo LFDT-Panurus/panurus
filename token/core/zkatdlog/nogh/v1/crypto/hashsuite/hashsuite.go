@@ -5,9 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 */
 
 // Package hashsuite selects the hash function used by the zkatdlog Fiat-Shamir transcripts.
-// The suite is chosen by the public parameters (see HashID). Token-type embedding,
-// generator derivation and blinding-factor derivation do not use it: they stay on SHA2-256
-// so that tokens created before a hash switch remain spendable.
+// The suite is chosen by the public parameters (see HashID). It also derives the blinding factor
+// of new tokens, and the token metadata records it. Token-type embedding and generator derivation
+// do not use it: they stay on SHA2-256 so that tokens created before a hash switch remain spendable.
 package hashsuite
 
 import (
