@@ -72,6 +72,8 @@ func newSecurityTestEnv(t *testing.T) *testing2.Env {
 // ctx.Ledger.GetState() will cause a nil-function-pointer panic on the chaincode,
 // constituting a denial-of-service vector. The fix adds an explicit nil guard.
 func TestSecurityPanicNilBackendLedger(t *testing.T) {
+	t.Parallel()
+
 	backend := common.NewBackend(logging.MustGetLogger(), nil /* nil ledger */, nil, nil)
 
 	_, err := backend.GetState(token2.ID{TxId: "tx1", Index: 0})
@@ -88,6 +90,8 @@ func TestSecurityPanicNilBackendLedger(t *testing.T) {
 // bounds check, `ctx.Signatures[i]` panics the chaincode. The fix adds an
 // explicit bounds check before accessing ctx.Signatures[i].
 func TestSecurityPanicHTLCSignaturesBoundsCheck(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -127,6 +131,8 @@ func TestSecurityPanicHTLCSignaturesBoundsCheck(t *testing.T) {
 // nil entries; the ZK proof verifier will subsequently reject the mismatched
 // commitment count.
 func TestSecurityPanicGetOutputCommitmentsNilOutput(t *testing.T) {
+	t.Parallel()
+
 	action := &transfer.Action{
 		Outputs: []*token.Token{
 			nil,
@@ -151,6 +157,8 @@ func TestSecurityPanicGetOutputCommitmentsNilOutput(t *testing.T) {
 // MetadataCounter set. Any auditing extension that counts metadata keys would
 // trigger a "assignment to entry in nil map" panic.
 func TestSecurityPanicAuditingContextMetadataCounter(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -210,6 +218,8 @@ func TestSecurityPanicAuditingContextMetadataCounter(t *testing.T) {
 // was in an inconsistent state that could cause nil-pointer dereferences in
 // any code that accessed t.Outputs[i].Data directly (e.g., GetOutputCommitments).
 func TestSecurityFalseAcceptanceTransferDeserializeNilOutput(t *testing.T) {
+	t.Parallel()
+
 	action := &transfer.Action{}
 	// Garbage bytes that can't be a valid protobuf-encoded TransferAction.
 	err := action.Deserialize([]byte("not-a-valid-proto-payload"), testUseCaseExtra.CurveID)
@@ -223,6 +233,8 @@ func TestSecurityFalseAcceptanceTransferDeserializeNilOutput(t *testing.T) {
 // arbitrary Issuer identity and provides a valid ZK proof. If the issuer check
 // were missing or bypassed, the token would be issued without authorization.
 func TestSecurityFalseAcceptanceIssuerUnauthorized(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Modify the engine's PP to set a specific authorized issuer that differs
@@ -247,6 +259,8 @@ func TestSecurityFalseAcceptanceIssuerUnauthorized(t *testing.T) {
 // Issuer identity and a valid signature from that identity. If the issuer membership
 // check were missing or bypassed, the redeem would be accepted without authorization.
 func TestSecurityFalseAcceptanceRedeemIssuerUnauthorized(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Modify the engine's PP to set a specific authorized issuer that differs
@@ -269,6 +283,8 @@ func TestSecurityFalseAcceptanceRedeemIssuerUnauthorized(t *testing.T) {
 // valid request, hoping the validator skips the auditing check. The validator
 // must reject with a clear error.
 func TestSecurityFalseAcceptanceAuditorSignaturesMissingWhenRequired(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// The env always configures an auditor. Strip all auditor signatures from
@@ -297,6 +313,8 @@ func TestSecurityFalseAcceptanceAuditorSignaturesMissingWhenRequired(t *testing.
 // valid key (e.g., before a PP rotation) and submits the request. The validator
 // must reject it because the current PP recognises no auditors.
 func TestSecurityFalseAcceptanceAuditorSignaturesPresentWhenNotRequired(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Clear all configured auditors in the PP so that any auditor sig is "unexpected".
@@ -318,6 +336,8 @@ func TestSecurityFalseAcceptanceAuditorSignaturesPresentWhenNotRequired(t *testi
 // Attack vector: submitting an empty payload must not cause a panic and must
 // return a clear error.
 func TestSecurityFalseAcceptanceEmptyTokenRequest(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -338,6 +358,8 @@ func TestSecurityFalseAcceptanceEmptyTokenRequest(t *testing.T) {
 // constructed issue request is still accepted after all security hardening
 // changes. Ensures the fixes introduce no false rejections.
 func TestSecurityRegressionValidIssueStillAccepted(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithIssue.Bytes()
@@ -351,6 +373,8 @@ func TestSecurityRegressionValidIssueStillAccepted(t *testing.T) {
 // TestSecurityRegressionValidTransferStillAccepted verifies that a correctly
 // constructed transfer request is still accepted after security hardening.
 func TestSecurityRegressionValidTransferStillAccepted(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithTransfer.Bytes()
@@ -364,6 +388,8 @@ func TestSecurityRegressionValidTransferStillAccepted(t *testing.T) {
 // TestSecurityRegressionValidRedeemStillAccepted verifies that a correctly
 // constructed redeem request is still accepted after security hardening.
 func TestSecurityRegressionValidRedeemStillAccepted(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithRedeem.Bytes()
@@ -386,6 +412,8 @@ func TestSecurityRegressionValidRedeemStillAccepted(t *testing.T) {
 // Injecting a signature that corresponds to a different transaction ID produces
 // a message-mismatch that the verifier must catch.
 func TestSecurityFalseRejectionWrongSignature(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Replace the first action signature with garbage to simulate a wrong-TxID sig.
@@ -416,6 +444,8 @@ func TestSecurityFalseRejectionWrongSignature(t *testing.T) {
 // Attack vector (P1): if TransferActionValidate is skipped in a custom pipeline,
 // in.Token being nil causes `tok.Owner` to panic at runtime.
 func TestSecurityP1_TransferSignatureValidate_NilToken(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -444,6 +474,8 @@ func TestSecurityP1_TransferSignatureValidate_NilToken(t *testing.T) {
 // Attack vector (P2): a nil entry in Outputs causes `output.Owner` to dereference a
 // nil pointer inside the redeem-detection loop when the redeem-detection loop runs.
 func TestSecurityP2_TransferSignatureValidate_NilOutputInRedeem(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -490,6 +522,8 @@ func TestSecurityP2_TransferSignatureValidate_NilOutputInRedeem(t *testing.T) {
 // GHSA-7c26-8c2v-wqj2: TransferSignatureValidate must reject a redeem whose approving
 // issuer is not a member of PP.Issuers(), even though that issuer's signature verifies.
 func TestSecurityRedeemIssuerNotInPublicParams(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -533,6 +567,8 @@ func TestSecurityRedeemIssuerNotInPublicParams(t *testing.T) {
 // reachable by in-process Go code constructing a transfer.Action directly, not via
 // the real ActionDeserializer. It still guards the intended behaviour for such callers.
 func TestSecurityRedeemEmptyNonNilOwnerRequiresIssuer(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -595,6 +631,8 @@ func TestSecurityRedeemEmptyNonNilOwnerRequiresIssuer(t *testing.T) {
 // here while being treated as a redeem elsewhere, skipping the
 // issuer-signature requirement.
 func TestTransferSignatureValidate_ZeroLengthOwnerIsRedeem(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -675,6 +713,8 @@ func TestTransferSignatureValidate_ZeroLengthOwnerIsRedeem(t *testing.T) {
 //
 // Attack vector (P3): `in[i] = tok.Data` panics if tok is nil.
 func TestSecurityP3_TransferZKProofValidate_NilInputToken(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -703,6 +743,8 @@ func TestSecurityP3_TransferZKProofValidate_NilInputToken(t *testing.T) {
 //
 // Attack vector (P4): `identity.UnmarshalTypedIdentity(in.Owner)` panics if in is nil.
 func TestSecurityP4_TransferHTLCValidate_NilInputToken(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -730,6 +772,8 @@ func TestSecurityP4_TransferHTLCValidate_NilInputToken(t *testing.T) {
 //
 // Attack vector (P5): `o.IsRedeem()` panics if o is nil.
 func TestSecurityP5_TransferHTLCValidate_NilOutputEntry(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -763,6 +807,8 @@ func TestSecurityP5_TransferHTLCValidate_NilOutputEntry(t *testing.T) {
 // input loop does not produce any HTLC branches (non-HTLC identity that
 // unmarshal cleanly).
 func TestSecurityP5b_TransferHTLCValidate_NilOutputEntry_OutputLoopDirect(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -794,6 +840,8 @@ func TestSecurityP5b_TransferHTLCValidate_NilOutputEntry_OutputLoopDirect(t *tes
 //
 // Attack vector (P6): input.Token.Serialize() dereferences a nil pointer.
 func TestSecurityP6_GetSerializedInputs_NilToken(t *testing.T) {
+	t.Parallel()
+
 	action := &transfer.Action{
 		Inputs: []*transfer.ActionInput{
 			{
@@ -817,6 +865,8 @@ func TestSecurityP6_GetSerializedInputs_NilToken(t *testing.T) {
 // TestSecurityPanicSuite is a table-driven test that covers all panic-class
 // findings in a single entry point for quick regression scanning.
 func TestSecurityPanicSuite(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -922,6 +972,8 @@ func TestSecurityPanicSuite(t *testing.T) {
 // Attack vector (FA): an attacker strips the ZK proof from a serialized transfer
 // action hoping it is not checked before the ZK verifier is invoked.
 func TestSecurityFA_ZeroLengthProof(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -956,6 +1008,8 @@ func TestSecurityFA_ZeroLengthProof(t *testing.T) {
 // the standard TransferActionValidate (which requires at least one input) does not
 // reject our minimal test action before the metadata check is reached.
 func TestSecurityFA_MultipleMetadataCountForSameKey(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -1011,6 +1065,8 @@ func TestSecurityFA_MultipleMetadataCountForSameKey(t *testing.T) {
 // the standard TransferActionValidate (which requires at least one input) does not
 // reject our minimal test action before the metadata check is reached.
 func TestSecurityFA_UnvalidatedMetadataKey(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -1063,6 +1119,8 @@ func TestSecurityFA_UnvalidatedMetadataKey(t *testing.T) {
 // FR regression: before the fix, nil entries were not skipped; the function
 // would panic. After the fix, it must return only non-nil commitments.
 func TestSecurityFR_NilOutputSkippedInGetOutputCommitments(t *testing.T) {
+	t.Parallel()
+
 	pp, err := v1.Setup(32, []byte("idemix"), math.BLS12_381_BBS_GURVY)
 	require.NoError(t, err)
 
@@ -1087,6 +1145,8 @@ func TestSecurityFR_NilOutputSkippedInGetOutputCommitments(t *testing.T) {
 // constructed transfer with valid signatures, ZK proof, and metadata is still
 // accepted after all hardening changes.  This is the primary non-regression guard.
 func TestSecurityFR_ValidRequestAfterHardeningTransfer(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithTransfer.Bytes()
@@ -1100,6 +1160,8 @@ func TestSecurityFR_ValidRequestAfterHardeningTransfer(t *testing.T) {
 // TestSecurityFR_ValidRequestAfterHardeningIssue ensures a legitimately
 // constructed issue request is still accepted after hardening.
 func TestSecurityFR_ValidRequestAfterHardeningIssue(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithIssue.Bytes()
@@ -1113,6 +1175,8 @@ func TestSecurityFR_ValidRequestAfterHardeningIssue(t *testing.T) {
 // TestSecurityFR_ValidRequestAfterHardeningRedeem ensures a legitimately
 // constructed redeem request is still accepted after hardening.
 func TestSecurityFR_ValidRequestAfterHardeningRedeem(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw, err := env.TRWithRedeem.Bytes()
@@ -1135,6 +1199,8 @@ func TestSecurityFR_ValidRequestAfterHardeningRedeem(t *testing.T) {
 // If this test fails it means the open-policy was inadvertently removed and
 // a code fix is required.
 func TestSecurityFA_IssueAcceptedWhenIssuersEmpty(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Clear the issuer list — open-policy mode.
@@ -1155,6 +1221,8 @@ func TestSecurityFA_IssueAcceptedWhenIssuersEmpty(t *testing.T) {
 // This is intentional design. See the Godoc on TransferSignatureValidate for
 // the rationale. If this test fails the open-policy was inadvertently removed.
 func TestSecurityFA_RedeemAcceptedWithoutIssuerWhenIssuersEmpty(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Clear the issuer list — open-policy mode.
@@ -1189,6 +1257,8 @@ func TestSecurityFA_RedeemAcceptedWithoutIssuerWhenIssuersEmpty(t *testing.T) {
 // at the front shifts all remaining cursor positions, causing a message-mismatch
 // for the following signatures.
 func TestSecurityFR_BackendCursorExtraSignature(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Inject a spurious action signature at the front of the Signatures list.
@@ -1210,6 +1280,8 @@ func TestSecurityFR_BackendCursorExtraSignature(t *testing.T) {
 // one action signature missing is rejected with the expected error message
 // rather than panicking (T-GAP-4).
 func TestSecurityFR_BackendCursorExhausted(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Drop all action signatures so the cursor exhausts immediately.
@@ -1239,6 +1311,8 @@ func TestSecurityFR_BackendCursorExhausted(t *testing.T) {
 // protocol version below the configured minimum are rejected with
 // driver.ErrVersionBelowMinimum (T-GAP-6).
 func TestSecurityFA_MinProtocolVersionEnforced(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Require at least version 2; the env produces version 1 requests.
@@ -1264,6 +1338,8 @@ func TestSecurityFA_MinProtocolVersionEnforced(t *testing.T) {
 // signature independently. A forged signature that fails Verify must cause
 // the entire request to be rejected.
 func TestSecurityAuditing_OneValidOneBadSignature(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	// Find the existing auditor signature in the issue request.
@@ -1344,6 +1420,8 @@ func tamperIssueAction(t *testing.T, env *testing2.Env, mutate func(*issue.Actio
 // commitment (Data) is nil must be rejected by Engine.VerifyTokenRequestFromRaw with
 // an error, never a panic.
 func TestSecurityValidatorRejectsNilOutputCommitmentInIssueRequest(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw := tamperIssueAction(t, env, func(action *issue.Action) {
@@ -1365,6 +1443,8 @@ func TestSecurityValidatorRejectsNilOutputCommitmentInIssueRequest(t *testing.T)
 // deserializes without error (nil trailing fields), and must be rejected by
 // Engine.VerifyTokenRequestFromRaw with an error, never a panic.
 func TestSecurityValidatorRejectsTruncatedSameTypeProofInIssueRequest(t *testing.T) {
+	t.Parallel()
+
 	env := newSecurityTestEnv(t)
 
 	raw := tamperIssueAction(t, env, func(action *issue.Action) {

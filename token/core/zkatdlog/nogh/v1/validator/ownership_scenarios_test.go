@@ -317,6 +317,8 @@ func checkSpendIsAuthorised(
 // Nobody is robbed of money here. What is destroyed is the audit trail - the
 // one thing this whole Idemix machinery exists to provide.
 func TestScenario1_AliceLaundersAttributionThroughBob(t *testing.T) {
+	t.Parallel()
+
 	// --- Step 1: Bob is an ordinary user who once got paid by Alice ---------
 	bob := newBobWithStandardIdemix(t)
 
@@ -422,6 +424,8 @@ func TestScenario1_AliceLaundersAttributionThroughBob(t *testing.T) {
 //  5. Every stage of the validator accepts it. Bob's money is gone, and on the
 //     ledger the reversal looks like a perfectly normal payment.
 func TestScenario2_AliceTakesHerPaymentBackFromBob(t *testing.T) {
+	t.Parallel()
+
 	// --- Step 1: Bob publishes an account number ---------------------------
 	bob := newBobWithIdemixNym(t)
 
