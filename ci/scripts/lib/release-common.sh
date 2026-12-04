@@ -58,6 +58,9 @@ RELEASE_ENVIRONMENT=release
 RELEASE_RULESETS=("Release branches" "Release-branch creation" "Tag creation" "Tag immutability")
 RELEASE_FUZZ_WORKFLOW=nightly-fuzz.yml
 RELEASE_CODEQL_WORKFLOW=codeql-analysis.yml
+# The largest GitHub Release body; release.yml uploads docs/releases/vX.md as the body.
+# Bytes are at least the characters that GitHub counts.
+RELEASE_NOTES_MAX_BYTES=125000
 
 # ---------------------------------------------------------------- functions
 

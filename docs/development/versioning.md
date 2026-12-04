@@ -127,7 +127,7 @@ Panurus has several modules. When one requires another:
 -   Never require a release older than the first one with the `github.com/LFDT-Panurus/panurus` path (root `v0.14.1`). Older releases declare the old module path.
 -   Do not add a `toolchain` line.
 
-`make gomod-requires-check` (part of `make checks-fast`) enforces these rules. It also fails if a Panurus require has no unversioned local `replace`. The first valid release of each module is in `min_version` in `ci/scripts/gomod-requires-check.sh`; add new modules there.
+`make gomod-requires-check` (part of `make checks-fast`) enforces these rules. It also fails if a Panurus require has no unversioned local `replace`, and if a module has no unversioned local `replace` for a Panurus module that a locally replaced Panurus module requires. Go ignores the replaces of a dependency. Without that replace, the module graph of the release PR names a sibling at `vX`, which exists only after the tag push. The first valid release of each module is in `min_version` in `ci/scripts/gomod-requires-check.sh`; add new modules there.
 
 The checker reads only the `go.mod` files. It enforces the placeholders, the `min_version` floor, the replaces and the `toolchain` lines. It does not check that a required tag exists. `release.sh` ensures publication: Phase 3 checks the proxy hashes of every module and runs `go install` on every tool.
 

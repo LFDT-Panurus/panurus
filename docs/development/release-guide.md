@@ -52,7 +52,7 @@ Run `make release-preflight`. It prints `OK`, `NOT OK` with the fix, or `CHECK` 
 - You have the Maintain or Admin role ([Roles](release-process.md#2-roles)).
 - `gh` has the `repo`, `workflow` and `project` scopes: `gh auth refresh -s workflow,project`.
 - origin is `LFDT-Panurus/panurus`: `git remote get-url origin`.
-- `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset, in the shell and in `go env -w`.
+- `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset, in the shell and in `go env -w`. If a shell rc file sets one, every new shell sets it again. Remove it there, or run each release command with `env -u <name>`, for example `env -u GOPRIVATE make release VERSION=vX`.
 - The tools are installed: `make install-tools`.
 - A second maintainer is available to approve the release PR.
 
@@ -121,14 +121,15 @@ Run this section for each RC, for `vM.N.0` and for each patch.
     - replace the TODO on an `FSC commit:` line with the reason;
     - add `## FSC breaking changes` if any;
     - for a patch, justify any dependency minor or `go` bump;
-    - add `## Retractions` and the burned versions, if any.
+    - add `## Retractions` and the burned versions, if any;
+    - add to `## Breaking changes` each PR that breaks a wire format, a protocol or the stored data without `!` in its title. Its PR body says so, for example in a Compatibility section.
 
     Leave the file uncommitted. Keep a copy of your edits outside the repository, for example `cp docs/releases/vX.md ~/vX.md`. `make changelog` refuses to overwrite the file. To regenerate it, delete it and rerun, then reapply your edits from the copy. Regenerating loses every edit in the file.
 
     If `make changelog` prints `WARNING: PREV ... has no published GitHub Release`, `PREV` may be burned. See [If vX is burned](#71-if-vx-is-burned).
 
-3. Open the release PR: `make release VERSION=vX`. It checks, builds D, L, C and R, then asks before it pushes `rel/vX` and opens the release PR with the notes.
-4. A second maintainer approves the release PR. Rebase-merge it. Then delete the local notes: `rm docs/releases/vX.md`. The branch now holds the file, and the untracked copy blocks `git switch`.
+3. Open the release PR: `make release VERSION=vX`. It checks, builds D, L, C and R, then asks before it pushes `rel/vX` and opens the release PR with the notes. Run it in an interactive terminal: without one, each `[y/N]` reads end of input and declines.
+4. Wait for the required checks. A second maintainer approves the release PR. Rebase-merge it with the GitHub button, never with the Mergify queue: the queue squash-merges. Then delete the local notes: `rm docs/releases/vX.md`. The branch now holds the file, and the untracked copy blocks `git switch`.
 5. Tag and build: `make release VERSION=vX`. It prints the tag set and the commit C, then asks before the tag push. It checks the proxy, runs the smoke test and asks before it dispatches `release.yml` and `bom.yml`. It ends with the draft Release URL. If the `bom.yml` dispatch fails, run the command that the warning prints.
 
     This step can take 40 minutes: the proxy check waits up to 35 minutes. Keep the terminal open. If the run stops after the tag push, for example on Ctrl-C or a lost connection, rerun the same command. It resumes at the proxy check.

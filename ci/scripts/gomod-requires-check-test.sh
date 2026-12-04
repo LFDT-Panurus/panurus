@@ -97,6 +97,48 @@ expect fail "rejects a placeholder in a CRLF file with require( and a quoted pat
   "placeholder require: $R v0.0.0" "$(printf 'require(\r\n\t"%s" v0.0.0\r\n)\r\nreplace %s => ../\r' "$R" "$R")"
 expect fail "rejects an unparsable go.mod" "cannot parse" "require ("
 
+# graph writes tool/go.mod, which replaces lib and, if $1 is set, evm, and lib/go.mod, which
+# requires evm. It prints the path of tool/go.mod.
+graph() {
+  local g="$tmp/graph"
+  rm -rf "$g" && mkdir -p "$g/tool" "$g/lib"
+  printf 'module %s/lib\n\ngo 1.27.4\n\nrequire %s v0.27.0\n\nreplace %s => ../evm\n' "$R" "$E" "$E" >"$g/lib/go.mod"
+  printf 'module %s/cmd/tool\n\ngo 1.27.4\n\nrequire %s/integration v0.27.0\n\nreplace %s/integration => ../lib\n%s' \
+    "$R" "$R" "$R" "${1:+replace $E => ../evm
+}" >"$g/tool/go.mod"
+  echo "$g/tool/go.mod"
+}
+f="$(graph)"
+if out="$("$check" "$f" 2>&1)"; then
+  fail "rejects a module without a replace for a Panurus require of a replaced module: rc=0 out=$out"
+elif grep -qF "no unversioned local replace for $E, required by $R/integration" <<<"$out"; then
+  pass "rejects a module without a replace for a Panurus require of a replaced module"
+else
+  fail "rejects a module without a replace for a Panurus require of a replaced module: out=$out"
+fi
+f="$(graph evm)"
+if out="$("$check" "$f" 2>&1)"; then
+  pass "accepts a module that replaces the Panurus requires of its replaced modules"
+else
+  fail "accepts a module that replaces the Panurus requires of its replaced modules: $out"
+fi
+
+# Two hops: tool replaces lib and lib2 (lib2 by absolute path), lib requires lib2, lib2 requires
+# evm, and tool does not replace evm.
+g="$tmp/graph2"
+rm -rf "$g" && mkdir -p "$g/tool" "$g/lib" "$g/lib2"
+printf 'module %s/lib\n\ngo 1.27.4\n\nrequire %s/lib2 v0.27.0\n' "$R" "$R" >"$g/lib/go.mod"
+printf 'module %s/lib2\n\ngo 1.27.4\n\nrequire %s v0.27.0\n' "$R" "$E" >"$g/lib2/go.mod"
+printf 'module %s/cmd/tool\n\ngo 1.27.4\n\nrequire %s/integration v0.27.0\n\nreplace %s/integration => ../lib\nreplace %s/lib2 => %s\n' \
+  "$R" "$R" "$R" "$R" "$g/lib2" >"$g/tool/go.mod"
+if out="$("$check" "$g/tool/go.mod" 2>&1)"; then
+  fail "rejects a missing replace two hops away: rc=0 out=$out"
+elif grep -qF "no unversioned local replace for $E, required by $R/lib2" <<<"$out"; then
+  pass "rejects a missing replace two hops away"
+else
+  fail "rejects a missing replace two hops away: out=$out"
+fi
+
 # The repository passes, and a missing file fails.
 if out="$("$check" 2>&1)"; then
   pass "accepts the repository"

@@ -365,6 +365,11 @@ check_notes() {
         die "docs/releases/$VERSION.md is already on $BRANCH"
     [[ -f docs/releases/$VERSION.md ]] ||
         die "docs/releases/$VERSION.md is missing; run make changelog VERSION=$VERSION and leave it uncommitted"
+    local n
+    n=$(wc -c <"docs/releases/$VERSION.md") || die "cannot read docs/releases/$VERSION.md"
+    n=${n//[[:space:]]/}
+    ((n <= RELEASE_NOTES_MAX_BYTES)) ||
+        die "docs/releases/$VERSION.md has $n bytes; a GitHub Release body takes at most $RELEASE_NOTES_MAX_BYTES; shorten it"
 }
 
 fresh_start_checks() {
@@ -490,6 +495,14 @@ phase1() {
     done
     commit_all "$wt" "chore(release): $VERSION: restore replaces"
     R=$(git -C "$wt" rev-parse HEAD)
+
+    # CI resolves the module graph of R with the proxy, where the siblings at VERSION exist only
+    # after the tag push. go build loads only the needed modules, so check the full graph here.
+    local mgc
+    mgc=$(cd "$here" && pwd)/module-graph-check.sh || die "cannot find module-graph-check.sh"
+    newcache
+    (cd "$wt" && pub "$CACHE" "$mgc") ||
+        die "R: the module graph does not resolve with $RELEASE_PROXY; give each module a local replace for every Panurus module in its graph (make gomod-requires-check)"
 
     if [[ $DRY == 1 ]]; then
         local c
