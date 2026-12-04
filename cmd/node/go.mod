@@ -2,13 +2,8 @@ module github.com/LFDT-Panurus/panurus/cmd/node
 
 go 1.27.4
 
-replace (
-	github.com/LFDT-Panurus/panurus => ./../../
-	github.com/LFDT-Panurus/panurus/integration => ./../../integration
-)
-
 require (
-	github.com/LFDT-Panurus/panurus/integration v0.27.0
+	github.com/LFDT-Panurus/panurus/integration v0.29.0
 	github.com/hyperledger-labs/fabric-smart-client v0.29.2
 )
 
@@ -18,7 +13,7 @@ require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2 // indirect
 	github.com/IBM/idemix v0.4.0 // indirect
 	github.com/IBM/mathlib v0.4.0 // indirect
-	github.com/LFDT-Panurus/panurus v0.28.0 // indirect
+	github.com/LFDT-Panurus/panurus v0.29.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/XSAM/otelsql v0.44.0 // indirect
 	github.com/benbjohnson/clock v1.3.5 // indirect
@@ -203,5 +198,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.61.1 // indirect
 )
-
-replace github.com/LFDT-Panurus/panurus/x/token/services/network/evm => ../../x/token/services/network/evm
