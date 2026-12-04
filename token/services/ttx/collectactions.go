@@ -137,14 +137,20 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 		return errors.Wrap(err, "failed verifying response")
 	}
 
-	// Append and bind to party
-	es := endpoint.GetService(context)
-	longTermIdentity, _, _, err := es.Resolve(context.Context(), party)
+	return c.appendResponse(context.Context(), endpoint.GetService(context), party, txPayload)
+}
+
+// appendResponse appends the response of party to the transaction.
+// The counterparty sent the identities in its actions, so none is proven to belong to it:
+// it records routing hints for this transaction only, and writes nothing to the endpoint store.
+// A signer is bound once its signature verifies, see CollectEndorsementsView.bindProven.
+func (c *collectActionsView) appendResponse(ctx context.Context, es *endpoint.Service, party view.Identity, txPayload *Payload) error {
+	longTermIdentity, _, _, err := es.Resolve(ctx, party)
 	if err != nil {
 		return errors.Wrapf(err, "cannot resolve long term network identity for [%s]", party)
 	}
 
-	return bindNewActions(context.Context(), c.tx, identityBinder{bind: es.Bind}, token.Identity(longTermIdentity), func() error {
+	return bindNewActions(ctx, c.tx, &c.tx.hints, token.Identity(longTermIdentity), func() error {
 		if err := c.tx.appendPayload(txPayload); err != nil {
 			return errors.Wrap(err, "failed appending payload")
 		}

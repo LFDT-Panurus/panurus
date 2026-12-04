@@ -47,3 +47,15 @@ func DistributionLongTerms(c *CollectEndorsementsView, ctx view.Context, parties
 
 	return res, nil
 }
+
+// BuildAttestationMessage exposes buildAttestationMessage.
+var BuildAttestationMessage = buildAttestationMessage
+
+// AddRouteHint records node as the routing hint of ids in tx.
+func AddRouteHint(tx *Transaction, node view.Identity, ids ...view.Identity) {
+	tids := make([]token.Identity, len(ids))
+	for i, id := range ids {
+		tids[i] = token.Identity(id)
+	}
+	_ = tx.hints.Bind(context.Background(), token.Identity(node), tids...)
+}
