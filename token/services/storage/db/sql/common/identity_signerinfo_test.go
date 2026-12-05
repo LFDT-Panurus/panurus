@@ -148,3 +148,90 @@ func TestGetExistingSignerInfo_QueryErrorIsReported(t *testing.T) {
 	require.Empty(t, signerInfoCache.adds)
 	require.NoError(t, f.mock.ExpectationsWereMet())
 }
+
+// hookCache runs onGet on every Get, before it answers.
+type hookCache struct {
+	*recordingCache
+	onGet func(key string)
+}
+
+func (c *hookCache) Get(key string) (bool, bool) {
+	if c.onGet != nil {
+		c.onGet(key)
+	}
+
+	return c.recordingCache.Get(key)
+}
+
+// Regression test for #2586: a store that lands while a read is in flight must
+// keep its cached positive, even if the read's query did not see the row.
+func TestGetExistingSignerInfo_DoesNotOverwriteConcurrentStore(t *testing.T) {
+	for name, evict := range map[string]bool{"cached true kept": false, "cached true evicted": true} {
+		t.Run(name, func(t *testing.T) {
+			c := &hookCache{recordingCache: newRecordingCache()}
+			f := newSignerInfoStore(t, c)
+			ids, hashes := threeSigners()
+
+			stored := false
+			c.onGet = func(key string) {
+				// Fires once, after the read began: store bob (hashes[1]) while the read is in flight.
+				if stored || key != hashes[2] {
+					return
+				}
+				stored = true
+				require.NoError(t, f.store.StoreSignerInfo(t.Context(), ids[1], []byte("info")))
+				if evict {
+					c.Delete(hashes[1])
+				}
+			}
+			// The store runs first (from the hook), then the read's query, whose
+			// snapshot predates the store: bob is missing from it.
+			f.mock.ExpectExec(signerInfoInsert).WillReturnResult(sqlmock.NewResult(1, 1))
+			f.mock.ExpectQuery(signersSelect).
+				WithArgs(hashes[0], hashes[1], hashes[2]).
+				WillReturnRows(sqlmock.NewRows([]string{"identity_hash"}).AddRow(hashes[0]))
+
+			existing, err := f.store.GetExistingSignerInfo(t.Context(), ids...)
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{hashes[0]}, existing)
+
+			if !evict {
+				v, ok := c.recordingCache.Get(hashes[1])
+				require.True(t, ok)
+				require.True(t, v, "the read overwrote a concurrent store's positive with a stale negative")
+			} else {
+				_, ok := c.recordingCache.Get(hashes[1])
+				require.False(t, ok, "the read cached a stale negative for a signer stored while it was in flight")
+			}
+			// Unaffected hashes keep their verdicts.
+			v, ok := c.recordingCache.Get(hashes[0])
+			require.True(t, ok)
+			require.True(t, v)
+			require.NoError(t, f.mock.ExpectationsWereMet())
+		})
+	}
+}
+
+// A store that lands before a read begins must not stop that read from caching negatives.
+func TestGetExistingSignerInfo_CachesNegativesAfterEarlierStore(t *testing.T) {
+	c := newRecordingCache()
+	f := newSignerInfoStore(t, c)
+	ids, hashes := threeSigners()
+
+	f.mock.ExpectExec(signerInfoInsert).WillReturnResult(sqlmock.NewResult(1, 1))
+	require.NoError(t, f.store.StoreSignerInfo(t.Context(), ids[0], []byte("info")))
+
+	// alice is cached true by the store; only bob and carol are looked up.
+	f.mock.ExpectQuery("SELECT identity_hash FROM SIGNERS WHERE \\(identity_hash\\) IN \\(\\(\\$1\\), \\(\\$2\\)\\)").
+		WithArgs(hashes[1], hashes[2]).
+		WillReturnRows(sqlmock.NewRows([]string{"identity_hash"}))
+	existing, err := f.store.GetExistingSignerInfo(t.Context(), ids...)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{hashes[0]}, existing)
+	for _, h := range hashes[1:] {
+		v, ok := c.Get(h)
+		require.True(t, ok, "negative must be cached")
+		require.False(t, v)
+	}
+	require.NoError(t, f.mock.ExpectationsWereMet())
+}
