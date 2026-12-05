@@ -15,6 +15,7 @@ import (
 	panuruslogging "github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	fscsession "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/session"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
@@ -90,7 +91,7 @@ func (j *S) ReceiveRawWithTimeout(d time.Duration) ([]byte, error) {
 		if msg.Status == view.ERROR {
 			logger.ErrorfContext(j.ctx, "Received error message")
 
-			return nil, errors.Errorf("received error from remote [%s]", string(msg.Payload))
+			return nil, fscsession.RejectionError(msg)
 		}
 		logger.DebugfContext(j.ctx, "session, received message [%s]", logging.SHA256Base64(msg.Payload))
 
@@ -100,9 +101,16 @@ func (j *S) ReceiveRawWithTimeout(d time.Duration) ([]byte, error) {
 
 		return nil, errors.Join(errors.Errorf("time out reached on session [%s]", j.Info().ID), ErrTimeout)
 	case <-j.ctx.Done():
-		logger.ErrorfContext(j.ctx, "ctx done: %w", j.ctx.Err())
+		logger.ErrorfContext(j.ctx, "ctx done: %v", j.ctx.Err())
 
-		return nil, errors.Join(errors.Errorf("ctx done [%s]", j.ctx.Err()), ErrContextDone)
+		// Keep the context error and its cause, so that errors.Is(err, context.Canceled) and
+		// errors.Is(err, context.Cause(ctx)) hold.
+		err := errors.Join(errors.Wrap(j.ctx.Err(), "ctx done"), ErrContextDone)
+		if cause := context.Cause(j.ctx); cause != nil && !errors.Is(j.ctx.Err(), cause) {
+			err = errors.Join(err, cause)
+		}
+
+		return nil, err
 	}
 }
 
