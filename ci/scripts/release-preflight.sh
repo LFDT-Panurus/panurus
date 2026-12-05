@@ -27,7 +27,8 @@ readonly ENVIRONMENT="$RELEASE_ENVIRONMENT"
 # The release tooling that must be on main before the first release.
 readonly TOOLING=(ci/scripts/release.sh ci/scripts/changelog.sh ci/scripts/api-report.sh ci/scripts/gomod-requires-check.sh
     ci/scripts/lib/release-common.sh .github/workflows/release.yml .github/workflows/apidiff.yml .goreleaser.yaml
-    ci/scripts/license-check.sh ci/scripts/lib/license-check.jq ci/scripts/sbom-generate.sh docs/development/license-policy.json)
+    ci/scripts/license-check.sh ci/scripts/lib/license-check.jq ci/scripts/sbom-generate.sh ci/scripts/module-graph-check.sh
+    docs/development/license-policy.json)
 
 if [[ $# -gt 0 ]]; then
     echo "usage: $0" >&2
@@ -174,7 +175,7 @@ echo
 echo "Dependency licenses:"
 
 # Gate of OSPS-VM-05.02: the licenses of every dependency must meet the policy. The scan needs the
-# network, cyclonedx-gomod and about two minutes. sbom-generate.sh restores the go.mod files it edits.
+# network, cyclonedx-gomod and about two minutes. sbom-generate.sh never writes to the checkout.
 # SBOM_DIR=<dir> reuses SBOMs, for example the bom.yml artifact, and skips the scan.
 sboms=${SBOM_DIR:-}
 if [[ -z $sboms ]]; then

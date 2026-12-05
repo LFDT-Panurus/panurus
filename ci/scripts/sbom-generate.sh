@@ -10,7 +10,7 @@
 # Needs cyclonedx-gomod (the version in ci/scripts/cyclonedx-gomod.version) on PATH and the network.
 # Used by bom.yml, license-policy.yml, release.yml and `make license-policy-check`.
 # The script works in a temporary copy of the tracked files, so it never writes to the checkout.
-# A module that does not resolve on its own gets, in the copy, a replace of every in-repo module.
+# A module whose graph does not resolve fails the run (see `make module-graph-check`).
 
 set -euo pipefail
 
@@ -19,7 +19,6 @@ cd "$src"
 out=${1:-sbom}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-rm -f "$out/go-mod-amended.txt"
 
 if ! command -v cyclonedx-gomod >/dev/null 2>&1; then
   echo "sbom-generate.sh: cyclonedx-gomod is not on PATH; run:" >&2
@@ -41,7 +40,6 @@ cd "$top"
 # Workflow commands are for the GitHub log; elsewhere print plain text.
 group() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::group::$1"; else echo "== $1"; fi; }
 endgroup() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::endgroup::"; fi; }
-warn() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning file=$1::$2"; else echo "warning: $1: $2"; fi; }
 
 mods=$(find . -name go.mod -not -path './.git/*' | sed 's|^\./||' | sort)
 for modfile in $mods; do
@@ -58,25 +56,9 @@ for modfile in $mods; do
   esac
   group "${dir} -> ${name}.cdx.json (${type})"
 
-  # Some modules require a sibling module at a placeholder version (v0.0.0) without replacing
-  # it, so their full module graph does not resolve on its own even though they build. For
-  # those, point every in-repo module at the copy and record that it was done.
-  if ! (cd "$dir" && go list -mod=readonly -m all >/dev/null 2>"$top/list.err"); then
-    warn "$modfile" "Module graph does not resolve as committed: $(head -n 1 "$top/list.err")"
-    echo "Using this checkout for in-repo modules."
-    for other in $mods; do
-      odir=$(dirname "$other")
-      [ "$odir" = "$dir" ] && continue
-      opath=$(awk '$1 == "module" { print $2; exit }' "$other")
-      # No "/." for the root module: cyclonedx-gomod hashes a replaced module's directory
-      # and mangles file names when the path does not end in a directory name.
-      target="$top"
-      [ "$odir" = "." ] || target="$top/${odir}"
-      (cd "$dir" && go mod edit -replace "${opath}=${target}")
-    done
-    printf '%s\n' "$dir" >>"$out/go-mod-amended.txt"
-  fi
-  rm -f "$top/list.err"
+  # 'make module-graph-check' keeps every module graph resolvable; fail here too rather than
+  # build an SBOM from a broken graph.
+  ci/scripts/module-graph-check.sh "$dir"
 
   # License detection reads each dependency's source from the module cache, so fetch it first;
   # a download failure is then reported by go itself rather than as a missing license.

@@ -26,6 +26,7 @@ on:
       - '.github/workflows/bom.yml'
       - '.github/workflows/sbom.yml'
       - 'ci/scripts/sbom-generate.sh'
+      - 'ci/scripts/module-graph-check.sh'
       - 'ci/scripts/cyclonedx-gomod.version'
       - '**/go.mod'
       - '**/go.sum'

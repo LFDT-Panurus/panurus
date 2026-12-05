@@ -135,7 +135,7 @@ jobs:
           GOFLAGS: ''
         run: |
           set -euo pipefail
-          for f in ci/scripts/sbom-generate.sh ci/scripts/license-check.sh ci/scripts/cyclonedx-gomod.version docs/development/license-policy.json; do
+          for f in ci/scripts/sbom-generate.sh ci/scripts/module-graph-check.sh ci/scripts/license-check.sh ci/scripts/cyclonedx-gomod.version docs/development/license-policy.json; do
             if [ ! -f "$f" ]; then
               echo "::error::tag $VERSION has no $f. Backport the license policy to the release branch before you tag it"
               exit 1

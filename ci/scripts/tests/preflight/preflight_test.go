@@ -30,7 +30,8 @@ const (
 var tooling = []string{
 	"ci/scripts/release.sh", "ci/scripts/changelog.sh", "ci/scripts/api-report.sh", "ci/scripts/gomod-requires-check.sh",
 	"ci/scripts/lib/release-common.sh", ".github/workflows/release.yml", ".github/workflows/apidiff.yml", ".goreleaser.yaml",
-	"ci/scripts/license-check.sh", "ci/scripts/lib/license-check.jq", "ci/scripts/sbom-generate.sh", "docs/development/license-policy.json",
+	"ci/scripts/license-check.sh", "ci/scripts/lib/license-check.jq", "ci/scripts/sbom-generate.sh",
+	"ci/scripts/module-graph-check.sh", "docs/development/license-policy.json",
 }
 
 const (

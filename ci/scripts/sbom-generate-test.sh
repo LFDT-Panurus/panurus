@@ -21,10 +21,10 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # A repository with two modules, a symlink (the checkout keeps it) and a tracked file deleted in the working tree.
-# The module "bad" does not resolve on its own.
+# The module "bad" does not resolve when BAD_FAILS is set.
 repo="$tmp/repo"
 mkdir -p "$repo/ci/scripts" "$repo/good" "$repo/bad" "$tmp/bin" "$tmp/log"
-cp ci/scripts/cyclonedx-gomod.version "$repo/ci/scripts/"
+cp ci/scripts/cyclonedx-gomod.version ci/scripts/module-graph-check.sh "$repo/ci/scripts/"
 printf 'module example.com/root\n\ngo 1.22\n' >"$repo/go.mod"
 printf 'module example.com/good\n\ngo 1.22\n' >"$repo/good/go.mod"
 printf 'module example.com/bad\n\ngo 1.22\n' >"$repo/bad/go.mod"
@@ -37,12 +37,12 @@ git -C "$repo" -c user.email=t@example.com -c user.name=t commit -q -m init
 # A tracked file deleted in the working tree must not stop the copy.
 rm "$repo/gone.txt"
 
-# Stub go: `go list` fails in "bad"; the other commands only record themselves.
+# Stub go: `go list` fails in "bad" when BAD_FAILS is set; the other commands only record themselves.
 cat >"$tmp/bin/go" <<'STUB'
 #!/usr/bin/env bash
 echo "$PWD: go $*" >>"$STUB_LOG/go.log"
 case "$1" in
-  list) [[ $PWD == */bad ]] && { echo "go: example.com/root@v0.0.0: unknown revision" >&2; exit 1; } ;;
+  list) [[ -n ${BAD_FAILS:-} && $PWD == */bad ]] && { echo "go: example.com/root@v0.0.0: unknown revision" >&2; exit 1; } ;;
   mod) [[ $2 == edit ]] && echo "$PWD: $*" >>"$STUB_LOG/edit.log" ;;
 esac
 exit 0
@@ -69,11 +69,7 @@ verdict "$rc" "script succeeds" "rc=$rc: $(cat "$tmp/run.log")"
 for n in panurus panurus-good panurus-bad; do
   if [ -f "$tmp/out/$n.cdx.json" ]; then pass "writes $n.cdx.json"; else fail "writes $n.cdx.json: missing"; fi
 done
-if [ "$(cat "$tmp/out/go-mod-amended.txt" 2>/dev/null)" = bad ]; then pass "records the amended module"; else fail "records the amended module: $(cat "$tmp/out/go-mod-amended.txt" 2>/dev/null)"; fi
-for m in root good; do
-  if grep -q -- "-replace example.com/$m=" "$tmp/log/edit.log" 2>/dev/null; then pass "replaces $m in the copy"; else fail "replaces $m in the copy: $(cat "$tmp/log/edit.log" 2>/dev/null)"; fi
-done
-if [ "$(grep -c . "$tmp/log/edit.log")" -eq 2 ]; then pass "edits only the module that needs it"; else fail "edits: $(cat "$tmp/log/edit.log")"; fi
+if [ ! -s "$tmp/log/edit.log" ]; then pass "does not edit go.mod"; else fail "edits go.mod: $(cat "$tmp/log/edit.log")"; fi
 if ! grep -qF "$repo" "$tmp/log/cwd.log"; then pass "runs outside the checkout"; else fail "runs outside the checkout: $(cat "$tmp/log/cwd.log")"; fi
 # cyclonedx-gomod reads the module versions from git, so the copy must point at the repository.
 gitdir=$(git -C "$repo" rev-parse --absolute-git-dir)
@@ -81,6 +77,15 @@ if [ "$(sort -u "$tmp/log/gitfile.log")" = "gitdir: $gitdir" ]; then pass "the c
 after=$(cd "$repo" && git status --porcelain=v1 | wc -l)
 verdict "$((after != before))" "leaves the checkout unchanged" "git status changed"
 if [ -L "$repo/link" ] && [ -f "$repo/good/go.sum" ]; then pass "keeps the symlink and go.sum of the checkout"; else fail "the checkout lost a file"; fi
+
+# A module graph that does not resolve fails the run before its SBOM.
+rc=0
+out=$(cd "$repo" && BAD_FAILS=1 STUB_LOG="$tmp/log" PATH="$tmp/bin:$PATH" "$script" "$tmp/out3" 2>&1) || rc=$?
+if [ "$rc" -ne 0 ] && [ ! -f "$tmp/out3/panurus-bad.cdx.json" ] && grep -q 'module graph of bad does not resolve' <<<"$out"; then
+  pass "fails on a module graph that does not resolve"
+else
+  fail "fails on a module graph that does not resolve: rc=$rc out=$out"
+fi
 
 # A missing cyclonedx-gomod exits 2 with the install command.
 rc=0

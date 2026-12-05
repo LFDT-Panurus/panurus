@@ -47,7 +47,7 @@ jobs:
             changed="$(git diff --name-only HEAD^1 HEAD)"
             run=false
             # Keep this list in step with the inputs of the scan.
-            if grep -qE '^(\.github/workflows/license-policy\.yml|ci/scripts/(license-check|sbom-generate)\.sh|ci/scripts/lib/license-check\.jq|ci/scripts/cyclonedx-gomod\.version|docs/development/license-policy\.json|(.*/)?go\.(mod|sum))$' <<<"$changed"; then
+            if grep -qE '^(\.github/workflows/license-policy\.yml|ci/scripts/(license-check|sbom-generate|module-graph-check)\.sh|ci/scripts/lib/license-check\.jq|ci/scripts/cyclonedx-gomod\.version|docs/development/license-policy\.json|(.*/)?go\.(mod|sum))$' <<<"$changed"; then
               run=true
             fi
           fi
