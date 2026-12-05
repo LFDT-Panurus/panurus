@@ -40,7 +40,7 @@ func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T
 
 	// TokenLockStore's schema has a foreign key to the Tokens table, so the
 	// base token store schema must exist first.
-	tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil)
+	tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
 	require.NoError(t, tokenStore.CreateSchema())
 
@@ -120,10 +120,10 @@ func TestTokenLockStore_AcquireCleanupLeadership_DistinctTMS(t *testing.T) {
 	tablesB, err := sqlcommon.GetTableNames("tsdk", "netB", "chB", "nsB")
 	require.NoError(t, err)
 
-	tokenStoreA, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tablesA, NewConditionInterpreter(), nil)
+	tokenStoreA, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tablesA, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
 	require.NoError(t, tokenStoreA.CreateSchema())
-	tokenStoreB, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tablesB, NewConditionInterpreter(), nil)
+	tokenStoreB, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tablesB, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
 	require.NoError(t, tokenStoreB.CreateSchema())
 

@@ -15,7 +15,7 @@ import (
 
 func mockTokenStore(db *sql.DB) *common2.TokenStore {
 	tables, _ := common2.GetTableNames("")
-	store, _ := common2.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil)
+	store, _ := common2.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 
 	return store
 }

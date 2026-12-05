@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"math/big"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
@@ -51,9 +52,14 @@ type skipCreateTableProvider interface {
 	SkipCreateTable() bool
 }
 
-// guardedSQLAuditTx keeps WriteDB and SkipCreateTable visible through the guard
-// so the postgres auditor locker can still reach the underlying *sql.DB and
-// honour the store's skipCreateTable flag.
+// queryTimeoutProvider mirrors locker.QueryTimeoutProvider.
+type queryTimeoutProvider interface {
+	QueryTimeout() time.Duration
+}
+
+// guardedSQLAuditTx keeps WriteDB, SkipCreateTable and QueryTimeout visible through the guard so
+// the postgres auditor locker can still reach the underlying *sql.DB and honour the persistence
+// configuration of the store: skipCreateTable and queryTimeout.
 type guardedSQLAuditTx struct {
 	*guardedAuditTx
 	db writeDBProvider
@@ -71,6 +77,16 @@ func (g *guardedSQLAuditTx) SkipCreateTable() bool {
 	}
 
 	return false
+}
+
+// QueryTimeout delegates to the wrapped store. It returns zero, no deadline, when the wrapped store
+// does not report one.
+func (g *guardedSQLAuditTx) QueryTimeout() time.Duration {
+	if s, ok := g.AuditTransactionStore.(queryTimeoutProvider); ok {
+		return s.QueryTimeout()
+	}
+
+	return 0
 }
 
 type guardedOwnerTx struct {

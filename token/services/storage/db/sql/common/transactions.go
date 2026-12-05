@@ -88,6 +88,8 @@ type TransactionStore struct {
 	pi                    common3.PagInterpreter
 	notifier              dbdriver.TransactionNotifier
 	recoveryLeaderFactory func(context.Context, WriteDB) (dbdriver.RecoveryLeadership, bool, error)
+	// timeout bounds each statement of the store; zero adds no deadline.
+	timeout QueryTimeout
 
 	// getStatusStmt caches the single prepared statement for GetStatus.
 	// Unlike the token-store queries, this query has exactly one shape
@@ -113,6 +115,7 @@ func newTransactionStore(
 	pi common3.PagInterpreter,
 	notifier dbdriver.TransactionNotifier,
 	recoveryLeaderFactory func(context.Context, WriteDB) (dbdriver.RecoveryLeadership, bool, error),
+	timeout QueryTimeout,
 ) *TransactionStore {
 	ts := &TransactionStore{
 		readDB:                readDB,
@@ -124,6 +127,7 @@ func newTransactionStore(
 		pi:                    pi,
 		notifier:              notifier,
 		recoveryLeaderFactory: recoveryLeaderFactory,
+		timeout:               timeout,
 		limits:                DefaultLimits(),
 	}
 	ts.getStatusStmt = newPreparedStmtHolder[string]()
@@ -154,18 +158,20 @@ func (s *TransactionStore) PrefixedTableName(name string) string {
 	return formatted
 }
 
-func NewAuditTransactionStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, pi common3.PagInterpreter) (*TransactionStore, error) {
-	return NewOwnerTransactionStore(readDB, writeDB, tables, ci, pi)
+// NewAuditTransactionStore returns the TransactionStore of an auditor. timeout bounds each statement; zero adds no deadline.
+func NewAuditTransactionStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, pi common3.PagInterpreter, timeout QueryTimeout) (*TransactionStore, error) {
+	return NewOwnerTransactionStore(readDB, writeDB, tables, ci, pi, timeout)
 }
 
-func NewOwnerTransactionStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, pi common3.PagInterpreter) (*TransactionStore, error) {
+// NewOwnerTransactionStore returns the TransactionStore of an owner. timeout bounds each statement; zero adds no deadline.
+func NewOwnerTransactionStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, pi common3.PagInterpreter, timeout QueryTimeout) (*TransactionStore, error) {
 	return newTransactionStore(readDB, writeDB, tables.Prefix, tables.Params, transactionTables{
 		Movements:             tables.Movements,
 		Transactions:          tables.Transactions,
 		Requests:              tables.Requests,
 		TransactionEndorseAck: tables.TransactionEndorseAck,
 		Findings:              tables.Findings,
-	}, ci, pi, nil, nil), nil
+	}, ci, pi, nil, nil, timeout), nil
 }
 
 func NewTransactionStoreWithNotifierAndRecovery(
@@ -176,6 +182,7 @@ func NewTransactionStoreWithNotifierAndRecovery(
 	pi common3.PagInterpreter,
 	notifier dbdriver.TransactionNotifier,
 	recoveryLeaderFactory func(context.Context, WriteDB) (dbdriver.RecoveryLeadership, bool, error),
+	timeout QueryTimeout,
 ) (*TransactionStore, error) {
 	return newTransactionStore(readDB, writeDB, tables.Prefix, tables.Params, transactionTables{
 		Movements:             tables.Movements,
@@ -183,7 +190,7 @@ func NewTransactionStoreWithNotifierAndRecovery(
 		Requests:              tables.Requests,
 		TransactionEndorseAck: tables.TransactionEndorseAck,
 		Findings:              tables.Findings,
-	}, ci, pi, notifier, recoveryLeaderFactory), nil
+	}, ci, pi, notifier, recoveryLeaderFactory, timeout), nil
 }
 
 func (db *TransactionStore) CreateSchema() error {
@@ -191,6 +198,8 @@ func (db *TransactionStore) CreateSchema() error {
 }
 
 func (db *TransactionStore) GetTokenRequest(ctx context.Context, txID string) ([]byte, error) {
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.getTokenRequestStmt.Execute(ctx, db.readDB, "", func() (string, []any, error) {
 		query, args := q.Select().
 			FieldsByName("request").
@@ -237,6 +246,8 @@ func (db *TransactionStore) GetTokenRequests(ctx context.Context, txIDs []string
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -272,12 +283,15 @@ func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	it := common.NewIterator(rows, func(r *dbdriver.MovementRecord) error {
+	it := newCancelIterator(rows, func(r *dbdriver.MovementRecord) error {
 		var amount BigInt
 		if err := rows.Scan(&r.TxID, &r.EnrollmentID, &r.TokenType, &amount, &r.Status); err != nil {
 			return err
@@ -286,7 +300,7 @@ func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.
 		logger.DebugfContext(ctx, "movement [%s:%s:%s]", r.TxID, r.Status, r.Amount)
 
 		return nil
-	})
+	}, cancel)
 
 	return iterators.ReadAllPointers(it)
 }
@@ -317,12 +331,15 @@ func (db *TransactionStore) QueryTransactions(ctx context.Context, params dbdriv
 		FormatPaginated(db.ci, db.pi)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	results := common.NewIterator(rows, func(r *dbdriver.TransactionRecord) error {
+	results := newCancelIterator(rows, func(r *dbdriver.TransactionRecord) error {
 		var amount BigInt
 		var appMeta []byte
 		var pubMeta []byte
@@ -335,7 +352,7 @@ func (db *TransactionStore) QueryTransactions(ctx context.Context, params dbdriv
 			unmarshal(appMeta, &r.ApplicationMetadata),
 			unmarshal(pubMeta, &r.PublicMetadata),
 		)
-	})
+	}, cancel)
 
 	return &driver3.PageIterator[*dbdriver.TransactionRecord]{
 		Items:      results,
@@ -347,6 +364,8 @@ func (db *TransactionStore) GetStatus(ctx context.Context, txID string) (dbdrive
 	var status dbdriver.TxStatus
 	var statusMessage string
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.getStatusStmt.Execute(ctx, db.readDB, "", func() (string, []any, error) {
 		query, args := q.Select().
 			FieldsByName("status", "status_message").
@@ -391,6 +410,8 @@ func (db *TransactionStore) GetStatuses(ctx context.Context, txIDs []string) (ma
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -427,13 +448,16 @@ func (db *TransactionStore) QueryTokenRequests(ctx context.Context, params dbdri
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 	// TODO: AF remove r.TokenRequest. Not used
 
-	return common.NewIterator(rows, func(r *dbdriver.TokenRequestRecord) error { return rows.Scan(&r.TxID, &r.TokenRequest, &r.Status) }), nil
+	return newCancelIterator(rows, func(r *dbdriver.TokenRequestRecord) error { return rows.Scan(&r.TxID, &r.TokenRequest, &r.Status) }, cancel), nil
 }
 
 // AcquireRecoveryLeadership returns a leadership handle for recovery sweeping.
@@ -442,6 +466,10 @@ func (db *TransactionStore) AcquireRecoveryLeadership(ctx context.Context) (dbdr
 	if db.recoveryLeaderFactory == nil {
 		return noopRecoveryLeadership{}, true, nil
 	}
+
+	// The deadline bounds acquiring the leadership only: the connection it returns outlives ctx.
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	return db.recoveryLeaderFactory(ctx, db.writeDB)
 }
@@ -475,14 +503,17 @@ func (db *TransactionStore) ClaimPendingTransactions(ctx context.Context, params
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	results := common.NewIterator(rows, func(r *dbdriver.RecoveryClaim) error {
+	results := newCancelIterator(rows, func(r *dbdriver.RecoveryClaim) error {
 		return rows.Scan(&r.TxID, &r.StoredAt)
-	})
+	}, cancel)
 
 	return iterators.ReadAllPointers(results)
 }
@@ -525,6 +556,8 @@ func (db *TransactionStore) AddTransactionEndorsementAck(ctx context.Context, tx
 
 	logging.Debug(logger, query, txID, fmt.Sprintf("(%d bytes)", len(endorser)), fmt.Sprintf("(%d bytes)", len(sigma)), now)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	if _, err = db.writeDB.ExecContext(ctx, query, args...); err != nil {
 		return ttxDBError(err)
 	}
@@ -540,6 +573,8 @@ func (db *TransactionStore) GetTransactionEndorsementAcks(ctx context.Context, t
 		Format(db.ci)
 	logging.Debug(logger, query, txID)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to query")
@@ -576,6 +611,8 @@ func (db *TransactionStore) Close() error {
 }
 
 func (db *TransactionStore) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	var err error
 	if len(message) != 0 {
 		query, args := q.Update(db.table.Requests).
@@ -673,9 +710,10 @@ func (db *TransactionStore) NewTransactionStoreTransaction() (dbdriver.Transacti
 	}
 
 	return &TransactionStoreTransaction{
-		txn:   txn,
-		table: &db.table,
-		ci:    db.ci,
+		txn:     txn,
+		table:   &db.table,
+		ci:      db.ci,
+		timeout: db.timeout,
 	}, nil
 }
 
@@ -683,6 +721,8 @@ type TransactionStoreTransaction struct {
 	txn   *sql.Tx
 	table *transactionTables
 	ci    common3.CondInterpreter
+	// timeout bounds each method call that runs statements on txn; zero adds no deadline.
+	timeout QueryTimeout
 }
 
 func (w *TransactionStoreTransaction) Impl() dbdriver.TransactionImpl {
@@ -711,6 +751,9 @@ func (w *TransactionStoreTransaction) Rollback() {
 }
 
 func (w *TransactionStoreTransaction) AddTransaction(ctx context.Context, rs ...dbdriver.TransactionRecord) error {
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
+
 	if w.txn == nil {
 		return errors.New("no db transaction in progress")
 	}
@@ -748,6 +791,9 @@ func (w *TransactionStoreTransaction) AddTransaction(ctx context.Context, rs ...
 // request bytes, or an empty public parameters hash. See
 // docs/security/store_integrity_verification.md.
 func (w *TransactionStoreTransaction) AddTokenRequest(ctx context.Context, txID string, tr []byte, applicationMetadata, publicMetadata map[string][]byte, ppHash driver2.PPHash) error {
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
+
 	logger.DebugfContext(ctx, "adding token request [%s]", txID)
 	if w.txn == nil {
 		return errors.New("no db transaction in progress")
@@ -782,6 +828,9 @@ func (w *TransactionStoreTransaction) AddTokenRequest(ctx context.Context, txID 
 }
 
 func (w *TransactionStoreTransaction) AddMovement(ctx context.Context, rs ...dbdriver.MovementRecord) error {
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
+
 	if w.txn == nil {
 		return errors.New("no db transaction in progress")
 	}
@@ -818,6 +867,9 @@ func (w *TransactionStoreTransaction) AddMovement(ctx context.Context, rs ...dbd
 }
 
 func (w *TransactionStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
+
 	var err error
 	if len(message) != 0 {
 		query, args := q.Update(w.table.Requests).

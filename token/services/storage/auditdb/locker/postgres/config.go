@@ -67,6 +67,10 @@ type Config struct {
 	// It is not a user option: the locker factory copies it from the audit
 	// store's persistence config (skipCreateTable).
 	SkipCreateTable bool `yaml:"-"`
+	// QueryTimeout bounds each statement and each write transaction of the locker; zero
+	// adds no deadline. It is not a user option: the locker factory copies it from the
+	// audit store's persistence config (queryTimeout).
+	QueryTimeout time.Duration `yaml:"-"`
 }
 
 func (c Config) withDefaults(owner string) Config {

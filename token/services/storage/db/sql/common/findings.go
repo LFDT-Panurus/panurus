@@ -144,6 +144,8 @@ func (db *TransactionStore) upsertFindingsChunk(ctx context.Context, deduplicate
 		Format()
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
 		return errors.Wrapf(err, "failed storing [%d] findings", len(rows))
 	}
@@ -169,6 +171,8 @@ func (db *TransactionStore) ResolveFindingsNotSeenSince(ctx context.Context, che
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	res, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed resolving findings of checkers %v", checkers)
@@ -216,6 +220,8 @@ func (db *TransactionStore) QueryFindings(ctx context.Context, params dbdriver.Q
 	}
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed querying findings")
@@ -249,6 +255,8 @@ func (db *TransactionStore) CountOpenFindings(ctx context.Context) (map[int]int6
 	query := fmt.Sprintf(`SELECT severity, COUNT(*) FROM %s WHERE resolved_at IS NULL GROUP BY severity`, db.table.Findings) // #nosec G201
 
 	logging.Debug(logger, query, nil)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed counting open findings")

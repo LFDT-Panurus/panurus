@@ -112,7 +112,7 @@ func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNa
 		strategy = common5.LockStrategyInsert
 	}
 	ci := NewConditionInterpreter()
-	tldb, err := common5.NewTokenLockStore(dbs.ReadDB, dbs.WriteDB, tableNames, ci, &fscPostgres.ErrorMapper{})
+	tldb, err := common5.NewTokenLockStore(dbs.ReadDB, dbs.WriteDB, tableNames, ci, &fscPostgres.ErrorMapper{}, common5.QueryTimeout(dbs.QueryTimeout))
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +335,8 @@ func (db *TokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token
 		"LEFT JOIN spendable s ON s.tx_id = c.tx_id AND s.idx = c.idx"
 	db.Logger.Debug(query, args)
 
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.writeDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return driver.BatchLockOutcome{}, err
@@ -390,6 +392,10 @@ func (db *TokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token
 // recovery's ClaimPendingTransactions). Size writeDB's maxOpenConns against
 // that floor, not a single spare connection. See #1798.
 func (db *TokenLockStore) AcquireCleanupLeadership(ctx context.Context) (driver.CleanupLeadership, bool, error) {
+	// The deadline bounds acquiring the leadership only: the connection it returns outlives ctx.
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
+
 	return db.cleanupLeaderFactory(ctx, db.writeDB)
 }
 
@@ -422,6 +428,8 @@ func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Du
 		Where(common5.IsExpiredToken(tokenRequests, tokenLocks, leaseExpiry)).Format(db.ci)
 	db.Logger.Debug(query, args)
 
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.ReadDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err

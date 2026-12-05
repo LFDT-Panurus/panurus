@@ -46,7 +46,7 @@ func TestTokenLockStore_LockBatch_ClassifiesUnwonCandidates(t *testing.T) {
 			tables, err := sqlcommon.GetTableNames("")
 			require.NoError(t, err)
 
-			tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil)
+			tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 			require.NoError(t, err)
 			require.NoError(t, tokenStore.CreateSchema())
 

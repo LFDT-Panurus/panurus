@@ -29,7 +29,7 @@ func newLimitedWalletStore(t *testing.T, limits common2.Limits) *WalletStore {
 	store, err := common2.NewWalletStore(db, db, common2.TableNames{
 		Wallets:                "WALLETS",
 		IdentityConfigurations: "IDCONFIGS",
-	}, NewConditionInterpreter())
+	}, NewConditionInterpreter(), 0)
 	require.NoError(t, err)
 	store.ApplyLimits(limits)
 	require.NoError(t, store.CreateSchema())
@@ -42,7 +42,7 @@ func newLimitedKeystore(t *testing.T, limits common2.Limits) *KeystoreStore {
 	db := openSQLiteDB(t)
 	store, err := common2.NewKeystoreStore(db, db, common2.TableNames{
 		KeyStore: "KEYSTORE",
-	}, NewConditionInterpreter(), &errorMapperForTest{})
+	}, NewConditionInterpreter(), &errorMapperForTest{}, 0)
 	require.NoError(t, err)
 	store.ApplyLimits(limits)
 	require.NoError(t, store.CreateSchema())
@@ -126,7 +126,7 @@ func TestTokenIDInputCap(t *testing.T) {
 	db := openSQLiteDB(t)
 	tables, err := common2.GetTableNames("")
 	require.NoError(t, err)
-	store, err := common2.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil)
+	store, err := common2.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
 	store.ApplyLimits(common2.Limits{MaxQueryIDs: limit})
 	require.NoError(t, store.CreateSchema())

@@ -119,7 +119,7 @@ func TestManager_MultisigTokenLeavesComponentKey(t *testing.T) {
 	db, err := sql.Open("sqlite", "file:"+path.Join(t.TempDir(), "ks.sqlite"))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	ks, err := sqlcommon.NewKeystoreStore(db, db, sqlcommon.TableNames{KeyStore: "KEYSTORE"}, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{})
+	ks, err := sqlcommon.NewKeystoreStore(db, db, sqlcommon.TableNames{KeyStore: "KEYSTORE"}, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(t, err)
 	require.NoError(t, ks.CreateSchema())
 	require.NoError(t, ks.Put(compSKIs[0], "component-secret"))
