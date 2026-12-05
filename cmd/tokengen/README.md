@@ -28,7 +28,7 @@ tokengen [command] --help
 - **`update`**: Updates certificates within existing public parameters.
 - **`pp print`**: Inspects and prints human-readable details of a public parameters file.
 - **`certifier-keygen`**: Generates key pairs for token certifiers.
-- **`version`**: Displays the build version information.
+- **`version`**: Displays the build version information, the Panurus version, the protocol versions and the supported drivers. `--json` prints one JSON object ([details](../../docs/upgradability.md#reporting-versions)).
 
 > Topology-driven artifact generation previously offered as `tokengen artifacts` now lives in a separate binary, [`artifactgen`](../artifactgen/README.md). Splitting it keeps `tokengen`'s dependency surface small (it no longer links the `integration/nwo` test framework).
 

@@ -842,6 +842,23 @@ the contract. What breaks downstream:
 | `driver.TypedAction` | its own struct with the same fields (`Type`, `Raw`) | nothing — composite literals and field access still compile |
 | `integrity.ErrEmptyIdentity` | same value as `driver.ErrEmptyIdentity` | nothing — `errors.Is` matches either |
 
+## Reporting Versions
+
+During an upgrade, check which Panurus version and protocols a binary speaks. `node`, `tokengen`, `tokendiag` and `skicleanup` have a `version` command. `--json` prints one JSON object. The package `token/services/buildinfo` computes the values.
+
+| Field | Meaning |
+|---|---|
+| `panurus_version` | Version of the Panurus root module in the binary. A module replaced by a local directory, as in a build from the repository, reports `(devel)`. `unknown` means the binary does not link the module. |
+| `protocol_version` | `driver.ProtocolV1`, the version of the token request format. |
+| `envelope_version` | `CurrentVersion` of the session envelope. A node rejects an envelope of another version. |
+| `drivers` | Token driver identifiers, for example `fabtoken.v1`. |
+
+`tokengen`, `tokendiag` and `skicleanup` add `program`, `vcs_revision`, `vcs_modified`, `go_version`, `os` and `arch`.
+
+`node version` prints the FSC output and then a `Panurus:` line. `node version --json` keeps the FSC fields and adds the four fields above in a `panurus` object. The FSC `components` and `stores` lists do not contain Panurus entries: Panurus registers no wire component and no schema.
+
+A node logs the same values at info level each time it builds a token management service, which includes a rebuild after a public parameters update: `tms [<id>] started: panurus [...] protocol [...] envelope [...] drivers [...]`.
+
 ## Fabric Smart Client Upgrades
 
 Panurus nodes run on [Fabric Smart Client](https://github.com/hyperledger-labs/fabric-smart-client)
