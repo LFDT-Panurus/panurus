@@ -8,8 +8,11 @@ replace (
 )
 
 require (
+	github.com/LFDT-Panurus/panurus v0.28.0
 	github.com/LFDT-Panurus/panurus/integration v0.27.0
 	github.com/hyperledger-labs/fabric-smart-client v0.31.0
+	github.com/spf13/cobra v1.10.2
+	github.com/stretchr/testify v1.12.1
 )
 
 require (
@@ -19,7 +22,6 @@ require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2 // indirect
 	github.com/IBM/idemix v0.4.0 // indirect
 	github.com/IBM/mathlib v0.4.0 // indirect
-	github.com/LFDT-Panurus/panurus v0.28.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/XSAM/otelsql v0.44.0 // indirect
 	github.com/benbjohnson/clock v1.3.5 // indirect
@@ -158,10 +160,8 @@ require (
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
-	github.com/spf13/cobra v1.10.2 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/spf13/viper v1.21.0 // indirect
-	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect

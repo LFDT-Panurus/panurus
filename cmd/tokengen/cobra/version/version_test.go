@@ -8,6 +8,7 @@ package version
 
 import (
 	"bytes"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,4 +42,28 @@ func TestCmd(t *testing.T) {
 	err = cmd.Execute()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "trailing args detected")
+}
+
+// TestCmdReportsPanurus checks that the text and JSON outputs carry the Panurus build info.
+func TestCmdReportsPanurus(t *testing.T) {
+	cmd := newCommand()
+	b := bytes.NewBufferString("")
+	cmd.SetOut(b)
+	cmd.SetArgs([]string{})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, b.String(), "Panurus: panurus [")
+	assert.Contains(t, b.String(), "protocol [1] envelope [1]")
+
+	cmd = newCommand()
+	b = bytes.NewBufferString("")
+	cmd.SetOut(b)
+	cmd.SetArgs([]string{"--json"})
+	require.NoError(t, cmd.Execute())
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(b.Bytes(), &got))
+	assert.Equal(t, ProgramName, got["program"])
+	assert.EqualValues(t, 1, got["protocol_version"])
+	assert.EqualValues(t, 1, got["envelope_version"])
+	assert.Equal(t, []any{"fabtoken.v1", "zkatdlognogh.v1"}, got["drivers"])
+	assert.Contains(t, got, "panurus_version")
 }

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"runtime/debug"
 
+	"github.com/LFDT-Panurus/panurus/token/services/buildinfo"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/spf13/cobra"
 )
@@ -46,20 +47,32 @@ func Cmd() *cobra.Command {
 	return cobraCommand
 }
 
-var cobraCommand = &cobra.Command{
-	Use:   "version",
-	Short: "Print tokengen version.",
-	Long:  `Print current version of tokengen.`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) != 0 {
-			return errors.New("trailing args detected")
-		}
-		// Parsing of the command line is done so silence cmd usage
-		cmd.SilenceUsage = true
-		_, err := fmt.Fprint(cmd.OutOrStdout(), GetInfo())
+var cobraCommand = newCommand()
 
-		return err
-	},
+func newCommand() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "version",
+		Short: "Print tokengen version.",
+		Long: `Print current version of tokengen, the Panurus version, the protocol versions and the supported drivers.
+With --json it prints one JSON object.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 0 {
+				return errors.New("trailing args detected")
+			}
+			// Parsing of the command line is done so silence cmd usage
+			cmd.SilenceUsage = true
+			if asJSON {
+				return buildinfo.Write(cmd.OutOrStdout(), ProgramName, true)
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s Panurus: %s\n", GetInfo(), buildinfo.Get())
+
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the version information as JSON")
+
+	return cmd
 }
 
 // GetInfo returns version information for the tokengen tool.

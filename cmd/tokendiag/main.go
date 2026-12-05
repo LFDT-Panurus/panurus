@@ -12,6 +12,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/cmd/tokendiag/cobra/config"
 	"github.com/LFDT-Panurus/panurus/cmd/tokendiag/cobra/locks"
+	"github.com/LFDT-Panurus/panurus/cmd/tokendiag/cobra/version"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -47,6 +48,7 @@ func Execute() error {
 
 	mainCmd.AddCommand(config.Cmd())
 	mainCmd.AddCommand(locks.Cmd())
+	mainCmd.AddCommand(version.Cmd())
 
 	return mainCmd.Execute()
 }

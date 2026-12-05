@@ -329,6 +329,8 @@ go install github.com/LFDT-Panurus/panurus/cmd/<tool>@vX
 
 Tools report the module version that Go records in the binary (`go version -m <binary>`). Builds do not set `-ldflags -X`.
 
+`version` in `node`, `tokengen`, `tokendiag` and `skicleanup` also prints the Panurus module version, the protocol versions and the driver identifiers ([Reporting versions](../upgradability.md#reporting-versions)). A binary built from the repository, where `cmd/*` replaces the root module with a local directory, reports `(devel)`.
+
 ### 8.4 Go version policy
 
 - The minimum Go version is the `go` directive of the root `go.mod`.
