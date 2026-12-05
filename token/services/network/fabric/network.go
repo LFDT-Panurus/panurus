@@ -232,6 +232,12 @@ type Network struct {
 	keyTranslator              translator.KeyTranslator
 
 	connectedNamespaces lazy.Provider[string, []token2.ServiceOption]
+
+	// stopMu guards background and stopped.
+	stopMu sync.Mutex
+	// background holds the services Connect started, so that Stop can end them.
+	background []driver.Stopper
+	stopped    bool
 }
 
 // NewNetwork creates a new Fabric Network instance.
@@ -477,11 +483,12 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to get ttx storage for [%s]", tmsID)
 		}
-		_, err = n.createRecoveryManager(tmsID, storage, tokensService,
+		m, err := n.createRecoveryManager(tmsID, storage, tokensService,
 			ttxfinality.NewSelectorManagerProvider(wrapper.NewTokenManagementServiceProvider(n.tmsProvider), tmsID))
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to create recovery manager for ttx storage for [%s]", tmsID)
 		}
+		n.track(m)
 	}
 
 	{
@@ -491,19 +498,60 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		}
 		// An auditor holds no selection locks for the transactions it audited: see
 		// createRecoveryManager.
-		_, err = n.createRecoveryManager(tmsID, storage, tokensService, ttxfinality.NewNoSelectorManagerProvider())
+		m, err := n.createRecoveryManager(tmsID, storage, tokensService, ttxfinality.NewNoSelectorManagerProvider())
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to create recovery manager for audit storage for [%s]", tmsID)
 		}
+		n.track(m)
 	}
 
 	// Initialize cleanup manager for token storage
-	_, err = n.createCleanupManager(tmsID)
+	cleanupManager, err := n.createCleanupManager(tmsID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to create cleanup manager for [%s]", tmsID)
 	}
+	n.track(cleanupManager)
 
 	return nil, nil
+}
+
+// track records a background service started by Connect, so that Stop ends it.
+func (n *Network) track(s driver.Stopper) {
+	n.stopMu.Lock()
+	defer n.stopMu.Unlock()
+	n.background = append(n.background, s)
+}
+
+// Stop ends the background services of this network: the recovery and cleanup managers started by
+// Connect, and the finality and lookup listener managers when they run background work of their own
+// (see driver.Stopper). The managers stop first.
+// Stop is idempotent. It returns the joined errors.
+func (n *Network) Stop() error {
+	n.stopMu.Lock()
+	if n.stopped {
+		n.stopMu.Unlock()
+
+		return nil
+	}
+	n.stopped = true
+	background := n.background
+	n.stopMu.Unlock()
+
+	var errs []error
+	for _, s := range background {
+		if err := s.Stop(); err != nil {
+			errs = append(errs, errors.WithMessagef(err, "failed stopping [%T]", s))
+		}
+	}
+	for _, lm := range []any{n.flm, n.llm} {
+		if s, ok := lm.(driver.Stopper); ok {
+			if err := s.Stop(); err != nil {
+				errs = append(errs, errors.WithMessagef(err, "failed stopping [%T]", lm))
+			}
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // createRecoveryManager initializes and starts the recovery manager for the given namespace

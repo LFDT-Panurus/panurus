@@ -11,6 +11,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -353,6 +355,15 @@ func (n *Network) Connect(ns string) ([]token.ServiceOption, error) {
 	return n.n.Connect(ns)
 }
 
+// Stop ends the background work of the network, if its driver reports any (see driver.Stopper).
+func (n *Network) Stop() error {
+	if s, ok := n.n.(driver.Stopper); ok {
+		return s.Stop()
+	}
+
+	return nil
+}
+
 // Provider manages multiple Network instances, providing lazy initialization and lookup by network/channel ID.
 type Provider struct {
 	networks        lazy.Provider[netId, *Network]
@@ -428,19 +439,63 @@ func (p *Provider) Connect() error {
 	return nil
 }
 
+// Stop stops every network the provider created, then every registered driver that runs background
+// work (see driver.Stopper). Networks stop first because they use what the drivers own, such as the
+// finality event queue. It returns the joined errors, and a second call stops nothing again.
+func (p *Provider) Stop() error {
+	return p.networkProvider.stop()
+}
+
 // networkProvider instantiates new networks based on the registered drivers
 type networkProvider struct {
-	drivers []driver.Driver
+	mu       sync.Mutex
+	drivers  []driver.Driver
+	networks []*Network
+	stopped  bool
 }
 
 func (np *networkProvider) registerDriver(driver driver.Driver) {
+	np.mu.Lock()
+	defer np.mu.Unlock()
 	np.drivers = append(np.drivers, driver)
+}
+
+func (np *networkProvider) stop() error {
+	np.mu.Lock()
+	if np.stopped {
+		np.mu.Unlock()
+
+		return nil
+	}
+	np.stopped = true
+	networks, drivers := np.networks, np.drivers
+	np.mu.Unlock()
+
+	var errs []error
+	for _, n := range networks {
+		if err := n.Stop(); err != nil {
+			errs = append(errs, errors.WithMessagef(err, "failed stopping network [%s:%s]", n.Name(), n.Channel()))
+		}
+	}
+	for _, d := range drivers {
+		if s, ok := d.(driver.Stopper); ok {
+			if err := s.Stop(); err != nil {
+				errs = append(errs, errors.WithMessagef(err, "failed stopping network driver [%T]", d))
+			}
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 func (np *networkProvider) newNetwork(netId netId) (*Network, error) {
 	network, channel := netId.network, netId.channel
+	np.mu.Lock()
+	drivers := slices.Clone(np.drivers)
+	np.mu.Unlock()
+
 	var errs []error
-	for _, d := range np.drivers {
+	for _, d := range drivers {
 		logger.Debugf("new network service for [%s:%s]", network, channel)
 		nw, err := d.New(network, channel)
 		if err != nil {
@@ -450,10 +505,15 @@ func (np *networkProvider) newNetwork(netId netId) (*Network, error) {
 		}
 		logger.Debugf("new network [%s:%s]", network, channel)
 
-		return &Network{
+		n := &Network{
 			n:               nw,
 			localMembership: &LocalMembership{lm: nw.LocalMembership()},
-		}, nil
+		}
+		np.mu.Lock()
+		np.networks = append(np.networks, n)
+		np.mu.Unlock()
+
+		return n, nil
 	}
 
 	return nil, errors.Errorf("no network driver found for [%s:%s], errs [%v]", network, channel, errs)

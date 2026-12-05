@@ -349,7 +349,8 @@ Each cache persists the nym key of every pseudonym it pre-generates. See
 
 Application code does not normally close the cache itself: it is released by the existing
 teardown chain when a token management service is unloaded, for instance when its public
-parameters are updated.
+parameters are updated, and when the node stops. `SDK.Stop` calls `core.TMSProvider.Stop`,
+which calls `Done` on every cached service and builds no service afterwards.
 
 ```
 core.TMSProvider.Update            (token/core/tms.go)

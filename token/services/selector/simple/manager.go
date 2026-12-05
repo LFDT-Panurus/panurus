@@ -73,6 +73,12 @@ func (m *Manager) SetPrecision(precision uint64) {
 	m.precision.Store(precision)
 }
 
+// Stop stops the locker of this manager. The selectors it created stay usable, but the locker no
+// longer evicts the locks of finished transactions.
+func (m *Manager) Stop() error {
+	return m.locker.Stop()
+}
+
 func (m *Manager) NewSelector(id string) (token.Selector, error) {
 	return &selector{
 		txID:                 id,

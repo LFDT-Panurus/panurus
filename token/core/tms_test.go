@@ -991,6 +991,25 @@ func TestTMSProviderUpdateSwapsBeforeUnload(t *testing.T) {
 	assert.Same(t, updated, duringDone, "a lookup during unload must get the new service")
 }
 
+// TestTMSProviderStopUnloadsEveryService verifies that Stop calls Done on every cached service, once,
+// so that the wallet caches stop provisioning, and that no service is built afterwards.
+func TestTMSProviderStopUnloadsEveryService(t *testing.T) {
+	c := newPPFallbackContext(t)
+	running := c.pubParams(t, "ok-running")
+	_, err := c.provider.GetTokenManagerService(newPPFallbackOpts(c, running))
+	require.NoError(t, err)
+	c.tms.DoneReturns(errors.New("done_err"))
+
+	require.ErrorContains(t, c.provider.Stop(), "done_err")
+	require.NoError(t, c.provider.Stop())
+	assert.Equal(t, 1, c.tms.DoneCallCount(), "a second Stop must not unload again")
+
+	built := c.driver.NewTokenServiceCallCount()
+	_, err = c.provider.GetTokenManagerService(newPPFallbackOpts(c, running))
+	require.Error(t, err)
+	assert.Equal(t, built, c.driver.NewTokenServiceCallCount(), "no service may be built after Stop")
+}
+
 // TestTMSProviderConfigurationFor verifies that the configuration of a TMS can be read without
 // instantiating it.
 func TestTMSProviderConfigurationFor(t *testing.T) {

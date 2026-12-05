@@ -15,6 +15,7 @@ import (
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 type testConfig struct {
@@ -124,4 +125,21 @@ func TestCronNSListenerManagerProvider(t *testing.T) {
 	cronMgr, ok := mgr.(*lookup.CronListenerManager)
 	assert.True(t, ok)
 	require.NoError(t, cronMgr.Stop())
+}
+
+// TestCronListenerManagerStopIsIdempotent checks that Stop ends the scheduler goroutines and that a
+// second Stop returns no error.
+func TestCronListenerManagerStopIsIdempotent(t *testing.T) {
+	ignore := goleak.IgnoreCurrent()
+	mgr, err := lookup.NewCronListenerManager(&mock.QueryService{}, &testConfig{
+		permanentInterval: 100 * time.Millisecond,
+		onceDeadline:      time.Second,
+		onceInterval:      50 * time.Millisecond,
+	})
+	require.NoError(t, err)
+	require.Error(t, goleak.Find(ignore), "the scheduler runs until the manager stops")
+
+	require.NoError(t, mgr.Stop())
+	require.NoError(t, mgr.Stop())
+	require.NoError(t, goleak.Find(ignore))
 }

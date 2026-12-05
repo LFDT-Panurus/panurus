@@ -319,7 +319,15 @@ type NSListenerManager struct {
 	mu        sync.Mutex
 	pending   map[string][]*pendingTx
 	startOnce sync.Once
+	// cancel and done belong to the poll loop. They are set, under mu, when the first listener
+	// starts it. stopped is set by Stop, so that no listener starts the loop afterwards.
+	cancel  context.CancelFunc
+	done    chan struct{}
+	stopped bool
 }
+
+// pollStopTimeout bounds how long Stop waits for the poll loop.
+const pollStopTimeout = 10 * time.Second
 
 // pendingTx is a finality waiter tracked by the shared poller; a tx can have
 // several waiters.
@@ -361,9 +369,51 @@ func (n *NSListenerManager) AddFinalityListener(namespace string, txID string, l
 	n.pending[txID] = append(n.pending[txID], &pendingTx{namespace: namespace, listener: l, registeredAt: time.Now()})
 	n.mu.Unlock()
 
-	n.startOnce.Do(func() { go n.pollLoop(context.Background()) })
+	n.startOnce.Do(n.startPollLoop)
 
 	return nil
+}
+
+// startPollLoop starts the shared poller, unless Stop ran first.
+func (n *NSListenerManager) startPollLoop() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.stopped {
+		return
+	}
+	// The loop belongs to the manager, not to the caller of the first AddFinalityListener. Stop ends it.
+	ctx, cancel := context.WithCancel(context.Background())
+	n.cancel = cancel
+	n.done = make(chan struct{})
+	go func() {
+		defer close(n.done)
+		n.pollLoop(ctx)
+	}()
+}
+
+// Stop ends the shared poller and waits for it, for at most pollStopTimeout. Listeners still
+// pending are not notified, and a listener added afterwards never is. Stop is idempotent.
+func (n *NSListenerManager) Stop() error {
+	n.mu.Lock()
+	if n.stopped {
+		n.mu.Unlock()
+
+		return nil
+	}
+	n.stopped = true
+	cancel, done := n.cancel, n.done
+	n.mu.Unlock()
+
+	if cancel == nil {
+		return nil
+	}
+	cancel()
+	select {
+	case <-done:
+		return nil
+	case <-time.After(pollStopTimeout):
+		return errors.Errorf("finality poller did not stop within %s", pollStopTimeout)
+	}
 }
 
 // batchStatusQuerier is implemented by query services that resolve many

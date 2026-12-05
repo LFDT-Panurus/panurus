@@ -82,6 +82,7 @@ func NewDriver(
 	}
 
 	d := &Driver{
+		queue:                      q,
 		ttxStoreServiceManager:     ttxStoreServiceManager,
 		auditStoreServiceManager:   auditStoreServiceManager,
 		cleanupServiceManager:      cleanupServiceManager,
@@ -132,6 +133,9 @@ func NewDriver(
 
 // Driver models the Chaguar network driver.
 type Driver struct {
+	// queue is shared by the finality listener managers of every network of this driver. Its workers
+	// start when the driver is created.
+	queue                      *queue.EventQueue
 	ttxStoreServiceManager     ttxdb.StoreServiceManager
 	auditStoreServiceManager   auditdb.StoreServiceManager
 	cleanupServiceManager      cleanup.ServiceManager
@@ -151,6 +155,17 @@ type Driver struct {
 	setupListenerProvider      fabric.SetupListenerProvider
 	queryExecutorProvider      *qe.ExecutorProvider
 	metricsProvider            metrics.Provider
+}
+
+// Stop shuts down the finality event queue and waits for its workers. The network provider calls it
+// after it stopped the networks, whose finality listener managers enqueue into the queue. Stop is
+// idempotent.
+func (d *Driver) Stop() error {
+	if d.queue == nil {
+		return nil
+	}
+
+	return d.queue.Shutdown(0)
 }
 
 // New returns a new Network instance for the specified network and channel.

@@ -226,6 +226,30 @@ The Network Service instantiates and manages the **Transaction Recovery Service*
 
 For detailed information about the recovery mechanism, see [Storage Service - Transaction Recovery](storage.md#transaction-recovery-service).
 
+## Shutdown
+
+FSC stops a node in three steps: it drains the running views, cancels the node context, and then calls `Stop` on each SDK in reverse install order, within `fsc.shutdown.teardownTimeout`. `SDK.Stop` of the Panurus SDK (`token/sdk/dig/sdk.go`) stops the background services below, in this order, and then calls `Stop` of the underlying SDK.
+
+| Step | What stops |
+|------|------------|
+| 1. Drift checks | The auditor and owner drift-check sweeps |
+| 2. Networks | `network.Provider.Stop` stops each network, then each driver that implements `driver.Stopper` (see below) |
+| 3. Token selectors | The sherdlock lease cleaners, or the simple-selector locker scan (`token.selector.driver: simple`) |
+| 4. Certification clients | The interactive certification client batcher and workers |
+| 5. Token management services | `Done` on each cached TMS, which closes the wallet recipient-data caches |
+| 6. Stores | The Postgres LISTEN connection of the token, identity and transaction notifiers, and the heartbeats and leases of the Postgres auditor locker |
+| 7. Pool sampler | The connection-pool metrics sampler |
+
+Each step has its own time limit of 5 seconds. A step that fails, panics or times out is reported in the error `Stop` returns, and the next step still runs. A step that times out keeps running in the background. The stores' connection pools stay open: FSC owns them.
+
+### Network and driver `Stop`
+
+`driver.Stopper` (`token/services/network/driver`) is an optional interface: `Stop() error`. A network or a driver implements it when it runs background work. `Stop` must be idempotent.
+
+- The Fabric and Chaguar network (`fabric.Network`) stops the recovery managers of the ttx and audit stores and the cleanup manager that `Connect` started. It then stops its finality and lookup listener managers when they implement `driver.Stopper`.
+- Chaguar: the notification-based finality manager stops its poll loop. The cron lookup manager stops its scheduler. The Chaguar driver shuts down the finality event queue, after the networks stopped.
+- EVM: the driver stops the public-parameters watchers and the recovery sweeps, and starts none afterwards.
+
 ## See Also
 
 - [Token Transaction Finality](./finality.md) - Deep-dive into finality detection and storage effects
