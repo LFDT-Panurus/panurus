@@ -72,6 +72,8 @@ licensecheck:
 		echo "  Checking licenses in module: $$dir"; \
 		(cd $$dir && find . -path './.git' -prune -o -name '*.go' -not -name '*.pb.go' -print | xargs addlicense -check) || (echo "Missing license headers in $$dir"; exit 1); \
 	done
+	@echo "  Checking licenses in shell and Python scripts"
+	@git ls-files -z '*.sh' '*.py' | xargs -0 addlicense -check || (echo "Missing license headers in scripts"; exit 1)
 
 .PHONY: gofmt
 gofmt:

@@ -1,4 +1,9 @@
 #!/bin/bash
+#
+# Copyright IBM Corp. All Rights Reserved.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
 
 # Target the repository path (defaults to the current directory if not provided)
 REPO_PATH="${1:-.}"
