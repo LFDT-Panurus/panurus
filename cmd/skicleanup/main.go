@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/identityconfigs"
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/ownedskis"
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/signers"
+	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/version"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -51,6 +52,7 @@ func Execute() error {
 	mainCmd.AddCommand(signers.Cmd())
 	mainCmd.AddCommand(ownedskis.Cmd())
 	mainCmd.AddCommand(identityconfigs.Cmd())
+	mainCmd.AddCommand(version.Cmd())
 
 	return mainCmd.Execute()
 }
