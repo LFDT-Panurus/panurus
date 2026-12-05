@@ -225,6 +225,12 @@ jobs:
           - name: ttx-audit-request-tmsid
             pkg: ./token/services/ttx
             func: FuzzTMSIDFromAuditRequest
+          - name: ttx-unmarshal-meta
+            pkg: ./token/services/ttx
+            func: FuzzUnmarshalMetaNeverPanics
+          - name: ttx-composite-recipient-validation
+            pkg: ./token/services/ttx
+            func: FuzzCompositeRecipientValidationNeverPanics
           - name: nfttx-output-stream-state-at
             pkg: ./token/services/nfttx
             func: FuzzStateAtNoPanic
