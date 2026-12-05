@@ -868,7 +868,47 @@ affects operators; FSC's own upgrade guides have the full details.
 See FSC's
 [v0.26 to v0.27 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.27.0/docs/upgrade/v0.26-to-v0.27.md).
 
-See also FSC's
+### FSC v0.27 to v0.28
+
+- **Panurus stores are outside FSC's schema versioning.** `node migrate` and `node migrate --check`
+  reach FSC stores only, so they succeed while the Panurus tables stay untouched. Prepare Panurus
+  tables as described in [Storage DB Schema Upgradability](#storage-db-schema-upgradability)
+  (issue #2636).
+- **`queryTimeout` does not apply to Panurus tables.** A persistence's `queryTimeout` bounds FSC
+  statements only; Panurus statements stay unbounded (issue #2695).
+- **`schema_openers` grants.** Every FSC store records its open in `<prefix>_schema_openers`. A node
+  with `skipCreateTable: true` needs `SELECT`, `INSERT` and `UPDATE` on that table, or its FSC
+  stores fail to open and the node does not start. With `skipCreateTable: true`, an FSC store with a
+  pending step fails to open with `schema migration pending`: run `node migrate` first.
+- **`/readyz` reason `migrating`** reports FSC store migrations only. It never fires for Panurus
+  stores.
+- **Shutdown.** On SIGTERM, SIGINT or `Node.Stop` the node drains before it stops, for up to
+  `fsc.shutdown.drainTimeout` plus `fsc.shutdown.teardownTimeout`, 30s each by default. Set the
+  Kubernetes `terminationGracePeriodSeconds` to at least the `preStop` sleep plus both timeouts plus
+  5s (70s with a 5s `preStop` and the defaults). A view still running at the drain deadline is
+  cancelled and its client gets gRPC `Aborted` (HTTP 409): it may have had effects, so check its
+  outcome instead of retrying it. A new view-API command gets `Unavailable` (HTTP 503): retry it on
+  another replica. A Panurus finality wait lasts longer than the default drain (5 minutes for
+  `ttx.NewFinalityView`, 10 minutes for `ttx.NewOrderingAndFinalityView`, longer when the network's
+  own finality timeout is longer), so a transfer in its finality wait is cancelled at the drain
+  deadline, and Panurus reports that as a finality timeout (issue #2639). Check the transaction
+  status before you retry it.
+- **Channel key.** FSC sends a transaction to another node only once the node has read block 0 of
+  the channel (the channel key). Until then the send, and so the endorsement, fails; there is no
+  sentinel error. A node that has just started, or has not received block 0, retries the call.
+- **Binding store.** FSC's `Bind` keeps the first owner of an identity, and bindings that an earlier
+  release stored were not checked. Audit `fsc_default_bind` once for planted rows, as FSC's guide
+  describes (a row whose `bound_to` belongs to a different node than `long_term`), and delete them
+  while the node is stopped. Alert on `binding_refused`, `binding_conflict` and `store_conflict` in
+  `fsc_view_services_security_rejections{kind}` (see #2645 and #2646).
+- **libp2p**: upgrade replicas that share a peer ID together, or drain the v0.27 replicas first.
+  Otherwise a v0.27 replica can be handed a session that a v0.28 replica negotiated at version 2,
+  and it cannot decode it.
+- **Roll back**: until contract step 2 has run on the endorse-tx store and the vault, a v0.28 node
+  can go back to v0.27. After `node migrate --contract` has run, rolling back needs a backup taken
+  before it (see [FSC v0.29 to v0.30](#fsc-v029-to-v030)).
+
+See FSC's
 [v0.27 to v0.28 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.28.0/docs/upgrade/v0.27-to-v0.28.md).
 
 ### FSC v0.28 to v0.29
@@ -876,12 +916,19 @@ See also FSC's
 - **Stop all replicas of a node before upgrading it**: v0.28 and v0.29 replicas cannot run side by
   side. Organizations still upgrade independently; upgrades within v0.29 (v0.29.0 to v0.29.2) are rolling.
 - **No schema step**: roll back by running v0.28 on the same database. `node migrate --contract`
-  is not required for v0.29.
+  is not required for v0.29, but it is required before v0.30 on a database that FSC v0.27 or older
+  created (see [FSC v0.29 to v0.30](#fsc-v029-to-v030)).
 - **WebSocket P2P TLS**: under `fsc.p2p.opts.websocket.tls`, `enabled`/`clientAuth*: false` or a
   cert other than the `fsc.identity` keypair now fails startup; remove those keys.
   `serverNameOverride` now takes effect.
 - **Readiness**: alert on the `/readyz` reason `grpc server stopped` (`/healthz` stays 200) and
   restart the node.
+- **Logging**: `logging.otel.sanitize: true` now applies to the span events of every logger. Their
+  names start with `[nonprintable]` and a space when characters were removed. Update the trace
+  queries and alerts that match event names.
+- **Ordering**: a Fabric node whose `fabric.<network>.ordering.connectionPoolSize` is `0` or
+  negative logs `invalid ordering.connectionPoolSize` and uses the default, 10. Set a positive
+  value or remove the key.
 - **Chaguar**: the ledger retries an `Unavailable` call once on another committer.
 - **Chaguar recovery (v0.29.2)**: the ledger reports "tx not found" only when the committer answers
   `NotFound`. An unreachable committer no longer marks a committed transaction `Orphan`; recovery
@@ -889,6 +936,47 @@ See also FSC's
 
 See FSC's
 [v0.28 to v0.29 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.29.2/docs/upgrade/v0.28-to-v0.29.md).
+
+### FSC v0.29 to v0.30
+
+- **Run `node migrate --contract` before the upgrade** on a database that FSC v0.27 or older
+  created and on which it never ran. v0.30 refuses to start on the endorse-tx store or the vault of
+  such a database, with an error that ends in
+  `required contract step has not run; run node migrate --contract`. Run the command with v0.28,
+  v0.29 or v0.30. It exits 12 while the openers table records a binary that lacks the step; add
+  `--forget-opener <fsc.id>` for each listed node that has no v0.27 or older replica left. On a
+  large store, run it in a maintenance window. A store that v0.28 or v0.29 created already ran the
+  step. The command does not touch Panurus stores (see [FSC v0.27 to v0.28](#fsc-v027-to-v028)).
+- **Wire format v2 only.** Every peer must run FSC v0.28 or later. v0.30 and a node of v0.27 or
+  older refuse each other's sessions, for every view.
+- **Logging**: a node with an invalid `logging.spec` or `logging.format` fails to start with an error
+  that names the key. v0.29 panicked. With the libp2p comm driver, libp2p's lines go through FSC
+  logging under the logger `libp2p` and follow `logging.spec`; add `libp2p=warn` unless you want
+  its Info and Debug lines. Alerts that match FSC log text, such as the delivery and comm lines,
+  need updating: see FSC's guide.
+- **Tracing**: a node with tracing on samples a request its caller did not sample by
+  `fsc.tracing.sampling.ratio`. Upgrade the nodes with tracing on first to keep their traces.
+
+See FSC's
+[v0.29 to v0.30 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.30.0/docs/upgrade/v0.29-to-v0.30.md).
+
+### FSC v0.30 to v0.31
+
+- **Chaguar: upgrade all nodes of the network together.** A v0.31 endorser refuses a transaction
+  whose txID is not `ComputeTxID(nonce, creator)` over the creator as the signature header carries
+  it, and a v0.30 node derives it over the full serialized identity for an X.509 creator. A
+  partial upgrade shows up as warn lines and `fsc_view_services_security_rejections{kind="invalid_tx"}`
+  on the upgraded endorsers. Fabric networks are not affected.
+- **Chaguar platform name.** A v0.31 node reads `chaguar` as the platform name in envelopes, finality
+  requests and the session preamble, and still writes `fabricx`. `core.yaml` keeps `driver: fabricx`.
+  A v0.30 node does not read `chaguar`.
+- **idemix v0.4.0.** A node that verifies an idemix signature with a revocation public key now
+  rejects an identity whose revocation epoch public key signature is invalid, with an error that
+  ends in `revocation epoch public key: epochPKSig invalid`. This happens when the revocation key
+  was regenerated without reissuing the credentials.
+
+See FSC's
+[v0.30 to v0.31 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.31.0/docs/upgrade/v0.30-to-v0.31.md).
 
 ---
 
