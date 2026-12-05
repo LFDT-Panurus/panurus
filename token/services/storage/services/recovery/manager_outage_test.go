@@ -15,6 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar"
+	netdriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -23,6 +24,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	fsc_finality "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/finality"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
 	fscx_ledger "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/ledger"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/stretchr/testify/assert"
@@ -76,8 +78,22 @@ type fakeSidecar struct {
 
 func (s *fakeSidecar) GetTxByID(context.Context, *committerpb.TxID, ...grpc.CallOption) (*cb.Envelope, error) {
 	s.calls++
+	if s.err == nil {
+		// The committer has the envelope.
+		return &cb.Envelope{}, nil
+	}
 
 	return nil, s.err
+}
+
+// fakeQueryService is a QueryService whose GetTransactionStatus always fails with err.
+type fakeQueryService struct {
+	queryservice.QueryService
+	err error
+}
+
+func (q *fakeQueryService) GetTransactionStatus(context.Context, string) (int32, error) {
+	return 0, q.err
 }
 
 // fakeChannel exposes only the ledger FSC's fabric.Channel needs.
@@ -93,7 +109,13 @@ func (c *fakeChannel) Committer() fdriver.Committer { return nil }
 // finality.TTXRecoveryHandler -> chaguar ledger -> FSC fabric.Ledger -> FSC
 // fabricx ledger, which takes its committer client from newClient.
 func newTTXHandler(newClient func(skip string) (committerpb.SidecarServiceClient, string, error)) recovery2.Handler {
-	fsxLedger := fscx_ledger.NewWithClientFactory(newClient, nil)
+	return newTTXHandlerWithQueryService(newClient, nil)
+}
+
+// newTTXHandlerWithQueryService is newTTXHandler with the given query service
+// behind the FSC fabricx ledger.
+func newTTXHandlerWithQueryService(newClient func(skip string) (committerpb.SidecarServiceClient, string, error), qs queryservice.QueryService) recovery2.Handler {
+	fsxLedger := fscx_ledger.NewWithClientFactory(newClient, qs)
 	ch := fabric.NewChannel(nil, nil, &fakeChannel{l: fsxLedger})
 	chLedger := chaguar.NewLedger(ch, "net", nil, nil)
 
@@ -146,7 +168,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 		h := &Handler{}
 		ledgerErr := fsxLedgerErr(t, "txGone", status.Error(codes.NotFound, "not found in index"))
 		require.True(t, errors.HasCause(ledgerErr, fsc_finality.TxNotFound), "NotFound not reported as TxNotFound: %v", ledgerErr)
-		h.RecoverReturns(ledgerErr)
+		h.RecoverReturns(errors.Join(netdriver.ErrTxNotFound, ledgerErr))
 		db := runOneSweep(t, "txGone", h)
 		require.Equal(t, 1, db.SetStatusCallCount())
 		_, id, st, _ := db.SetStatusArgsForCall(0)
@@ -205,4 +227,21 @@ func TestManager_ChaguarCommitterUnavailableEndToEnd(t *testing.T) {
 		assert.Equal(t, "txGone", id)
 		assert.Equal(t, storage.Orphan, st)
 	})
+}
+
+// TestManager_QueryServiceNotFoundDoesNotPromoteOrphan covers a gRPC NotFound
+// from the query service call that FSC's GetTransactionByID makes after
+// GetTxByID succeeded. The committer has returned the envelope, so the tx is on
+// the ledger and must not be marked Orphan.
+func TestManager_QueryServiceNotFoundDoesNotPromoteOrphan(t *testing.T) {
+	sidecar := &fakeSidecar{}
+	qs := &fakeQueryService{err: status.Error(codes.NotFound, "not found in index")}
+	handler := newTTXHandlerWithQueryService(sidecarFactory(sidecar), qs)
+
+	err := handler.Recover(context.Background(), "txQS")
+	require.Error(t, err)
+	assert.False(t, errors.Is(err, netdriver.ErrTxNotFound), "query service NotFound reported as tx not found: %v", err)
+	assert.Equal(t, 1, sidecar.calls)
+
+	assertNotOrphan(t, runOneSweep(t, "txQS", handler))
 }

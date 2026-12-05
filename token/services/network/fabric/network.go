@@ -107,6 +107,12 @@ func (l *ledger) GetTransactionStatus(ctx context.Context, namespace, txID strin
 	// Get the transaction from the ledger
 	tx, err := l.l.GetTransactionByID(ctx, txID)
 	if err != nil {
+		// The peer's qscc has no typed not-found error, only this text. It is
+		// matched here, once, so that no caller depends on it.
+		if strings.Contains(err.Error(), "no such transaction ID") {
+			err = errors.Join(driver.ErrTxNotFound, err)
+		}
+
 		return driver.Unknown, nil, "", errors.Wrapf(err, "failed to get transaction [%s]", txID)
 	}
 
