@@ -359,6 +359,15 @@ func (p *SDK) Stop() error {
 				return nil
 			})
 		}},
+		{name: "the certification clients", run: func() error {
+			return p.Container().Invoke(func(cp token.CertificationClientProvider) error {
+				if s, ok := cp.(interface{ Stop() error }); ok {
+					return s.Stop()
+				}
+
+				return nil
+			})
+		}},
 		{name: "the token management services", run: func() error {
 			// After the networks and the selectors, which use the services. Done stops the wallet
 			// identity caches, which otherwise run until the services are replaced.

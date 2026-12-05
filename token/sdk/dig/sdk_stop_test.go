@@ -99,6 +99,18 @@ func (s *stoppableSelectors) Stop() error {
 	return nil
 }
 
+// stoppableCertifier is a certification client provider that runs background work.
+type stoppableCertifier struct {
+	token.CertificationClientProvider
+	rec *stopRecorder
+}
+
+func (s *stoppableCertifier) Stop() error {
+	s.rec.add("certifier")
+
+	return nil
+}
+
 func newTestSDK(t *testing.T, rec *stopRecorder, networkErr error) *SDK {
 	t.Helper()
 
@@ -114,6 +126,7 @@ func newTestSDK(t *testing.T, rec *stopRecorder, networkErr error) *SDK {
 	c := dig.New()
 	require.NoError(t, c.Provide(func() *network.Provider { return np }))
 	require.NoError(t, c.Provide(func() *ftscore.TMSProvider { return ftscore.NewTMSProvider(nil, nil, nil) }))
+	require.NoError(t, c.Provide(func() token.CertificationClientProvider { return &stoppableCertifier{rec: rec} }))
 	require.NoError(t, c.Provide(func() token.SelectorManagerProvider { return &stoppableSelectors{rec: rec} }))
 
 	return NewFrom(&fakeBaseSDK{c: c, rec: rec})
@@ -127,7 +140,7 @@ func TestStopStopsNetworksBeforeTheUnderlyingSDK(t *testing.T) {
 
 	require.ErrorContains(t, err, "network_err")
 	require.NotContains(t, err.Error(), "token management services")
-	require.Equal(t, []string{"network", "driver", "selectors", "base"}, rec.list())
+	require.Equal(t, []string{"network", "driver", "selectors", "certifier", "base"}, rec.list())
 }
 
 func TestStopIsIdempotent(t *testing.T) {
@@ -137,7 +150,7 @@ func TestStopIsIdempotent(t *testing.T) {
 	_ = p.Stop()
 	_ = p.Stop()
 
-	require.Equal(t, []string{"network", "driver", "selectors", "base", "selectors", "base"}, rec.list())
+	require.Equal(t, []string{"network", "driver", "selectors", "certifier", "base", "selectors", "certifier", "base"}, rec.list())
 }
 
 func TestStopBoundsAStepThatHangs(t *testing.T) {

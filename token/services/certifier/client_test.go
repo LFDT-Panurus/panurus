@@ -115,3 +115,21 @@ func TestCertificationClient_RequestCertification_NoIDs(t *testing.T) {
 	assert.NotNil(t, ctx)
 	assert.Empty(t, calledIDs)
 }
+
+// stoppableClient is a driver client that runs background work.
+type stoppableClient struct {
+	*mock.CertificationClient
+	stops int
+}
+
+func (s *stoppableClient) Stop() { s.stops++ }
+
+// TestCertificationClient_Stop checks that Stop reaches the driver client when it runs background
+// work, and is a no-op for one that does not.
+func TestCertificationClient_Stop(t *testing.T) {
+	inner := &stoppableClient{CertificationClient: &mock.CertificationClient{}}
+	require.NoError(t, (&CertificationClient{c: inner}).Stop())
+	assert.Equal(t, 1, inner.stops)
+
+	require.NoError(t, (&CertificationClient{c: &mock.CertificationClient{}}).Stop())
+}

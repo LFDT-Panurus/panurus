@@ -33,6 +33,16 @@ func NewCertificationClient(ctx context.Context, tms *token.ManagementService) (
 	return &CertificationClient{c: c}, nil
 }
 
+// Stop ends the background work of the driver client, if it has any: the client the interactive
+// driver creates runs a batching goroutine and a worker pool. It is idempotent.
+func (c *CertificationClient) Stop() error {
+	if s, ok := c.c.(interface{ Stop() }); ok {
+		s.Stop()
+	}
+
+	return nil
+}
+
 func (c *CertificationClient) IsCertified(ctx context.Context, id *token2.ID) bool {
 	return c.c.IsCertified(ctx, id)
 }
