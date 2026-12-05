@@ -548,6 +548,58 @@ func TestDryModuleGraph(t *testing.T) {
 	}
 }
 
+// TestDryModuleGraphOfC checks that Phase 1 refuses a C whose module graph does not resolve
+// (issue 2939). mid requires dep at a version that no proxy serves, as FSC integration required
+// comm/host/libp2p at v0.0.0-00010101000000-000000000000. The tool replaces dep to a served
+// version, which keeps go mod tidy, go build and the module graph of R passing. C drops that
+// replace, so only the module graph check of C finds the problem.
+func TestDryModuleGraphOfC(t *testing.T) {
+	t.Parallel()
+	const (
+		dep = "example.com/dep"
+		mid = "example.com/mid"
+		bad = "v0.0.0-00010101000000-000000000000"
+	)
+	r := scripttest.New(t)
+	goLine := strings.TrimPrefix(runtime.Version(), "go")
+	src := t.TempDir()
+	for name, files := range map[string]map[string]string{
+		"dep": {"go.mod": "module " + dep + "\n\ngo " + goLine + "\n", "dep.go": "// Package dep is a third-party stub.\npackage dep\n"},
+		"mid": {"go.mod": "module " + mid + "\n\ngo " + goLine + "\n\nrequire " + dep + " " + bad + "\n", "mid.go": "// Package mid is a third-party stub.\npackage mid\n"},
+	} {
+		require.NoError(t, os.MkdirAll(filepath.Join(src, name), 0o700))
+		for f, c := range files {
+			require.NoError(t, os.WriteFile(filepath.Join(src, name, f), []byte(c), 0o600))
+		}
+	}
+	r.Cmd("", nil, helperPath(r), "add", r.Proxy, dep, "v1.0.0", filepath.Join(src, "dep"))
+	r.Cmd("", nil, helperPath(r), "add", r.Proxy, mid, "v1.0.0", filepath.Join(src, "mid"))
+	r.WriteFiles(map[string]string{
+		scripttest.ToolDir + "/main.go": "// Command tool is the synthetic tool.\npackage main\n\nimport (\n\t_ \"" + mid + "\"\n\n\t\"" +
+			scripttest.RootPath + "/" + scripttest.LibDir + "\"\n)\n\nfunc main() { println(lib.FSC()) }\n",
+	})
+	edit(t, r, scripttest.ToolDir+"/go.mod", "replace "+scripttest.RootPath+" ",
+		"require "+mid+" v1.0.0\n\nreplace "+dep+" => "+dep+" v1.0.0\n\nreplace "+scripttest.RootPath+" ")
+	toolDir := filepath.Join(r.Dir, scripttest.ToolDir)
+	r.Cmd(toolDir, []string{"GOWORK=off"}, "go", "mod", "tidy")
+	r.Commit("chore: add third-party modules to the tool")
+	r.TagAll("v0.28.0", "HEAD")
+	r.Push("main")
+	r.ReleaseBranch("0.29")
+	greenGH(r)
+	writeNotes(r, rc1)
+	before := r.OriginRefs()
+
+	res := r.Run(script, []string{"VERSION=" + rc1, "DRY=1"})
+	assert.Equal(t, 1, res.Code, "stdout:\n%s\nstderr:\n%s", res.Stdout, res.Stderr)
+	assert.Contains(t, res.Stderr, "release.sh: phase 1: C: the module graph of ")
+	assert.Contains(t, res.Stderr, scripttest.ToolDir+" does not resolve without replaces")
+	assert.Contains(t, res.Stderr, dep+"@"+bad)
+	assert.NotContains(t, res.Stdout, "Phases 0 and 1 passed")
+	r.AssertNoWrites(before)
+	assertNothingLeft(t, r)
+}
+
 // releasePR builds commits with the release subjects on top of origin/release-0.29, pushes them
 // as rel/<version> and refs/pull/<n>/head, and answers the release PR lookup.
 // It returns the D, C and R SHAs.
