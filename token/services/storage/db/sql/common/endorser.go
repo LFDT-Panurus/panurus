@@ -21,6 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 // DefaultMaxValidationFailureRecords caps retained rejected rows, which are keyed by
@@ -87,9 +88,14 @@ func (db *EndorserStore) Close() error {
 // look processed. Rejected rows additionally carry a free-text reason and the public
 // parameters hash the request was evaluated against, so a rejection can be replayed; that
 // pp_hash may be empty when validation failed before the endorser resolved it.
-func (db *EndorserStore) GetSchema() string {
-	return fmt.Sprintf(`
-		CREATE TABLE IF NOT EXISTS %s (
+func (db *EndorserStore) GetSchema() string { return db.endorserSchema().script() }
+
+// endorserSchema returns the DDL of the endorser store: the validations table.
+func (db *EndorserStore) endorserSchema() schema {
+	t := db.table
+
+	return schema{
+		tables: []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL PRIMARY KEY,
 			request BYTEA NOT NULL,
 			metadata BYTEA NOT NULL,
@@ -99,11 +105,27 @@ func (db *EndorserStore) GetSchema() string {
 			status INT NOT NULL,
 			status_message TEXT NOT NULL,
 			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_status_storedat_%s ON %s ( status, stored_at );
-		CREATE INDEX IF NOT EXISTS idx_rejected_storedat_%s ON %s ( rejected, stored_at );
-	`, db.table, db.table, db.table, db.table, db.table)
+		)`, t)},
+		// The rejected and reason columns came after the first release of the store.
+		addColumns: func(ctx context.Context, q migrate.Execer) error {
+			return addMissingColumns(ctx, q, []columnDef{
+				{table: t, name: "rejected", definition: "BOOL NOT NULL DEFAULT false"},
+				{table: t, name: "reason", definition: "TEXT NOT NULL DEFAULT ''"},
+			})
+		},
+		indexes: []string{
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_status_storedat_%s ON %s ( status, stored_at )", t, t),
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_rejected_storedat_%s ON %s ( rejected, stored_at )", t, t),
+		},
+	}
 }
+
+// StoreName returns the name of the validations table. It identifies the store in the versions
+// table.
+func (db *EndorserStore) StoreName() string { return db.table }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *EndorserStore) Steps() []migrate.Step { return db.endorserSchema().steps() }
 
 // CreateSchema creates the database schema for the endorser store
 func (db *EndorserStore) CreateSchema() error {

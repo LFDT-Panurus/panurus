@@ -30,6 +30,7 @@ import (
 	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 // maxAmountBits is the maximum bit length supported by NUMERIC(78, 0).
@@ -639,27 +640,16 @@ func (db *TransactionStore) SetStatus(ctx context.Context, txID string, status d
 	return nil
 }
 
-func (db *TransactionStore) GetSchema() string {
-	return fmt.Sprintf(`
-		-- requests
-		CREATE TABLE IF NOT EXISTS %s (
-			tx_id TEXT NOT NULL PRIMARY KEY,
-			request BYTEA NOT NULL,
-			status INT NOT NULL,
-			status_message TEXT NOT NULL,
-			application_metadata JSONB NOT NULL,
-			public_metadata JSONB NOT NULL,
-			pp_hash BYTEA NOT NULL,
-			recovery_claimed_by TEXT,
-			recovery_claim_expires_at TIMESTAMP,
-			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_status_%s ON %s ( status );
-		CREATE INDEX IF NOT EXISTS idx_recovery_claim_%s ON %s ( status, recovery_claim_expires_at, stored_at ) WHERE status = 1;
-		CREATE INDEX IF NOT EXISTS idx_recovery_expiry_%s ON %s ( recovery_claim_expires_at ) WHERE recovery_claim_expires_at IS NOT NULL;
+// transactionSchema returns the DDL of the transaction store: the Requests, Transactions,
+// Movements, TransactionEndorseAck and Findings tables. Requests is shared with the token
+// store, which creates it with the same definition, see requestsSchema.
+func (db *TransactionStore) transactionSchema() schema {
+	t := db.table
+	requestsTables, requestsIndexes, requestsColumns := requestsSchema(t.Requests)
 
-		-- transactions
-		CREATE TABLE IF NOT EXISTS %s (
+	tables := append([]string{}, requestsTables...)
+	tables = append(tables,
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			id CHAR(36) NOT NULL PRIMARY KEY,
 			tx_id TEXT NOT NULL REFERENCES %s,
 			action_type INT NOT NULL,
@@ -668,40 +658,57 @@ func (db *TransactionStore) GetSchema() string {
 			token_type TEXT NOT NULL,
 			amount NUMERIC(78, 0) NOT NULL,
 			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_tx_id_%s ON %s ( tx_id );
-		CREATE INDEX IF NOT EXISTS idx_storedat_%s ON %s ( stored_at DESC );
-		CREATE INDEX IF NOT EXISTS idx_sender_eid_storedat_%s ON %s ( sender_eid, stored_at DESC );
-		CREATE INDEX IF NOT EXISTS idx_recipient_eid_storedat_%s ON %s ( recipient_eid, stored_at DESC );
-
-		-- movements
-		CREATE TABLE IF NOT EXISTS %s (
+		)`, t.Transactions, t.Requests),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			id CHAR(36) NOT NULL PRIMARY KEY,
 			tx_id TEXT NOT NULL REFERENCES %s,
 			enrollment_id TEXT NOT NULL,
 			token_type TEXT NOT NULL,
 			amount NUMERIC(78, 0) NOT NULL,
 			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_tx_id_%s ON %s ( tx_id );
-		CREATE INDEX IF NOT EXISTS idx_eid_storedat_%s ON %s ( enrollment_id, stored_at );
-
-		-- tea
-		CREATE TABLE IF NOT EXISTS %s (
+		)`, t.Movements, t.Requests),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			id CHAR(36) NOT NULL PRIMARY KEY,
 			tx_id TEXT NOT NULL,
 			endorser BYTEA NOT NULL,
-            sigma BYTEA NOT NULL,
+			sigma BYTEA NOT NULL,
 			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_tx_id_%s ON %s ( tx_id );
-		`,
-		db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests,
-		db.table.Transactions, db.table.Requests, db.table.Transactions, db.table.Transactions, db.table.Transactions, db.table.Transactions, db.table.Transactions, db.table.Transactions, db.table.Transactions, db.table.Transactions,
-		db.table.Movements, db.table.Requests, db.table.Movements, db.table.Movements, db.table.Movements, db.table.Movements,
-		db.table.TransactionEndorseAck, db.table.TransactionEndorseAck, db.table.TransactionEndorseAck,
-	) + db.getFindingsSchema()
+		)`, t.TransactionEndorseAck),
+	)
+	findingsTables, findingsIndexes := db.findingsSchema()
+	tables = append(tables, findingsTables...)
+
+	indexes := append([]string{}, requestsIndexes...)
+	indexes = append(indexes,
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_tx_id_%s ON %s ( tx_id )", t.Transactions, t.Transactions),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_storedat_%s ON %s ( stored_at DESC )", t.Transactions, t.Transactions),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_sender_eid_storedat_%s ON %s ( sender_eid, stored_at DESC )", t.Transactions, t.Transactions),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_recipient_eid_storedat_%s ON %s ( recipient_eid, stored_at DESC )", t.Transactions, t.Transactions),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_tx_id_%s ON %s ( tx_id )", t.Movements, t.Movements),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_eid_storedat_%s ON %s ( enrollment_id, stored_at )", t.Movements, t.Movements),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_tx_id_%s ON %s ( tx_id )", t.TransactionEndorseAck, t.TransactionEndorseAck),
+	)
+	indexes = append(indexes, findingsIndexes...)
+
+	return schema{
+		tables: tables,
+		addColumns: func(ctx context.Context, q migrate.Execer) error {
+			return addMissingColumns(ctx, q, requestsColumns)
+		},
+		indexes: indexes,
+	}
 }
+
+// GetSchema returns the SQL script that creates the tables and the indexes of the store. It does
+// not add the columns that databases of older releases lack: Steps does.
+func (db *TransactionStore) GetSchema() string { return db.transactionSchema().script() }
+
+// StoreName returns the name of the Transactions table. It identifies the store in the versions
+// table.
+func (db *TransactionStore) StoreName() string { return db.table.Transactions }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *TransactionStore) Steps() []migrate.Step { return db.transactionSchema().steps() }
 
 func (db *TransactionStore) NewTransactionStoreTransaction() (dbdriver.TransactionStoreTransaction, error) {
 	txn, err := db.writeDB.Begin()

@@ -13,51 +13,42 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	lockerpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/postgres"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestNew_SkipCreateTable checks that New runs the lease-table DDL only when
-// SkipCreateTable is unset.
+// versionsLookup is the first statement of a migration: it looks up the versions table.
+var versionsLookup = regexp.QuoteMeta("SELECT to_regclass($1) IS NOT NULL")
+
+// TestNew_SkipCreateTable checks that New versions the lease table, and that with SkipCreateTable
+// it runs no DDL and fails when the table's steps are pending.
 func TestNew_SkipCreateTable(t *testing.T) {
-	t.Run("skip runs no SQL", func(t *testing.T) {
+	t.Run("skip runs no DDL and fails on a missing table", func(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 
-		l, err := lockerpostgres.New(db, "eid_leases", lockerpostgres.Config{SkipCreateTable: true}, stubReplicaID{id: "r1"})
-		require.NoError(t, err)
-		assert.NotNil(t, l)
-		// sqlmock fails any unexpected statement and ExpectationsWereMet reports
-		// none were run.
+		// The versions table does not exist, so every step of the locker is pending. sqlmock fails
+		// any statement that is not expected, so a CREATE TABLE would fail this test.
+		mock.ExpectQuery(versionsLookup).WithArgs("fsc_schema_versions").
+			WillReturnRows(sqlmock.NewRows([]string{"ok"}).AddRow(false))
+
+		_, err = lockerpostgres.New(db, "eid_leases", lockerpostgres.Config{SkipCreateTable: true}, stubReplicaID{id: "r1"})
+		require.ErrorIs(t, err, migrate.ErrPending)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("no skip creates the table", func(t *testing.T) {
+	t.Run("no skip starts the migration", func(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 
-		mock.ExpectExec(regexp.QuoteMeta("CREATE TABLE IF NOT EXISTS eid_leases")).
-			WillReturnResult(sqlmock.NewResult(0, 0))
-
-		l, err := lockerpostgres.New(db, "eid_leases", lockerpostgres.Config{}, stubReplicaID{id: "r1"})
-		require.NoError(t, err)
-		assert.NotNil(t, l)
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
-
-	t.Run("no skip reports DDL failure", func(t *testing.T) {
-		db, mock, err := sqlmock.New()
-		require.NoError(t, err)
-		defer func() { _ = db.Close() }()
-
-		mock.ExpectExec(regexp.QuoteMeta("CREATE TABLE IF NOT EXISTS eid_leases")).
-			WillReturnError(errors.New("permission denied for schema public"))
+		mock.ExpectQuery(versionsLookup).WillReturnError(errors.New("permission denied for schema public"))
 
 		_, err = lockerpostgres.New(db, "eid_leases", lockerpostgres.Config{}, stubReplicaID{id: "r1"})
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to create auditor eid lease table")
+		assert.Contains(t, err.Error(), "failed to prepare the auditor eid lease table")
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 

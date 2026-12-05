@@ -17,6 +17,7 @@ import (
 	driver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 // WrapOwnerTransaction wraps an owner transaction store with the guard policy.
@@ -57,9 +58,16 @@ type queryTimeoutProvider interface {
 	QueryTimeout() time.Duration
 }
 
-// guardedSQLAuditTx keeps WriteDB, SkipCreateTable and QueryTimeout visible through the guard so
-// the postgres auditor locker can still reach the underlying *sql.DB and honour the persistence
-// configuration of the store: skipCreateTable and queryTimeout.
+// migrationProvider mirrors locker.MigrationProvider.
+type migrationProvider interface {
+	TablePrefix() string
+	MigrateOptions() []migrate.Option
+}
+
+// guardedSQLAuditTx keeps WriteDB, SkipCreateTable, QueryTimeout, TablePrefix and MigrateOptions
+// visible through the guard so the postgres auditor locker can still reach the underlying
+// *sql.DB and honour the persistence configuration of the store: skipCreateTable, queryTimeout
+// and the schema migration.
 type guardedSQLAuditTx struct {
 	*guardedAuditTx
 	db writeDBProvider
@@ -87,6 +95,26 @@ func (g *guardedSQLAuditTx) QueryTimeout() time.Duration {
 	}
 
 	return 0
+}
+
+// TablePrefix delegates to the wrapped store. It returns the empty prefix, the default one, when
+// the wrapped store does not report one.
+func (g *guardedSQLAuditTx) TablePrefix() string {
+	if s, ok := g.AuditTransactionStore.(migrationProvider); ok {
+		return s.TablePrefix()
+	}
+
+	return ""
+}
+
+// MigrateOptions delegates to the wrapped store. It returns no options when the wrapped store does
+// not report any.
+func (g *guardedSQLAuditTx) MigrateOptions() []migrate.Option {
+	if s, ok := g.AuditTransactionStore.(migrationProvider); ok {
+		return s.MigrateOptions()
+	}
+
+	return nil
 }
 
 type guardedOwnerTx struct {
