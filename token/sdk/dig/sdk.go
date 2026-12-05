@@ -350,6 +350,15 @@ func (p *SDK) Stop() error {
 		{name: "the networks", run: func() error {
 			return p.Container().Invoke(func(np *network.Provider) error { return np.Stop() })
 		}},
+		{name: "the token selectors", run: func() error {
+			return p.Container().Invoke(func(sp token.SelectorManagerProvider) error {
+				if s, ok := sp.(interface{ Stop() error }); ok {
+					return s.Stop()
+				}
+
+				return nil
+			})
+		}},
 		{name: "the connection-pool metrics sampler", run: func() error {
 			return p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Stop() })
 		}},

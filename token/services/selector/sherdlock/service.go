@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package sherdlock
 
 import (
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -20,6 +22,13 @@ import (
 
 type SelectorService struct {
 	managerLazyCache lazy2.Provider[*token.ManagementService, *managerEntry]
+	loader           *loader
+}
+
+// Stop stops the lease cleaner of every manager the service built. It is idempotent and returns the
+// joined errors. The selectors keep working after Stop, but stale token locks are no longer swept.
+func (s *SelectorService) Stop() error {
+	return s.loader.stop()
 }
 
 // managerEntry is the cached manager of one TMS: the manager itself, and what the service hands
@@ -53,7 +62,6 @@ func NewService(
 		cfg = &config.Config{}
 	}
 
-	svc := &SelectorService{}
 	loader := &loader{
 		tokenLockStoreServiceManager: tokenLockStoreServiceManager,
 		fetcherProvider:              fetcherProvider,
@@ -73,6 +81,7 @@ func NewService(
 	if loader.limiter != nil {
 		logger.Infof("per-wallet token selection rate limiting is enabled")
 	}
+	svc := &SelectorService{loader: loader}
 	svc.managerLazyCache = lazy2.NewProviderWithKeyMapper(key, loader.load)
 
 	return svc
@@ -110,6 +119,24 @@ type loader struct {
 	// tuning is the normalized selection tuning (see Tuning) every manager the loader
 	// builds is constructed with.
 	tuning Tuning
+
+	// mu guards managers: every manager built, so that stop can end their cleaners.
+	mu       sync.Mutex
+	managers []*Manager
+}
+
+// stop stops the managers built so far.
+func (s *loader) stop() error {
+	s.mu.Lock()
+	managers := slices.Clone(s.managers)
+	s.mu.Unlock()
+
+	var errs []error
+	for _, m := range managers {
+		errs = append(errs, m.Stop())
+	}
+
+	return errors.Join(errs...)
 }
 
 func (s *loader) load(tms *token.ManagementService) (*managerEntry, error) {
@@ -141,6 +168,10 @@ func (s *loader) loadTMS(tms TMS) (*managerEntry, error) {
 		s.metrics,
 		WithTuning(s.tuning),
 	)
+	s.mu.Lock()
+	s.managers = append(s.managers, mgr)
+	s.mu.Unlock()
+
 	// Decorate returns mgr unchanged when no limiter is configured.
 	return &managerEntry{manager: mgr, selector: ratelimit.Decorate(mgr, s.limiter, tms.ID().String())}, nil
 }

@@ -8,6 +8,8 @@ package simple
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -33,6 +35,13 @@ type LockerProvider interface {
 
 type SelectorService struct {
 	managerLazyCache lazy.Provider[*token.ManagementService, *managerEntry]
+	loader           *loader
+}
+
+// Stop stops the locker of every manager the service built, which ends its background scan. It is
+// idempotent: a second call stops nothing and returns nil. It returns the joined errors.
+func (s *SelectorService) Stop() error {
+	return s.loader.stop()
 }
 
 // managerEntry is the cached manager of one TMS: the manager itself, and what the service hands
@@ -53,7 +62,6 @@ func NewService(lockerProvider LockerProvider, c ConfigProvider, metricsProvider
 		cfg = &config.Config{}
 	}
 
-	svc := &SelectorService{}
 	loader := &loader{
 		lockerProvider:       lockerProvider,
 		numRetries:           cfg.GetNumRetries(),
@@ -65,6 +73,7 @@ func NewService(lockerProvider LockerProvider, c ConfigProvider, metricsProvider
 	if loader.limiter != nil {
 		logger.Infof("per-wallet token selection rate limiting is enabled")
 	}
+	svc := &SelectorService{loader: loader}
 	svc.managerLazyCache = lazy.NewProviderWithKeyMapper(key, loader.load)
 
 	return svc
@@ -119,6 +128,31 @@ type loader struct {
 	// limiter meters selection requests per wallet. It is nil when rate limiting is
 	// disabled, which is the default, and is shared by every manager the loader builds.
 	limiter ratelimit.Limiter
+
+	// mu guards managers and stopped.
+	mu       sync.Mutex
+	managers []*Manager
+	stopped  bool
+}
+
+// stop stops the managers built so far, once.
+func (s *loader) stop() error {
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+
+		return nil
+	}
+	s.stopped = true
+	managers := slices.Clone(s.managers)
+	s.mu.Unlock()
+
+	var errs []error
+	for _, m := range managers {
+		errs = append(errs, m.Stop())
+	}
+
+	return errors.Join(errs...)
 }
 
 func (s *loader) load(tms *token.ManagementService) (*managerEntry, error) {
@@ -149,6 +183,10 @@ func (s *loader) newManager(locker Locker, qs QueryService, precision uint64, sc
 		precision,
 		WithMetrics(s.metrics),
 	)
+
+	s.mu.Lock()
+	s.managers = append(s.managers, mgr)
+	s.mu.Unlock()
 
 	// Decorate returns mgr unchanged when no limiter is configured, which is the default.
 	return &managerEntry{manager: mgr, selector: ratelimit.Decorate(mgr, s.limiter, scope)}

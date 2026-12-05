@@ -245,6 +245,10 @@ func (n *NoLock) IsLocked(id *token2.ID) bool {
 	return false
 }
 
+func (n *NoLock) Stop() error {
+	return nil
+}
+
 type TokenFilter struct {
 	Wallet   []byte
 	WalletID string

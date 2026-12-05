@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/network/mocks"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -85,6 +86,18 @@ func (d *stoppableDriver) Stop() error {
 	return nil
 }
 
+// stoppableSelectors is a selector manager provider that runs background work.
+type stoppableSelectors struct {
+	token.SelectorManagerProvider
+	rec *stopRecorder
+}
+
+func (s *stoppableSelectors) Stop() error {
+	s.rec.add("selectors")
+
+	return nil
+}
+
 func newTestSDK(t *testing.T, rec *stopRecorder, networkErr error) *SDK {
 	t.Helper()
 
@@ -99,6 +112,7 @@ func newTestSDK(t *testing.T, rec *stopRecorder, networkErr error) *SDK {
 
 	c := dig.New()
 	require.NoError(t, c.Provide(func() *network.Provider { return np }))
+	require.NoError(t, c.Provide(func() token.SelectorManagerProvider { return &stoppableSelectors{rec: rec} }))
 
 	return NewFrom(&fakeBaseSDK{c: c, rec: rec})
 }
@@ -110,7 +124,7 @@ func TestStopStopsNetworksBeforeTheUnderlyingSDK(t *testing.T) {
 	err := p.Stop()
 
 	require.ErrorContains(t, err, "network_err")
-	require.Equal(t, []string{"network", "driver", "base"}, rec.list())
+	require.Equal(t, []string{"network", "driver", "selectors", "base"}, rec.list())
 }
 
 func TestStopIsIdempotent(t *testing.T) {
@@ -120,7 +134,7 @@ func TestStopIsIdempotent(t *testing.T) {
 	_ = p.Stop()
 	_ = p.Stop()
 
-	require.Equal(t, []string{"network", "driver", "base", "base"}, rec.list())
+	require.Equal(t, []string{"network", "driver", "selectors", "base", "selectors", "base"}, rec.list())
 }
 
 func TestStopBoundsAStepThatHangs(t *testing.T) {
