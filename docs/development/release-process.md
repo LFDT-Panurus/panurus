@@ -153,7 +153,7 @@ Tools must install with `go install …@vX`, so the tagged commit C has no `repl
 
 - **D**, the docs commit, adds `docs/releases/vX.md`.
 - **L** bumps the sibling requires of the library submodules to `vX`. They keep their local replaces, because Go ignores `replace` lines in a dependency. `release.sh` omits L when it would change nothing.
-- **C** drops every `replace` in `cmd/*` and requires the Panurus siblings at `vX`. It is tagged. `release.sh` builds each `cmd/*` module of C with `GOFLAGS=-mod=readonly`, and `release.yml` builds the tag with it.
+- **C** drops every `replace` in `cmd/*` and requires the Panurus siblings at `vX`. It is tagged. `release.sh` builds each `cmd/*` module of C with `GOFLAGS=-mod=readonly`, and `release.yml` builds the tag with it. It also checks that the full module graph of each `cmd/*` module of C resolves, because a build loads only the modules it needs.
 - **R** restores the replaces. Requires stay at `vX`.
 
 One PR lands them together in one rebase-merge, so no other commit can fall between them.
