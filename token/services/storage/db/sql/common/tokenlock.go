@@ -24,6 +24,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 type tokenLockTables struct {
@@ -39,9 +40,11 @@ type TokenLockStore struct {
 	Logger       logging.Logger
 	ci           common3.CondInterpreter
 	errorWrapper fscdriver.SQLErrorWrapper
+	// Timeout bounds each statement of the store; zero adds no deadline.
+	Timeout QueryTimeout
 }
 
-func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper) *TokenLockStore {
+func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper, timeout QueryTimeout) *TokenLockStore {
 	return &TokenLockStore{
 		ReadDB:       readDB,
 		WriteDB:      writeDB,
@@ -49,10 +52,12 @@ func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, 
 		Logger:       logger,
 		ci:           ci,
 		errorWrapper: errorWrapper,
+		Timeout:      timeout,
 	}
 }
 
-func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper) (*TokenLockStore, error) {
+// NewTokenLockStore returns a TokenLockStore. timeout bounds each statement; zero adds no deadline.
+func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper, timeout QueryTimeout) (*TokenLockStore, error) {
 	return newTokenLockStore(
 		readDB,
 		writeDB,
@@ -63,6 +68,7 @@ func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci co
 		},
 		ci,
 		errorWrapper,
+		timeout,
 	), nil
 }
 
@@ -92,6 +98,8 @@ func (db *TokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerT
 func (db *TokenLockStore) LockAt(ctx context.Context, tokenID *token.ID, consumerTxID transaction.ID, _ string, createdAt time.Time) error {
 	query, args := db.lockQuery(tokenID, consumerTxID, createdAt)
 	logging.Debug(logger, query, tokenID, consumerTxID)
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	res, err := db.WriteDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		if errors.Is(db.errorWrapper.WrapError(err), fscdriver.UniqueKeyViolation) {
@@ -148,6 +156,8 @@ func (db *TokenLockStore) UnlockByTxID(ctx context.Context, consumerTxID transac
 		Format(db.ci)
 	logging.Debug(logger, query, consumerTxID)
 
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	if _, err := db.WriteDB.ExecContext(ctx, query, args...); err != nil {
 		return errors.Wrapf(err, "failed unlocking tokens for consumer [%s]", consumerTxID)
 	}
@@ -171,6 +181,8 @@ func (db *TokenLockStore) ListLocks(ctx context.Context) ([]driver.LockRecord, e
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.ReadDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -283,8 +295,8 @@ func (s *scannableTime) Scan(src any) error {
 	}
 }
 
-// tokenLocksSchema is the single definition of the TokenLocks table, shared by
-// TokenLockStore.GetSchema and TokenStore.GetSchema. Both stores emit it, because both
+// tokenLocksSchema is the single definition of the TokenLocks table, shared by the steps of
+// TokenLockStore and TokenStore. Both stores emit it, because both
 // depend on the table: the locker owns it, and the token store's spendable-tokens query
 // anti-joins against it (#2395, mechanism 3). Every statement here is
 // CREATE ... IF NOT EXISTS, so whichever store initializes first creates the table and the
@@ -294,32 +306,46 @@ func (s *scannableTime) Scan(src any) error {
 //
 // "Whichever runs first wins" is only true if the two emitters exclude each other, which
 // IF NOT EXISTS does not provide on its own: PostgreSQL can still fail one of two concurrent
-// CREATE TABLE/INDEX IF NOT EXISTS on the same object. Backends that serialize schema
-// initialization must therefore cover this table from both stores - see
-// postgres.prefixSchemaWithLocks, which has the token store take the TokenLocks advisory lock
-// as well as its own.
-func tokenLocksSchema(tokenLocks, tokens string) string {
-	return fmt.Sprintf(`
-		-- TokenLocks
-		CREATE TABLE IF NOT EXISTS %s (
+// CREATE TABLE/INDEX IF NOT EXISTS on the same object. The steps run under the migration lock
+// of the table prefix, so the stores of one prefix never run steps at the same time. The
+// CreateSchema path, which does not take that lock, serializes with advisory locks instead, see
+// postgres.prefixSchemaWithLocks.
+func tokenLocksSchema(tokenLocks, tokens string) (tables, indexes []string, probe func(context.Context, migrate.Execer) error) {
+	tables = []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			consumer_tx_id TEXT NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL,
 			PRIMARY KEY(tx_id, idx),
 			FOREIGN KEY (tx_id, idx) REFERENCES %s
-		);
-		CREATE INDEX IF NOT EXISTS idx_consumer_tx_id_%s ON %s ( consumer_tx_id );`,
-		tokenLocks,
-		tokens,
-		tokenLocks,
-		tokenLocks,
-	)
+		)`, tokenLocks, tokens)}
+	indexes = []string{
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_consumer_tx_id_%s ON %s ( consumer_tx_id )", tokenLocks, tokenLocks),
+	}
+	probe = func(ctx context.Context, q migrate.Execer) error {
+		return convertTimestampToTimestamptz(ctx, q, tokenLocks, "created_at")
+	}
+
+	return tables, indexes, probe
 }
 
-func (db *TokenLockStore) GetSchema() string {
-	return tokenLocksSchema(db.Table.TokenLocks, db.Table.Tokens)
+// tokenLocksSchema returns the DDL of the token lock store: the TokenLocks table and its index.
+func (db *TokenLockStore) tokenLocksSchema() schema {
+	tables, indexes, probe := tokenLocksSchema(db.Table.TokenLocks, db.Table.Tokens)
+
+	return schema{tables: tables, addColumns: probe, indexes: indexes}
 }
+
+// GetSchema returns the SQL script that creates the TokenLocks table and its index.
+func (db *TokenLockStore) GetSchema() string { return db.tokenLocksSchema().script() }
+
+// StoreName returns the name of the TokenLocks table. It identifies the store in the versions
+// table.
+func (db *TokenLockStore) StoreName() string { return db.Table.TokenLocks }
+
+// Steps returns the schema steps of the store, see schema.steps. The TokenLocks table references
+// the Tokens table, so the token store must have been opened first.
+func (db *TokenLockStore) Steps() []migrate.Step { return db.tokenLocksSchema().steps() }
 
 func (db *TokenLockStore) Close() error {
 	return CloseRWDB(db.ReadDB, db.WriteDB)
@@ -370,6 +396,8 @@ func (db *TokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration
 		Format(db.ci)
 
 	db.Logger.Debug(query, args)
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	_, err := db.WriteDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		db.Logger.Errorf("query failed: %s", query)

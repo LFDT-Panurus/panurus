@@ -21,7 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 // DefaultMaxValidationFailureRecords caps retained rejected rows, which are keyed by
@@ -39,15 +39,18 @@ type EndorserStore struct {
 	pi          common3.PagInterpreter
 	// maxFailureRecords caps retained rejected rows; approved rows are never pruned.
 	maxFailureRecords int
+	// timeout bounds each statement of the store; zero adds no deadline.
+	timeout QueryTimeout
 }
 
-// NewEndorserStore creates a new EndorserStore
+// NewEndorserStore creates a new EndorserStore. timeout bounds each statement; zero adds no deadline.
 func NewEndorserStore(
 	readDB *sql.DB,
 	writeDB WriteDB,
 	tables TableNames,
 	ci common3.CondInterpreter,
 	pi common3.PagInterpreter,
+	timeout QueryTimeout,
 ) (*EndorserStore, error) {
 	return &EndorserStore{
 		readDB:      readDB,
@@ -57,6 +60,7 @@ func NewEndorserStore(
 		tableParams: tables.Params,
 		ci:          ci,
 		pi:          pi,
+		timeout:     timeout,
 
 		maxFailureRecords: DefaultMaxValidationFailureRecords,
 	}, nil
@@ -84,9 +88,14 @@ func (db *EndorserStore) Close() error {
 // look processed. Rejected rows additionally carry a free-text reason and the public
 // parameters hash the request was evaluated against, so a rejection can be replayed; that
 // pp_hash may be empty when validation failed before the endorser resolved it.
-func (db *EndorserStore) GetSchema() string {
-	return fmt.Sprintf(`
-		CREATE TABLE IF NOT EXISTS %s (
+func (db *EndorserStore) GetSchema() string { return db.endorserSchema().script() }
+
+// endorserSchema returns the DDL of the endorser store: the validations table.
+func (db *EndorserStore) endorserSchema() schema {
+	t := db.table
+
+	return schema{
+		tables: []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL PRIMARY KEY,
 			request BYTEA NOT NULL,
 			metadata BYTEA NOT NULL,
@@ -96,11 +105,27 @@ func (db *EndorserStore) GetSchema() string {
 			status INT NOT NULL,
 			status_message TEXT NOT NULL,
 			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_status_storedat_%s ON %s ( status, stored_at );
-		CREATE INDEX IF NOT EXISTS idx_rejected_storedat_%s ON %s ( rejected, stored_at );
-	`, db.table, db.table, db.table, db.table, db.table)
+		)`, t)},
+		// The rejected and reason columns came after the first release of the store.
+		addColumns: func(ctx context.Context, q migrate.Execer) error {
+			return addMissingColumns(ctx, q, []columnDef{
+				{table: t, name: "rejected", definition: "BOOL NOT NULL DEFAULT false"},
+				{table: t, name: "reason", definition: "TEXT NOT NULL DEFAULT ''"},
+			})
+		},
+		indexes: []string{
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_status_storedat_%s ON %s ( status, stored_at )", t, t),
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_rejected_storedat_%s ON %s ( rejected, stored_at )", t, t),
+		},
+	}
 }
+
+// StoreName returns the name of the validations table. It identifies the store in the versions
+// table.
+func (db *EndorserStore) StoreName() string { return db.table }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *EndorserStore) Steps() []migrate.Step { return db.endorserSchema().steps() }
 
 // CreateSchema creates the database schema for the endorser store
 func (db *EndorserStore) CreateSchema() error {
@@ -117,9 +142,10 @@ func (db *EndorserStore) NewEndorserStoreTransaction() (dbdriver.EndorserStoreTr
 	}
 
 	return &EndorserStoreTransaction{
-		tx:    tx,
-		table: db.table,
-		ci:    db.ci,
+		tx:      tx,
+		table:   db.table,
+		ci:      db.ci,
+		timeout: db.timeout,
 	}, nil
 }
 
@@ -136,19 +162,22 @@ func (db *EndorserStore) QueryValidations(ctx context.Context, params dbdriver.Q
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	it := common.NewIterator(rows, func(r *dbdriver.ValidationRecord) error {
+	it := newCancelIterator(rows, func(r *dbdriver.ValidationRecord) error {
 		var meta []byte
 		if err := rows.Scan(&r.TxID, &r.TokenRequest, &meta, &r.Timestamp); err != nil {
 			return err
 		}
 
 		return unmarshal(meta, &r.Metadata)
-	})
+	}, cancel)
 	if params.Filter == nil {
 		return it, nil
 	}
@@ -171,6 +200,8 @@ func (db *EndorserStore) GetStatus(ctx context.Context, txID string) (dbdriver.T
 		Format(db.ci)
 	logging.Debug(logger, query, txID)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	row := db.readDB.QueryRowContext(ctx, query, args...)
 	if err := row.Scan(&status, &statusMessage); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -201,6 +232,9 @@ func (db *EndorserStore) GetStatus(ctx context.Context, txID string) (dbdriver.T
 // failure to clobber an approval.
 func (db *EndorserStore) RecordValidationFailure(ctx context.Context, txID string, tokenRequest []byte, ppHash driver2.PPHash, reason string) error {
 	logger.DebugfContext(ctx, "recording validation failure [%s]", txID)
+	// One deadline bounds the insert and the prune that follows it.
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	if txID == "" {
 		return errors.WithMessage(integrity.ErrEmptyTxID, "refusing to record validation failure")
@@ -281,14 +315,17 @@ func (db *EndorserStore) QueryValidationFailures(ctx context.Context, params dbd
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	it := common.NewIterator(rows, func(r *dbdriver.ValidationFailureRecord) error {
+	it := newCancelIterator(rows, func(r *dbdriver.ValidationFailureRecord) error {
 		return rows.Scan(&r.TxID, &r.TokenRequest, &r.PPHash, &r.Reason, &r.Timestamp)
-	})
+	}, cancel)
 	if params.Filter == nil {
 		return it, nil
 	}
@@ -301,6 +338,8 @@ type EndorserStoreTransaction struct {
 	tx    *sql.Tx
 	table string
 	ci    common3.CondInterpreter
+	// timeout bounds each method call that runs statements on tx; zero adds no deadline.
+	timeout QueryTimeout
 }
 
 // Impl returns the underlying transaction implementation
@@ -339,6 +378,8 @@ func (w *EndorserStoreTransaction) Rollback() {
 // endorsement being produced for an anchor this endorser already approved.
 func (w *EndorserStoreTransaction) AddValidationRecord(ctx context.Context, txID string, tokenRequest []byte, meta map[string][]byte, ppHash driver2.PPHash) error {
 	logger.DebugfContext(ctx, "adding validation record [%s]", txID)
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
 
 	if err := integrity.CheckTokenRequestForStorage(txID, tokenRequest, ppHash); err != nil {
 		return errors.WithMessagef(err, "refusing to add validation record for txid [%s]", txID)
@@ -392,6 +433,8 @@ func (w *EndorserStoreTransaction) AddValidationRecord(ctx context.Context, txID
 // no record is not an error: the DELETE simply affects no rows.
 func (w *EndorserStoreTransaction) DeleteValidationRecord(ctx context.Context, txID string) error {
 	logger.DebugfContext(ctx, "deleting validation record [%s]", txID)
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
 
 	query, args := q.DeleteFrom(w.table).
 		Where(cond.Eq("tx_id", txID)).
@@ -410,6 +453,8 @@ func (w *EndorserStoreTransaction) DeleteValidationRecord(ctx context.Context, t
 // status only belongs to an approval.
 func (w *EndorserStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	logger.DebugfContext(ctx, "setting validation record status [%s][%s]", txID, status)
+	ctx, cancel := w.timeout.Context(ctx)
+	defer cancel()
 
 	query, args := q.Update(w.table).
 		Set("status", status).

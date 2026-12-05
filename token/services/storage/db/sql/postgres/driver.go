@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
 )
 
@@ -27,6 +29,9 @@ import (
 type configProvider interface {
 	// GetOpts returns the Postgres configuration for the given persistence name and parameters.
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscPostgres.Config, error)
+	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
+	// the lock timeout and, with skipCreateTable, WithCheckOnly.
+	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
 }
 
 // Driver implements the token storage driver for Postgres.
@@ -86,24 +91,24 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 		tableNamesConfig: tableNamesConfig,
 	}
 
-	d.TokenLock = newProviderWithKeyMapper(dbProvider, func(dbs *common.RWDB, tableNames common3.TableNames) (*TokenLockStore, error) {
+	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, func(dbs *common.RWDB, tableNames common3.TableNames) (*TokenLockStore, error) {
 		return newTokenLockStoreWithStrategy(dbs, tableNames, storageConfig.LockStrategy)
 	}, "tokenlock", tableNamesConfig, limits)
-	d.Identity = newIdentityStoreProvider(dbProvider, tableNamesConfig, limits)
+	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
 	d.Wallet = newWalletStoreProvider(d, dbProvider, tableNamesConfig, limits)
-	d.Token = newTokenStoreProvider(dbProvider, tableNamesConfig, limits)
-	d.AuditTx = newAuditTransactionStoreProvider(dbProvider, tableNamesConfig, limits)
-	d.OwnerTx = newTransactionStoreProvider(dbProvider, tableNamesConfig, limits)
-	d.Endorser = newEndorserStoreProvider(dbProvider, tableNamesConfig, limits)
-	d.KeyStore = newProviderWithKeyMapper(dbProvider, NewKeystoreStore, "keystore", tableNamesConfig, limits)
+	d.Token = newTokenStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.AuditTx = newAuditTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.OwnerTx = newTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.Endorser = newEndorserStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, "keystore", tableNamesConfig, limits)
 
 	return d
 }
 
 // newTokenStoreProvider returns a lazy provider for TokenStore.
-func newTokenStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TokenStore] {
+func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TokenStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TokenStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -117,9 +122,8 @@ func newTokenStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig c
 		if err != nil {
 			return nil, err
 		}
-		if o.SkipCreateTable {
-			notifier.skipSchemaManagement()
-		}
+		// The steps of the store install the trigger.
+		notifier.skipSchemaManagement()
 
 		// db
 		p, err := NewTokenStoreWithNotifier(dbs, tableNames, notifier)
@@ -127,10 +131,8 @@ func newTokenStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig c
 			return nil, err
 		}
 		p.ApplyLimits(limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -139,9 +141,9 @@ func newTokenStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig c
 
 // newAuditTransactionStoreProvider returns a lazy provider for AuditTransactionStore.
 // The store records o.SkipCreateTable so the auditor locker can honour it too.
-func newAuditTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *AuditTransactionStore] {
+func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *AuditTransactionStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*AuditTransactionStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -154,11 +156,13 @@ func newAuditTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNa
 			return nil, err
 		}
 		p.skipCreateTable = o.SkipCreateTable
+		p.tablePrefix = o.TablePrefix
+		if p.migrateOptions, err = cp.MigrateOptions(false); err != nil {
+			return nil, err
+		}
 		common3.ApplyLimits(p, limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -166,9 +170,9 @@ func newAuditTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNa
 }
 
 // newIdentityStoreProvider returns a lazy provider for IdentityStore.
-func newIdentityStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *IdentityStore] {
+func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*IdentityStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -183,14 +187,10 @@ func newIdentityStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfi
 			return nil, err
 		}
 		p.ApplyLimits(limits)
-		if o.SkipCreateTable {
-			p.notifier.skipSchemaManagement()
-		}
-
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		// The steps of the store install the trigger.
+		p.notifier.skipSchemaManagement()
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -198,9 +198,9 @@ func newIdentityStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfi
 }
 
 // newTransactionStoreProvider returns a lazy provider for TransactionStore with notifier support.
-func newTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TransactionStore] {
+func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TransactionStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TransactionStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -214,9 +214,8 @@ func newTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesCo
 		if err != nil {
 			return nil, err
 		}
-		if o.SkipCreateTable {
-			notifier.skipSchemaManagement()
-		}
+		// The steps of the store install the trigger.
+		notifier.skipSchemaManagement()
 
 		// db
 		p, err := NewTransactionStoreWithNotifier(dbs, tableNames, notifier)
@@ -224,10 +223,8 @@ func newTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesCo
 			return nil, err
 		}
 		p.ApplyLimits(limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -244,7 +241,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableN
 			return nil, err
 		}
 
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -257,10 +254,8 @@ func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableN
 			return nil, err
 		}
 		p.ApplyLimits(limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(d.cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -348,9 +343,9 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 }
 
 // newEndorserStoreProvider returns a lazy provider for EndorserStore.
-func newEndorserStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *EndorserStore] {
+func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *EndorserStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*EndorserStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -367,11 +362,8 @@ func newEndorserStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfi
 		// Endorser store has nothing bounded today; applied uniformly anyway.
 		common3.ApplyLimits(p, limits)
 
-		// Create schema if needed
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -404,6 +396,7 @@ func (p *observedDbProvider) Get(opts fscPostgres.Opts) (*common.RWDB, error) {
 
 // newProviderWithKeyMapper returns a lazy provider for a DB object using a common constructor.
 func newProviderWithKeyMapper[V common.DBObject](
+	cp configProvider,
 	dbProvider fscPostgres.DbProvider,
 	constructor common3.PersistenceConstructor[V],
 	storeType string,
@@ -411,7 +404,7 @@ func newProviderWithKeyMapper[V common.DBObject](
 	limits common3.Limits,
 ) lazy.Provider[fscPostgres.Config, V] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (V, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return utils.Zero[V](), err
 		}
@@ -426,14 +419,36 @@ func newProviderWithKeyMapper[V common.DBObject](
 		// KeyStore (bounded Put) implements LimitsConfigurable; TokenLock does
 		// not and this is a no-op for it.
 		common3.ApplyLimits(p, limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return utils.Zero[V](), err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return utils.Zero[V](), err
 		}
 
 		return p, nil
 	})
+}
+
+// prepareSchema brings the schema of p up to date, see migrate.CreateSchema. With
+// o.SkipCreateTable it runs no DDL: it fails with migrate.ErrPending if p has steps pending, which
+// includes a store whose tables do not exist.
+func prepareSchema(cp configProvider, dbs *common.RWDB, o fscPostgres.Config, p common.DBObject) error {
+	opts, err := cp.MigrateOptions(o.SkipCreateTable)
+	if err != nil {
+		return err
+	}
+
+	return migrate.CreateSchema(context.Background(), dbs.WriteDB, migrate.Postgres, o.TablePrefix, p, opts...)
+}
+
+// openDB opens the data source of o. It returns a copy of the pools that carries the queryTimeout
+// of o: Config.Opts does not copy it, and the pools are shared by every persistence on the data
+// source.
+func openDB(dbProvider fscPostgres.DbProvider, o fscPostgres.Config) (*common.RWDB, error) {
+	dbs, err := dbProvider.Get(o.Opts())
+	if err != nil {
+		return nil, err
+	}
+
+	return &common.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
 }
 
 // key returns a unique key for the given Postgres configuration.

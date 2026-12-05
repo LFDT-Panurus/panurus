@@ -6,6 +6,20 @@ SPDX-License-Identifier: Apache-2.0
 
 package common
 
+import (
+	"context"
+	"database/sql"
+
+	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+)
+
+// newCancelIterator returns an iterator over rows that decodes each row with scan. Its Close
+// closes rows and then calls cancel, so the query timeout covers reading the rows.
+func newCancelIterator[V any](rows *sql.Rows, scan func(*V) error, cancel context.CancelFunc) iterators.Iterator[*V] {
+	return fscsql.NewWrappedIteratorWithCancel(rows, scan, nil, cancel)
+}
+
 type Closer interface {
 	Close() error
 }

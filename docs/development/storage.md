@@ -181,6 +181,78 @@ Two properties are worth keeping in mind:
 
 #### 3. Semi-Critical Data
 *   **Requests Metadata**: While the core transaction is on the ledger, the `requests` table may contain `application_metadata` (custom JSON provided by the app) that is not always stored on-chain. If your application relies on this local-only metadata, it must be backed up.
+## Query timeout
+
+The persistence option `queryTimeout` bounds the SQL statements of the Panurus stores, as it bounds those of the FSC stores.
+The drivers copy it from the persistence configuration to the `RWDB` they pass to the store constructors, and each store keeps it.
+Zero adds no deadline. A value below 100ms is rejected when the persistence is read, so write it with a unit, such as `30s`.
+
+Each store call derives a context with the deadline, and releases it when the call returns:
+
+* A call that runs one statement is bounded by it.
+* A call that runs several statements, or a write transaction, has one deadline for the whole call: `DeleteTokens`, `RegisterIdentityDescriptor`, `RecordValidationFailure`, and the methods of a `TokenTransaction`, a `TransactionStoreTransaction` and an `EndorserStoreTransaction`.
+  Those transactions are opened by `NewTokenDBTransaction` and its like, and their commit belongs to the caller: the deadline starts again at each method.
+* An iterator holds the deadline until `Close`, so it covers reading the rows. A consumer that reads slower than the deadline fails with `context.DeadlineExceeded`.
+* `KeyStore.Put`, `Delete` and `GetRaw` take no context, so they derive it from `context.Background()`.
+* The acquisition of a leadership (the recovery and cleanup leaders, and `AcquireLeadership`) is bounded. The connection it returns outlives the deadline.
+* The auditor EID locker follows the `queryTimeout` of the audit store, see [Auditor](../services/auditor.md).
+
+The deadline does not cover the schema migration, the `LISTEN` connection of the notifiers, or the transactions that a caller opens with `NewTokenDBTransaction`, `NewTransactionStoreTransaction` and `NewEndorserStoreTransaction` between their statements.
+
+## Schema versioning of the SQL stores
+
+Every SQL store implements `migrate.Versioned` of FSC: `StoreName`, the primary table of the store, and `Steps`, its schema as ordered steps.
+The drivers build the stores through `migrate.CreateSchema`, with the migration options of the persistence (`ConfigProvider.MigrateOptions`), so opening a store runs its pending steps, and with `skipCreateTable` it fails if any is pending.
+[Storage DB Schema Upgradability](../upgradability.md#storage-db-schema-upgradability) describes this for operators.
+The FSC documents, [Schema versioning](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-versioning.md) and [Schema migrations](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-migrations.md), describe the framework.
+
+The code is in `token/services/storage/db/sql/common/schema.go` and the `schema` method of each store.
+A store lists:
+
+1. its tables, as `CREATE TABLE IF NOT EXISTS` statements, in dependency order;
+2. a Go function that adds the columns that older schemas lack, with `addMissingColumns`, or checks the columns that no step can add, with `requireColumn`;
+3. its indexes, as `CREATE INDEX IF NOT EXISTS` statements.
+
+`GetSchema` returns the tables and the indexes as one script, which the `CreateSchema` of each store runs.
+`CreateSchema` does not add the columns of step 2 and does not record a version. The drivers do not call it; the tests that build a store by hand do.
+
+To change the schema of a store after a release shipped it:
+
+1. Change the `CREATE TABLE` statement too, so that a new database has the change.
+2. Append a step with the next version number. Do not edit a released step: a database that applied it never runs it again.
+   Use `addMissingColumns` for a column, so that the step accepts a table that already has it.
+3. Make the same change in every store that creates the table. `Requests` is created by the token store and the transaction store, `TokenLocks` by the token store and the token lock store.
+4. Run the tests with `FSC_UPDATE_STEPS=1` to record the new steps in `testdata/steps`, and check that the diff of the golden files only appends lines.
+
+The stores with a notifier have the trigger step after the indexes on Postgres, so a step that follows it there has a number that SQLite does not use: record each dialect on its own.
+
+A step must leave the store readable by the previous release, so it only adds: tables, columns, indexes and triggers.
+A change that drops or rewrites what the previous release reads is a contract step, see the FSC document.
+
+A table that references another store's table needs that store opened first.
+`openAllStores` in `token/sdk/dig/stores.go` and the wallet provider of each driver keep that order.
+
+On Postgres the stores with a notifier have a last step that installs the trigger.
+The notifier does not install it at the first subscription any more.
+
+### Where the steps are reported
+
+* `sqlite.Schemas`, `postgres.Schemas` and the `Schemas` of the locker build the stores without a database.
+  The SDK registers them with `migrate.RegisterSchemas` when it is built, so that `node version --json` lists them.
+* The tests check them against `testdata/steps/<dialect>-<store>.steps`, one line per step: version, hash and name.
+  A recorded line that changes fails the test.
+  The hash covers the SQL of a step, and not its Go function, so the fixtures test the functions.
+* The store opener entry, `newStoreOpenerEntry`, makes `node migrate` open the stores of every configured TMS.
+
+### Upgrade fixtures
+
+`token/services/storage/db/dbtest/testdata/upgrade/<release>` holds what a release created: `schema.sql`, which its stores ran, `data.sql`, the rows its stores wrote, and `db.sqlite`, the two scripts applied to a SQLite file.
+`dbtest.UpgradeTest` opens the stores of such a database with the current code, reads the rows back, and writes through the columns that the release lacked.
+The SQLite and the Postgres tests run it for every release in `dbtest.UpgradeReleases`.
+
+To add a release, write its `data.sql` for the columns it has, add it to `UpgradeReleases`, and run `generate.sh <release>` from the fixture directory.
+The script runs `dumpschema.go` in a checkout of the release tag, because it uses the API of that tag, and builds `db.sqlite`.
+
 ## Backend-specific behaviour of the SQL stores
 
 The stores under [`token/services/storage/db/sql/common`](./../../token/services/storage/db/sql/common)
@@ -258,8 +330,9 @@ must be written accordingly:
   the notifier. Hand slow work to a goroutine or a queue.
 * **Notifications can be missed, so re-read rather than trust the payload.**
   Postgres queues a notification only for sessions already listening and never
-  replays it. The first `Subscribe` installs the trigger and then waits for the
-  listener to register `LISTEN`, so a row written after it returns is delivered;
+  replays it. The first `Subscribe` waits for the listener to register `LISTEN`
+  (the trigger exists already: a step of the store installed it), so a row
+  written after it returns is delivered;
   but rows written before that point — by another process, or by this one during
   startup — are not. A dropped connection opens the same window again while it is
   re-established; `TransportError` reports those. Treat a notification as "this

@@ -84,7 +84,7 @@ func newSQLiteStores(dataSource string, tableNames sqlcommon.TableNames) (*Store
 		dbs.ReadDB, dbs.WriteDB,
 		tableNames,
 		sqlite.NewConditionInterpreter(),
-		&fscSqlite.ErrorMapper{},
+		&fscSqlite.ErrorMapper{}, 0,
 	)
 	if err != nil {
 		_ = db.Close()
@@ -120,7 +120,7 @@ func newPostgresStores(dataSource string, tableNames sqlcommon.TableNames) (*Sto
 		dbs.ReadDB, dbs.WriteDB,
 		tableNames,
 		postgres.NewConditionInterpreter(),
-		&fscPostgres.ErrorMapper{},
+		&fscPostgres.ErrorMapper{}, 0,
 	)
 	if err != nil {
 		_ = db.Close()
@@ -134,7 +134,7 @@ func newPostgresStores(dataSource string, tableNames sqlcommon.TableNames) (*Sto
 		dbs.ReadDB, dbs.WriteDB,
 		tableNames,
 		postgres.NewConditionInterpreter(),
-		nil,
+		nil, 0,
 	)
 	if err != nil {
 		_ = db.Close()

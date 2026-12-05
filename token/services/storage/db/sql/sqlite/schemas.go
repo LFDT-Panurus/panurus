@@ -1,0 +1,43 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package sqlite
+
+import (
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
+	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+)
+
+// Schemas returns the schema steps of every store of the SQLite driver, for the default table
+// names and the table-name parameter of the audit stores. It builds the stores without a database,
+// so `node version --json` can report them, and the tests check their steps against golden files.
+func Schemas() []migrate.Schema {
+	tables := func(params ...string) common.TableNames {
+		t, err := common.GetTableNames("", params...)
+		if err != nil {
+			panic(err)
+		}
+
+		return t
+	}
+	dbs := &drivercommon.RWDB{}
+
+	return []migrate.Schema{
+		migrate.NewSchema("panurus-tokens", migrate.SQLite, func() (migrate.Versioned, error) { return NewTokenStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-owner-transactions", migrate.SQLite, func() (migrate.Versioned, error) { return NewTransactionStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-audit-transactions", migrate.SQLite, func() (migrate.Versioned, error) {
+			return NewAuditTransactionStore(dbs, tables("aud"))
+		}),
+		migrate.NewSchema("panurus-identity", migrate.SQLite, func() (migrate.Versioned, error) {
+			return common.NewNoCacheIdentityStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tables(), NewConditionInterpreter(), nil, 0)
+		}),
+		migrate.NewSchema("panurus-wallet", migrate.SQLite, func() (migrate.Versioned, error) { return NewWalletStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-keystore", migrate.SQLite, func() (migrate.Versioned, error) { return NewKeystoreStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-token-lock", migrate.SQLite, func() (migrate.Versioned, error) { return NewTokenLockStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-endorser", migrate.SQLite, func() (migrate.Versioned, error) { return NewEndorserStore(dbs, tables()) }),
+	}
+}

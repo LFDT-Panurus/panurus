@@ -20,6 +20,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 type keystoreTables struct {
@@ -34,15 +35,18 @@ type KeystoreStore struct {
 	ci           qcommon.CondInterpreter
 	// limits bounds the opaque value written by Put, after marshaling; see limits.go.
 	limits Limits
+	// timeout bounds each statement of the store; zero adds no deadline.
+	timeout QueryTimeout
 }
 
-func newKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables keystoreTables, ci qcommon.CondInterpreter, errorWrapper driver.SQLErrorWrapper) *KeystoreStore {
+func newKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables keystoreTables, ci qcommon.CondInterpreter, errorWrapper driver.SQLErrorWrapper, timeout QueryTimeout) *KeystoreStore {
 	return &KeystoreStore{
 		readDB:       readDB,
 		writeDB:      writeDB,
 		table:        tables,
 		ci:           ci,
 		errorWrapper: errorWrapper,
+		timeout:      timeout,
 		limits:       DefaultLimits(),
 	}
 }
@@ -50,7 +54,8 @@ func newKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables keystoreTables, ci
 // ApplyLimits implements LimitsConfigurable; see limits.go.
 func (db *KeystoreStore) ApplyLimits(l Limits) { db.limits = l }
 
-func NewKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci qcommon.CondInterpreter, errorWrapper driver.SQLErrorWrapper) (*KeystoreStore, error) {
+// NewKeystoreStore returns a KeystoreStore. timeout bounds each statement; zero adds no deadline.
+func NewKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci qcommon.CondInterpreter, errorWrapper driver.SQLErrorWrapper, timeout QueryTimeout) (*KeystoreStore, error) {
 	return newKeystoreStore(
 		readDB,
 		writeDB,
@@ -59,6 +64,7 @@ func NewKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci qco
 		},
 		ci,
 		errorWrapper,
+		timeout,
 	), nil
 }
 
@@ -91,7 +97,9 @@ func (db *KeystoreStore) Put(key string, state any) error {
 		Format()
 	logging.Debug(logger, query, args)
 
-	_, err = db.writeDB.Exec(query, args...)
+	ctx, cancel := db.timeout.Context(context.Background())
+	defer cancel()
+	_, err = db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil && errors.HasCause(db.errorWrapper.WrapError(err), driver.UniqueKeyViolation) {
 		// then check that raw is equal to what is stored
 		rawFromDB, getErr := db.GetRaw(key)
@@ -153,7 +161,9 @@ func (db *KeystoreStore) GetRaw(key string) ([]byte, error) {
 		From(q.Table(db.table.KeyStore)).
 		Where(cond.Eq("key", key)).
 		Format(db.ci)
-	raw, err := common.QueryUniqueContext[[]byte](context.Background(), db.readDB, query, args...)
+	ctx, cancel := db.timeout.Context(context.Background())
+	defer cancel()
+	raw, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed retrieving key [%s]", key)
 	}
@@ -171,7 +181,9 @@ func (db *KeystoreStore) Delete(key string) error {
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
-	_, err := db.writeDB.Exec(query, args...)
+	ctx, cancel := db.timeout.Context(context.Background())
+	defer cancel()
+	_, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return errors.Wrapf(err, "failed deleting key [%s]", key)
 	}
@@ -189,6 +201,8 @@ func (db *KeystoreStore) Count(ctx context.Context) (int, error) {
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	count, err := common.QueryUniqueContext[int](ctx, db.readDB, query, args...)
 	if err != nil {
 		return 0, errors.Wrap(err, "failed counting keys")
@@ -197,14 +211,20 @@ func (db *KeystoreStore) Count(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-func (db *KeystoreStore) GetSchema() string {
-	return fmt.Sprintf(`
-		CREATE TABLE IF NOT EXISTS %s (
+// keystoreSchema returns the DDL of the key store: the KeyStore table.
+func (db *KeystoreStore) keystoreSchema() schema {
+	return schema{tables: []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			key TEXT NOT NULL,
 			val BYTEA NOT NULL,
 			PRIMARY KEY (key)
-		);
-		`,
-		db.table.KeyStore,
-	)
+		)`, db.table.KeyStore)}}
 }
+
+// GetSchema returns the SQL script that creates the table of the store.
+func (db *KeystoreStore) GetSchema() string { return db.keystoreSchema().script() }
+
+// StoreName returns the name of the KeyStore table. It identifies the store in the versions table.
+func (db *KeystoreStore) StoreName() string { return db.table.KeyStore }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *KeystoreStore) Steps() []migrate.Step { return db.keystoreSchema().steps() }

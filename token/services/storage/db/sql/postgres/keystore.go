@@ -37,7 +37,7 @@ func (s *KeystoreStore) CreateSchema() error {
 
 // NewKeystoreStore returns a new KeystoreStore for the given RWDB and table names.
 func NewKeystoreStore(dbs *common2.RWDB, tableNames common3.TableNames) (*KeystoreStore, error) {
-	baseStore, err := common3.NewKeystoreStore(dbs.ReadDB, dbs.WriteDB, tableNames, NewConditionInterpreter(), &fscPostgres.ErrorMapper{})
+	baseStore, err := common3.NewKeystoreStore(dbs.ReadDB, dbs.WriteDB, tableNames, NewConditionInterpreter(), &fscPostgres.ErrorMapper{}, common3.QueryTimeout(dbs.QueryTimeout))
 	if err != nil {
 		return nil, err
 	}

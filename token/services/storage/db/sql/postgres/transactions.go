@@ -10,11 +10,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 
 	tokensdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
@@ -31,11 +33,27 @@ type AuditTransactionStore struct {
 	claims  *recoveryClaimStore
 	// skipCreateTable is the persistence config's SkipCreateTable flag.
 	skipCreateTable bool
+	// tablePrefix and migrateOptions are the table prefix and the migration options of the
+	// persistence, which the auditor locker migrates its lease table with.
+	tablePrefix    string
+	migrateOptions []migrate.Option
 }
+
+// TablePrefix returns the table prefix of the persistence this store was built from. It names the
+// versions table, so the auditor distributed locker versions its lease table in the same one.
+func (s *AuditTransactionStore) TablePrefix() string { return s.tablePrefix }
+
+// MigrateOptions returns the migration options of the persistence this store was built from,
+// without the one that skipCreateTable adds.
+func (s *AuditTransactionStore) MigrateOptions() []migrate.Option { return s.migrateOptions }
 
 // WriteDB returns the underlying write *sql.DB.
 // Used by the auditor distributed locker to share the connection pool.
 func (s *AuditTransactionStore) WriteDB() *sql.DB { return s.writeDB }
+
+// QueryTimeout returns the queryTimeout of the persistence this store was built from; zero means
+// none. The auditor distributed locker reads it so its statements follow the same bound.
+func (s *AuditTransactionStore) QueryTimeout() time.Duration { return time.Duration(s.claims.timeout) }
 
 // SkipCreateTable reports whether the persistence config this store was built
 // from disables schema creation. The auditor distributed locker reads it so its
@@ -57,6 +75,9 @@ func (s *AuditTransactionStore) CreateSchema() error {
 // AcquireLeadership overrides the base no-op to take a real PostgreSQL advisory
 // lock for lockID, independent of the recovery lock bound at construction.
 func (s *AuditTransactionStore) AcquireLeadership(ctx context.Context, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
+	ctx, cancel := s.claims.timeout.Context(ctx)
+	defer cancel()
+
 	return acquireLeadership(ctx, s.writeDB, lockID)
 }
 
@@ -66,6 +87,19 @@ type TransactionStore struct {
 	writeDB *sql.DB
 	lockID  int64
 	claims  *recoveryClaimStore
+	// notifier is the notifier of the Requests table; its trigger is installed by the last step.
+	notifier *TransactionNotifier
+}
+
+// Steps returns the schema steps of the store: those of the base store, then the one that installs
+// the notification trigger of the Requests table.
+func (s *TransactionStore) Steps() []migrate.Step {
+	steps := s.TransactionStore.Steps()
+	if s.notifier == nil {
+		return steps
+	}
+
+	return append(steps, s.notifier.schemaStep(len(steps)+1))
 }
 
 // recoveryClaimStore holds the PostgreSQL-specific recovery claim operations shared by the
@@ -82,12 +116,15 @@ type TransactionStore struct {
 type recoveryClaimStore struct {
 	writeDB *sql.DB
 	tables  sqlcommon.TableNames
+	// timeout bounds each statement; zero adds no deadline.
+	timeout sqlcommon.QueryTimeout
 }
 
 func newRecoveryClaimStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) *recoveryClaimStore {
 	return &recoveryClaimStore{
 		writeDB: dbs.WriteDB,
 		tables:  tableNames,
+		timeout: sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	}
 }
 
@@ -149,6 +186,9 @@ func (s *TransactionStore) CreateSchema() error {
 // AcquireLeadership overrides the base no-op to take a real PostgreSQL advisory
 // lock for lockID, independent of the recovery lock bound at construction.
 func (s *TransactionStore) AcquireLeadership(ctx context.Context, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
+	ctx, cancel := s.claims.timeout.Context(ctx)
+	defer cancel()
+
 	return acquireLeadership(ctx, s.writeDB, lockID)
 }
 
@@ -169,6 +209,7 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 		NewPaginationInterpreter(),
 		notifier,
 		recoveryLeaderFactory,
+		sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {
 		return nil, err
@@ -179,6 +220,7 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 		writeDB:          dbs.WriteDB,
 		lockID:           createTableLockID("transactions"),
 		claims:           newRecoveryClaimStore(dbs, tableNames),
+		notifier:         notifier,
 	}, nil
 }
 
@@ -204,6 +246,7 @@ func NewAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames
 		NewPaginationInterpreter(),
 		nil,
 		recoveryLeaderFactory,
+		sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {
 		return nil, err
@@ -273,6 +316,8 @@ func (db *recoveryClaimStore) claimPending(ctx context.Context, params tokensdri
 
 	logger.Debug(query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	// Write pool: a read-only replica rejects both the UPDATE and its FOR UPDATE (#2563).
 	rows, err := db.writeDB.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -327,6 +372,8 @@ func (db *recoveryClaimStore) releaseClaim(ctx context.Context, txID string, own
 
 	logger.Debug(query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return errors.Wrapf(err, "failed to release recovery claim for tx %s", txID)
@@ -360,6 +407,8 @@ func (db *recoveryClaimStore) cleanupExpired(ctx context.Context) (int, error) {
 
 	logger.Debug(query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed to cleanup expired recovery claims")

@@ -23,6 +23,7 @@ func NewEndorserStore(dbs *common2.RWDB, tables common.TableNames) (*EndorserSto
 		tables,
 		NewConditionInterpreter(),
 		pagination.NewDefaultInterpreter(),
+		common.QueryTimeout(dbs.QueryTimeout),
 	)
 }
 

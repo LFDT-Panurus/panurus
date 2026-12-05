@@ -50,7 +50,7 @@ func openBenchTransactionsStore(b *testing.B) *sqlcommon.TransactionStore {
 	if err != nil {
 		b.Fatal(err)
 	}
-	store, err := sqlcommon.NewOwnerTransactionStore(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), sqlite.NewPaginationInterpreter())
+	store, err := sqlcommon.NewOwnerTransactionStore(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), sqlite.NewPaginationInterpreter(), 0)
 	if err != nil {
 		b.Fatal(err)
 	}

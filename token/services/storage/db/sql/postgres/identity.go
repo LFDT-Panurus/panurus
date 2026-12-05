@@ -15,6 +15,7 @@ import (
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
 )
 
@@ -31,6 +32,17 @@ func (s *IdentityStore) GetSchema() string {
 	baseSchema := s.IdentityStore.GetSchema()
 
 	return prefixSchemaWithLock(baseSchema, s.lockID)
+}
+
+// Steps returns the schema steps of the store: those of the base store, then the one that installs
+// the notification trigger of the IdentityConfigurations table.
+func (s *IdentityStore) Steps() []migrate.Step {
+	steps := s.IdentityStore.Steps()
+	if s.notifier == nil {
+		return steps
+	}
+
+	return append(steps, s.notifier.schemaStep(len(steps)+1))
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
@@ -54,6 +66,7 @@ func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSo
 		NewConditionInterpreter(),
 		&fscPostgres.ErrorMapper{},
 		notifier,
+		sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {
 		return nil, err

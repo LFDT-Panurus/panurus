@@ -7,11 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/errs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 const (
@@ -67,6 +69,28 @@ type Config struct {
 	// It is not a user option: the locker factory copies it from the audit
 	// store's persistence config (skipCreateTable).
 	SkipCreateTable bool `yaml:"-"`
+	// QueryTimeout bounds each statement and each write transaction of the locker; zero
+	// adds no deadline. It is not a user option: the locker factory copies it from the
+	// audit store's persistence config (queryTimeout).
+	QueryTimeout time.Duration `yaml:"-"`
+	// TablePrefix is the table prefix of the persistence, which names the versions table of the
+	// lease table. It is not a user option: the locker factory copies it from the audit store.
+	TablePrefix string `yaml:"-"`
+	// MigrateOptions are the options of the schema migration of the lease table, as the
+	// persistence configures them: the node id and the lock timeout. It is not a user option: the
+	// locker factory copies them from the audit store.
+	MigrateOptions []migrate.Option `yaml:"-"`
+}
+
+// migrateOptions returns the options of the schema migration: MigrateOptions, with WithCheckOnly
+// if SkipCreateTable is set.
+func (c Config) migrateOptions() []migrate.Option {
+	opts := slices.Clone(c.MigrateOptions)
+	if c.SkipCreateTable {
+		opts = append(opts, migrate.WithCheckOnly())
+	}
+
+	return opts
 }
 
 func (c Config) withDefaults(owner string) Config {

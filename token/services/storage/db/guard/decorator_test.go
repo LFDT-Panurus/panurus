@@ -26,7 +26,7 @@ func ownerStore(t *testing.T, db *sql.DB, p guard.Policy) driver.TokenTransactio
 		Transactions:          "TRANSACTIONS",
 		Requests:              "REQUESTS",
 		TransactionEndorseAck: "TRANSACTION_ENDORSE_ACK",
-	}, nil, nil)
+	}, nil, nil, 0)
 	require.NoError(t, err)
 
 	return guard.WrapOwnerTransaction(store, p)

@@ -29,7 +29,7 @@ func newTestKeystoreStore(t *testing.T) *sqlFixture[*KeystoreStore] {
 	t.Helper()
 
 	return newSQLFixture(t, func(db *sql.DB, _ sqlmock.Sqlmock) *KeystoreStore {
-		store, err := NewKeystoreStore(db, db, TableNames{KeyStore: "KEYSTORE"}, newTestInterpreter(), passthroughErrorWrapper{})
+		store, err := NewKeystoreStore(db, db, TableNames{KeyStore: "KEYSTORE"}, newTestInterpreter(), passthroughErrorWrapper{}, 0)
 		require.NoError(t, err)
 
 		return store
