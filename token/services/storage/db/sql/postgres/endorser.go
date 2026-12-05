@@ -43,6 +43,7 @@ func NewEndorserStore(dbs *scommon.RWDB, tables common3.TableNames) (*EndorserSt
 		tables,
 		NewConditionInterpreter(),
 		NewPaginationInterpreter(),
+		common3.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {
 		return nil, err

@@ -103,7 +103,7 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 // newTokenStoreProvider returns a lazy provider for TokenStore.
 func newTokenStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TokenStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TokenStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +141,7 @@ func newTokenStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig c
 // The store records o.SkipCreateTable so the auditor locker can honour it too.
 func newAuditTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *AuditTransactionStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*AuditTransactionStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +168,7 @@ func newAuditTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNa
 // newIdentityStoreProvider returns a lazy provider for IdentityStore.
 func newIdentityStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*IdentityStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +200,7 @@ func newIdentityStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfi
 // newTransactionStoreProvider returns a lazy provider for TransactionStore with notifier support.
 func newTransactionStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TransactionStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TransactionStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -244,7 +244,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableN
 			return nil, err
 		}
 
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -350,7 +350,7 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 // newEndorserStoreProvider returns a lazy provider for EndorserStore.
 func newEndorserStoreProvider(dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *EndorserStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*EndorserStore, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -411,7 +411,7 @@ func newProviderWithKeyMapper[V common.DBObject](
 	limits common3.Limits,
 ) lazy.Provider[fscPostgres.Config, V] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (V, error) {
-		dbs, err := dbProvider.Get(o.Opts())
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return utils.Zero[V](), err
 		}
@@ -434,6 +434,18 @@ func newProviderWithKeyMapper[V common.DBObject](
 
 		return p, nil
 	})
+}
+
+// openDB opens the data source of o. It returns a copy of the pools that carries the queryTimeout
+// of o: Config.Opts does not copy it, and the pools are shared by every persistence on the data
+// source.
+func openDB(dbProvider fscPostgres.DbProvider, o fscPostgres.Config) (*common.RWDB, error) {
+	dbs, err := dbProvider.Get(o.Opts())
+	if err != nil {
+		return nil, err
+	}
+
+	return &common.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
 }
 
 // key returns a unique key for the given Postgres configuration.

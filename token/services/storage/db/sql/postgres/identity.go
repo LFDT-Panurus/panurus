@@ -54,6 +54,7 @@ func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSo
 		NewConditionInterpreter(),
 		&fscPostgres.ErrorMapper{},
 		notifier,
+		sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {
 		return nil, err

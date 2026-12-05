@@ -20,7 +20,7 @@ func mockEndorserStore(db *sql.DB) *common2.EndorserStore {
 		Requests:              "REQUESTS",
 		Validations:           "VALIDATIONS",
 		TransactionEndorseAck: "TRANSACTION_ENDORSE_ACK",
-	}, NewConditionInterpreter(), NewPaginationInterpreter())
+	}, NewConditionInterpreter(), NewPaginationInterpreter(), 0)
 
 	return store
 }

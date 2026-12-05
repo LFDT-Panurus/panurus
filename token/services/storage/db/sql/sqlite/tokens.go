@@ -24,5 +24,6 @@ func NewTokenStore(
 		tableNames,
 		NewConditionInterpreter(),
 		nil,
+		sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	)
 }

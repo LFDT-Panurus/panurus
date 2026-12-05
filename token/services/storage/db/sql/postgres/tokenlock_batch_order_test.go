@@ -56,7 +56,7 @@ func TestTokenLockStore_LockBatch_OverlappingClaimsDoNotDeadlock(t *testing.T) {
 
 			tables, err := sqlcommon.GetTableNames("")
 			require.NoError(t, err)
-			tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil)
+			tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 			require.NoError(t, err)
 			require.NoError(t, tokenStore.CreateSchema())
 			lockStore, err := newTokenLockStoreWithStrategy(&common2.RWDB{ReadDB: db, WriteDB: db}, tables, strategy)

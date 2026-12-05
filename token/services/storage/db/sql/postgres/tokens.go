@@ -88,6 +88,7 @@ func NewTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableName
 		NewConditionInterpreter(),
 		notifier,
 		cleanupLeaderFactory,
+		sqlcommon.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {
 		return nil, err

@@ -14,6 +14,10 @@ import (
 	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
 )
 
+// QueryTimeout bounds how long one statement of a store may run; zero adds no deadline. It is
+// the persistence's queryTimeout, see FSC's sqlcommon.QueryTimeout.
+type QueryTimeout = fscsql.QueryTimeout
+
 // WriteDB is the write handle a store executes its statements through. It is
 // FSC's write surface (Begin, BeginTx, Exec, ExecContext, Close) plus Conn,
 // which Postgres needs to pin a session for the duration of an advisory lock.

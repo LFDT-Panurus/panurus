@@ -23,6 +23,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
 )
 
 var logger = logging.MustGetLogger()
@@ -83,6 +84,11 @@ func New(db *sql.DB, table string, cfg Config, replicaID id.ReplicaIDProvider) (
 	logger.Infof("postgres auditor locker for table [%s] locking as owner [%s]", table, cfg.Owner)
 
 	return l, nil
+}
+
+// stmtCtx returns ctx with the locker's query timeout; an earlier deadline of ctx still applies.
+func (p *Locker) stmtCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	return fscsql.QueryTimeout(p.cfg.QueryTimeout).Context(ctx)
 }
 
 // createSchema creates the lease table and its supporting indexes if they do
@@ -265,6 +271,9 @@ func (p *Locker) startSession(anchor string, eIDs []string) {
 // len(eIDs). If so it commits and reports success; otherwise the transaction is
 // rolled back (releasing nothing) and it reports false so the caller can retry.
 func (p *Locker) tryAcquireAll(ctx context.Context, anchor string, eIDs []string) (bool, error) {
+	// One deadline bounds the whole attempt: the transaction and its statement.
+	ctx, cancel := p.stmtCtx(ctx)
+	defer cancel()
 	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, errors.Wrap(err, "begin eid lock tx")
@@ -369,6 +378,8 @@ func (p *Locker) ReleaseLocks(ctx context.Context, anchor string) {
 func (p *Locker) releaseAnchor(ctx context.Context, anchor string) error {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
+	releaseCtx, cancelStmt := p.stmtCtx(releaseCtx)
+	defer cancelStmt()
 
 	query, args := q.DeleteFrom(p.table).
 		Where(cond.And(cond.Eq("anchor", anchor), cond.Eq("owner", p.cfg.Owner))).
@@ -404,6 +415,8 @@ func (p *Locker) releaseDropped(ctx context.Context, anchor string, eIDs []strin
 
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
+	releaseCtx, cancelStmt := p.stmtCtx(releaseCtx)
+	defer cancelStmt()
 
 	query, args := q.DeleteFrom(p.table).
 		Where(cond.And(
@@ -482,6 +495,8 @@ func (p *Locker) AssertLocksHeld(ctx context.Context, anchor string) error {
 			cond.InFuture(qcommon.FieldName("expires_at")),
 		)).
 		Format(p.ci)
+	ctx, cancel := p.stmtCtx(ctx)
+	defer cancel()
 	if err := p.db.QueryRowContext(ctx, query, args...).Scan(&held); err != nil {
 		return errors.Wrap(err, "assert eid leases held")
 	}
@@ -528,6 +543,8 @@ func (p *Locker) renewLeases(ctx context.Context, anchor string, expected int) e
 			cond.InFuture(qcommon.FieldName("expires_at")),
 		)).
 		Format(p.ci)
+	ctx, cancel := p.stmtCtx(ctx)
+	defer cancel()
 	res, err := p.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return errors.Wrap(err, "renew eid leases")

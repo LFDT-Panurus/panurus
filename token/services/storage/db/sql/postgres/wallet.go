@@ -36,7 +36,7 @@ func (s *WalletStore) CreateSchema() error {
 
 // NewWalletStore returns a new WalletStore for the given RWDB and table names.
 func NewWalletStore(dbs *common2.RWDB, tableNames common3.TableNames) (*WalletStore, error) {
-	baseStore, err := common3.NewWalletStore(dbs.ReadDB, dbs.WriteDB, tableNames, NewConditionInterpreter())
+	baseStore, err := common3.NewWalletStore(dbs.ReadDB, dbs.WriteDB, tableNames, NewConditionInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 	if err != nil {
 		return nil, err
 	}

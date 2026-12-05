@@ -30,7 +30,7 @@ func openBenchTokenStore(b *testing.B) (*sqlcommon.TokenStore, func()) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	store, err := sqlcommon.NewTokenStoreWithNotifier(readDB, writeDB, tables, NewConditionInterpreter(), nil)
+	store, err := sqlcommon.NewTokenStoreWithNotifier(readDB, writeDB, tables, NewConditionInterpreter(), nil, 0)
 	if err != nil {
 		b.Fatal(err)
 	}
