@@ -9,11 +9,13 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"math/big"
 	"path"
 	"testing"
 	"time"
 
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
+	driver2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
 	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
@@ -79,4 +81,43 @@ func TestQueryTimeoutBoundsBlockedWrite(t *testing.T) {
 	err = keys.Put("k", "v")
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 10*time.Second, "KeyStore.Put has no context of its own, so it needs the queryTimeout")
+}
+
+// TestQueryTimeoutLastsUntilTheIteratorCloses checks that the deadline of a query that returns an
+// iterator covers reading the rows, and that closing the iterator releases it.
+func TestQueryTimeoutLastsUntilTheIteratorCloses(t *testing.T) {
+	const timeout = 300 * time.Millisecond
+
+	d := NewDriver(queryTimeoutCfg(t.TempDir(), "qtiter", timeout))
+	store, err := d.NewToken("", "n", "c", "ns")
+	require.NoError(t, err)
+	tx, err := store.NewTokenDBTransaction()
+	require.NoError(t, err)
+	for i := range 2 {
+		require.NoError(t, tx.StoreToken(t.Context(), driver2.TokenRecord{
+			TxID: "tx", Index: uint64(i), OwnerRaw: []byte("o"), OwnerType: "t", OwnerIdentity: []byte("i"), IssuerRaw: []byte{},
+			OwnerWalletID: "alice", Ledger: []byte("l"), LedgerMetadata: []byte{}, Quantity: "0x1", Type: "USD", Amount: big.NewInt(1), Owner: true,
+		}, nil))
+	}
+	require.NoError(t, tx.Commit())
+
+	// Read within the deadline: the rows arrive.
+	it, err := store.UnspentTokensIteratorBy(t.Context(), "alice", "USD")
+	require.NoError(t, err)
+	first, err := it.Next()
+	require.NoError(t, err)
+	require.NotNil(t, first)
+
+	// Read after the deadline: the iterator is still open, so the rows fail.
+	time.Sleep(2 * timeout)
+	_, err = it.Next()
+	require.Error(t, err, "the deadline covers reading the rows")
+	it.Close()
+
+	// A new query starts a new deadline.
+	it, err = store.UnspentTokensIteratorBy(t.Context(), "alice", "USD")
+	require.NoError(t, err)
+	defer it.Close()
+	_, err = it.Next()
+	require.NoError(t, err)
 }
