@@ -24,6 +24,7 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/bom.yml'
+      - '.github/workflows/sbom.yml'
       - '**/go.mod'
       - '**/go.sum'
   workflow_dispatch:
