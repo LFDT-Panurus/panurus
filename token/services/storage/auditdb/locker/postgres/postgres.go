@@ -543,6 +543,29 @@ func (p *Locker) renewLeases(ctx context.Context, anchor string, expected int) e
 	return nil
 }
 
+// Close ends the heartbeat of every live session and releases the leases they hold, so that other
+// replicas need not wait for the leases to expire. It does not close the database handle, which the
+// store owns. It is idempotent and returns the joined errors of the releases.
+//
+// Close is for shutdown: a caller that still holds a session loses its leases.
+func (p *Locker) Close() error {
+	p.mu.Lock()
+	anchors := make([]string, 0, len(p.sessions))
+	for anchor, s := range p.sessions {
+		s.cancel()
+		anchors = append(anchors, anchor)
+	}
+	clear(p.sessions)
+	p.mu.Unlock()
+
+	var releaseErrs []error
+	for _, anchor := range anchors {
+		releaseErrs = append(releaseErrs, p.releaseAnchor(context.Background(), anchor))
+	}
+
+	return errors.Join(releaseErrs...)
+}
+
 // stopHeartbeat cancels the background heartbeat goroutine for anchor and drops
 // its session entry. It is a no-op if no session is tracked for anchor, so it
 // is safe to call on already-released anchors.

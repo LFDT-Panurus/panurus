@@ -373,6 +373,27 @@ func (p *SDK) Stop() error {
 			// identity caches, which otherwise run until the services are replaced.
 			return p.Container().Invoke(func(tp *ftscore.TMSProvider) error { return tp.Stop() })
 		}},
+		{name: "the stores", run: func() error {
+			// Last, because everything above uses the stores. Stop ends the notifier listeners and the
+			// auditor lease heartbeats. The connection pools stay open: FSC owns them.
+			return p.Container().Invoke(func(in struct {
+				dig.In
+				TTX      ttxdb.StoreServiceManager
+				Tokens   tokendb.StoreServiceManager
+				Audit    auditdb.StoreServiceManager
+				Identity identitydb.StoreServiceManager
+			},
+			) error {
+				var errs []error
+				for _, m := range []any{in.TTX, in.Tokens, in.Audit, in.Identity} {
+					if s, ok := m.(interface{ Stop() error }); ok {
+						errs = append(errs, s.Stop())
+					}
+				}
+
+				return errors.Join(errs...)
+			})
+		}},
 		{name: "the connection-pool metrics sampler", run: func() error {
 			return p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Stop() })
 		}},

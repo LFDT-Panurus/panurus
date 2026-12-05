@@ -9,6 +9,7 @@ package auditdb
 import (
 	"context"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -47,6 +48,38 @@ type StoreServiceManager db.StoreServiceManager[*StoreService]
 
 type auditManager struct {
 	lazy.Provider[token.TMSID, *StoreService]
+
+	// mu guards services and stopped.
+	mu       sync.Mutex
+	services []*StoreService
+	stopped  bool
+}
+
+func (m *auditManager) track(s *StoreService) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.services = append(m.services, s)
+}
+
+// Stop ends the background work of the services this manager built: the heartbeats of the Postgres
+// locker. It is idempotent and returns the joined errors.
+func (m *auditManager) Stop() error {
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+
+		return nil
+	}
+	m.stopped = true
+	stored := m.services
+	m.mu.Unlock()
+
+	var errs []error
+	for _, s := range stored {
+		errs = append(errs, s.Stop())
+	}
+
+	return errors.Join(errs...)
 }
 
 func (m *auditManager) StoreServiceByTMSId(id token.TMSID) (*StoreService, error) {
@@ -54,31 +87,38 @@ func (m *auditManager) StoreServiceByTMSId(id token.TMSID) (*StoreService, error
 }
 
 func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver, replicaID locker.ReplicaIDProvider) StoreServiceManager {
-	return &auditManager{
-		Provider: lazy.NewProviderWithKeyMapper(services.Key, func(tmsID token.TMSID) (*StoreService, error) {
-			cfg, err := cp.ConfigurationFor(tmsID.Network, tmsID.Channel, tmsID.Namespace)
-			if err != nil {
-				return nil, err
-			}
-			persistenceName, err := fsccommon.GetPersistenceName(cfg, "auditdb.persistence")
-			if err != nil {
-				return nil, err
-			}
-			store, err := drivers.NewAuditTransaction(persistenceName, tmsID.Network, tmsID.Channel, tmsID.Namespace)
-			if err != nil {
-				return nil, err
-			}
-			lockerCfg := DefaultLockerConfig()
-			_ = cfg.UnmarshalKey("auditor.locker", &lockerCfg)
+	m := &auditManager{}
+	m.Provider = lazy.NewProviderWithKeyMapper(services.Key, func(tmsID token.TMSID) (*StoreService, error) {
+		cfg, err := cp.ConfigurationFor(tmsID.Network, tmsID.Channel, tmsID.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		persistenceName, err := fsccommon.GetPersistenceName(cfg, "auditdb.persistence")
+		if err != nil {
+			return nil, err
+		}
+		store, err := drivers.NewAuditTransaction(persistenceName, tmsID.Network, tmsID.Channel, tmsID.Namespace)
+		if err != nil {
+			return nil, err
+		}
+		lockerCfg := DefaultLockerConfig()
+		_ = cfg.UnmarshalKey("auditor.locker", &lockerCfg)
 
-			l, err := locker.NewFromConfig(lockerCfg, store, replicaID)
-			if err != nil {
-				return nil, errors.Wrapf(err, "failed to create auditor locker for tms [%s]", tmsID)
-			}
+		l, err := locker.NewFromConfig(lockerCfg, store, replicaID)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to create auditor locker for tms [%s]", tmsID)
+		}
 
-			return NewStoreService(store, WithLocker(l))
-		}),
-	}
+		svc, err := NewStoreService(store, WithLocker(l))
+		if err != nil {
+			return nil, err
+		}
+		m.track(svc)
+
+		return svc, nil
+	})
+
+	return m
 }
 
 func GetByTMSID(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, error) {
@@ -179,6 +219,16 @@ type StoreServiceOption func(*StoreService)
 // WithLocker replaces the default in-memory Locker.
 func WithLocker(l Locker) StoreServiceOption {
 	return func(s *StoreService) { s.locker = l }
+}
+
+// Stop ends the background work of the store service: the heartbeats of the Postgres locker, which
+// also frees the leases it holds. It does not close the database. It is idempotent.
+func (d *StoreService) Stop() error {
+	if c, ok := d.locker.(interface{ Close() error }); ok {
+		return c.Close()
+	}
+
+	return nil
 }
 
 func NewStoreService(p dbdriver.AuditTransactionStore, opts ...StoreServiceOption) (*StoreService, error) {
