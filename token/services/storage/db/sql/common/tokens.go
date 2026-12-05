@@ -1375,9 +1375,6 @@ func (db *TokenStore) PublicParamsHashes(ctx context.Context) ([]tdriver.PPHash,
 		return nil, errors.Wrapf(err, "error querying db")
 	}
 	defer Close(rows)
-	if err := rows.Err(); err != nil {
-		return nil, errors.Wrapf(err, "error querying db")
-	}
 
 	it := common.NewIterator(rows, func(h *tdriver.PPHash) error { return rows.Scan(h) })
 
@@ -1823,9 +1820,6 @@ func (db *TokenStore) unspendableTokenFormats(ctx context.Context, walletID stri
 		return nil, errors.Wrapf(err, "error querying db")
 	}
 	defer Close(rows)
-	if err := rows.Err(); err != nil {
-		return nil, errors.Wrapf(err, "error querying db")
-	}
 	// read the types from the query result and remove discard those in db.getSupportedTokenFormats()
 
 	supported := collections.NewSet(db.getSupportedTokenFormats()...)
