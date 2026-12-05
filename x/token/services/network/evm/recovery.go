@@ -67,6 +67,11 @@ func (d *Driver) startRecovery(tmsID token2.TMSID, network *Network) error {
 	key := tmsID.String()
 	d.recoveryMu.Lock()
 	defer d.recoveryMu.Unlock()
+	if d.recoveryStopped {
+		logger.Debugf("the driver is stopped; transactions of [%s] will not be recovered", tmsID)
+
+		return nil
+	}
 	// Connect is called once per namespace, but a network can be built more than once over a node's
 	// life. Two managers sweeping one store would claim each other's transactions.
 	if _, running := d.recoveries[key]; running {
@@ -110,7 +115,7 @@ func (d *Driver) startRecovery(tmsID token2.TMSID, network *Network) error {
 		{store: ttxStore, selectorManagers: selectorManagers},
 		{store: auditStore, selectorManagers: ttxfinality.NewNoSelectorManagerProvider()},
 	}
-	started := make([]*recovery.Manager, 0, len(stores))
+	started := make([]driver.Stopper, 0, len(stores))
 	for _, s := range stores {
 		handler := ttxfinality.NewTTXRecoveryHandler(
 			logger,
@@ -139,7 +144,9 @@ func (d *Driver) startRecovery(tmsID token2.TMSID, network *Network) error {
 		if err := manager.Start(); err != nil {
 			// Stop what already started, so a half-wired TMS does not leave a sweeper polling on
 			// behalf of a network the caller is about to discard.
-			stopAll(started)
+			if stopErr := stopAll(started); stopErr != nil {
+				logger.Debugf("failed to stop a recovery manager: %v", stopErr)
+			}
 
 			return errors.Wrapf(err, "evm: failed to start transaction recovery for [%s]", tmsID)
 		}
@@ -528,15 +535,13 @@ func (n settledNetwork) spentTokenIDsOf(ctx context.Context, txID string) ([]*to
 	return usable, nil
 }
 
-// stopAll stops a set of managers, used to unwind a partially started TMS.
-//
-// There is deliberately no driver-wide stop: driver.Driver has no shutdown seam to call one from, and
-// the sweeps live as long as the process, exactly as the Fabric driver's do. If a shutdown hook is
-// ever added to the interface, this is what it would call, per TMS, from the recoveries map.
-func stopAll(managers []*recovery.Manager) {
+// stopAll stops a set of managers, used to unwind a partially started TMS and by Driver.Stop. It
+// returns the joined errors.
+func stopAll(managers []driver.Stopper) error {
+	var errs []error
 	for _, manager := range managers {
-		if err := manager.Stop(); err != nil {
-			logger.Debugf("failed to stop a recovery manager: %v", err)
-		}
+		errs = append(errs, manager.Stop())
 	}
+
+	return errors.Join(errs...)
 }

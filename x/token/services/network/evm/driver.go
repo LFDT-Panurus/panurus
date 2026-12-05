@@ -20,7 +20,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
@@ -102,9 +101,13 @@ type Driver struct {
 	// a network twice, or two TMS sharing one contract, does not leave two pollers on one contract.
 	watchersMu sync.Mutex
 	watchers   map[string]*pp.Watcher
+	// watchersStopped is set by Stop, under watchersMu: a stopped driver starts no watcher.
+	watchersStopped bool
 	// recoveries keeps the sweeps started per TMS, for the same reason.
 	recoveryMu sync.Mutex
-	recoveries map[string][]*recovery.Manager
+	recoveries map[string][]driver.Stopper
+	// recoveryStopped is set by Stop, under recoveryMu: a stopped driver starts no sweep.
+	recoveryStopped bool
 	// nonces keeps one nonce manager per submitting account on a chain. Every TMS gets its own
 	// Submitter, but two TMS configured with the same submitter key spend from one account, and
 	// Ethereum nonces are per account: two independent counters for it hand out the same nonce and
@@ -151,7 +154,7 @@ func NewDriver(
 		})),
 		metricsProvider: metricsProvider,
 		watchers:        map[string]*pp.Watcher{},
-		recoveries:      map[string][]*recovery.Manager{},
+		recoveries:      map[string][]driver.Stopper{},
 		nonces:          map[string]*NonceManager{},
 	}
 }
@@ -235,6 +238,35 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 	return n, nil
 }
 
+// Stop ends the background work of the driver: the public-parameters watchers and the transaction
+// recovery sweeps. The network provider calls it from SDK.Stop. A watcher or a sweep requested after
+// Stop is not started. Stop is idempotent and returns the joined errors.
+func (d *Driver) Stop() error {
+	d.watchersMu.Lock()
+	d.watchersStopped = true
+	watchers := d.watchers
+	d.watchers = map[string]*pp.Watcher{}
+	d.watchersMu.Unlock()
+
+	d.recoveryMu.Lock()
+	d.recoveryStopped = true
+	recoveries := d.recoveries
+	d.recoveries = map[string][]driver.Stopper{}
+	d.recoveryMu.Unlock()
+
+	for _, w := range watchers {
+		w.Stop()
+	}
+	var errs []error
+	for key, managers := range recoveries {
+		if err := stopAll(managers); err != nil {
+			errs = append(errs, errors.WithMessagef(err, "failed stopping the recovery of [%s]", key))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
 // watchPublicParams starts watching the chain for public-parameters updates, one watcher per distinct
 // TokenState contract among namespaces, each fanning its updates out only to the TMS actually
 // deployed against that contract.
@@ -287,6 +319,11 @@ func (d *Driver) watchPublicParams(network, channel string, namespaces []Namespa
 
 	d.watchersMu.Lock()
 	defer d.watchersMu.Unlock()
+	if d.watchersStopped {
+		logger.Debugf("the driver is stopped; public parameters of [%s:%s] will not be watched", network, channel)
+
+		return
+	}
 	for tokenState, tmsIDs := range byContract {
 		key := network + ":" + channel + ":" + tokenState.Hex()
 		if _, running := d.watchers[key]; running {
