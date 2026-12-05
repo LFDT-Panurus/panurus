@@ -6,10 +6,15 @@ check fails. [License Dispositions](license-dispositions.md) records the decisio
 
 The policy covers licenses only. It sets no threshold for vulnerabilities (`make govulncheck` checks those).
 
+The policy covers the Go modules only, because a release ships only the Go binaries (`.goreleaser.yaml`).
+The Python dependencies (`requirements.txt`, `ci/requirements-ruff.txt`) serve the docs site, the benchmark scripts
+and linting. A release does not ship them, so the check does not scan them. The shell scripts are not shipped either.
+
 ## 1. How the check works
 
 1. `ci/scripts/sbom-generate.sh` builds one CycloneDX SBOM per Go module with `cyclonedx-gomod`. It works in a
-   temporary copy of the tracked files and never writes to your checkout. The
+   temporary copy of the tracked files and never writes to your checkout. A module whose graph does not resolve
+   fails the run, as in `make module-graph-check`. The
    [`bom.yml`](https://github.com/LFDT-Panurus/panurus/blob/main/.github/workflows/bom.yml) workflow uses the same script.
    The `cyclonedx-gomod` version is in `ci/scripts/cyclonedx-gomod.version`, the one place that pins it.
 2. `ci/scripts/license-check.sh` reads the SBOMs and the policy. It uses `jq` only.
