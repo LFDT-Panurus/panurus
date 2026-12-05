@@ -155,6 +155,7 @@ nav:
       - API Compatibility Report: development/api-compatibility.md
       - "Releasing a Version: Step by Step": development/release-guide.md
       - Release Process: development/release-process.md
+      - Verifying a Release: development/verifying-releases.md
       - Release Scripts and Workflows: development/release-scripts.md
       - Release Examples:
           - "v0.29.0 Without an RC": development/release-examples/v0.29.0.md

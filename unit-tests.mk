@@ -43,6 +43,10 @@ unit-tests: $(UNIT_TEST_TARGETS)
 unit-tests-race:
 	@$(MAKE) unit-tests RACE=1
 
+# UNIT_TEST_TIMEOUT is the go test timeout of the non-regression packages of the main module. The
+# default of 10m is too short for ci/scripts/tests/release, which takes about 12m.
+UNIT_TEST_TIMEOUT = 30m
+
 # The regression packages of the main module (import path contains UNIT_REGRESSION_RE) run in their
 # own go test call, without the default test timeout.
 UNIT_REGRESSION_RE = regression
@@ -55,7 +59,7 @@ unit-tests-main:
 	regression="$$(printf '%s\n' "$$all" | grep '$(UNIT_REGRESSION_RE)')"; \
 	if [ -z "$$pkgs" ] || [ -z "$$regression" ]; then echo "$@: no packages or no regression packages found" >&2; exit 1; fi; \
 	rc=0; \
-	$(UNIT_GO_TEST) $(RACE_FLAG) $(UNIT_COVER_FLAGS) $$pkgs || rc=1; \
+	$(UNIT_GO_TEST) $(RACE_FLAG) -timeout $(UNIT_TEST_TIMEOUT) $(UNIT_COVER_FLAGS) $$pkgs || rc=1; \
 	$(UNIT_GO_TEST) $(RACE_FLAG) -timeout 0 -cover $$regression || rc=1; \
 	exit $$rc
 

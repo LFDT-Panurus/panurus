@@ -142,7 +142,7 @@ Every release tags every module with the same version, even modules with no chan
 
 - A tag name is the module directory plus `/vX`, for example `integration/v0.29.0`. The root tag is `vX`.
 - All tags sit on the release commit C.
-- Tags are annotated and unsigned. The Go checksum database and the Phase 3 proxy hash check pin the content of each module version, and the tag rulesets block a moved tag, so a signature adds little today. Signing can be added later with no change to the tag names.
+- Tags are annotated and signed by the releaser with `git tag -s` (an SSH or GPG key). `release.sh` fails when `user.signingkey` is unset. The public keys of the maintainers are in `docs/development/allowed_signers` ([Verifying a Release](verifying-releases.md#2-verify-the-tag-author)). The `allowed_signers` file is protected by the `main` review rules only. The Go checksum database and the Phase 3 proxy hash check pin the content of each module version, and the tag rulesets block a moved tag.
 - Tags are permanent. The tag rulesets ([Rulesets](#121-rulesets)) block their update and deletion, and the Go proxy and checksum database keep each published version forever. Never move or delete a tag. A later release retracts a bad version ([Retracting versions](#85-retracting-versions)).
 
 ### 3.4 The release commits
@@ -383,17 +383,13 @@ Upgrade guides are optional: write `docs/upgrade/v<prev>-to-vM.N.md` when a brea
 
 ### 11.1 The release workflow
 
-`.github/workflows/release.yml` is dispatched from `main` and checks out the tag. It builds linux and darwin binaries and `checksums.txt`, and creates a draft GitHub Release. Each version has one Release. Panurus signs nothing, publishes no SBOM and publishes no Docker images. [release.yml](release-scripts.md#5-releaseyml) specifies it.
+`.github/workflows/release.yml` is dispatched from `main` and checks out the tag. It builds linux and darwin binaries and one SBOM per Go module, lists both in `checksums.txt`, signs `checksums.txt` keyless with cosign, attests the build provenance, and creates a draft GitHub Release with all of them. Each version has one Release. Panurus publishes no Docker images. [release.yml](release-scripts.md#5-releaseyml) specifies it.
 
-Phase 4 also dispatches `.github/workflows/bom.yml` on the tag. It uploads the SBOM and the CBOM as workflow artifacts, not as release assets. The tag push sends no push event for more than 3 tags, so `bom.yml` does not run on its own.
+Phase 4 also dispatches `.github/workflows/bom.yml` on the tag. It uploads the SBOM and the CBOM as workflow artifacts. The release carries its own SBOMs, built by the same reusable workflow `sbom.yml`. The tag push sends no push event for more than 3 tags, so `bom.yml` does not run on its own.
 
 ### 11.2 Verifying artifacts
 
-Download `checksums.txt` with the archives, then run:
-
-```bash
-sha256sum --check --ignore-missing checksums.txt
-```
+[Verifying a Release](verifying-releases.md) gives the steps: the checksums, the cosign signature of `checksums.txt` (identity `release.yml@refs/heads/main`), the build-provenance attestation and the tag signature.
 
 ## 12. Required configuration
 

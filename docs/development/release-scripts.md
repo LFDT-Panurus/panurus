@@ -58,7 +58,7 @@ Any answer but `y` or `yes`, or end of input, stops it with exit 1. So Phases 2 
 | 0 | The [Phase 0 checks](#14-phase-0-checks) pass, in order. |
 | 1 | In a temporary worktree, it builds D (the docs commit), L, C and R. C has no `replace` in `cmd/*`, builds with `-mod=readonly`, and its `cmd/*/go.sum` hashes match a clone of L. The module graph of R resolves with the proxy and an empty module cache, as in CI (`module-graph-check.sh`). |
 | 2 | It pushes `rel/vX` and opens the release PR into `release-M.N`, with the label `release`, the milestone `vM.N.P` (an RC uses `vM.N.0`) and the project `Panurus`, and the project Status `In Review`. The PR body has one line `D: <sha>`, `L: <sha>` (if present), `C: <sha>` and `R: <sha>` per commit. It exits. |
-| 3 | The merged trees of C and R equal the reviewed trees. No tag of the tag set exists. It pushes the tag set atomically. The proxy hashes equal a clone of C. Every tool installs with `go install`. |
+| 3 | The merged trees of C and R equal the reviewed trees. No tag of the tag set exists. It signs the tags (`git tag -s`) and pushes the tag set atomically. The proxy hashes equal a clone of C. Every tool installs with `go install`. |
 | 4 | It dispatches `release.yml` from `main` and `bom.yml` on the tag `vX`, watches the `release.yml` run and prints the draft Release URL. A failed `bom.yml` dispatch prints a warning with the command to run by hand, and the release goes on. |
 
 ### 1.4 Phase 0 checks
@@ -66,6 +66,7 @@ Any answer but `y` or `yes`, or end of input, stops it with exit 1. So Phases 2 
 Every run:
 
 - the tools and the `gh` scopes `repo`, `workflow` and `project`;
+- `user.signingkey` is set, because Phase 3 signs the tags with `git tag -s`;
 - origin is `LFDT-Panurus/panurus`;
 - `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset;
 - `origin/release-M.N` exists;
@@ -176,6 +177,7 @@ Each target runs the script of the same name in `ci/scripts/`. `release-prefligh
 - It checks that the four release rulesets are active by name, not their rules.
 - It checks the rules that apply to `main` (squash only, `tests-ok` and `apidiff` required), the branch policy of the `release` environment, and the role of each Active Maintainer in `MAINTAINERS.md`.
 - It checks the labels `release` and `breaking-change`, and `backport/release-M.N` for each `release-M.N` branch on origin.
+- It checks `user.signingkey` and `gpg.format`, and signs a throwaway tag with them. For `gpg.format=ssh` it is NOT OK when that tag does not verify against `docs/development/allowed_signers`, and CHECK when `gpg.ssh.allowedSignersFile` is unset.
 - It checks that the release tooling, the lib included, and `tests.yml` are on `origin/main`. The `tests.yml` check is a text match. It reads `origin/main` as fetched; run `git fetch origin` first.
 - 2FA is a CHECK item unless the caller is an organization owner.
 
@@ -286,7 +288,7 @@ The releaser adds `FSC breaking changes`, `Retractions` and an upgrade guide lin
 
 Phase 4 dispatches it from `main`: `gh workflow run release.yml --ref main -f version=vX`. `release.yml` has no push trigger, because GitHub sends no push event when more than 3 tags are pushed at once. The input `dry_run` builds everything and creates no Release. It needs the tag `vX` on origin.
 
-For the same reason, Phase 4 then dispatches `gh workflow run bom.yml --ref vX`. `bom.yml` uploads the SBOM and the CBOM as workflow artifacts. The dispatch needs `workflow_dispatch` in the `bom.yml` of the tagged commit.
+For the same reason, Phase 4 then dispatches `gh workflow run bom.yml --ref vX`. `bom.yml` uploads the SBOM and the CBOM as workflow artifacts. Its SBOM job is the reusable workflow `sbom.yml`, which `release.yml` also calls. The dispatch needs `workflow_dispatch` in the `bom.yml` of the tagged commit.
 
 It guarantees:
 
@@ -297,7 +299,18 @@ It guarantees:
 - it creates a draft only, titled `Panurus vX`;
 - outside a dry run, it refuses when a Release for `vX` exists.
 
-The step "Compute the Release flags" sets the flags: an RC is a pre-release; a final version is latest only when it is the highest final root tag. The `build` job has `contents: read`. The `publish` job has `contents: write` and the environment `release`.
+The step "Compute the Release flags" sets the flags: an RC is a pre-release; a final version is latest only when it is the highest final root tag. The `build` job has `contents: read`. The `sbom` job calls `sbom.yml` on the tag and has `contents: read`. The `publish` job has `contents: write`, `id-token: write`, `attestations: write` and the environment `release`.
+
+The `publish` job:
+
+- downloads the SBOMs, copies `*.cdx.json` into `dist/` and appends their hashes to `checksums.txt`;
+- installs cosign from the pin of the top-level `env` (`COSIGN_VERSION`, `COSIGN_SHA256`);
+- signs `checksums.txt` keyless: `cosign sign-blob --bundle dist/checksums.txt.sigstore.json`;
+- runs `cosign verify-blob` with the identity `https://github.com/LFDT-Panurus/panurus/.github/workflows/release.yml@refs/heads/main` before the upload;
+- attests the build provenance of the files in `checksums.txt` with `actions/attest-build-provenance`;
+- uploads the archives, the SBOMs, `checksums.txt` and the bundle.
+
+A dry run builds `checksums.txt` with the SBOMs, and skips cosign and the attestation: keyless signing writes to the public transparency log. [Verifying a Release](verifying-releases.md) gives the consumer side.
 
 The goreleaser pin is the top-level `env` of `release.yml`: `GORELEASER_VERSION`, `GORELEASER_SHA256` (of `goreleaser_Linux_x86_64.tar.gz`) and `GORELEASER_CONFIG_VERSION`. No job overrides them. The comment above the block gives the bump procedure. A new goreleaser major needs the `.goreleaser.yaml` change on every supported line first ([How a change reaches a line](release-process.md#133-how-a-change-reaches-a-line)).
 

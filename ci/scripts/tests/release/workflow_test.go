@@ -23,6 +23,7 @@ import (
 // on .github/workflows/release.yml. They run the shell of its steps with a fake gh.
 
 type wfStep struct {
+	ID   string            `yaml:"id"`
 	Name string            `yaml:"name"`
 	If   string            `yaml:"if"`
 	Uses string            `yaml:"uses"`
@@ -32,6 +33,10 @@ type wfStep struct {
 }
 
 type wfJob struct {
+	Uses        string            `yaml:"uses"`
+	Needs       any               `yaml:"needs"`
+	With        map[string]any    `yaml:"with"`
+	Outputs     map[string]string `yaml:"outputs"`
 	Permissions map[string]string `yaml:"permissions"`
 	Environment string            `yaml:"environment"`
 	Steps       []wfStep          `yaml:"steps"`
@@ -106,8 +111,40 @@ func TestWorkflowTriggerAndPermissions(t *testing.T) {
 	assert.Empty(t, wf.Permissions)
 	assert.Equal(t, map[string]string{"contents": "read"}, wf.Jobs["build"].Permissions)
 	assert.Empty(t, wf.Jobs["build"].Environment)
-	assert.Equal(t, map[string]string{"contents": "write"}, wf.Jobs["publish"].Permissions)
+	// Only publish gets id-token: keyless signing and the attestation.
+	assert.Equal(t, map[string]string{"contents": "write", "id-token": "write", "attestations": "write"}, wf.Jobs["publish"].Permissions)
+	assert.Equal(t, map[string]string{"contents": "read"}, wf.Jobs["sbom"].Permissions)
+	assert.Equal(t, "./.github/workflows/sbom.yml", wf.Jobs["sbom"].Uses)
 	assert.Equal(t, "release", wf.Jobs["publish"].Environment)
+}
+
+// The SBOMs come from the commit that build checked, without the shared Actions cache, and
+// publish waits for them and downloads them.
+func TestWorkflowSBOM(t *testing.T) {
+	t.Parallel()
+	wf := loadWorkflow(t)
+	assert.Equal(t, "build", wf.Jobs["sbom"].Needs)
+	assert.ElementsMatch(t, []any{"build", "sbom"}, wf.Jobs["publish"].Needs)
+	assert.Equal(t, "${{ needs.build.outputs.sha }}", wf.Jobs["sbom"].With["ref"])
+	assert.Equal(t, false, wf.Jobs["sbom"].With["cache"])
+	assert.Equal(t, "${{ steps.commit.outputs.sha }}", wf.Jobs["build"].Outputs["sha"])
+	assert.Equal(t, "commit", wf.Jobs["build"].step(t, "Check that HEAD is the tag commit").ID)
+	assert.Equal(t, "sbom", wf.Jobs["publish"].step(t, "Download the SBOMs").With["name"])
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "sbom.yml"))
+	require.NoError(t, err)
+	var sbom struct {
+		On struct {
+			Call struct {
+				Inputs map[string]map[string]any `yaml:"inputs"`
+			} `yaml:"workflow_call"`
+		} `yaml:"on"`
+		Jobs map[string]wfJob `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &sbom))
+	assert.Equal(t, "boolean", sbom.On.Call.Inputs["cache"]["type"])
+	assert.Equal(t, true, sbom.On.Call.Inputs["cache"]["default"])
+	assert.Equal(t, "${{ inputs.cache }}", sbom.Jobs["sbom"].step(t, "Set up Go").With["cache"])
 }
 
 // R73: both jobs check the version against the VERSION expression and GITHUB_REF against refs/heads/main.
@@ -168,12 +205,18 @@ func TestWorkflowTagCommit(t *testing.T) {
 	git(work, "commit", "-q", "--allow-empty", "-m", "b")
 	git(work, "push", "-q", "origin", "HEAD:refs/heads/main", "v0.29.0")
 
-	code, out, _ := runStep(t, run, work, "VERSION=v0.29.0")
+	output := filepath.Join(dir, "output")
+	code, out, _ := runStep(t, run, work, "VERSION=v0.29.0", "GITHUB_OUTPUT="+output)
 	assert.Equal(t, 1, code, out)
 	assert.Contains(t, out, "but tag v0.29.0 points at")
 	git(work, "checkout", "-q", "v0.29.0")
-	code, out, _ = runStep(t, run, work, "VERSION=v0.29.0")
+	code, out, _ = runStep(t, run, work, "VERSION=v0.29.0", "GITHUB_OUTPUT="+output)
 	assert.Equal(t, 0, code, out)
+	sha, err := exec.Command("git", "-C", work, "rev-parse", "HEAD").Output()
+	require.NoError(t, err)
+	got, err := os.ReadFile(output)
+	require.NoError(t, err)
+	assert.Equal(t, "sha="+strings.TrimSpace(string(sha))+"\n", string(got))
 }
 
 // R75: outside a dry run, publish refuses when a Release exists; it creates a draft only,
@@ -271,7 +314,7 @@ func TestWorkflowRelease(t *testing.T) {
 		for _, c := range cases {
 			dir := t.TempDir()
 			require.NoError(t, os.MkdirAll(filepath.Join(dir, "dist"), 0o750))
-			for _, f := range []string{"dist/a.tar.gz", "dist/checksums.txt"} {
+			for _, f := range []string{"dist/a.tar.gz", "dist/a.cdx.json", "dist/checksums.txt", "dist/checksums.txt.sigstore.json"} {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, f), nil, 0o600))
 			}
 			code, out, calls := runStep(t, run, dir, c.env...)
@@ -289,7 +332,63 @@ func TestWorkflowRelease(t *testing.T) {
 			for _, w := range c.notWant {
 				assert.NotContains(t, calls, w, c.name)
 			}
-			assert.Contains(t, calls, "dist/a.tar.gz dist/checksums.txt", c.name)
+			assert.Contains(t, calls, "dist/a.tar.gz dist/a.cdx.json dist/checksums.txt dist/checksums.txt.sigstore.json", c.name)
 		}
 	})
+
+	t.Run("dry run creates nothing and lists no bundle", func(t *testing.T) {
+		t.Parallel()
+		_, out, _ := runStep(t, publish.step(t, "Create the draft Release").Run, t.TempDir(), "VERSION=v0.29.0", "FINAL=true", "LATEST=true", "DRY_RUN=true")
+		assert.NotContains(t, out, "sigstore.json")
+		assert.Contains(t, out, "dist/*.cdx.json dist/checksums.txt")
+	})
+
+	t.Run("SBOMs join checksums.txt", func(t *testing.T) {
+		t.Parallel()
+		run := publish.step(t, "Add the SBOMs to checksums.txt").Run
+		dir := t.TempDir()
+		for _, d := range []string{"dist", "sbom"} {
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, d), 0o750))
+		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "dist", "checksums.txt"), []byte("aa  a.tar.gz\n"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "sbom", "panurus.cdx.json"), []byte("{}"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "sbom", "go-mod-amended.txt"), []byte("x"), 0o600))
+		code, out, _ := runStep(t, run, dir)
+		require.Equal(t, 0, code, out)
+		got, err := os.ReadFile(filepath.Join(dir, "dist", "checksums.txt"))
+		require.NoError(t, err)
+		// sha256 of "{}".
+		assert.Equal(t, "aa  a.tar.gz\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a  panurus.cdx.json\n", string(got))
+		assert.NoFileExists(t, filepath.Join(dir, "dist", "go-mod-amended.txt"))
+
+		// No SBOM: fail.
+		code, out, _ = runStep(t, run, t.TempDir())
+		assert.NotEqual(t, 0, code)
+		assert.Contains(t, out, "sbom/ has no SBOM")
+	})
+}
+
+// Signing: keyless, skipped on a dry run, verified before the upload, against the workflow on main.
+func TestWorkflowSigning(t *testing.T) {
+	t.Parallel()
+	publish := loadWorkflow(t).Jobs["publish"]
+	idx := map[string]int{}
+	for i, s := range publish.Steps {
+		idx[s.Name] = i
+	}
+	for _, n := range []string{"Install cosign", "Sign checksums.txt", "Verify the signature", "Attest the build provenance"} {
+		require.Contains(t, idx, n)
+		assert.Equal(t, "${{ !inputs.dry_run }}", publish.Steps[idx[n]].If, n)
+		assert.Less(t, idx[n], idx["Create the draft Release"], n)
+	}
+	assert.Less(t, idx["Add the SBOMs to checksums.txt"], idx["Sign checksums.txt"])
+	assert.Less(t, idx["Sign checksums.txt"], idx["Verify the signature"])
+	assert.Less(t, idx["Verify the signature"], idx["Create the draft Release"])
+	assert.Contains(t, publish.step(t, "Sign checksums.txt").Run, "cosign sign-blob --yes --bundle dist/checksums.txt.sigstore.json dist/checksums.txt")
+	v := publish.step(t, "Verify the signature").Run
+	assert.Contains(t, v, `/.github/workflows/release.yml@refs/heads/main"`)
+	assert.Contains(t, v, "--certificate-oidc-issuer https://token.actions.githubusercontent.com")
+	assert.NotContains(t, v, "${{", "no expression in shell")
+	assert.Regexp(t, `^actions/attest-build-provenance@[0-9a-f]{40}$`, publish.step(t, "Attest the build provenance").Uses)
+	assert.Equal(t, "dist/checksums.txt", publish.step(t, "Attest the build provenance").With["subject-checksums"])
 }

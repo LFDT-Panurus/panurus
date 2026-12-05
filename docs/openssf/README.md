@@ -56,7 +56,7 @@ Every Baseline control is a `MUST`; the Baseline deliberately contains no `SHOUL
 Panurus has several active maintainers (see [MAINTAINERS.md](../../MAINTAINERS.md)), tagged releases,
 and downstream users, so **Level 2 is the level the project aims to satisfy in full**. Level 1 is
 almost entirely satisfied today; Level 3 is documented as a longer-term target because it requires
-release-signing, SBOM, VEX and threat-modeling work that has not started.
+VEX and threat-modeling work that has not started, and the first signed release.
 
 ## Assessment
 
@@ -67,8 +67,8 @@ release-signing, SBOM, VEX and threat-modeling work that has not started.
 | Level | Controls | Met | Partially met | Not met | Unverified |
 |-------|---------:|----:|--------------:|--------:|-----------:|
 | [Level 1](baseline_level_1.md) | 24 | 20 | 2 | 0 | 2 |
-| [Level 2](baseline_level_2.md) | 19 | 13 | 3 | 2 | 1 |
-| [Level 3](baseline_level_3.md) | 21 | 4 | 5 | 12 | 0 |
+| [Level 2](baseline_level_2.md) | 19 | 13 | 4 | 1 | 1 |
+| [Level 3](baseline_level_3.md) | 21 | 4 | 7 | 10 | 0 |
 
 Status values used in the per-level tables:
 
@@ -87,10 +87,12 @@ setting shows it.
 
 The assessment converges on a small number of themes rather than 20 unrelated items:
 
-1. **Release provenance.** Releases carry no signed manifest, no checksums and no SBOM, and the tags
-   are lightweight rather than signed — so there is nothing for a consumer to verify, and no
-   documented verification procedure (`OSPS-BR-06.01`, `OSPS-DO-03.01`, `OSPS-DO-03.02`,
-   `OSPS-QA-02.02`).
+1. **Release provenance.** `release.yml` now publishes SBOMs and a cosign-signed `checksums.txt`
+   with a build-provenance attestation, `release.sh` signs the tags, and
+   [Verifying a Release](../development/verifying-releases.md) documents the checks. No release has
+   run the new workflow yet, and the maintainers have not published their tag-signing keys, so these
+   controls stay Partially Met (`OSPS-BR-06.01`, `OSPS-DO-03.01`, `OSPS-QA-02.02`), and
+   `OSPS-DO-03.02` is Not Met until a maintainer key is committed and a signed tag verifies.
 2. **Support lifecycle.** No statement of how long a release is supported or when it stops receiving
    security fixes (`OSPS-DO-04.01`, `OSPS-DO-05.01`).
 3. **Security analysis artifacts.** No published security assessment or threat model, and the

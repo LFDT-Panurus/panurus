@@ -55,6 +55,7 @@ Run `make release-preflight`. It prints `OK`, `NOT OK` with the fix, or `CHECK` 
 - `GOFLAGS`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB` and `GOINSECURE` are unset, in the shell and in `go env -w`. If a shell rc file sets one, every new shell sets it again. Remove it there, or run each release command with `env -u <name>`, for example `env -u GOPRIVATE make release VERSION=vX`. Type the `env -u` prefix in the command. Do not store it in a variable (`E="env -u GOPRIVATE"; $E make release ...`): zsh does not split the variable into words, and the command fails.
 - The tools are installed: `make install-tools`.
 - A second maintainer is available to approve the release PR.
+- You can sign tags: `user.signingkey` is set, and `gpg.format` is `ssh` for an SSH key. Your public key is in `docs/development/allowed_signers` ([Verifying a Release](verifying-releases.md#2-verify-the-tag-author)).
 
 Its second group, "First-release setup", checks the one-time Admin setup of [One-time setup](release-process.md#124-one-time-setup). If an item there is NOT OK, ask an Admin. You do not fix it during a release.
 
@@ -211,7 +212,7 @@ After any stop, run `make release-status VERSION=vX`. It needs no checkout. It p
 | The release PR needs changes, or its base moved. Phase 0 prints `release PR #<n> is stale` | Fix by a normal PR into `release-M.N`. Then regenerate the notes and rerun. See the block below this table. |
 | The merged PR differs from the reviewed PR (head or tree), or the release is abandoned after the merge | Run `make release-revert VERSION=vX`. It creates the local branch `revert-vX` with the reverts of R, C, L and D, and prints the push and `gh pr create` commands. Run them. A second maintainer approves the PR. Rebase-merge it. Then start again at [section 4](#4-release-vx), step 1, with the same or the next version and new notes ([release-revert.sh](release-scripts.md#23-release-revertsh)). |
 | Phase 3 timed out | Rerun. |
-| `release.yml` failed | Run `gh release delete vX --yes` if a draft exists. Fix `release.yml` on `main` if needed. Rerun. As a last resort, run `gh release create vX --verify-tag --notes-file docs/releases/vX.md`, with `--prerelease` for an RC and `--latest=false` on an older line. Say in the notes that there are no binaries. |
+| `release.yml` failed | Run `gh release delete vX --yes` if a draft exists. Fix `release.yml` on `main` if needed. Rerun. As a last resort, run `gh release create vX --verify-tag --notes-file docs/releases/vX.md`, with `--prerelease` for an RC and `--latest=false` on an older line. Say in the notes that there are no binaries. If the failure came after `Sign checksums.txt`, the public transparency log keeps that signature and the attestation. They cannot be deleted. The rerun signs again and adds new entries. The old entries are harmless: the `checksums.txt` in the final Release is the one to trust ([Verifying a Release](verifying-releases.md#12-the-signature-of-checksumstxt)). |
 | A burned version: a proxy hash mismatch, a `SECURITY ERROR`, a partial tag set, or a smoke test that fails again | Follow [If vX is burned](#71-if-vx-is-burned). |
 
 After a killed run, before the tag push:

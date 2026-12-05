@@ -163,7 +163,11 @@ func New(t *testing.T) *Repo {
 		"RELEASE_PROXY=" + r.ProxyURL(),
 		"RELEASE_SUMDB=off",
 	}
+	// release.sh signs tags: an SSH key without a passphrase, so no prompt.
+	signKey := filepath.Join(home, "signing_key")
+	r.cmd("", "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "scripttest", "-f", signKey)
 	writeFile(t, filepath.Join(home, ".gitconfig"), "[user]\n\tname = Script Test\n\temail = scripttest@example.com\n"+
+		"\tsigningkey = "+filepath.ToSlash(signKey)+".pub\n[gpg]\n\tformat = ssh\n"+
 		"[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n")
 
 	// Stub FSC module, served by the proxy.
@@ -180,8 +184,14 @@ func New(t *testing.T) *Repo {
 
 	goLine := strings.TrimPrefix(runtime.Version(), "go")
 	replace := func(rel string) string { return "replace " + RootPath + " => " + rel + "\n" }
+	pub, err := os.ReadFile(signKey + ".pub")
+	require.NoError(t, err)
+	pubFields := strings.Fields(string(pub))
+	require.GreaterOrEqual(t, len(pubFields), 2)
 	r.WriteFiles(map[string]string{
-		"Makefile": "GO_MODULES := " + strings.Join(Modules, " ") + "\nTIDY_GO_MODULES := $(GO_MODULES)\n",
+		// The test signing key, as in docs/development/allowed_signers.
+		"docs/development/allowed_signers": "scripttest@example.com namespaces=\"git\" " + pubFields[0] + " " + pubFields[1] + "\n",
+		"Makefile":                         "GO_MODULES := " + strings.Join(Modules, " ") + "\nTIDY_GO_MODULES := $(GO_MODULES)\n",
 		// release.sh checks that the goreleaser config versions agree.
 		".goreleaser.yaml":              "version: 2\n",
 		".github/workflows/release.yml": "env:\n  GORELEASER_CONFIG_VERSION: '2'\n",

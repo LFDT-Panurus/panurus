@@ -105,6 +105,19 @@ func TestGoreleaserPin(t *testing.T) {
 	}
 }
 
+// TestCosignPin checks the cosign pin at the top of release.yml.
+func TestCosignPin(t *testing.T) {
+	t.Parallel()
+	w := loadRelease(t)
+	assert.Regexp(t, semverRE, w.Env["COSIGN_VERSION"])
+	assert.Regexp(t, sha256RE, w.Env["COSIGN_SHA256"])
+	for name, job := range w.Jobs {
+		for _, k := range []string{"COSIGN_VERSION", "COSIGN_SHA256"} {
+			assert.NotContains(t, job.Env, k, "job %s overrides %s", name, k)
+		}
+	}
+}
+
 // TestGoreleaserConfigVersionCheck runs the config version step of release.yml on fixtures (E9).
 func TestGoreleaserConfigVersionCheck(t *testing.T) {
 	t.Parallel()
