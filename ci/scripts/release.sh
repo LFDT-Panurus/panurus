@@ -460,6 +460,8 @@ phase1() {
         git -C "$clone" tag "$(tagname "$d")" "$lbase" || die "cannot tag the bare clone"
     done
     newcache
+    local mgc
+    mgc=$(cd "$here" && pwd)/module-graph-check.sh || die "cannot find module-graph-check.sh"
     for d in "${MODS[@]}"; do
         is_tool "$d" || continue
         allowed="$allowed $d/go.mod $d/go.sum"
@@ -490,6 +492,9 @@ phase1() {
             | select(.Version != $v)] | length' <<<"$j") == 0 ]] || die "C: $d/go.mod has a Panurus require not at $VERSION"
         (cd "$wt/$d" && lc "$clone" "$CACHE" env GOFLAGS=-mod=readonly go build -o /dev/null ./... &&
             lc "$clone" "$CACHE" go mod verify) || die "C: go build -mod=readonly or go mod verify failed in $d"
+        # go build loads only the needed modules. The tag must also resolve the full graph, as go list -m all
+        # does in bom.yml. C has no replace, so a dependency that needs one makes this fail.
+        lc "$clone" "$CACHE" "$mgc" "$wt/$d" || die "C: the module graph of $d does not resolve without replaces"
     done
     rm -rf "$clone"
     commit_all "$wt" "chore(release): $VERSION"
@@ -512,8 +517,6 @@ phase1() {
 
     # CI resolves the module graph of R with the proxy, where the siblings at VERSION exist only
     # after the tag push. go build loads only the needed modules, so check the full graph here.
-    local mgc
-    mgc=$(cd "$here" && pwd)/module-graph-check.sh || die "cannot find module-graph-check.sh"
     newcache
     (cd "$wt" && pub "$CACHE" "$mgc") ||
         die "R: the module graph does not resolve with $RELEASE_PROXY; give each module a local replace for every Panurus module in its graph (make gomod-requires-check)"
