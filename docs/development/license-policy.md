@@ -9,6 +9,7 @@ The policy covers licenses only. It sets no threshold for vulnerabilities (`make
 The policy covers the Go modules only, because a release ships only the Go binaries (`.goreleaser.yaml`).
 The Python dependencies (`requirements.txt`, `ci/requirements-ruff.txt`) serve the docs site, the benchmark scripts
 and linting. A release does not ship them, so the check does not scan them. The shell scripts are not shipped either.
+`make licensecheck` checks the license header of the Go, shell and Python files.
 
 ## 1. How the check works
 

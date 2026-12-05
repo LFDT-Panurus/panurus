@@ -1,4 +1,9 @@
 #!/bin/bash
+#
+# Copyright IBM Corp. All Rights Reserved.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
 
 REPO="LFDT-Panurus/panurus"
 API_URL="https://api.github.com/repos/$REPO"
