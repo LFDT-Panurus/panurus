@@ -31,3 +31,10 @@ make ruff-fix   # apply the safe fixes
 CI runs `make ruff` in the `python-lint` job of the `Tests` workflow.
 To upgrade Ruff, edit `ci/requirements-ruff.in` and run
 `uv pip compile requirements-ruff.in --generate-hashes -o requirements-ruff.txt` from `ci/`.
+
+## Shell scripts
+
+`make shellcheck` runs [ShellCheck](https://www.shellcheck.net/) on the scripts in `SHELLCHECK_FILES` (`checks.mk`).
+`.shellcheckrc` holds the options. Install it with `brew install shellcheck` or `apt-get install shellcheck`.
+The target is part of `make checks-fast`. A new script that passes ShellCheck goes into the list; the older scripts
+are added as their findings are fixed.

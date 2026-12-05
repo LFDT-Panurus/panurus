@@ -64,8 +64,8 @@ authoritative text is the
 | Control | Requirement | Status | Evidence / notes |
 |---------|-------------|--------|------------------|
 | `OSPS-VM-04.02` | Non-exploitable vulnerabilities in components are accounted for in a VEX document | **Not Met** | No VEX documents are produced. |
-| `OSPS-VM-05.01` | A documented threshold for remediating SCA findings (vulnerabilities and licenses) | **Not Met** | No documented severity threshold for dependency findings. |
-| `OSPS-VM-05.02` | A documented policy to address SCA violations before any release | **Not Met** | The release process does not document a dependency-scanning gate. |
+| `OSPS-VM-05.01` | A documented threshold for remediating SCA findings (vulnerabilities and licenses) | **Partially Met** | The license half is met: [license-policy.json](../development/license-policy.json) and the [License Policy](../development/license-policy.md) page define allowed, review-required and denied licenses, and dispositions with a required reason. The vulnerability half is not: no remediation threshold is documented for vulnerability findings (out of scope of the license policy). |
+| `OSPS-VM-05.02` | A documented policy to address SCA violations before any release | **Partially Met** | The license policy states that a finding blocks until it is fixed or has a disposition. `make release-preflight` and `release.yml` run the license check, and a finding stops the release. [license-policy.yml](../../.github/workflows/license-policy.yml) runs it on `go.mod` PRs and nightly. The vulnerability half is not met: there is no policy for vulnerability findings before a release. |
 | `OSPS-VM-05.03` | All changes are automatically evaluated against a documented policy for malicious and vulnerable dependencies, and blocked on violation | **Partially Met** | Automated dependency updates are demonstrably active — the `v0.17.0` release notes contain several `build(deps)` pull requests opened by Dependabot — and the repository now checks in [.github/dependabot.yml](https://github.com/LFDT-Panurus/panurus/blob/main/.github/dependabot.yml), which watches the SHA-pinned GitHub Actions weekly and groups major vs. minor/patch bumps into separate reviewable PRs (Go modules are intentionally out of scope). Still missing for full compliance: the alerting configuration is not publicly readable, no documented remediation policy exists, and no gate blocks a change on a dependency finding. |
 | `OSPS-VM-06.01` | A documented threshold for remediating SAST findings | **Partially Met** | The de facto threshold is zero: [codeql-analysis.yml](https://github.com/LFDT-Panurus/panurus/blob/main/.github/workflows/codeql-analysis.yml) scans every push and pull request, and the `checks` job of [tests.yml](https://github.com/LFDT-Panurus/panurus/blob/main/.github/workflows/tests.yml) fails on any `golangci-lint`, `staticcheck`, `go vet` or `ineffassign` finding. That threshold is not written down anywhere, and CodeQL results are not gated. |
 | `OSPS-VM-06.02` | All changes are automatically evaluated for security weaknesses and blocked on violation | **Partially Met** | Evaluation happens on every pull request (CodeQL, `golangci-lint`, `staticcheck`, nightly fuzzing). Blocking is by convention: the only required status check on `main` is `DCO`, and the ruleset that required `CodeQL` is disabled — see `OSPS-QA-03.01` in [Level 2](baseline_level_2.md). |
@@ -75,8 +75,8 @@ authoritative text is the
 | Status | Count |
 |--------|------:|
 | Met | 4 |
-| Partially Met | 5 |
-| Not Met | 12 |
+| Partially Met | 7 |
+| Not Met | 10 |
 | Unverified | 0 |
 | **Total** | **21** |
 

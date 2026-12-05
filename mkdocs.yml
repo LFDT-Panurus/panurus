@@ -161,6 +161,7 @@ nav:
           - "v0.30.0 Through rc.1": development/release-examples/v0.30.0-rc.1.md
           - "v1.0.0 Without an RC": development/release-examples/v1.0.0.md
       - Versioning towards v1.0: development/v1-roadmap.md
+      - Dependency License Policy: development/license-policy.md
       - Dependency License Dispositions: development/license-dispositions.md
       - AI Agents: development/ai_agents.md
       - Documentation: development/documentation.md

@@ -1,4 +1,10 @@
 #!/bin/bash
+#
+# Copyright IBM Corp. All Rights Reserved.
+#
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # profile.sh - Automatic profiling for Go benchmarks and tests
 #
 # Usage: ./profile.sh <test_or_benchmark_name> [options]

@@ -13,6 +13,11 @@ the scanner's label, not necessarily a real policy problem — several entries a
 scanner artefacts recorded so they are not re-investigated from scratch next
 time.
 
+The Go dispositions are enforced: [`license-policy.json`](license-policy.json)
+holds one entry per module, and CI fails on a dependency that has neither an
+allowed license nor an entry. See the [License Policy](license-policy.md). This
+page keeps the reasoning; the JSON file keeps the entries the check reads.
+
 License facts below were confirmed by reading the `LICENSE` file shipped in each
 package (Go: the module cache under `$(go env GOMODCACHE)`; Python: the package's
 PyPI distribution), not taken from the scanner's output.
@@ -46,12 +51,47 @@ Removing the direct dependency and running `go mod tidy` dropped `go-uuid`
 from every module that carried it (10 `go.mod`/`go.sum` files across the
 repository).
 
+### `github.com/opencontainers/go-digest` — scanner artefact (issue #2693)
+
+- **Scanner flag:** CC-BY-SA-4.0.
+- **Verified license:** Apache-2.0 (SPDX: `Apache-2.0`), from `LICENSE`. The
+  CC-BY-SA-4.0 text is in `LICENSE.docs`, which covers the documentation only.
+  Verified at `v1.0.0`. Upstream:
+  <https://github.com/opencontainers/go-digest/blob/v1.0.0/LICENSE>.
+- **Path into the graph:** `moby/moby/client`, in the root and `integration`
+  modules.
+- **Disposition:** Scanner artefact, not a policy violation. Retained.
+  `license-policy.json` has the disposition, because the policy denies
+  CC-BY-SA-4.0.
+
+### `golang.org/x/*` — BSD-Source-Code is BSD-3-Clause
+
+`cyclonedx-gomod` reports `BSD-Source-Code` for the Go Authors `LICENSE`. Its
+text is BSD-3-Clause. The policy lists `BSD-Source-Code` as review-required, and
+`license-policy.json` has one disposition, `golang.org/x/*`, for every `golang.org/x` module. Verified in the
+module cache: the `LICENSE` of each one is the BSD-3-Clause text of the Go Authors.
+
+### MPL-2.0 Go modules — retained
+
+`hashicorp/*` (via `hashicorp/vault/api`) and `libp2p/go-yamux/v5` are MPL-2.0.
+MPL-2.0 copyleft is file-level. Panurus uses them unmodified as libraries and
+vendors none of their files. `license-policy.json` has one disposition each.
+
+### `go-sqlmock`, `flynn/noise`, `tidwall/btree` — undetected
+
+No license detected by the scanner. Verified in the module cache: `go-sqlmock`
+(its own wording of the three-clause BSD license) and `flynn/noise` (BSD-3-Clause)
+are BSD-style, `tidwall/btree` is MIT. Each has a disposition.
+
 ### License undetected — recorded as a scanner detection gap
 
-The scanner failed to detect a license for roughly 60 Go modules
+An earlier scan failed to detect a license for roughly 60 Go modules
 (`go.uber.org/*`, `golang.org/x/*`, `google.golang.org/*`, `fabric-smart-client`,
 `jackc/*`, OpenTelemetry, and others). This is a detection gap, not a licensing
-problem: these modules carry standard permissive licenses.
+problem: these modules carry standard permissive licenses. With
+`cyclonedx-gomod` v1.12.0, a scan of the current graph detects all of them
+except the three modules above. The policy check treats a module with no
+detected license as a failure, so a new gap needs a disposition.
 
 A representative sample was spot-checked by reading each module's `LICENSE`:
 
