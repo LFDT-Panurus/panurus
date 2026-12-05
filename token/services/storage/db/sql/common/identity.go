@@ -550,12 +550,14 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 	if err != nil {
 		return nil, err
 	}
-	// Must precede the cache loop: the iterator ends a truncated scan with a nil
-	// error, which would cache a real signer as absent (#2562).
+	// The iterator already reports a truncated scan; this stays as a guard before the cache
+	// loop, since a missed error would cache a real signer as absent (#2562).
 	if err := rows.Err(); err != nil {
 		return nil, errors.Wrap(err, "error reading existing signer info")
 	}
 
+	// The counter is global, not per hash: under a steady stream of stores, reads cache fewer
+	// negatives and query more often. Answers stay correct.
 	// A negative is only trusted if no store landed since the read began; otherwise the query
 	// may predate a row whose store already cached true (#2586). Positives are always final:
 	// signer rows are never deleted.
