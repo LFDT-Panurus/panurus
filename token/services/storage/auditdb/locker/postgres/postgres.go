@@ -24,6 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 var logger = logging.MustGetLogger()
@@ -47,9 +48,9 @@ type lockSession struct {
 }
 
 // New creates a Postgres-backed distributed Locker.
-// The table is created if it does not exist, unless cfg.SkipCreateTable is set;
-// then the table and its indexes must already exist. db must be a *sql.DB
-// connected to Postgres.
+// The table is created, and its schema steps are run, unless cfg.SkipCreateTable is set; then
+// New runs no DDL and fails if the table is missing or its steps are pending. db must be a
+// *sql.DB connected to Postgres.
 //
 // cfg.Owner defaults to the identifier reported by replicaID (the FSC node ID in
 // production). It returns an error wrapping errs.ErrLockerOwnerRequired when the
@@ -76,10 +77,11 @@ func New(db *sql.DB, table string, cfg Config, replicaID id.ReplicaIDProvider) (
 		ci:       pgcond.NewConditionInterpreter(),
 		sessions: make(map[string]*lockSession),
 	}
-	if !cfg.SkipCreateTable {
-		if err := l.createSchema(); err != nil {
-			return nil, err
-		}
+	// The table is versioned like the tables of the stores, so node migrate creates it too. With
+	// SkipCreateTable the locker runs no DDL and fails if the table is missing or its steps are
+	// pending.
+	if err := migrate.CreateSchema(context.Background(), db, migrate.Postgres, cfg.TablePrefix, l, cfg.migrateOptions()...); err != nil {
+		return nil, errors.Wrap(err, "failed to prepare the auditor eid lease table")
 	}
 	logger.Infof("postgres auditor locker for table [%s] locking as owner [%s]", table, cfg.Owner)
 
@@ -91,27 +93,51 @@ func (p *Locker) stmtCtx(ctx context.Context) (context.Context, context.CancelFu
 	return fscsql.QueryTimeout(p.cfg.QueryTimeout).Context(ctx)
 }
 
-// createSchema creates the lease table and its supporting indexes if they do
-// not already exist. Each row is one held enrollment-ID lease: eid is the
-// primary key (so at most one owner holds a given ID at a time), anchor groups
-// the leases of a request, owner identifies the holding replica, and expires_at
-// is the lease deadline used for crash recovery. The anchor and expires_at
-// indexes back the release and expiry-reclaim queries.
-func (p *Locker) createSchema() error {
+// leaseTable is the DDL of the lease table. Each row is one held enrollment-ID lease: eid is the
+// primary key (so at most one owner holds a given ID at a time), anchor groups the leases of a
+// request, owner identifies the holding replica, and expires_at is the lease deadline used for
+// crash recovery.
+func (p *Locker) leaseTable() string {
 	// #nosec G201 -- table name is configuration-driven, not user input; DDL has no query-builder support.
-	schema := fmt.Sprintf(`
-		CREATE TABLE IF NOT EXISTS %s (
+	return fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			eid         TEXT        PRIMARY KEY,
 			anchor      TEXT        NOT NULL,
 			owner       TEXT        NOT NULL,
 			expires_at  TIMESTAMPTZ NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS %s_anchor_idx     ON %s (anchor);
-		CREATE INDEX IF NOT EXISTS %s_expires_at_idx ON %s (expires_at);
-	`, p.table, p.table, p.table, p.table, p.table)
-	_, err := p.db.Exec(schema)
+		)`, p.table)
+}
 
-	return errors.Wrap(err, "failed to create auditor eid lease table")
+// leaseIndexes are the supporting indexes of the lease table: the anchor and expires_at indexes
+// back the release and expiry-reclaim queries.
+func (p *Locker) leaseIndexes() []string {
+	// #nosec G201 -- table name is configuration-driven, not user input; DDL has no query-builder support.
+	return []string{
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS %s_anchor_idx ON %s (anchor)", p.table, p.table),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS %s_expires_at_idx ON %s (expires_at)", p.table, p.table),
+	}
+}
+
+// StoreName returns the name of the lease table. It identifies the locker in the versions table.
+func (p *Locker) StoreName() string { return p.table }
+
+// Steps returns the schema steps of the locker: create the table, then its indexes.
+func (p *Locker) Steps() []migrate.Step {
+	return []migrate.Step{
+		{Version: 1, Name: "create tables", SQL: []string{p.leaseTable()}},
+		{Version: 2, Name: "create indexes", SQL: p.leaseIndexes()},
+	}
+}
+
+// CreateSchema creates the lease table and its indexes if they do not already exist, without
+// recording a version. Use migrate.CreateSchema, as New does, to version the table.
+func (p *Locker) CreateSchema() error {
+	for _, stmt := range append([]string{p.leaseTable()}, p.leaseIndexes()...) {
+		if _, err := p.db.Exec(stmt); err != nil {
+			return errors.Wrap(err, "failed to create auditor eid lease table")
+		}
+	}
+
+	return nil
 }
 
 // AcquireLocks claims a lease on every enrollment ID in eIDs for anchor, across

@@ -12,6 +12,7 @@ import (
 
 	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 
 	tokensdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
@@ -27,6 +28,19 @@ type TokenStore struct {
 	// on it, so it must hold that lock as well or the two CREATE TABLE IF NOT EXISTS can run
 	// concurrently and fail. See prefixSchemaWithLocks.
 	tokenLocksLockID int64
+	// notifier is the notifier of the Tokens table; its trigger is installed by the last step.
+	notifier *TokenNotifier
+}
+
+// Steps returns the schema steps of the store: those of the base store, then the one that installs
+// the notification trigger of the Tokens table.
+func (s *TokenStore) Steps() []migrate.Step {
+	steps := s.TokenStore.Steps()
+	if s.notifier == nil {
+		return steps
+	}
+
+	return append(steps, s.notifier.schemaStep(len(steps)+1))
 }
 
 // GetSchema overrides the base GetSchema to prefix with the advisory locks covering every
@@ -101,5 +115,6 @@ func NewTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableName
 		writeDB:          dbs.WriteDB,
 		lockID:           createTableLockID("tokens"),
 		tokenLocksLockID: createTableLockID(tableNames.TokenLocks),
+		notifier:         notifier,
 	}, nil
 }

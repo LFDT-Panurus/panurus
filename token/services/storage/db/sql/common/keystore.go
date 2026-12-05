@@ -20,6 +20,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 type keystoreTables struct {
@@ -210,14 +211,20 @@ func (db *KeystoreStore) Count(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-func (db *KeystoreStore) GetSchema() string {
-	return fmt.Sprintf(`
-		CREATE TABLE IF NOT EXISTS %s (
+// keystoreSchema returns the DDL of the key store: the KeyStore table.
+func (db *KeystoreStore) keystoreSchema() schema {
+	return schema{tables: []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			key TEXT NOT NULL,
 			val BYTEA NOT NULL,
 			PRIMARY KEY (key)
-		);
-		`,
-		db.table.KeyStore,
-	)
+		)`, db.table.KeyStore)}}
 }
+
+// GetSchema returns the SQL script that creates the table of the store.
+func (db *KeystoreStore) GetSchema() string { return db.keystoreSchema().script() }
+
+// StoreName returns the name of the KeyStore table. It identifies the store in the versions table.
+func (db *KeystoreStore) StoreName() string { return db.table.KeyStore }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *KeystoreStore) Steps() []migrate.Step { return db.keystoreSchema().steps() }
