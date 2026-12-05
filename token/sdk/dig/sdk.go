@@ -63,6 +63,7 @@ import (
 	digutils "github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/dig"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
 	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk/dig"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
@@ -96,6 +97,8 @@ func NewSDK(registry services.Registry) *SDK {
 
 // NewFrom wraps an existing SDK with token platform capabilities.
 func NewFrom(sdk dig2.SDK) *SDK {
+	registerSchemas()
+
 	return &SDK{SDK: sdk}
 }
 
@@ -190,6 +193,7 @@ func (p *SDK) Install() error {
 		}),
 
 		// storage
+		p.Container().Provide(func() viewsdk.StoreOpenerEntry { return newStoreOpenerEntry(p.Container()) }),
 		p.Container().Provide(ttxdb.NewStoreServiceManager),
 		p.Container().Provide(tokendb.NewStoreServiceManager),
 		p.Container().Provide(auditdb.NewStoreServiceManager),
