@@ -59,6 +59,8 @@ type TMSProvider struct {
 	// lock guards services only. It is never held while a TMS is built.
 	lock     sync.RWMutex
 	services map[driver.TMSID]driver.TokenManagerService
+	// stopped is set by Stop, under lock. A stopped provider builds no service.
+	stopped bool
 	// building serialises the creation and the update of each TMS, one key at a time.
 	building keyedMutex
 }
@@ -105,12 +107,14 @@ func (m *TMSProvider) GetTokenManagerService(opts driver.ServiceOptions) (servic
 	logger.Debugf("check existence token manager service for [%s] with key [%s]", opts, key)
 	m.lock.RLock()
 	service, ok := m.services[key]
+	stopped := m.stopped
+	m.lock.RUnlock()
 	if ok {
-		m.lock.RUnlock()
-
 		return service, nil
 	}
-	m.lock.RUnlock()
+	if stopped {
+		return nil, errStopped
+	}
 
 	logger.Debugf("lock to create token manager service for [%s] with key [%s]", opts, key)
 
@@ -130,11 +134,52 @@ func (m *TMSProvider) GetTokenManagerService(opts driver.ServiceOptions) (servic
 	if err != nil {
 		return nil, err
 	}
+	if err := m.register(key, service); err != nil {
+		return nil, err
+	}
+
+	return service, nil
+}
+
+// errStopped is returned when a stopped provider is asked for a service.
+var errStopped = errors.New("token management service provider stopped")
+
+// register caches service under key, unless the provider was stopped meanwhile. In that case it
+// releases the service, so that nothing it started outlives the provider.
+func (m *TMSProvider) register(key driver.TMSID, service driver.TokenManagerService) error {
 	m.lock.Lock()
+	if m.stopped {
+		m.lock.Unlock()
+		if err := service.Done(); err != nil {
+			logger.Warnf("failed to release token service built during stop: %v", err)
+		}
+
+		return errStopped
+	}
 	m.services[key] = service
 	m.lock.Unlock()
 
-	return service, nil
+	return nil
+}
+
+// Stop releases every cached service, calling Done on each so that the wallet caches stop
+// provisioning identities. It returns the joined errors. Stop is idempotent. A stopped provider
+// builds no service, so nothing started after Stop can outlive it.
+func (m *TMSProvider) Stop() error {
+	m.lock.Lock()
+	m.stopped = true
+	services := m.services
+	m.services = map[driver.TMSID]driver.TokenManagerService{}
+	m.lock.Unlock()
+
+	var errs []error
+	for key, service := range services {
+		if err := service.Done(); err != nil {
+			errs = append(errs, errors.WithMessagef(err, "failed to unload token service [%s]", key))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // NewTokenManagerService creates a new driver.TokenManagerService instance for the passed parameters.
@@ -201,9 +246,9 @@ func (m *TMSProvider) Update(opts driver.ServiceOptions) (err error) {
 		return err
 	}
 	// register the new service before the old one is unloaded, so that no lookup gets an unloaded service
-	m.lock.Lock()
-	m.services[key] = newService
-	m.lock.Unlock()
+	if err := m.register(key, newService); err != nil {
+		return err
+	}
 	// unload the old service, if set
 	if service != nil {
 		if err := service.Done(); err != nil {

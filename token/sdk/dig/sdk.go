@@ -359,6 +359,11 @@ func (p *SDK) Stop() error {
 				return nil
 			})
 		}},
+		{name: "the token management services", run: func() error {
+			// After the networks and the selectors, which use the services. Done stops the wallet
+			// identity caches, which otherwise run until the services are replaced.
+			return p.Container().Invoke(func(tp *ftscore.TMSProvider) error { return tp.Stop() })
+		}},
 		{name: "the connection-pool metrics sampler", run: func() error {
 			return p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Stop() })
 		}},

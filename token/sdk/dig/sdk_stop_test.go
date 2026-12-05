@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	ftscore "github.com/LFDT-Panurus/panurus/token/core"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/network/mocks"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -112,6 +113,7 @@ func newTestSDK(t *testing.T, rec *stopRecorder, networkErr error) *SDK {
 
 	c := dig.New()
 	require.NoError(t, c.Provide(func() *network.Provider { return np }))
+	require.NoError(t, c.Provide(func() *ftscore.TMSProvider { return ftscore.NewTMSProvider(nil, nil, nil) }))
 	require.NoError(t, c.Provide(func() token.SelectorManagerProvider { return &stoppableSelectors{rec: rec} }))
 
 	return NewFrom(&fakeBaseSDK{c: c, rec: rec})
@@ -124,6 +126,7 @@ func TestStopStopsNetworksBeforeTheUnderlyingSDK(t *testing.T) {
 	err := p.Stop()
 
 	require.ErrorContains(t, err, "network_err")
+	require.NotContains(t, err.Error(), "token management services")
 	require.Equal(t, []string{"network", "driver", "selectors", "base"}, rec.list())
 }
 
