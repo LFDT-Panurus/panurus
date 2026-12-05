@@ -10,11 +10,11 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -1008,34 +1008,11 @@ func (m *Manager) finishRecovery(ctx context.Context, txID string, storedAt time
 	return nil
 }
 
-// isNotFoundError reports whether err is a "transaction not found on ledger"
-// failure. Matching by substring keeps grpc/codes and the finality wrappers
-// out of this package; upstream wraps with errors.Wrapf, so the text survives.
-//
-// Patterns:
-//   - "code = NotFound"        — raw gRPC status text
-//   - "not found in index"     — committer's gRPC status desc
-//   - "tx not found"           — FSC finality.TxNotFound sentinel
-//   - "no such transaction ID" — fabric blkstorage, returned by the Chaguar
-//     ledger's GetTransactionByID; wrapped at the FSC layer, so it is stable
-//     across committer error format changes
+// isNotFoundError reports whether err says the ledger has no such transaction.
+// The network driver sets driver.ErrTxNotFound only when the ledger answered so;
+// an error from any other call on the path does not carry it.
 func isNotFoundError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	switch {
-	case strings.Contains(msg, "code = NotFound"):
-		return true
-	case strings.Contains(msg, "not found in index"):
-		return true
-	case strings.Contains(msg, "tx not found"):
-		return true
-	case strings.Contains(msg, "no such transaction ID"):
-		return true
-	}
-
-	return false
+	return errors.Is(err, driver.ErrTxNotFound)
 }
 
 func (m *Manager) releaseClaim(ctx context.Context, txID string, ownerID string, message string) error {

@@ -167,9 +167,18 @@ func (h *MyHandler) Recover(ctx context.Context, txID string) error {
 4. Manager distributes claimed transactions to worker pool
 5. Each worker calls `Handler.Recover()` for its transactions, bounded by `transactionTimeout`: the call runs in its own goroutine, and the worker moves on as soon as the deadline fires rather than waiting for the call to return, so a peer that hangs without honouring the context (as some ledger calls do) still cannot block the sweep indefinitely, and since leadership is held for as long as anything is abandoned (step 1), neither can every other replica in the meantime. The abandoned goroutine keeps running in the background until the underlying call eventually completes; its claim stays held (not released) in the meantime, and its eventual result is used, not discarded (see step 8). If the same transaction is still claimed and re-dispatched to a worker before that abandoned goroutine returns, the manager skips it rather than starting a second concurrent `Recover` call for it
 6. Handler queries network and applies finality logic
-7. If the handler reports `NotFound` and the row was stored more than `notFoundGracePeriod` ago, the manager promotes the row to `Orphan` via `SetStatus` so it exits the eligible scan range, unless this is a step-5 background finalization arriving after `Stop()` has already run, in which case the promotion is skipped: leadership was released by `Stop()` (step 1), so another replica may have since legitimately resolved the same transaction, and an unconditional `SetStatus` could overwrite that outcome
+7. If the handler's error wraps `driver.ErrTxNotFound` (the ledger answered that it has no such transaction) and the row was stored more than `notFoundGracePeriod` ago, the manager promotes the row to `Orphan` via `SetStatus` so it exits the eligible scan range, unless this is a step-5 background finalization arriving after `Stop()` has already run, in which case the promotion is skipped: leadership was released by `Stop()` (step 1), so another replica may have since legitimately resolved the same transaction, and an unconditional `SetStatus` could overwrite that outcome
 8. Manager releases each claim with a success/failure message, as soon as a final result for it is known: synchronously, for a `Recover()` call that returns within `transactionTimeout`, or later in the background, for one that did not (step 5), whichever comes first, and only once. The in-flight guard for a transaction is cleared only after this release actually completes, not before, so a sweep that reclaims the same transaction in between cannot start a second attempt out from under the release still in progress
 9. Process repeats on next scan interval
+
+#### Not-found classification
+
+The manager decides by error type: `errors.Is(err, driver.ErrTxNotFound)`. It never reads the error text. Each network driver sets the sentinel in `Ledger.GetTransactionStatus`, and only when the ledger answered that the transaction is absent:
+
+- **Chaguar**: when FSC's `GetTransactionByID` returns `finality.TxNotFound`. FSC returns it only when the committer answers `NotFound` to `GetTxByID`. A `NotFound` from the later query-service call is not a not-found answer for the transaction.
+- **Fabric**: the peer's qscc returns text only (`no such transaction ID`). The Fabric ledger adapter matches it once, at the boundary.
+
+An unavailable committer, a timeout, or any other error does not carry the sentinel, so the row stays `Pending`.
 
 ## Transaction Status Lifecycle
 

@@ -16,6 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	fscFinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/finality"
 )
 
 var logger = logging.MustGetLogger()
@@ -74,6 +75,11 @@ func (l *ledger) GetTransactionStatus(ctx context.Context, namespace, txID strin
 	// Get the transaction from the ledger
 	tx, err := l.l.GetTransactionByID(ctx, txID)
 	if err != nil {
+		// FSC returns TxNotFound only when the committer answers NotFound to GetTxByID.
+		if errors.HasCause(err, fscFinality.TxNotFound) {
+			err = errors.Join(driver.ErrTxNotFound, err)
+		}
+
 		return driver.Unknown, nil, "", errors.Wrapf(err, "failed to get transaction [%s]", txID)
 	}
 
