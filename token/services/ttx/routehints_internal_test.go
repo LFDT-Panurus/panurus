@@ -121,9 +121,9 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 	var err error
 	f.es, err = endpoint.NewService(f.store)
 	require.NoError(t, err)
-	_, err = f.es.AddResolver("mallory", "", nil, nil, f.mallory)
+	_, err = f.es.AddResolver("mallory", "", "", nil, nil, f.mallory)
 	require.NoError(t, err)
-	_, err = f.es.AddResolver("honest", "", nil, nil, f.honest)
+	_, err = f.es.AddResolver("honest", "", "", nil, nil, f.honest)
 	require.NoError(t, err)
 
 	base := &fakeViewContext{t: t}
