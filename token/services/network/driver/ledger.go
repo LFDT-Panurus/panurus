@@ -8,7 +8,13 @@ package driver
 
 import (
 	"context"
+	"errors"
 )
+
+// ErrTxNotFound is wrapped by the error of Ledger.GetTransactionStatus when the
+// ledger answered that it has no such transaction. A failure to get an answer,
+// such as an unavailable committer or a timeout, does not wrap it.
+var ErrTxNotFound = errors.New("transaction not found on ledger")
 
 // Ledger models the ledger service
 type Ledger interface {
@@ -26,7 +32,8 @@ type Ledger interface {
 	// a human-readable status message, and any error encountered while contacting the ledger.
 	// The token request hash is populated only when status is Valid; for any other status it is
 	// nil. A Valid transaction with no token request hash recorded for namespace also yields a
-	// nil hash, not an error.
+	// nil hash, not an error. If the ledger answered that it has no such transaction,
+	// the error wraps ErrTxNotFound.
 	GetTransactionStatus(ctx context.Context, namespace, txID string) (status int, tokenRequestHash []byte, message string, err error)
 	// GetStates returns the raw value stored at each of the given keys in the given namespace.
 	// The returned slice has exactly one entry per requested key, in the same order; a key with

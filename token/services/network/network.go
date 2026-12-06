@@ -33,6 +33,10 @@ const (
 	Unknown = driver.Unknown // Unknown indicates the transaction state is not known.
 )
 
+// ErrTxNotFound is wrapped by the error of GetTransactionStatus when the ledger
+// answered that it has no such transaction.
+var ErrTxNotFound = driver.ErrTxNotFound
+
 var logger = logging.MustGetLogger()
 
 // FinalityListener defines the interface for receiving notifications when a transaction's status changes on the ledger.

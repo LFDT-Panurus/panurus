@@ -72,7 +72,7 @@ type Config struct {
 	StuckTransactionAlertThreshold int
 	// InstanceID identifies the current replica as the lease owner.
 	InstanceID string
-	// NotFoundGracePeriod: when GetTransactionStatus returns a NotFound error and
+	// NotFoundGracePeriod: when GetTransactionStatus returns an error that wraps storage.ErrTxNotFound and
 	// the tx was stored more than this duration ago, the recovery loop marks the
 	// row as Orphan instead of leaving it for another retry. Prevents the queue
 	// from being permanently blocked by transactions that never reached the

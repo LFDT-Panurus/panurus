@@ -10,7 +10,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"strings"
 	"sync"
 	"time"
 
@@ -84,7 +83,8 @@ type Storage interface {
 // Handler handles the recovery of a single transaction
 type Handler interface {
 	// Recover attempts to recover a transaction by re-registering its finality listener
-	// Returns an error if recovery fails
+	// Returns an error if recovery fails. The error wraps storage.ErrTxNotFound
+	// when the ledger answered that it has no such transaction.
 	Recover(ctx context.Context, txID string) error
 }
 
@@ -1008,34 +1008,11 @@ func (m *Manager) finishRecovery(ctx context.Context, txID string, storedAt time
 	return nil
 }
 
-// isNotFoundError reports whether err is a "transaction not found on ledger"
-// failure. Matching by substring keeps grpc/codes and the finality wrappers
-// out of this package; upstream wraps with errors.Wrapf, so the text survives.
-//
-// Patterns:
-//   - "code = NotFound"        — raw gRPC status text
-//   - "not found in index"     — committer's gRPC status desc
-//   - "tx not found"           — FSC finality.TxNotFound sentinel
-//   - "no such transaction ID" — fabric blkstorage, returned by the Chaguar
-//     ledger's GetTransactionByID; wrapped at the FSC layer, so it is stable
-//     across committer error format changes
+// isNotFoundError reports whether err says the ledger has no such transaction.
+// The Handler sets storage.ErrTxNotFound only when the ledger answered so;
+// an error from any other call on the path does not carry it.
 func isNotFoundError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	switch {
-	case strings.Contains(msg, "code = NotFound"):
-		return true
-	case strings.Contains(msg, "not found in index"):
-		return true
-	case strings.Contains(msg, "tx not found"):
-		return true
-	case strings.Contains(msg, "no such transaction ID"):
-		return true
-	}
-
-	return false
+	return errors.Is(err, storage.ErrTxNotFound)
 }
 
 func (m *Manager) releaseClaim(ctx context.Context, txID string, ownerID string, message string) error {

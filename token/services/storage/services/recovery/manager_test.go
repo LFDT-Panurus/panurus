@@ -8,7 +8,6 @@ package recovery_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -21,6 +20,7 @@ import (
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -393,8 +393,7 @@ func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 	mockDB.AcquireRecoveryLeadershipReturns(leadership2, true, nil)
 	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{txRecord}, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
-	// Match isNotFoundError: "tx not found" is the FSC sentinel substring.
-	mockHandler.RecoverReturns(errors.New("rpc error: code = NotFound desc = tx not found"))
+	mockHandler.RecoverReturns(errors.Wrap(storage.ErrTxNotFound, "failed to get transaction"))
 	mockDB.ReleaseRecoveryClaimReturns(nil)
 	mockDB.SetStatusReturns(nil)
 
@@ -448,7 +447,7 @@ func TestManager_NoPromotionWhenGracePeriodDisabled(t *testing.T) {
 	mockDB.AcquireRecoveryLeadershipReturns(leadership2, true, nil)
 	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{txRecord}, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
-	mockHandler.RecoverReturns(errors.New("rpc error: code = NotFound desc = tx not found"))
+	mockHandler.RecoverReturns(errors.Wrap(storage.ErrTxNotFound, "failed to get transaction"))
 	mockDB.ReleaseRecoveryClaimReturns(nil)
 
 	manager := recovery2.NewManager(logger, mockDB, mockHandler, config)
@@ -557,63 +556,6 @@ func TestManager_StopDuringFanOutDoesNotDeadlock(t *testing.T) {
 	// a subsequent Start()/Stop() pair still works.
 	require.NoError(t, manager.Start())
 	require.NoError(t, manager.Stop())
-}
-
-// TestManager_PromoteOrphanOnNoSuchTransactionID verifies that the
-// "no such transaction ID" error message returned by the Chaguar ledger
-// (fabric-smart-client/platform/fabricx/core/ledger/ledger.go) is recognised
-// as a NotFound error, so the manager promotes the tx to storage.Orphan after
-// the NotFoundGracePeriod has elapsed.
-func TestManager_PromoteOrphanOnNoSuchTransactionID(t *testing.T) {
-	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
-	config := recovery2.Config{
-		Enabled:             true,
-		TTL:                 100 * time.Millisecond,
-		ScanInterval:        100 * time.Millisecond,
-		BatchSize:           100,
-		WorkerCount:         1,
-		LeaseDuration:       time.Second,
-		TransactionTimeout:  500 * time.Millisecond,
-		InstanceID:          "test-instance",
-		NotFoundGracePeriod: 10 * time.Millisecond,
-	}
-
-	// stored_at well beyond the 10ms grace period so the promotion fires.
-	txRecord := &ttxdb.RecoveryClaim{
-		TxID:     "txNoSuchTx",
-		StoredAt: time.Now().Add(-time.Hour),
-	}
-
-	leadership1 := &mock2.Leadership{}
-	leadership1.CloseReturns(nil)
-	leadership2 := &mock2.Leadership{}
-	leadership2.CloseReturns(nil)
-
-	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
-	mockDB.AcquireRecoveryLeadershipReturns(leadership2, true, nil)
-	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{txRecord}, nil)
-	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
-	// Use the Chaguar ledger sentinel substring directly.
-	mockHandler.RecoverReturns(errors.New("Failed to get transaction with id d48c4, error no such transaction ID [d48c] in index"))
-	mockDB.ReleaseRecoveryClaimReturns(nil)
-	mockDB.SetStatusReturns(nil)
-
-	manager := recovery2.NewManager(logger, mockDB, mockHandler, config)
-
-	require.NoError(t, manager.Start())
-	// Wait for the initial sweep (jitter up to 1s + handler invocation).
-	time.Sleep(1300 * time.Millisecond)
-	_ = manager.Stop()
-
-	require.GreaterOrEqual(t, mockHandler.RecoverCallCount(), 1)
-	require.Equal(t, 1, mockDB.SetStatusCallCount(), "expected exactly one SetStatus call for the orphan promotion")
-
-	_, gotTxID, gotStatus, gotMsg := mockDB.SetStatusArgsForCall(0)
-	assert.Equal(t, "txNoSuchTx", gotTxID)
-	assert.Equal(t, storage.Orphan, gotStatus, "orphan path must promote to storage.Orphan, not storage.Deleted")
-	assert.Contains(t, gotMsg, "tx never reached ledger")
 }
 
 // TestManager_TransactionTimeoutBoundsHungRecover walks the scenario from
@@ -1191,4 +1133,25 @@ func TestDefaultConfig(t *testing.T) {
 	assert.Equal(t, 8, config.WorkerCount)
 	assert.Equal(t, 5*time.Minute, config.LeaseDuration)
 	assert.Equal(t, 60*time.Second, config.TransactionTimeout)
+}
+
+// TestManager_NoPromotionOnNotFoundText verifies that the manager classifies by
+// error type: an error whose text looks like a not-found answer, but which does
+// not wrap storage.ErrTxNotFound, must not promote the tx to Orphan.
+func TestManager_NoPromotionOnNotFoundText(t *testing.T) {
+	for _, msg := range []string{
+		"rpc error: code = NotFound desc = query service: key not found",
+		"not found in index",
+		"tx not found",
+		"no such transaction ID [tx] in index",
+	} {
+		t.Run(msg, func(t *testing.T) {
+			mockHandler := &mock2.Handler{}
+			mockHandler.RecoverReturns(errors.New(msg))
+			db := runOneSweep(t, "txText", mockHandler)
+
+			require.GreaterOrEqual(t, mockHandler.RecoverCallCount(), 1)
+			assertNotOrphan(t, db)
+		})
+	}
 }
