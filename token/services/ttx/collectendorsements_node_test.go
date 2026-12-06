@@ -36,8 +36,9 @@ const ghostNode = "ghost_node"
 
 // remoteNodeHarness wires remote signers that the endpoint service resolves to one node.
 type remoteNodeHarness struct {
-	testCtx *TestEndorseViewContext
-	view    *ttx.CollectEndorsementsView
+	testCtx  *TestEndorseViewContext
+	view     *ttx.CollectEndorsementsView
+	bindings *epmock.BindingStore
 
 	mu       sync.Mutex
 	sessions []*mock2.Session
@@ -63,6 +64,7 @@ func newRemoteNodeHarness(t *testing.T, node view.Identity, nodeOf ...func(view.
 	if len(nodeOf) != 0 {
 		bs.GetLongTermStub = func(_ context.Context, id view.Identity) (view.Identity, error) { return nodeOf[0](id) }
 	}
+	h.bindings = bs
 	es, err := endpoint.NewService(bs)
 	require.NoError(t, err)
 	for i, n := range []view.Identity{node, view.Identity("another_node_identity")} {
@@ -398,4 +400,57 @@ func TestCollectEndorsements_AbandonedNodeWorkerStops(t *testing.T) {
 	require.NotNil(t, s)
 	require.Never(t, func() bool { return s.SendCallCount() > 1 }, 500*time.Millisecond, 10*time.Millisecond,
 		"bob must not be asked after the collection failed")
+}
+
+// Issue #2646: a signer the store cannot resolve is asked on the node of its routing hint, and is
+// bound to that node only after its signature verifies.
+func TestCollectEndorsements_HintedSignerIsBoundAfterVerifiedSignature(t *testing.T) {
+	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
+	hintedNode := view.Identity("another_node_identity")
+	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"), func(id view.Identity) (view.Identity, error) {
+		return id, nil // no row: every identity resolves to itself, which is no resolver
+	})
+	ttx.AddRouteHint(h.testCtx.tx, hintedNode, view.Identity(bob))
+
+	sigmas, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(bob)}, acceptAll)
+
+	require.NoError(t, err)
+	assert.Equal(t, []byte("a_sigma"), sigmas[bob.UniqueID()])
+	assert.Equal(t, []view.Identity{hintedNode}, h.parties, "the session goes to the hinted node")
+	require.Equal(t, 1, h.bindings.PutBindingsCallCount(), "bound once the signature verified")
+	_, longTerm, ephemeral := h.bindings.PutBindingsArgsForCall(0)
+	assert.Equal(t, hintedNode, longTerm)
+	assert.Equal(t, []view.Identity{view.Identity(bob)}, ephemeral)
+}
+
+func TestCollectEndorsements_HintedSignerNotBoundWhenSignatureFails(t *testing.T) {
+	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
+	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"), func(id view.Identity) (view.Identity, error) {
+		return id, nil
+	})
+	ttx.AddRouteHint(h.testCtx.tx, view.Identity("another_node_identity"), view.Identity(bob))
+	rejectAll := func(context.Context, token.Identity) (token.Verifier, error) {
+		v := &mock.Verifier{}
+		v.VerifyReturns(errors.New("bad signature"))
+
+		return v, nil
+	}
+
+	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(bob)}, rejectAll)
+
+	require.Error(t, err)
+	assert.Equal(t, 0, h.bindings.PutBindingsCallCount(), "an unverified signature must not bind")
+}
+
+// A signer the store already resolves keeps its owner: a hint for it is ignored.
+func TestCollectEndorsements_HintDoesNotOverrideStore(t *testing.T) {
+	bob := mustWrapWithType(t, driver.X509IdentityType, []byte("bob"))
+	h := newRemoteNodeHarness(t, view.Identity("a_node_identity"))
+	ttx.AddRouteHint(h.testCtx.tx, view.Identity("another_node_identity"), view.Identity(bob))
+
+	_, err := ttx.RequestSignatures(h.view, h.testCtx.ctx, []view.Identity{view.Identity(bob)}, acceptAll)
+
+	require.NoError(t, err)
+	assert.Equal(t, []view.Identity{view.Identity(bob)}, h.parties, "the store wins over the hint")
+	assert.Equal(t, 0, h.bindings.PutBindingsCallCount())
 }

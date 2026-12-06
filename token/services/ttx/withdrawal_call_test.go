@@ -87,6 +87,7 @@ type withdrawalCallTestInput struct {
 	WalletService    driver.WalletService
 	Deserializer     driver.Deserializer
 	BindingStore     *endpointmock.BindingStore
+	UpgradeService   *driver_mock.TokensUpgradeService
 	CancelledContext bool
 	TMSProviderErr   error
 }
@@ -111,6 +112,9 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	mockVaultProvider.VaultReturns(&driver_mock.Vault{}, nil)
 
 	mockTMS := newStubbedWithdrawalTMS(input.WalletService, input.Deserializer)
+	if input.UpgradeService != nil {
+		mockTMS.TokensUpgradeServiceReturns(input.UpgradeService)
+	}
 	provider := token.NewManagementServiceProvider(nil,
 		&fakeWithdrawalTMSProvider{tms: mockTMS, err: input.TMSProviderErr},
 		passthroughWithdrawalNormalizer{},
