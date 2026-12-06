@@ -514,7 +514,7 @@ The setup listener watches for changes to a specific ledger key that stores publ
 
 1. **Key Format**: Derived from namespace and setup identifier
 2. **Update Trigger**: A transaction that Fabric marked `VALID` and that writes the setup key. Fabric keeps the transactions it found invalid in the block, and any channel writer can order one, so the lookup mapper and the block scan in [`lookup`](../../token/services/network/fabric/lookup/) drop every transaction that is not `VALID`.
-3. **Verification**: The listener forwards the value only if its SHA-256 equals the setup hash committed on the ledger (the setup-hash key, written with the setup key). It waits a few attempts for a peer that lags behind; if the hash never matches, the value is dropped.
+3. **Verification**: The listener forwards the value only if its SHA-256 equals the setup hash committed on the ledger (the setup-hash key, written with the setup key). The check runs off the delivery path and waits up to about 20 seconds (20 attempts, one second apart) for a peer that lags behind; if the hash never matches, the value is dropped.
 4. **Validation**: Parameters are validated before being applied. The TMS update must succeed.
 5. **Persistence**: New parameters are stored in the local database only after the TMS update succeeded. Storing parameters that are already held makes them the most recent ones, so the storage follows the ledger.
 

@@ -111,6 +111,7 @@ func TestCommittedSetupListener(t *testing.T) {
 			l.attempts, l.delay = 3, time.Millisecond
 
 			l.OnStatus(context.Background(), "se", tc.value)
+			l.wg.Wait()
 
 			if tc.forward {
 				require.Equal(t, [][]byte{tc.value}, inner.values)
@@ -122,16 +123,37 @@ func TestCommittedSetupListener(t *testing.T) {
 	}
 }
 
-func TestCommittedSetupListenerStopsOnCancelledContext(t *testing.T) {
+type blockingLedger struct {
+	driver.Ledger
+	release chan struct{}
+	hash    []byte
+}
+
+func (b *blockingLedger) GetStates(context.Context, string, ...string) ([][]byte, error) {
+	<-b.release
+
+	return [][]byte{b.hash}, nil
+}
+
+// The verification waits for peers; it must not block the delivery goroutine that calls OnStatus.
+func TestCommittedSetupListenerDoesNotBlockDelivery(t *testing.T) {
 	inner := &recordingListener{}
-	ledger := &fakeLedger{results: [][][]byte{{nil}}}
+	ledger := &blockingLedger{release: make(chan struct{}), hash: hashOf([]byte("pp"))}
 	l := newCommittedSetupListener(inner, ledger, "ns", "seh")
-	l.attempts, l.delay = 5, time.Hour
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
 
-	l.OnStatus(ctx, "se", []byte("x"))
+	returned := make(chan struct{})
+	go func() {
+		l.OnStatus(context.Background(), "se", []byte("pp"))
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnStatus blocked on the ledger read")
+	}
+	require.Empty(t, inner.values, "not forwarded before the hash is confirmed")
 
-	require.Empty(t, inner.values)
-	require.Equal(t, 1, ledger.calls)
+	close(ledger.release)
+	l.wg.Wait()
+	require.Equal(t, [][]byte{[]byte("pp")}, inner.values)
 }

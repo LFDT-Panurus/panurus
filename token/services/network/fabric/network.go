@@ -697,20 +697,31 @@ type committedSetupListener struct {
 	// the value comes from.
 	attempts int
 	delay    time.Duration
+	// wg tracks the verifications in flight.
+	wg sync.WaitGroup
 }
 
 func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, namespace, hashKey string) *committedSetupListener {
-	return &committedSetupListener{Listener: inner, ledger: ledger, namespace: namespace, hashKey: hashKey, attempts: 5, delay: 500 * time.Millisecond}
+	return &committedSetupListener{Listener: inner, ledger: ledger, namespace: namespace, hashKey: hashKey, attempts: 20, delay: time.Second}
 }
 
-// OnStatus implements lookup.Listener.
+// OnStatus implements lookup.Listener. The verification waits for a lagging peer, so it runs off
+// the delivery path. Only the value that matches the committed hash is ever forwarded, so a
+// stale value whose verification finishes late is dropped.
 func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value []byte) {
-	if err := l.verify(ctx, value); err != nil {
-		logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
+	// The verification outlives the callback, but not by more than the attempts allow.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(l.attempts)*l.delay+time.Minute)
+	l.wg.Add(1)
+	go func() {
+		defer l.wg.Done()
+		defer cancel()
+		if err := l.verify(ctx, value); err != nil {
+			logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
 
-		return
-	}
-	l.Listener.OnStatus(ctx, key, value)
+			return
+		}
+		l.Listener.OnStatus(ctx, key, value)
+	}()
 }
 
 func (l *committedSetupListener) verify(ctx context.Context, value []byte) error {

@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime/debug"
 	"sync"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -23,6 +24,10 @@ var logger = logging.MustGetLogger()
 
 // CallbackFunc defines a function signature for a callback invoked after a new TMS is created.
 type CallbackFunc func(tms driver.TokenManagerService, network, channel, namespace string) error
+
+// DefaultFetchTimeout bounds how long resolving a TMS waits for the ledger's public parameters
+// before it falls back to the next source.
+const DefaultFetchTimeout = 30 * time.Second
 
 // PublicParametersStorage defines the interface for retrieving public parameters from a storage.
 //
@@ -55,6 +60,8 @@ type TMSProvider struct {
 	publicParametersStorage PublicParametersStorage
 	callback                CallbackFunc
 	tokenDriverService      *TokenDriverService
+	// fetchTimeout bounds the ledger read of the public parameters.
+	fetchTimeout time.Duration
 
 	// lock guards services only. It is never held while a TMS is built.
 	lock     sync.RWMutex
@@ -85,6 +92,7 @@ func NewTMSProvider(
 		publicParametersStorage: pps,
 		services:                map[driver.TMSID]driver.TokenManagerService{},
 		tokenDriverService:      tokenDriverService,
+		fetchTimeout:            DefaultFetchTimeout,
 	}
 
 	return ms
@@ -212,6 +220,12 @@ func (m *TMSProvider) Update(opts driver.ServiceOptions) (err error) {
 	}
 
 	return nil
+}
+
+// SetFetchTimeout sets how long resolving a TMS waits for the ledger's public parameters before
+// it falls back to the next source. The default is DefaultFetchTimeout.
+func (m *TMSProvider) SetFetchTimeout(d time.Duration) {
+	m.fetchTimeout = d
 }
 
 // SetCallback sets the callback function to be invoked when a new TMS is created.
@@ -440,19 +454,35 @@ func (m *TMSProvider) ppFromConfig(opts *driver.ServiceOptions) ([]byte, error) 
 }
 
 func (m *TMSProvider) ppFromFetcher(opts *driver.ServiceOptions) ([]byte, error) {
-	if opts.PublicParamsFetcher != nil {
-		ppRaw, err := opts.PublicParamsFetcher.Fetch()
-		if err != nil {
-			return nil, errors.WithMessagef(err, "failed fetching public parameters")
+	if opts.PublicParamsFetcher == nil {
+		return nil, errors.Errorf("no PublicParamsFetcher configured")
+	}
+	// The ledger is asked before the local storage. An unreachable peer must not hold the start
+	// beyond fetchTimeout: the storage is the fallback for that case.
+	type result struct {
+		raw []byte
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		raw, err := opts.PublicParamsFetcher.Fetch()
+		done <- result{raw, err}
+	}()
+	timer := time.NewTimer(m.fetchTimeout)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return nil, errors.WithMessagef(r.err, "failed fetching public parameters")
 		}
-		if len(ppRaw) == 0 {
+		if len(r.raw) == 0 {
 			return nil, errors.Errorf("no public params fetched")
 		}
 
-		return ppRaw, nil
+		return r.raw, nil
+	case <-timer.C:
+		return nil, errors.Errorf("fetching public parameters timed out after [%s]", m.fetchTimeout)
 	}
-
-	return nil, errors.Errorf("no PublicParamsFetcher configured")
 }
 
 func tmsKey(opts driver.ServiceOptions) driver.TMSID {

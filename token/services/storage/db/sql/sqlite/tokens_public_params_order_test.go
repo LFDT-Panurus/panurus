@@ -8,7 +8,6 @@ package sqlite
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +22,6 @@ func TestPublicParamsRestoreMakesCurrent(t *testing.T) {
 
 	genuine, hostile := []byte("genuine-pp"), []byte("hostile-pp")
 	require.NoError(t, store.StorePublicParams(ctx, genuine))
-	time.Sleep(20 * time.Millisecond)
 	require.NoError(t, store.StorePublicParams(ctx, hostile))
 
 	got, err := store.PublicParams(ctx)
@@ -31,7 +29,6 @@ func TestPublicParamsRestoreMakesCurrent(t *testing.T) {
 	require.Equal(t, hostile, got, "newest stored row wins")
 
 	// The genuine parameters come back from the ledger and are stored again.
-	time.Sleep(20 * time.Millisecond)
 	require.NoError(t, store.StorePublicParams(ctx, genuine))
 
 	got, err = store.PublicParams(ctx)

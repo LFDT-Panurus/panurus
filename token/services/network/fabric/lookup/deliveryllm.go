@@ -241,8 +241,10 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
 	logger.Debugf("Map processed tx [%s] with results of status [%v] and length [%d]", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
-	status, _ := committer.MapValidationCode(tx.ValidationCode())
+	status, message := committer.MapValidationCode(tx.ValidationCode())
 	if status != driver.Valid {
+		logger.Debugf("tx [%s] is not valid [%s], skipping its writes", tx.TxID(), message)
+
 		return []KeyInfo{}, nil
 	}
 	rwSet, err := vault.NewPopulator().Populate(tx.Results())

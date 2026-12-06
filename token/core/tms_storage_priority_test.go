@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/core"
 	"github.com/LFDT-Panurus/panurus/token/core/mock"
@@ -73,6 +74,30 @@ func TestStartFallsBackToStorageWhenLedgerUnreachable(t *testing.T) {
 		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
 	})
 	require.NoError(t, err)
+
+	_, raw := d.NewTokenServiceArgsForCall(0)
+	require.Equal(t, stored, raw)
+}
+
+// An unreachable ledger must not hold the start beyond the fetch timeout.
+func TestStartDoesNotWaitForeverForLedger(t *testing.T) {
+	stored := marshalPP(t, "stored")
+	provider, d, fetcher := newPriorityProvider(t, stored, nil, nil)
+	release := make(chan struct{})
+	defer close(release)
+	fetcher.FetchStub = func() ([]byte, error) {
+		<-release
+
+		return nil, errors.New("late")
+	}
+	provider.SetFetchTimeout(20 * time.Millisecond)
+
+	start := time.Now()
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+	})
+	require.NoError(t, err)
+	require.Less(t, time.Since(start), 5*time.Second)
 
 	_, raw := d.NewTokenServiceArgsForCall(0)
 	require.Equal(t, stored, raw)
