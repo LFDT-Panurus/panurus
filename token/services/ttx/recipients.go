@@ -17,6 +17,7 @@ import (
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	view3 "github.com/LFDT-Panurus/panurus/token/services/utils/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
+	fscid "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -353,7 +354,12 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 	}
 
 	// Verify key-ownership attestation when the responder could sign locally.
-	message, err := buildAttestationMessage(recipientRequest.TMSID, recipientRequest.WalletID, recipientData.Identity, recipientRequest.MultiSig, recipientRequest.Policy, recipientRequest.Nonce, session.Info().ID, context.ID())
+	peer, err := peerNode(context, session, recipient.Identity)
+	if err != nil {
+		return nil, err
+	}
+	scope := attestationScope{Tag: tagRequestReply, SignerNode: peer, VerifierNode: context.Me()}
+	message, err := buildAttestationMessage(scope, recipientRequest.TMSID, recipientRequest.WalletID, recipientData.Identity, recipientRequest.MultiSig, recipientRequest.Policy, recipientRequest.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -368,7 +374,7 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 	}
 
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", recipientData.Identity, recipient.Identity)
-	if err = endpoint.GetService(context).Bind(context.Context(), recipient.Identity, view.Identity(recipientData.Identity)); err != nil {
+	if err = endpoint.GetService(context).BindProven(context.Context(), peer, view.Identity(recipientData.Identity)); err != nil {
 		logger.ErrorfContext(context.Context(), "failed binding [%s] to [%s]: %s", recipientData.Identity, recipient.Identity, err)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", recipientData.Identity, recipient.Identity)
@@ -578,7 +584,8 @@ func (s *RespondRequestRecipientIdentityView) Call(context view.Context) (any, e
 	}
 
 	// Sign the request-bound attestation to prove key ownership when the key is local.
-	message, err := buildAttestationMessage(recipientRequest.TMSID, recipientRequest.WalletID, recipientIdentity, recipientRequest.MultiSig, recipientRequest.Policy, recipientRequest.Nonce, session.Info().ID, context.ID())
+	scope := attestationScope{Tag: tagRequestReply, SignerNode: context.Me(), VerifierNode: session.Info().Caller}
+	message, err := buildAttestationMessage(scope, recipientRequest.TMSID, recipientRequest.WalletID, recipientIdentity, recipientRequest.MultiSig, recipientRequest.Policy, recipientRequest.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -957,7 +964,12 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 		RecipientData: localRecipientData,
 		Nonce:         nonce,
 	}
-	initMessage, err := buildAttestationMessage(request.TMSID, request.WalletID, localRecipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
+	peer, err := peerNode(context, session, f.Other)
+	if err != nil {
+		return nil, err
+	}
+	scope := attestationScope{Tag: tagExchangeRequest, SignerNode: context.Me(), VerifierNode: peer}
+	initMessage, err := buildAttestationMessage(scope, request.TMSID, request.WalletID, localRecipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to build exchange initiator attestation message")
 	}
@@ -982,7 +994,11 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get verifier for exchange recipient")
 	}
-	message, err := buildAttestationMessage(request.TMSID, request.WalletID, resp.RecipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
+	if resp.RecipientData.Identity.Equal(localRecipientData.Identity) {
+		return nil, errors.New("exchange responder echoed the initiator's own identity")
+	}
+	scope = attestationScope{Tag: tagExchangeReply, SignerNode: peer, VerifierNode: context.Me()}
+	message, err := buildAttestationMessage(scope, request.TMSID, request.WalletID, resp.RecipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -996,7 +1012,7 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 
 	logger.DebugfContext(context.Context(), "bind [%s] to other [%s]", resp.RecipientData.Identity, f.Other)
 	resolver := endpoint.GetService(context)
-	if err = resolver.Bind(context.Context(), f.Other, view.Identity(resp.RecipientData.Identity)); err != nil {
+	if err = resolver.BindProven(context.Context(), peer, view.Identity(resp.RecipientData.Identity)); err != nil {
 		return nil, err
 	}
 
@@ -1072,7 +1088,9 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 		return nil, errors.Wrap(err, "failed to get token management service")
 	}
 	other := request.RecipientData.Identity
-	message, err := buildAttestationMessage(request.TMSID, request.WalletID, other, false, "", request.Nonce, session.Info().ID, context.ID())
+	caller := session.Info().Caller
+	scope := attestationScope{Tag: tagExchangeRequest, SignerNode: caller, VerifierNode: context.Me()}
+	message, err := buildAttestationMessage(scope, request.TMSID, request.WalletID, other, false, "", request.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to build exchange initiator attestation message")
 	}
@@ -1110,7 +1128,8 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 	}
 
 	// Sign the request-bound attestation to prove key ownership when the key is local.
-	message, err = buildAttestationMessage(request.TMSID, request.WalletID, recipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
+	scope = attestationScope{Tag: tagExchangeReply, SignerNode: context.Me(), VerifierNode: caller}
+	message, err = buildAttestationMessage(scope, request.TMSID, request.WalletID, recipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -1124,7 +1143,7 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(recipientData.Identity)); err != nil {
 		return nil, errors.WithMessagef(err, "failed binding recipient data, wallet [%s]", w.ID())
 	}
-	if err = resolver.Bind(context.Context(), session.Info().Caller, view.Identity(other)); err != nil {
+	if err = resolver.BindProven(context.Context(), caller, view.Identity(other)); err != nil {
 		return nil, errors.WithMessagef(err, "failed binding recipient data, wallet [%s]", w.ID())
 	}
 
@@ -1151,35 +1170,92 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 // the same bytes). That is the extension/field-boundary attack this guards
 // against.
 type recipientAttestation struct {
-	Network   string `asn1:"utf8"`
-	Channel   string `asn1:"utf8"`
-	Namespace string `asn1:"utf8"`
-	WalletID  []byte
-	Identity  []byte
-	MultiSig  bool
-	Policy    string `asn1:"utf8"`
-	Nonce     []byte
-	SessionID string `asn1:"utf8"`
-	ContextID string `asn1:"utf8"`
+	Tag          string `asn1:"utf8"`
+	SignerNode   []byte
+	VerifierNode []byte
+	Network      string `asn1:"utf8"`
+	Channel      string `asn1:"utf8"`
+	Namespace    string `asn1:"utf8"`
+	WalletID     []byte
+	Identity     []byte
+	MultiSig     bool
+	Policy       string `asn1:"utf8"`
+	Nonce        []byte
+	SessionID    string `asn1:"utf8"`
+	ContextID    string `asn1:"utf8"`
+}
+
+// attestationTag names the protocol and direction an attestation is for. A
+// signature over one tag is not valid for any other protocol or direction.
+type attestationTag string
+
+const (
+	// tagRequestReply tags the reply to a recipient request.
+	tagRequestReply attestationTag = "panurus/ttx/recipient/v1/request-reply"
+	// tagExchangeRequest tags the initiator's message in the recipient exchange.
+	tagExchangeRequest attestationTag = "panurus/ttx/recipient/v1/exchange-request"
+	// tagExchangeReply tags the responder's message in the recipient exchange.
+	tagExchangeReply attestationTag = "panurus/ttx/recipient/v1/exchange-reply"
+	// tagWithdrawal tags the requester's proof in the withdrawal.
+	tagWithdrawal attestationTag = "panurus/ttx/withdrawal/v1/request"
+)
+
+// attestationScope names who signs and who verifies an attestation.
+// SignerNode and VerifierNode are node (FSC) identities, taken from the local
+// view of the session, never from the message being verified.
+type attestationScope struct {
+	Tag          attestationTag
+	SignerNode   view.Identity
+	VerifierNode view.Identity
 }
 
 // buildAttestationMessage assembles the DER-encoded bytes a responder signs (and
 // an initiator verifies) for a recipient identity request. Both sides observe
 // the same session and context identifiers (carried in the message header), so
-// they reconstruct identical bytes independently.
-func buildAttestationMessage(tmsID token.TMSID, walletID []byte, identity token.Identity, multiSig bool, policy string, nonce []byte, sessionID, contextID string) ([]byte, error) {
+// they reconstruct identical bytes independently. It fails if the scope or the
+// session is incomplete.
+func buildAttestationMessage(scope attestationScope, tmsID token.TMSID, walletID []byte, identity token.Identity, multiSig bool, policy string, nonce []byte, sessionID, contextID string) ([]byte, error) {
+	if len(scope.Tag) == 0 || len(scope.SignerNode) == 0 || len(scope.VerifierNode) == 0 || len(sessionID) == 0 {
+		return nil, errors.New("incomplete attestation scope")
+	}
+
 	return asn1.Marshal(recipientAttestation{
-		Network:   tmsID.Network,
-		Channel:   tmsID.Channel,
-		Namespace: tmsID.Namespace,
-		WalletID:  walletID,
-		Identity:  identity,
-		MultiSig:  multiSig,
-		Policy:    policy,
-		Nonce:     nonce,
-		SessionID: sessionID,
-		ContextID: contextID,
+		Tag:          string(scope.Tag),
+		SignerNode:   fscid.CanonicalIdentity(scope.SignerNode),
+		VerifierNode: fscid.CanonicalIdentity(scope.VerifierNode),
+		Network:      tmsID.Network,
+		Channel:      tmsID.Channel,
+		Namespace:    tmsID.Namespace,
+		WalletID:     walletID,
+		Identity:     identity,
+		MultiSig:     multiSig,
+		Policy:       policy,
+		Nonce:        nonce,
+		SessionID:    sessionID,
+		ContextID:    contextID,
 	})
+}
+
+// peerNode returns the node identity the session reaches: the resolver
+// identity of the transport-verified RemotePKID, or of party if the session
+// has none. Bindings are made to it because the endpoint service follows a
+// single binding hop to a resolver.
+func peerNode(context view.Context, session interface{ Info() view.SessionInfo }, party view.Identity) (view.Identity, error) {
+	es := endpoint.GetService(context)
+	if pkid := session.Info().RemotePKID; len(pkid) != 0 {
+		node, err := es.GetIdentity("", pkid)
+		if err != nil {
+			return nil, errors.WithMessagef(err, "failed resolving node identity of [%s]", party)
+		}
+
+		return node, nil
+	}
+	r, err := es.GetResolver(context.Context(), party)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed resolving node identity of [%s]", party)
+	}
+
+	return r.GetId(), nil
 }
 
 func signRecipientAttestation(ctx context.Context, w *token.OwnerWallet, message []byte, identity token.Identity, freshPath bool) ([]byte, error) {
