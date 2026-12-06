@@ -270,8 +270,8 @@ tokens and so unions them, meaning a token contended across several attempts is 
 **Backoff time.** `selection_duration_seconds` includes the time a `StubbornSelector` sleeps between
 rounds. `selection_backoff_duration_seconds` records each such wait (the elapsed time, so a wait cut
 short by context cancellation records what was actually waited), which lets you split an elevated
-`Select` latency into backoff versus selection work. Zero-length waits are observed too. Sherdlock
-also waits after its final failed round, so a selection that gives up records max retries + 1 waits.
+`Select` latency into backoff versus selection work. Zero-length waits are observed too.
+No wait follows the final failed round, so a selection that gives up records at most max retries waits.
 The metrics are process-global, with no `tms` label.
 
 Source: `token/services/selector/sherdlock/metrics.go`.

@@ -121,9 +121,9 @@ equivalent is `selector.selectByID` (`token/services/selector/simple/selector.go
 6. **Backing off.** `StubbornSelector.Select` wraps the whole sequence above in an outer loop:
    on `SelectorSufficientButLockedFunds` it releases every lock this attempt took, sleeps a
    random interval uniform in `[0, retryInterval)`, and retries the entire selection from a
-   fresh candidate cache. It sleeps after *every* failed attempt, including the last — so the
-   worst case is `(numRetries + 1) * retryInterval` on average half that, not
-   `numRetries * retryInterval`. Any other error, including `SelectorInsufficientFunds` and
+   fresh candidate cache. It makes `numRetries + 1` attempts and sleeps between them, but not
+   after the last one — so the worst case is `numRetries * retryInterval`, on average half that.
+   Any other error, including `SelectorInsufficientFunds` and
    `SelectorRateLimited`, exits immediately without backing off.
 
 ### What `simple` does differently
@@ -682,12 +682,10 @@ YAML key for.
   `[0, retryInterval)` — `sherdlock/selector.go`'s `rand.Int64N(backoffInterval)` and
   `simple/selector.go`'s `retryBackoff()` use the identical pattern — so quoting the configured
   value as a fixed per-retry delay overstates the typical case by roughly 2x. Sherdlock's
-  `StubbornSelector` loop sleeps after every attempt including the one that has already failed
-  for good, so its worst case is `(numRetries + 1) * retryInterval`, not
-  `numRetries * retryInterval`; raising `numRetries` by one therefore always costs one more full
-  backoff sleep on a selection that was going to fail anyway, not just one more chance to
-  succeed. `simple` does **not** sleep after its final failed attempt, so raising its
-  `numRetries` costs one less sleep than the equivalent sherdlock change.
+  `StubbornSelector` makes `numRetries + 1` attempts and sleeps between them, but not after the
+  final failed one, so its worst case is `numRetries * retryInterval`. `simple` also skips the
+  sleep after its final attempt; it makes `numRetries` attempts, so its worst case is
+  `(numRetries - 1) * retryInterval`.
 - **`fetcherStrategy`: default `mixed` is right for most deployments.** Use `lazy` only for
   low-throughput or correctness-critical wallets that cannot tolerate being offered a
   since-spent token (at the cost of one query per selection). Reach for `eager` only after

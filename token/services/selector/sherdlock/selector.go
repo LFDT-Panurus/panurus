@@ -113,6 +113,10 @@ func (m *StubbornSelector) Select(ctx context.Context, ownerFilter token.OwnerFi
 
 			return tokens, quantity, err
 		}
+		if retriesAfterBackoff == m.maxRetriesAfterBackoff {
+			// Final attempt: no further attempt follows, so a wait would only delay the failure.
+			break
+		}
 		if err := m.backoff(ctx); err != nil {
 			return m.aborted(ctx, start, totalImmediateRetries, err)
 		}
