@@ -889,6 +889,16 @@ func TPublicParams(t *testing.T, db TestTokenDB) {
 	require.NoError(t, err)
 	assert.Equal(t, []tdriver.PPHash{b1Hash, bHash}, hashes)
 
+	// storing known public parameters again makes them the current ones: storage follows the ledger
+	time.Sleep(10 * time.Millisecond)
+	require.NoError(t, db.StorePublicParams(ctx, b))
+	res, err = db.PublicParams(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, b, res)
+	hashes, err = db.PublicParamsHashes(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []tdriver.PPHash{bHash, b1Hash}, hashes)
+
 	// A hash nothing was stored under must report nothing, not whichever row the
 	// query happened to reach. Public parameters carry the issuer and auditor
 	// keys every action is validated against, and a caller asking by hash is

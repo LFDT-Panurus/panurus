@@ -7,7 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package fabric
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"strings"
 	"sync"
 	"time"
@@ -463,7 +465,12 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 	if err != nil {
 		return nil, errors.Errorf("failed creating setup key")
 	}
-	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, n.setupListenerProvider.GetListener(tmsID)); err != nil {
+	setupHashKey, err := n.keyTranslator.CreateSetupHashKey()
+	if err != nil {
+		return nil, errors.Errorf("failed creating setup hash key")
+	}
+	setupListener := newCommittedSetupListener(n.setupListenerProvider.GetListener(tmsID), n.ledger, ns, setupHashKey)
+	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, setupListener); err != nil {
 		return nil, errors.Errorf("failed adding setup key listener")
 	}
 
@@ -677,12 +684,70 @@ type setupListener struct {
 	TMSID          token2.TMSID
 }
 
+// committedSetupListener forwards a setup-key value to the inner listener only if its SHA-256
+// matches the setup hash committed on the ledger. The two keys are written together by the
+// transaction that sets the public parameters, so a value without a matching committed hash was
+// not set by one.
+type committedSetupListener struct {
+	lookup.Listener
+	ledger    driver.Ledger
+	namespace string
+	hashKey   string
+	// attempts and delay bound the wait for a peer that has not yet applied the block
+	// the value comes from.
+	attempts int
+	delay    time.Duration
+}
+
+func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, namespace, hashKey string) *committedSetupListener {
+	return &committedSetupListener{Listener: inner, ledger: ledger, namespace: namespace, hashKey: hashKey, attempts: 5, delay: 500 * time.Millisecond}
+}
+
+// OnStatus implements lookup.Listener.
+func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value []byte) {
+	if err := l.verify(ctx, value); err != nil {
+		logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
+
+		return
+	}
+	l.Listener.OnStatus(ctx, key, value)
+}
+
+func (l *committedSetupListener) verify(ctx context.Context, value []byte) error {
+	digest := sha256.Sum256(value)
+	var lastErr error
+	for i := range l.attempts {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(l.delay):
+			}
+		}
+		committed, err := l.ledger.GetStates(ctx, l.namespace, l.hashKey)
+		switch {
+		case err != nil:
+			lastErr = errors.WithMessage(err, "failed reading the committed setup hash")
+		case len(committed) != 1 || !bytes.Equal(committed[0], digest[:]):
+			lastErr = errors.New("value does not match the committed setup hash")
+		default:
+			return nil
+		}
+	}
+
+	return lastErr
+}
+
 // OnStatus is triggered when the setup key (public parameters) is updated on the ledger.
 func (s *setupListener) OnStatus(ctx context.Context, key string, value []byte) {
 	logger.Infof("update TMS [%s] with key-value [%s][%s]", s.TMSID, key, utils.Hashable(value))
 	tsmProvider := s.GetTMSProvider()
 	if err := tsmProvider.Update(s.TMSID, value); err != nil {
+		// The TMS rejected these public parameters. They must not reach the storage: the
+		// storage is read first at the next start.
 		logger.Warnf("failed to update TMS [%s]: [%v]", key, err)
+
+		return
 	}
 	tokens, err := s.GetTokens()
 	if err != nil {

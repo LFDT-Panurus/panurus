@@ -221,8 +221,19 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 		return nil, errors.Wrapf(err, "failed extracting rwset")
 	}
 
-	if len(block.Metadata) < int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
+	if len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
 		return nil, errors.Errorf("block metadata lacks transaction filter")
+	}
+	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	if txNum >= uint64(len(txFilter)) {
+		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
+	}
+	// Fabric keeps transactions it found invalid in the block, and any channel writer can
+	// order one. Only the writes of a VALID transaction are committed state.
+	if status, message := committer.MapValidationCode(int32(txFilter[txNum])); status != driver.Valid {
+		logger.DebugfContext(ctx, "TX [%s] at [%d:%d] is not valid [%s], skipping its writes", chdr.TxId, blockNum, txNum, message)
+
+		return nil, nil
 	}
 
 	return m.mapTxInfo(rwSet, chdr.TxId)
@@ -231,7 +242,7 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
 	logger.Debugf("Map processed tx [%s] with results of status [%v] and length [%d]", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
 	status, _ := committer.MapValidationCode(tx.ValidationCode())
-	if status == driver.Invalid {
+	if status != driver.Valid {
 		return []KeyInfo{}, nil
 	}
 	rwSet, err := vault.NewPopulator().Populate(tx.Results())

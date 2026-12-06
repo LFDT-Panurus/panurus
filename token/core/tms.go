@@ -254,16 +254,20 @@ type ppSource struct {
 
 // publicParamsSources returns the public parameters sources in priority order:
 //  1. opts.PublicParams, the caller-provided public parameters;
-//  2. the local public parameters storage;
-//  3. the local configuration (publicParameters.path);
-//  4. the public parameters fetcher, if any. This is the authoritative source: it reads
-//     the public parameters from the network.
+//  2. the public parameters fetcher, if any. This is the authoritative source: it reads
+//     the public parameters from the network;
+//  3. the local public parameters storage;
+//  4. the local configuration (publicParameters.path).
+//
+// The storage comes after the fetcher: a stored value that differs from the ledger's must not
+// win. The storage is a copy kept by listeners, and it is only the fallback for a node that
+// cannot reach the network at start.
 func (m *TMSProvider) publicParamsSources() []ppSource {
 	return []ppSource{
 		{name: "options", retrieve: m.ppFromOpts},
+		{name: "fetcher", retrieve: m.ppFromFetcher},
 		{name: "storage", retrieve: m.ppFromStorage},
 		{name: "configuration", retrieve: m.ppFromConfig},
-		{name: "fetcher", retrieve: m.ppFromFetcher},
 	}
 }
 

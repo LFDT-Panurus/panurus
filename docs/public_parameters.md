@@ -68,9 +68,9 @@ When an FSC node starts or connects to a TMS, it must fetch the current public p
 | # | Source | Description |
 | :--- | :--- | :--- |
 | 1 | `options` | The public parameters passed by the caller in `driver.ServiceOptions.PublicParams` (for example, the new parameters delivered by an update event). |
-| 2 | `storage` | The node's local `PublicParametersStorage`. |
-| 3 | `configuration` | The file referenced by `publicParameters.path` in the TMS configuration. |
-| 4 | `fetcher` | The `PublicParamsFetcher`, which reads the parameters from the ledger. This is the authoritative source. |
+| 2 | `fetcher` | The `PublicParamsFetcher`, which reads the parameters from the ledger. This is the authoritative source. |
+| 3 | `storage` | The node's local `PublicParametersStorage`. It is the fallback for a node that cannot reach the ledger. A stored value that differs from the ledger's does not win. |
+| 4 | `configuration` | The file referenced by `publicParameters.path` in the TMS configuration. |
 
 For each source, the provider retrieves the parameters **and immediately tries to instantiate the token service with them**. The first source whose parameters the driver accepts wins, and its parameters become the ones the TMS runs with. A source is skipped, and the next one is given its chance, when it:
 
@@ -78,7 +78,7 @@ For each source, the provider retrieves the parameters **and immediately tries t
 - holds public parameters the driver rejects — driver name/version skew (`invalid identifier, expecting [dlog.v1], got [dlog.v2]`), an unparsable container, an invalid curve id, or any other field-level validation failure; or
 - holds public parameters byte-identical to those a higher-priority source already tried (they are not deserialized twice).
 
-This is what lets a node recover on its own during an upgrade: when the local copy of the parameters is stale or malformed, it does not shadow the authoritative parameters on the ledger — the provider simply falls through to the fetcher. Note that source 4 is only available when the caller supplied a `PublicParamsFetcher` in the service options.
+This is what lets a node recover on its own during an upgrade: when the local copy of the parameters is stale or malformed, it does not shadow the authoritative parameters on the ledger — the provider consults the fetcher first. Note that source 2 is only available when the caller supplied a `PublicParamsFetcher` in the service options.
 
 ### Resolution vs. update
 

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	netdriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/blockscan"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
@@ -18,6 +19,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
 )
 
@@ -206,20 +208,7 @@ func (q *DeliveryScanQueryByID) scanForKeys(ctx context.Context, lastBlock uint6
 		ctx,
 		startingBlock,
 		func(tx *fabric.ProcessedTransaction) (bool, error) {
-			rws, err := v.InspectRWSet(ctx, tx.Results())
-			if err != nil {
-				return false, err
-			}
-
-			txInfos, err := collectKeysFromTx(ctx, rws, tx.TxID(), keysByNS, keySet)
-			if err != nil {
-				return false, err
-			}
-			if len(txInfos) != 0 {
-				ch <- txInfos
-			}
-
-			return keySet.Length() == 0, nil
+			return scanTx(ctx, v, tx, keysByNS, keySet, ch)
 		},
 	)
 	if err != nil {
@@ -228,6 +217,38 @@ func (q *DeliveryScanQueryByID) scanForKeys(ctx context.Context, lastBlock uint6
 		return
 	}
 	logger.DebugfContext(ctx, "finished scanning blocks starting from [%d]", startingBlock)
+}
+
+// scannedTx is the subset of a Fabric processed transaction that scanTx reads.
+type scannedTx interface {
+	TxID() string
+	Results() []byte
+	ValidationCode() int32
+}
+
+// scanTx sends the writes of tx to the keys still left in keySet to ch and reports whether
+// every key has been found. The scan also delivers the transactions Fabric found invalid:
+// their writes never became state, so they are skipped.
+func scanTx(ctx context.Context, v rwsetInspector, tx scannedTx, keysByNS map[driver.Namespace][]driver.PKey, keySet collections.Set[driver.PKey], ch chan<- []KeyInfo) (bool, error) {
+	if status, _ := committer.MapValidationCode(tx.ValidationCode()); status != netdriver.Valid {
+		logger.DebugfContext(ctx, "scanning [%s]: transaction is not valid, skipping", tx.TxID())
+
+		return false, nil
+	}
+	rws, err := v.InspectRWSet(ctx, tx.Results())
+	if err != nil {
+		return false, err
+	}
+
+	txInfos, err := collectKeysFromTx(ctx, rws, tx.TxID(), keysByNS, keySet)
+	if err != nil {
+		return false, err
+	}
+	if len(txInfos) != 0 {
+		ch <- txInfos
+	}
+
+	return keySet.Length() == 0, nil
 }
 
 // collectKeysFromTx returns the writes of a scanned transaction to any of the keys still being

@@ -440,7 +440,8 @@ func TestTMSProviderPublicParamsFallback(t *testing.T) {
 		tms, err := c.provider.NewTokenManagerService(newPPFallbackOpts(c, c.unknownDriverPubParams(t)))
 		require.NoError(t, err)
 		assert.Equal(t, c.tms, tms)
-		assert.Equal(t, 0, c.fetcher.FetchCallCount())
+		// the ledger is consulted before the storage, and has nothing here
+		assert.Equal(t, 1, c.fetcher.FetchCallCount())
 		require.Equal(t, 1, c.driver.NewTokenServiceCallCount())
 		_, usedPP := c.driver.NewTokenServiceArgsForCall(0)
 		assert.Equal(t, stored, usedPP)
@@ -482,14 +483,14 @@ func TestTMSProviderPublicParamsFallback(t *testing.T) {
 	t.Run("identical public params are tried once", func(t *testing.T) {
 		c := newPPFallbackContext(t)
 		stale := c.pubParams(t, "malformed")
+		c.fetcher.FetchReturns(stale, nil)
 		c.storage.PublicParamsReturns(stale, nil)
-		c.setConfigPubParams(t, stale)
-		c.fetcher.FetchReturns(c.pubParams(t, "ok"), nil)
+		c.setConfigPubParams(t, c.pubParams(t, "ok"))
 
 		_, err := c.provider.NewTokenManagerService(newPPFallbackOpts(c, nil))
 		require.NoError(t, err)
-		// once for the stale public params shared by storage and configuration, once for the
-		// fetched ones
+		// once for the stale public params shared by fetcher and storage, once for the
+		// configured ones
 		assert.Equal(t, 2, c.driver.PublicParametersFromBytesCallCount())
 	})
 
@@ -619,12 +620,12 @@ func TestTMSProviderPublicParamsPriority(t *testing.T) {
 		winner                            string
 	}{
 		{name: "options win", options: "ok-options", storage: "ok-storage", config: "ok-config", fetcher: "ok-fetcher", winner: "ok-options"},
-		{name: "storage wins when options are unusable", options: "unknown", storage: "ok-storage", config: "ok-config", fetcher: "ok-fetcher", winner: "ok-storage"},
-		{name: "storage wins when options are absent", storage: "ok-storage", config: "ok-config", fetcher: "ok-fetcher", winner: "ok-storage"},
-		{name: "configuration wins when options and storage are unusable", options: "unknown", storage: "malformed-storage", config: "ok-config", fetcher: "ok-fetcher", winner: "ok-config"},
-		{name: "fetcher wins when every local source is unusable", options: "unknown", storage: "malformed-storage", config: "unknown", fetcher: "ok-fetcher", winner: "ok-fetcher"},
-		{name: "fetcher wins when every local source is empty", fetcher: "ok-fetcher", winner: "ok-fetcher"},
-		{name: "last source standing is used", options: "malformed-options", storage: "", config: "", fetcher: "ok-fetcher", winner: "ok-fetcher"},
+		{name: "fetcher wins when options are unusable", options: "unknown", storage: "ok-storage", config: "ok-config", fetcher: "ok-fetcher", winner: "ok-fetcher"},
+		{name: "fetcher wins over a different stored value", storage: "ok-storage", config: "ok-config", fetcher: "ok-fetcher", winner: "ok-fetcher"},
+		{name: "storage wins when the fetcher is empty", storage: "ok-storage", config: "ok-config", winner: "ok-storage"},
+		{name: "storage wins when the fetcher is unusable", storage: "ok-storage", config: "ok-config", fetcher: "malformed-fetcher", winner: "ok-storage"},
+		{name: "configuration wins when options, fetcher and storage are unusable", options: "unknown", fetcher: "malformed-fetcher", storage: "malformed-storage", config: "ok-config", winner: "ok-config"},
+		{name: "last source standing is used", options: "malformed-options", config: "ok-config", winner: "ok-config"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newPPFallbackContext(t)
@@ -650,11 +651,11 @@ func TestTMSProviderPublicParamsPriority(t *testing.T) {
 			_, usedPP := c.driver.NewTokenServiceArgsForCall(0)
 			assert.Equal(t, c.pubParams(t, tc.winner), usedPP)
 
-			// the network is only queried when no local source could serve the TMS
-			if tc.winner == "ok-fetcher" {
-				assert.Equal(t, 1, c.fetcher.FetchCallCount())
+			// the ledger is queried before any local copy, unless the caller supplied the public parameters
+			if tc.winner == "ok-options" {
+				assert.Equal(t, 0, c.fetcher.FetchCallCount(), "the fetcher must not be queried when the options win")
 			} else {
-				assert.Equal(t, 0, c.fetcher.FetchCallCount(), "the fetcher must not be queried when a local source wins")
+				assert.Equal(t, 1, c.fetcher.FetchCallCount())
 			}
 		})
 	}

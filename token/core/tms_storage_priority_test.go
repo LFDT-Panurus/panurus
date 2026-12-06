@@ -1,0 +1,79 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package core_test
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/LFDT-Panurus/panurus/token/core"
+	"github.com/LFDT-Panurus/panurus/token/core/mock"
+	"github.com/LFDT-Panurus/panurus/token/driver"
+	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
+	"github.com/stretchr/testify/require"
+)
+
+func newPriorityProvider(t *testing.T, stored, ledger []byte, fetchErr error) (*core.TMSProvider, *drivermock.Driver, *drivermock.PublicParamsFetcher) {
+	t.Helper()
+	const id = "test.v1"
+	storage := &mock.PublicParametersStorage{}
+	storage.PublicParamsReturns(stored, nil)
+	fetcher := &drivermock.PublicParamsFetcher{}
+	fetcher.FetchReturns(ledger, fetchErr)
+	cfg := &mock.ConfigService{}
+	cfg.ConfigurationForReturns(nil, errors.New("no config"))
+
+	d := &drivermock.Driver{}
+	ppm := &drivermock.PublicParameters{}
+	ppm.TokenDriverNameReturns("test")
+	ppm.TokenDriverVersionReturns(1)
+	d.PublicParametersFromBytesReturns(ppm, nil)
+	d.NewTokenServiceReturns(&drivermock.TokenManagerService{}, nil)
+
+	return core.NewTMSProvider(cfg, storage, core.NewTokenDriverService([]core.NamedFactory[driver.Driver]{
+		{Name: core.TokenDriverIdentifier(id), Driver: d},
+	})), d, fetcher
+}
+
+func marshalPP(t *testing.T, raw string) []byte {
+	t.Helper()
+	b, err := json.Marshal(&pp.PublicParameters{Identifier: "test.v1", Raw: []byte(raw)})
+	require.NoError(t, err)
+
+	return b
+}
+
+// GHSA-5v9q-94r4-qm8h: at start a stored value that differs from the ledger's must not win.
+func TestStartPrefersLedgerOverStorage(t *testing.T) {
+	hostile, genuine := marshalPP(t, "hostile"), marshalPP(t, "genuine")
+	provider, d, fetcher := newPriorityProvider(t, hostile, genuine, nil)
+
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, 1, d.NewTokenServiceCallCount())
+	_, raw := d.NewTokenServiceArgsForCall(0)
+	require.Equal(t, genuine, raw, "the ledger copy wins over the stored one")
+}
+
+// A node that cannot reach the ledger at start still comes up from its storage.
+func TestStartFallsBackToStorageWhenLedgerUnreachable(t *testing.T) {
+	stored := marshalPP(t, "stored")
+	provider, d, fetcher := newPriorityProvider(t, stored, nil, errors.New("peers unreachable"))
+
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+	})
+	require.NoError(t, err)
+
+	_, raw := d.NewTokenServiceArgsForCall(0)
+	require.Equal(t, stored, raw)
+}

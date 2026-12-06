@@ -513,9 +513,12 @@ sequenceDiagram
 The setup listener watches for changes to a specific ledger key that stores public parameters. This mechanism is based on delivery as the finality path, because setup-key updates are detected from committed ledger events delivered by the peer:
 
 1. **Key Format**: Derived from namespace and setup identifier
-2. **Update Trigger**: Any transaction that writes to the setup key
-3. **Validation**: Parameters are validated before being applied
-4. **Persistence**: New parameters are stored in the local database
+2. **Update Trigger**: A transaction that Fabric marked `VALID` and that writes the setup key. Fabric keeps the transactions it found invalid in the block, and any channel writer can order one, so the lookup mapper and the block scan in [`lookup`](../../token/services/network/fabric/lookup/) drop every transaction that is not `VALID`.
+3. **Verification**: The listener forwards the value only if its SHA-256 equals the setup hash committed on the ledger (the setup-hash key, written with the setup key). It waits a few attempts for a peer that lags behind; if the hash never matches, the value is dropped.
+4. **Validation**: Parameters are validated before being applied. The TMS update must succeed.
+5. **Persistence**: New parameters are stored in the local database only after the TMS update succeeded. Storing parameters that are already held makes them the most recent ones, so the storage follows the ledger.
+
+At start, the TMS reads the ledger's public parameters before the local storage, so a stored value that differs from the ledger's does not win (see [Public Parameters](../public_parameters.md#resolution-order)).
 
 The same delivery-based mechanism is reused by the [lookup service](../../token/services/network/fabric/lookup/deliveryllm.go) to detect transfer action metadata writes: it derives the transfer action metadata key prefix from [`KeyTranslator.TransferActionMetadataKeyPrefix`](../../token/services/network/common/rws/translator/rwset.go) and prefix-matches rwset writes against it, without needing to know each write's specific subkey ahead of time.
 

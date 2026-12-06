@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	publicParamsSelect = "SELECT raw FROM PP WHERE raw_hash = \\$1"
-	publicParamsInsert = "INSERT INTO PP \\(raw, raw_hash, stored_at\\) " +
+	publicParamsSelect  = "SELECT raw FROM PP WHERE raw_hash = \\$1"
+	publicParamsRefresh = "UPDATE PP SET stored_at = \\$1 WHERE raw_hash = \\$2"
+	publicParamsInsert  = "INSERT INTO PP \\(raw, raw_hash, stored_at\\) " +
 		"VALUES \\(\\$1, \\$2, \\$3\\) ON CONFLICT DO NOTHING"
 )
 
@@ -65,16 +66,32 @@ func TestStorePublicParams_ConflictIsSuccess(t *testing.T) {
 	require.NoError(t, f.mock.ExpectationsWereMet())
 }
 
-// TestStorePublicParams_AlreadyStoredSkipsInsert covers the common repeat call:
-// the parameters are already there, so no write is issued at all.
-func TestStorePublicParams_AlreadyStoredSkipsInsert(t *testing.T) {
+// TestStorePublicParams_AlreadyStoredIsMadeCurrent covers the repeat call: the parameters are
+// already there, so no row is inserted, but their storage time is refreshed to make them the
+// current ones (GHSA-5v9q-94r4-qm8h).
+func TestStorePublicParams_AlreadyStoredIsMadeCurrent(t *testing.T) {
 	f := newTestPublicParamsStore(t)
 
 	f.mock.ExpectQuery(publicParamsSelect).
 		WillReturnRows(sqlmock.NewRows([]string{"raw"}).AddRow([]byte("pp")))
+	f.mock.ExpectExec(publicParamsRefresh).
+		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	require.NoError(t, f.store.StorePublicParams(t.Context(), []byte("pp")))
-	// No ExpectExec: an insert here would fail the call.
+	// No ExpectExec for an INSERT: one here would fail the call.
+	require.NoError(t, f.mock.ExpectationsWereMet())
+}
+
+func TestStorePublicParams_RefreshFailurePropagates(t *testing.T) {
+	f := newTestPublicParamsStore(t)
+
+	f.mock.ExpectQuery(publicParamsSelect).
+		WillReturnRows(sqlmock.NewRows([]string{"raw"}).AddRow([]byte("pp")))
+	f.mock.ExpectExec(publicParamsRefresh).WillReturnError(sql.ErrConnDone)
+
+	err := f.store.StorePublicParams(t.Context(), []byte("pp"))
+
+	require.ErrorIs(t, err, sql.ErrConnDone)
 	require.NoError(t, f.mock.ExpectationsWereMet())
 }
 

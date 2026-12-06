@@ -1377,7 +1377,8 @@ func (db *TokenStore) TransactionExists(ctx context.Context, id string) (bool, e
 }
 
 // StorePublicParams stores the passed public parameters, keyed by their hash, if
-// they are not stored already.
+// they are not stored already. If they are, they become the most recent ones: the row
+// is kept and only its storage time is refreshed.
 //
 // A read failure is propagated rather than swallowed: PublicParamsByHash
 // recomputes the hash of what it finds, so it is the one place where a row whose
@@ -1392,8 +1393,17 @@ func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
 		return errors.WithMessagef(err, "cannot store public parameters [%s]", logging.Base64(rawHash))
 	}
 	if len(pps) > 0 {
-		logger.DebugfContext(ctx, "public params [%s] already in the database", logging.Base64(rawHash))
-		// no need to update the public parameters
+		logger.DebugfContext(ctx, "public params [%s] already in the database, making them current", logging.Base64(rawHash))
+		// The row is not rewritten, but it becomes the newest: storage follows the ledger, so the
+		// parameters the ledger holds now must be the ones PublicParams returns, also when an
+		// earlier, different value was stored in between.
+		query, args := q.Update(db.table.PublicParams).
+			Set("stored_at", time.Now().UTC()).
+			Where(cond.Eq("raw_hash", rawHash)).
+			Format(db.ci)
+		if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
+			return errors.Wrapf(err, "failed making public parameters with hash [%s] current", logging.Base64(rawHash))
+		}
 
 		return nil
 	}
