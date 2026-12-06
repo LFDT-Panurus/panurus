@@ -59,9 +59,13 @@ func (t *Output) Deserialize(bytes []byte) error {
 	return json.Unmarshal(typed.Token, t)
 }
 
-// IsRedeem returns true if the owner of a Token is empty
-// todo update interface to account for nil t.Token.Owner and nil t.Token
+// IsRedeem returns true if the owner of a Token is empty.
+// It returns false for a nil Output.
 func (t *Output) IsRedeem() bool {
+	if t == nil {
+		return false
+	}
+
 	return len(t.Owner) == 0
 }
 

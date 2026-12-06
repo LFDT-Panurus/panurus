@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
+	driverv1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
@@ -358,9 +359,232 @@ func TestTransferAction_RemainingMethods(t *testing.T) {
 	// Test GetSerializedInputs with nil input
 	action.Inputs = append(action.Inputs, nil)
 	serInputs, err = action.GetSerializedInputs()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot serialize transfer action inputs: nil input at index [1]")
+	assert.Nil(t, serInputs)
+}
+
+func TestTransferAction_SerializeOutputAt_Bounds(t *testing.T) {
+	action := &TransferAction{
+		Outputs: []*Output{
+			{Type: "type", Quantity: "11", Owner: []byte("owner")},
+			nil,
+		},
+	}
+
+	tests := []struct {
+		name          string
+		index         int
+		expectedError string
+	}{
+		{name: "negative index", index: -1, expectedError: "index [-1] out of bounds (len=2)"},
+		{name: "large negative index", index: -1 << 31, expectedError: "out of bounds (len=2)"},
+		{name: "index equal to length", index: 2, expectedError: "index [2] out of bounds (len=2)"},
+		{name: "index past length", index: 100, expectedError: "index [100] out of bounds (len=2)"},
+		{name: "nil output entry", index: 1, expectedError: "nil output at index [1]"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var (
+				raw []byte
+				err error
+			)
+			require.NotPanics(t, func() { raw, err = action.SerializeOutputAt(tc.index) })
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.expectedError)
+			assert.Nil(t, raw)
+		})
+	}
+
+	// empty action
+	require.NotPanics(t, func() {
+		_, err := (&TransferAction{}).SerializeOutputAt(-1)
+		require.Error(t, err)
+		_, err = (&TransferAction{}).SerializeOutputAt(0)
+		require.Error(t, err)
+	})
+
+	raw, err := action.SerializeOutputAt(0)
 	require.NoError(t, err)
-	assert.Len(t, serInputs, 2)
-	assert.Nil(t, serInputs[1])
+	assert.NotEmpty(t, raw)
+}
+
+func TestTransferAction_IsRedeemAt_Bounds(t *testing.T) {
+	action := &TransferAction{
+		Outputs: []*Output{
+			{Type: "type", Quantity: "11", Owner: []byte("owner")},
+			{Type: "type", Quantity: "11"}, // redeem
+			nil,
+		},
+	}
+
+	tests := []struct {
+		name     string
+		action   *TransferAction
+		index    int
+		expected bool
+	}{
+		{name: "empty action, index 0", action: &TransferAction{}, index: 0, expected: false},
+		{name: "empty action, negative index", action: &TransferAction{}, index: -1, expected: false},
+		{name: "negative index", action: action, index: -1, expected: false},
+		{name: "index equal to length", action: action, index: 3, expected: false},
+		{name: "index past length", action: action, index: 100, expected: false},
+		{name: "nil output entry", action: action, index: 2, expected: false},
+		{name: "only nil output entry", action: &TransferAction{Outputs: []*Output{nil}}, index: 0, expected: false},
+		{name: "non-redeem output", action: action, index: 0, expected: false},
+		{name: "redeem output", action: action, index: 1, expected: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got bool
+			require.NotPanics(t, func() { got = tc.action.IsRedeemAt(tc.index) })
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+}
+
+func TestTransferAction_IsRedeem_NilOutputs(t *testing.T) {
+	require.NotPanics(t, func() {
+		assert.False(t, (&TransferAction{}).IsRedeem())
+		assert.False(t, (&TransferAction{Outputs: []*Output{nil}}).IsRedeem())
+		assert.False(t, (&TransferAction{Outputs: []*Output{nil, {Owner: []byte("owner")}}}).IsRedeem())
+		assert.True(t, (&TransferAction{Outputs: []*Output{nil, {Owner: nil}}}).IsRedeem())
+	})
+
+	// deserialized action whose wire outputs are nil or carry a nil token
+	raw, err := proto.Marshal(&actions.TransferAction{
+		Version: ProtocolV1,
+		Outputs: []*actions.TransferActionOutput{
+			{Token: nil},
+			{Token: &actions.Token{Owner: []byte("owner"), Type: "type", Quantity: "11"}},
+		},
+	})
+	require.NoError(t, err)
+	action := &TransferAction{}
+	require.NoError(t, action.Deserialize(raw))
+	require.Len(t, action.Outputs, 2)
+	assert.Nil(t, action.Outputs[0])
+	require.NotPanics(t, func() {
+		assert.False(t, action.IsRedeem())
+		assert.False(t, action.IsRedeemAt(0))
+		assert.False(t, action.IsRedeemAt(1))
+		_, err := action.SerializeOutputAt(0)
+		require.Error(t, err)
+	})
+}
+
+func TestTransferAction_GetInputs_NilInputs(t *testing.T) {
+	id := &token.ID{TxId: "txid", Index: 1}
+	action := &TransferAction{
+		Inputs: []*TransferActionInput{
+			nil,
+			{ID: id},
+			{ID: nil},
+		},
+	}
+	var inputs []*token.ID
+	require.NotPanics(t, func() { inputs = action.GetInputs() })
+	require.Len(t, inputs, 3)
+	assert.Nil(t, inputs[0])
+	assert.Equal(t, id, inputs[1])
+	assert.Nil(t, inputs[2])
+
+	require.NotPanics(t, func() { inputs = (&TransferAction{}).GetInputs() })
+	assert.Empty(t, inputs)
+}
+
+func TestTransferAction_GetSerializedInputs_NilEntries(t *testing.T) {
+	validInput := &TransferActionInput{
+		ID:    &token.ID{TxId: "txid", Index: 0},
+		Input: &Output{Owner: []byte("owner"), Type: "type", Quantity: "11"},
+	}
+
+	tests := []struct {
+		name          string
+		inputs        []*TransferActionInput
+		expectedError string
+	}{
+		{
+			name:          "nil input",
+			inputs:        []*TransferActionInput{validInput, nil},
+			expectedError: "cannot serialize transfer action inputs: nil input at index [1]",
+		},
+		{
+			name:          "nil token in input",
+			inputs:        []*TransferActionInput{{ID: &token.ID{TxId: "txid"}, Input: nil}},
+			expectedError: "cannot serialize transfer action inputs: nil token in input at index [0]",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			action := &TransferAction{Inputs: tc.inputs}
+			var (
+				res [][]byte
+				err error
+			)
+			require.NotPanics(t, func() { res, err = action.GetSerializedInputs() })
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.expectedError)
+			assert.Nil(t, res)
+		})
+	}
+
+	// deserialized action whose wire inputs are nil or omit the token
+	for _, wireInputs := range [][]*actions.TransferActionInput{
+		{nil},
+		{{TokenId: &driverv1.TokenID{TxId: "txid", Index: 0}}},
+		{{}},
+	} {
+		raw, err := proto.Marshal(&actions.TransferAction{
+			Version: ProtocolV1,
+			Inputs:  wireInputs,
+		})
+		require.NoError(t, err)
+		action := &TransferAction{}
+		require.NoError(t, action.Deserialize(raw))
+		require.NotPanics(t, func() {
+			_ = action.GetInputs()
+			res, err := action.GetSerializedInputs()
+			require.Error(t, err)
+			assert.Nil(t, res)
+		})
+	}
+
+	// valid inputs serialize without error
+	res, err := (&TransferAction{Inputs: []*TransferActionInput{validInput}}).GetSerializedInputs()
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	assert.NotEmpty(t, res[0])
+}
+
+func TestTransferActionInput_FromProtos(t *testing.T) {
+	t.Run("nil input", func(t *testing.T) {
+		in := &TransferActionInput{}
+		var err error
+		require.NotPanics(t, func() { err = in.FromProtos(nil) })
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "nil input")
+	})
+
+	t.Run("reused input clears stale fields", func(t *testing.T) {
+		in := &TransferActionInput{
+			ID:    &token.ID{TxId: "stale", Index: 7},
+			Input: &Output{Owner: []byte("stale"), Type: "stale", Quantity: "1"},
+		}
+		require.NoError(t, in.FromProtos(&actions.TransferActionInput{}))
+		assert.Nil(t, in.ID)
+		assert.Nil(t, in.Input)
+	})
+
+	t.Run("populates fields", func(t *testing.T) {
+		in := &TransferActionInput{}
+		require.NoError(t, in.FromProtos(&actions.TransferActionInput{
+			TokenId: &driverv1.TokenID{TxId: "txid", Index: 3},
+			Input:   &actions.Token{Owner: []byte("owner"), Type: "type", Quantity: "11"},
+		}))
+		assert.Equal(t, &token.ID{TxId: "txid", Index: 3}, in.ID)
+		assert.Equal(t, &Output{Owner: []byte("owner"), Type: "type", Quantity: "11"}, in.Input)
+	})
 }
 
 func TestTransferAction_DeserializeError(t *testing.T) {

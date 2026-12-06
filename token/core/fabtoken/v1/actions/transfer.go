@@ -50,7 +50,15 @@ func (a *TransferActionInput) ToProtos() (*actions.TransferActionInput, error) {
 	}, nil
 }
 
+// FromProtos populates the TransferActionInput from its protobuf representation.
+// It returns an error if the passed input is nil. Any previously set ID or Input
+// is cleared, so a reused TransferActionInput never retains stale fields.
 func (a *TransferActionInput) FromProtos(input *actions.TransferActionInput) error {
+	if input == nil {
+		return errors.Errorf("cannot deserialize transfer action input: nil input")
+	}
+	a.ID = nil
+	a.Input = nil
 	if input.TokenId != nil {
 		a.ID = &token.ID{
 			TxId:  input.TokenId.TxId,
@@ -131,16 +139,24 @@ func (t *TransferAction) GetOutputs() []driver.Output {
 	return res
 }
 
-// IsRedeemAt returns true if the output at the specified index is a redeemed output
-// todo update interface to account for nil t.outputs[index]
+// IsRedeemAt returns true if the output at the specified index is a redeemed output.
+// It returns false if the index is out of bounds or the output at that index is nil.
 func (t *TransferAction) IsRedeemAt(index int) bool {
+	if index < 0 || index >= len(t.Outputs) {
+		return false
+	}
+	if t.Outputs[index] == nil {
+		return false
+	}
+
 	return t.Outputs[index].IsRedeem()
 }
 
-// IsRedeem checks if this action is a Redeem Transfer
+// IsRedeem checks if this action is a Redeem Transfer.
+// Nil output entries are skipped.
 func (t *TransferAction) IsRedeem() bool {
 	for _, output := range t.Outputs {
-		if output.IsRedeem() {
+		if output != nil && output.IsRedeem() {
 			return true
 		}
 	}
@@ -153,10 +169,11 @@ func (t *TransferAction) IsGraphHiding() bool {
 	return false
 }
 
-// SerializeOutputAt marshals the output at the specified index in TransferAction
+// SerializeOutputAt marshals the output at the specified index in TransferAction.
+// It returns an error if the index is out of bounds or the output at that index is nil.
 func (t *TransferAction) SerializeOutputAt(index int) ([]byte, error) {
-	if index >= len(t.Outputs) {
-		return nil, errors.Errorf("failed to serialize output in transfer action: it does not exist")
+	if index < 0 || index >= len(t.Outputs) {
+		return nil, errors.Errorf("failed to serialize output in transfer action: it does not exist, index [%d] out of bounds (len=%d)", index, len(t.Outputs))
 	}
 	if t.Outputs[index] == nil {
 		return nil, errors.Errorf("failed to serialize output in transfer action: nil output at index [%d]", index)
@@ -165,27 +182,34 @@ func (t *TransferAction) SerializeOutputAt(index int) ([]byte, error) {
 	return t.Outputs[index].Serialize()
 }
 
-// GetInputs returns inputs of the TransferAction
+// GetInputs returns inputs of the TransferAction.
+// The entry corresponding to a nil input is nil.
 func (t *TransferAction) GetInputs() []*token.ID {
 	res := make([]*token.ID, len(t.Inputs))
 	for i, input := range t.Inputs {
+		if input == nil {
+			continue
+		}
 		res[i] = input.ID
 	}
 
 	return res
 }
 
+// GetSerializedInputs returns the serialization of the tokens spent by the TransferAction.
+// It returns an error if an input, or the token it carries, is nil.
 func (t *TransferAction) GetSerializedInputs() ([][]byte, error) {
 	var res [][]byte
-	for _, input := range t.Inputs {
+	for k, input := range t.Inputs {
 		if input == nil {
-			res = append(res, nil)
-
-			continue
+			return nil, errors.Errorf("cannot serialize transfer action inputs: nil input at index [%d]", k)
+		}
+		if input.Input == nil {
+			return nil, errors.Errorf("cannot serialize transfer action inputs: nil token in input at index [%d]", k)
 		}
 		r, err := input.Input.Serialize()
 		if err != nil {
-			return nil, err
+			return nil, errors.Wrapf(err, "failed to serialize input [%d] in transfer action", k)
 		}
 		res = append(res, r)
 	}

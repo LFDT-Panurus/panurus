@@ -141,6 +141,10 @@ valid encodings are still correctly accepted.
 | `FuzzPublicParamsDeserializeNoPanic` | `token/core/zkatdlog/nogh/v1/setup` | Raw ledger-stored public parameters through `NewPublicParamsFromBytes`, exercised by every validator/prover/verifier on startup and params update. |
 | `FuzzProofDeserializeNoPanic` | `token/core/zkatdlog/nogh/v1/crypto/upgrade` | Raw untrusted token-upgrade request bytes through `Proof.Deserialize`. |
 | `FuzzPublicParamsDeserializeNoPanic` | `token/core/fabtoken/v1/setup` | Raw ledger-stored FabToken public parameters, including x509 owner certificates, through `NewPublicParamsFromBytes` and `Validate`. |
+| `FuzzTransferActionDeserializeNoPanic` | `token/core/fabtoken/v1/actions` | Raw FabToken transfer-action bytes through `TransferAction.Deserialize`, then every accessor (including out-of-bounds `IsRedeemAt`/`SerializeOutputAt` indices) without calling `Validate` first. |
+| `FuzzIssueActionDeserializeNoPanic` | `token/core/fabtoken/v1/actions` | Raw FabToken issue-action bytes through `IssueAction.Deserialize`, then every accessor without calling `Validate` first. |
+| `FuzzOutputDeserializeNoPanic` | `token/core/fabtoken/v1/actions` | Raw ledger-stored FabToken output bytes through `Output.Deserialize` and its accessors. |
+| `FuzzOutputMetadataDeserializeNoPanic` | `token/core/fabtoken/v1/actions` | Raw FabToken output-metadata bytes through `OutputMetadata.Deserialize`. |
 | `FuzzOwnerCertificatesNoPanic` | `token/services/identity/x509/crypto` | x509 owner CA lists and an owner certificate through `NewOwnerCAs`, `ParseOwnerCertificate` and the chain walk. |
 | `FuzzAuditInfoDeserializerWithRootsNoPanic` | `token/services/identity/x509` | A peer's x509 identity and audit info through the root-checked `AuditInfoDeserializer` and `AuditInfoMatcher`; accepted inputs must chain and bind. |
 | `FuzzRegisterRecipientIdentityStructuralGuard` | `token/services/identity/wallet` | A counterparty's identity and audit-info bytes through `Service.RegisterRecipientIdentity`, asserting the structural guard rejects exactly the out-of-bounds lengths and never panics. |
