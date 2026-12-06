@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	netdriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -140,7 +139,7 @@ func TestFinishAbandonedRecovery_SkipsOrphanPromotionAfterStop(t *testing.T) {
 	m.tryMarkInFlight(txID)
 
 	resultCh := make(chan error, 1)
-	resultCh <- errors.Wrap(netdriver.ErrTxNotFound, "failed to get transaction")
+	resultCh <- errors.Wrap(storage.ErrTxNotFound, "failed to get transaction")
 	_, cancelRecover := context.WithCancel(context.Background())
 
 	storedAt := time.Now().Add(-time.Hour) // well past the 1ms grace period

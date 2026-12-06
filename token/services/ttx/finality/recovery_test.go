@@ -703,3 +703,32 @@ func TestTTXRecoveryHandler_Recover_SetStatusError(t *testing.T) {
 	require.Equal(t, 1, mockNetwork.GetTransactionStatusCallCount())
 	require.Equal(t, 1, mockTTXDB.SetStatusCallCount())
 }
+
+// TestTTXRecoveryHandler_Recover_NotFoundClassification checks that only the
+// ledger's not-found answer is reported as storage.ErrTxNotFound.
+func TestTTXRecoveryHandler_Recover_NotFoundClassification(t *testing.T) {
+	cause := errors.New("ledger failure")
+	for name, tc := range map[string]struct {
+		err      error
+		notFound bool
+	}{
+		"ledger not found": {err: errors.Join(network.ErrTxNotFound, cause), notFound: true},
+		"other error":      {err: cause, notFound: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mockNetwork := &mock2.Network{}
+			mockNetwork.GetTransactionStatusReturns(network.Unknown, nil, "", tc.err)
+			handler := finality.NewTTXRecoveryHandler(
+				logging.MustGetLogger(), mockNetwork, "testns", &mock2.TokenRequestHasher{},
+				token.TMSID{}, &mock2.TransactionDB{}, &mock2.TokensService{},
+				&mock2.SelectorManagerProvider{}, noop.NewTracerProvider().Tracer("test"), nil,
+			)
+
+			err := handler.Recover(context.Background(), "tx1")
+
+			require.Error(t, err)
+			require.Equal(t, tc.notFound, errors.Is(err, storage.ErrTxNotFound))
+			require.ErrorIs(t, err, tc.err)
+		})
+	}
+}

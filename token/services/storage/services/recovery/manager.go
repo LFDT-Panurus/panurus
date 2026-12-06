@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -84,7 +83,8 @@ type Storage interface {
 // Handler handles the recovery of a single transaction
 type Handler interface {
 	// Recover attempts to recover a transaction by re-registering its finality listener
-	// Returns an error if recovery fails
+	// Returns an error if recovery fails. The error wraps storage.ErrTxNotFound
+	// when the ledger answered that it has no such transaction.
 	Recover(ctx context.Context, txID string) error
 }
 
@@ -1009,10 +1009,10 @@ func (m *Manager) finishRecovery(ctx context.Context, txID string, storedAt time
 }
 
 // isNotFoundError reports whether err says the ledger has no such transaction.
-// The network driver sets driver.ErrTxNotFound only when the ledger answered so;
+// The Handler sets storage.ErrTxNotFound only when the ledger answered so;
 // an error from any other call on the path does not carry it.
 func isNotFoundError(err error) bool {
-	return errors.Is(err, driver.ErrTxNotFound)
+	return errors.Is(err, storage.ErrTxNotFound)
 }
 
 func (m *Manager) releaseClaim(ctx context.Context, txID string, ownerID string, message string) error {

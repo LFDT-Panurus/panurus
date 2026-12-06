@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	netdriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -393,7 +392,7 @@ func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 	mockDB.AcquireRecoveryLeadershipReturns(leadership2, true, nil)
 	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{txRecord}, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
-	mockHandler.RecoverReturns(errors.Wrap(netdriver.ErrTxNotFound, "failed to get transaction"))
+	mockHandler.RecoverReturns(errors.Wrap(storage.ErrTxNotFound, "failed to get transaction"))
 	mockDB.ReleaseRecoveryClaimReturns(nil)
 	mockDB.SetStatusReturns(nil)
 
@@ -447,7 +446,7 @@ func TestManager_NoPromotionWhenGracePeriodDisabled(t *testing.T) {
 	mockDB.AcquireRecoveryLeadershipReturns(leadership2, true, nil)
 	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{txRecord}, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
-	mockHandler.RecoverReturns(errors.Wrap(netdriver.ErrTxNotFound, "failed to get transaction"))
+	mockHandler.RecoverReturns(errors.Wrap(storage.ErrTxNotFound, "failed to get transaction"))
 	mockDB.ReleaseRecoveryClaimReturns(nil)
 
 	manager := recovery2.NewManager(logger, mockDB, mockHandler, config)
@@ -1137,7 +1136,7 @@ func TestDefaultConfig(t *testing.T) {
 
 // TestManager_NoPromotionOnNotFoundText verifies that the manager classifies by
 // error type: an error whose text looks like a not-found answer, but which does
-// not wrap driver.ErrTxNotFound, must not promote the tx to Orphan.
+// not wrap storage.ErrTxNotFound, must not promote the tx to Orphan.
 func TestManager_NoPromotionOnNotFoundText(t *testing.T) {
 	for _, msg := range []string{
 		"rpc error: code = NotFound desc = query service: key not found",
