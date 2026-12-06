@@ -15,7 +15,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar"
-	netdriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
@@ -169,7 +168,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 		h := &mock2.Handler{}
 		ledgerErr := fsxLedgerErr(t, "txGone", status.Error(codes.NotFound, "not found in index"))
 		require.True(t, errors.HasCause(ledgerErr, fsc_finality.TxNotFound), "NotFound not reported as TxNotFound: %v", ledgerErr)
-		h.RecoverReturns(errors.Join(netdriver.ErrTxNotFound, ledgerErr))
+		h.RecoverReturns(errors.Join(storage.ErrTxNotFound, ledgerErr))
 		db := runOneSweep(t, "txGone", h)
 		require.Equal(t, 1, db.SetStatusCallCount())
 		_, id, st, _ := db.SetStatusArgsForCall(0)
@@ -241,7 +240,7 @@ func TestManager_QueryServiceNotFoundDoesNotPromoteOrphan(t *testing.T) {
 
 	err := handler.Recover(context.Background(), "txQS")
 	require.Error(t, err)
-	assert.False(t, errors.Is(err, netdriver.ErrTxNotFound), "query service NotFound reported as tx not found: %v", err)
+	assert.False(t, errors.Is(err, storage.ErrTxNotFound), "query service NotFound reported as tx not found: %v", err)
 	assert.Equal(t, 1, sidecar.calls)
 
 	assertNotOrphan(t, runOneSweep(t, "txQS", handler))
