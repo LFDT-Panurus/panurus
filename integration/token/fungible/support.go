@@ -2059,3 +2059,27 @@ func CheckEndorserSelection(network *integration.Infrastructure, expectedMSPIDs,
 		}
 	}
 }
+
+// ForgeSetupKey makes the passed node broadcast a transaction that writes publicParams to the setup
+// key of the TMS namespace without any endorsement, and waits for it to be committed.
+func ForgeSetupKey(network *integration.Infrastructure, attacker *token3.NodeReference, tms *topology.TMS, publicParams []byte) *views.ForgedSetupKey {
+	raw, err := network.Client(attacker.ReplicaName()).CallView(context.Background(), "ForgeSetupKey", common.JSONMarshall(&views.ForgeSetupKey{
+		TMSID:        token2.TMSID{Network: tms.Network, Channel: tms.Channel, Namespace: tms.Namespace},
+		PublicParams: publicParams,
+	}))
+	gomega.Expect(err).NotTo(gomega.HaveOccurred())
+	out := &views.ForgedSetupKey{}
+	gomega.Expect(json.Unmarshal(raw.([]byte), out)).To(gomega.Succeed())
+
+	return out
+}
+
+// GetStoredPublicParams returns the public parameters the node's storage holds as the current ones.
+func GetStoredPublicParams(network *integration.Infrastructure, id *token3.NodeReference, tms *topology.TMS) []byte {
+	raw, err := network.Client(id.ReplicaName()).CallView(context.Background(), "GetStoredPublicParams", common.JSONMarshall(&views.GetStoredPublicParams{
+		TMSID: token2.TMSID{Network: tms.Network, Channel: tms.Channel, Namespace: tms.Namespace},
+	}))
+	gomega.Expect(err).NotTo(gomega.HaveOccurred())
+
+	return raw.([]byte)
+}

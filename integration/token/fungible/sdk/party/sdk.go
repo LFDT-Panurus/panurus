@@ -70,6 +70,8 @@ func (p *SDK) Install() error {
 			registry.RegisterFactory("FinalityWithTimeout", &views.FinalityWithTimeoutViewFactory{}),
 			registry.RegisterFactory("GetRevocationHandle", &views.GetRevocationHandleViewFactory{}),
 			registry.RegisterFactory("GetPublicParams", &views.GetPublicParamsViewFactory{}),
+			registry.RegisterFactory("GetStoredPublicParams", &views.GetStoredPublicParamsViewFactory{}),
+			registry.RegisterFactory("ForgeSetupKey", &views.ForgeSetupKeyViewFactory{}),
 			registry.RegisterFactory("FetchAndUpdatePublicParams", &views.UpdatePublicParamsViewFactory{}),
 			registry.RegisterFactory("SetBinding", &views.SetBindingViewFactory{}),
 			registry.RegisterFactory("KeystoreStats", &views.KeystoreStatsViewFactory{}),

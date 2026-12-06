@@ -55,6 +55,9 @@ var _ = Describe("EndToEnd", func() {
 			It("Test Identity Revocation", Label("T3"), func() {
 				fungible.TestRevokeIdentity(ts.II, "auditor", selector, fungible.WithTokenType("USDt3"))
 			})
+			It("Test forged setup key is ignored", Label("T19"), func() {
+				ForgedSetupKeyIgnored(ts.II, selector, fungible.WithTokenType("USDt19"))
+			})
 			It("Update public params", Label("T2"), func() {
 				UpdatePublicParams(ts.II, selector, fungible.WithTokenType("USDt2"))
 			})
@@ -81,6 +84,24 @@ func UpdatePublicParams(network *integration.Infrastructure, selector *token2.Re
 	Expect(err).NotTo(HaveOccurred())
 
 	fungible.TestPublicParamsUpdate(network, "newAuditor", ppBytes, "default", false, selector, false, opts...)
+}
+
+// ForgedSetupKeyIgnored forges a setup-key transaction carrying public parameters that name
+// newAuditor and newIssuer, with fungible.TestForgedSetupKeyIgnored.
+func ForgedSetupKeyIgnored(network *integration.Infrastructure, selector *token2.ReplicaSelector, opts ...fungible.TestOption) {
+	tms := fungible.GetTMSByNetworkName(network, "default")
+	publicParam := fabtokenv1.PublicParams{
+		DriverName:        fabtokenv1.FabTokenDriverName,
+		DriverVersion:     fabtokenv1.ProtocolV1,
+		QuantityPrecision: uint64(64),
+		Auditor:           fungible.GetAuditorIdentity(tms, "newAuditor"),
+		IssuerIDs:         []driver.Identity{fungible.GetIssuerIdentity(tms, "newIssuer")},
+		MaxToken:          math.MaxUint64,
+	}
+	ppBytes, err := publicParam.Serialize()
+	Expect(err).NotTo(HaveOccurred())
+
+	fungible.TestForgedSetupKeyIgnored(network, "auditor", ppBytes, "default", selector, opts...)
 }
 
 func newTestSuite(commType fsc.P2PCommunicationType, factor int, names ...string) (*token2.TestSuite, *token2.ReplicaSelector) {

@@ -1059,6 +1059,51 @@ func testPublicParamsUpdate(
 	CheckOwnerWalletIDs(network, manager, "manager.id1", "manager.id2", "manager.id3")
 }
 
+// TestForgedSetupKeyIgnored checks that a transaction an ordinary channel writer broadcasts with no
+// endorsement, whose only write is the setup key of the TMS namespace, does not change the public
+// parameters of any node, in memory or in storage, also across a restart, and that the network keeps
+// working. Fabric orders such a transaction and its peers keep it in the block, marked invalid.
+// hostilePP must differ from the public parameters the network runs with.
+func TestForgedSetupKeyIgnored(network *integration.Infrastructure, auditorID string, hostilePP []byte, networkName string, sel *token3.ReplicaSelector, opts ...TestOption) {
+	o := compileTestOptions(opts...)
+	tms := GetTMSByNetworkName(network, networkName)
+	auditor := sel.Get(auditorID)
+	issuer := sel.Get("issuer")
+	attacker := sel.Get("alice")
+	nodes := []*token3.NodeReference{issuer, auditor, attacker, sel.Get("bob"), sel.Get("charlie")}
+
+	RegisterAuditor(network, auditor)
+	genuine := GetPublicParams(network, issuer)
+	gomega.Expect(hostilePP).NotTo(gomega.Equal(genuine), "the forged public parameters must differ from the genuine ones")
+
+	checkUntouched := func() {
+		for _, n := range nodes {
+			gomega.Expect(GetPublicParams(network, n)).To(gomega.Equal(genuine), "in-memory public parameters of [%s]", n.Id())
+			// the storage holds the genuine parameters, or none yet: never the forged ones
+			gomega.Expect(GetStoredPublicParams(network, n, tms)).NotTo(gomega.Equal(hostilePP), "stored public parameters of [%s]", n.Id())
+		}
+	}
+
+	IssueCash(network, "", o.tokenType, 110, attacker, auditor, true, issuer)
+	CheckBalance(network, attacker, "", o.tokenType, 110)
+
+	forged := ForgeSetupKey(network, attacker, tms, hostilePP)
+	gomega.Expect(forged.TxID).NotTo(gomega.BeEmpty())
+	// the transaction was ordered and committed, and the peers found it invalid
+	gomega.Expect(forged.FinalityError).NotTo(gomega.BeEmpty(), "the forged transaction must not be valid")
+
+	// every node had the time to see the block; none changed
+	gomega.Consistently(checkUntouched).WithTimeout(20 * time.Second).WithPolling(5 * time.Second).Should(gomega.Succeed())
+
+	// the nodes still hold the genuine parameters after a restart
+	Restart(network, false, nil, nodes...)
+	gomega.Eventually(checkUntouched).WithTimeout(2 * time.Minute).WithPolling(10 * time.Second).Should(gomega.Succeed())
+
+	// and the network works
+	IssueCash(network, "", o.tokenType, 110, attacker, auditor, true, issuer)
+	CheckBalance(network, attacker, "", o.tokenType, 220)
+}
+
 func testTwoGeneratedOwnerWalletsSameNode(network *integration.Infrastructure, auditor *token3.NodeReference, useFabricCA bool, sel *token3.ReplicaSelector, onRestart OnRestartFunc) {
 	ctx := context.Background()
 	issuer := sel.Get("issuer")
