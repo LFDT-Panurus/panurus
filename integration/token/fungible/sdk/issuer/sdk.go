@@ -51,6 +51,7 @@ func (p *SDK) Install() error {
 			registry.RegisterFactory("PruneInvalidUnspentTokens", &views.PruneInvalidUnspentTokensViewFactory{}),
 			registry.RegisterFactory("WhoDeletedToken", &views.WhoDeletedTokenViewFactory{}),
 			registry.RegisterFactory("GetPublicParams", &views.GetPublicParamsViewFactory{}),
+			registry.RegisterFactory("GetStoredPublicParams", &views.GetStoredPublicParamsViewFactory{}),
 			registry.RegisterFactory("SetKVSEntry", &views.SetKVSEntryViewFactory{}),
 			registry.RegisterFactory("DoesWalletExist", &views.DoesWalletExistViewFactory{}),
 			registry.RegisterFactory("TxFinality", &views1.TxFinalityViewFactory{}),
