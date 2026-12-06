@@ -9,6 +9,7 @@ package simple
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,6 +81,15 @@ type recordingLocker struct {
 	calls         int // total Lock calls
 
 	unlocked [][]*token2.ID // each UnlockIDs call appended as a group
+
+	stops   atomic.Int32 // Stop calls
+	stopErr error        // returned by Stop
+}
+
+func (r *recordingLocker) Stop() error {
+	r.stops.Add(1)
+
+	return r.stopErr
 }
 
 func (r *recordingLocker) Lock(_ context.Context, _ string, id *token2.ID, _ string, _ bool) (string, error) {

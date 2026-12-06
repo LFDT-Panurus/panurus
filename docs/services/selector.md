@@ -476,6 +476,10 @@ up, so a slow status provider never blocks locking or unlocking. Because the sha
 unlocked in between, each entry is re-validated before removal — same transaction ID and
 same last-access time — and entries that were reclaimed or re-accessed meanwhile are kept.
 
+### Shutdown
+
+`SDK.Stop` calls `SelectorService.Stop` of the configured driver. It stops the lease cleaner of every sherdlock manager, or the scan goroutine of every simple-selector locker (`simple.Locker.Stop`). Both are idempotent and bounded. The selectors stay usable afterwards, but stale locks are no longer swept. See [Network Service - Shutdown](network.md#shutdown).
+
 ### `simple`: connection usage per selection
 
 One in-flight `Select` under the `simple` driver needs **one** database connection at a time,

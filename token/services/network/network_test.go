@@ -358,3 +358,66 @@ func TestFinalityTimeout(t *testing.T) {
 	n := network.NewNetwork(timedNetwork{Network: &mocks.Network{}, timeout: 13 * time.Minute}, nil)
 	require.Equal(t, 13*time.Minute, n.FinalityTimeout("ns"))
 }
+
+// stoppableNetwork is a network that runs background work and counts its Stop calls.
+type stoppableNetwork struct {
+	*mocks.Network
+	stops int
+	err   error
+}
+
+func (n *stoppableNetwork) Stop() error {
+	n.stops++
+
+	return n.err
+}
+
+// stoppableDriver is a driver that runs background work and counts its Stop calls.
+type stoppableDriver struct {
+	*mocks.Driver
+	stops int
+	err   error
+}
+
+func (d *stoppableDriver) Stop() error {
+	d.stops++
+
+	return d.err
+}
+
+func TestProviderStopStopsNetworksThenDrivers(t *testing.T) {
+	n1 := &stoppableNetwork{Network: &mocks.Network{}}
+	n1.LocalMembershipReturns(&mocks.LocalMembership{})
+	n1.err = errors.New("network_err")
+	dp := &stoppableDriver{Driver: &mocks.Driver{}, err: errors.New("driver_err")}
+	dp.NewReturns(n1, nil)
+
+	p := network.NewProvider(nil)
+	p.RegisterDriver(dp)
+	_, err := p.GetNetwork("net", "chan")
+	require.NoError(t, err)
+
+	err = p.Stop()
+	require.ErrorContains(t, err, "network_err")
+	require.ErrorContains(t, err, "driver_err")
+	require.Equal(t, 1, n1.stops)
+	require.Equal(t, 1, dp.stops)
+
+	// idempotent: a second Stop does not stop anything again
+	require.NoError(t, p.Stop())
+	require.Equal(t, 1, n1.stops)
+	require.Equal(t, 1, dp.stops)
+}
+
+func TestProviderStopSkipsPlainNetworks(t *testing.T) {
+	dp := &mocks.Driver{}
+	dn := &mocks.Network{}
+	dn.LocalMembershipReturns(&mocks.LocalMembership{})
+	dp.NewReturns(dn, nil)
+
+	p := network.NewProvider(nil)
+	p.RegisterDriver(dp)
+	_, err := p.GetNetwork("net", "chan")
+	require.NoError(t, err)
+	require.NoError(t, p.Stop())
+}

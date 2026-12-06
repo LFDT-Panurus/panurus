@@ -22,6 +22,7 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 func TestServiceUnit(t *testing.T) {
@@ -153,4 +154,25 @@ func (acceptingLockStore) Lock(context.Context, *token2.ID, transaction.ID, stri
 
 func (acceptingLockStore) UnlockByTxID(context.Context, transaction.ID) error {
 	return nil
+}
+
+// TestServiceStopEndsTheLeaseCleaners checks that Stop ends the lease cleaner of every manager the
+// service built, and that it is idempotent.
+func TestServiceStopEndsTheLeaseCleaners(t *testing.T) {
+	// the default configuration starts a cleaner for each manager
+	fetcherProvider := &mocks.FakeFetcherProvider{}
+	fetcherProvider.GetFetcherReturns(newFetcherOf("1"), nil)
+	lockStoreManager := &mocks.FakeTokenLockStoreServiceManager{}
+	lockStoreManager.StoreServiceByTMSIdReturns(&tokenlockdb.StoreService{TokenLockStore: acceptingLockStore{}}, nil)
+	metricsProvider, _ := setupMetricsMocks()
+	ignore := goleak.IgnoreCurrent()
+	svc := sherdlock.NewService(fetcherProvider, lockStoreManager, &mocks.FakeConfigProvider{}, metricsProvider)
+
+	_, err := svc.SelectorManager(newTMSWithPrecision(t, 32))
+	require.NoError(t, err)
+	require.Error(t, goleak.Find(ignore), "the cleaner runs until the service stops")
+
+	require.NoError(t, svc.Stop())
+	require.NoError(t, svc.Stop())
+	require.NoError(t, goleak.Find(ignore))
 }

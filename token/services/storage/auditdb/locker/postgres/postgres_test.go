@@ -9,6 +9,7 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 type stubReplicaID struct{ id string }
@@ -654,4 +656,37 @@ func TestLocker_NarrowingDeletesDroppedLeaseRows(t *testing.T) {
 
 	// The counts the session, its heartbeat and its assertions all rely on now agree.
 	require.NoError(t, l.AssertLocksHeld(ctx, "anchor1"))
+}
+
+// heartbeatRunning reports whether a heartbeat goroutine started after ignore is alive.
+func heartbeatRunning(ignore goleak.Option) bool {
+	err := goleak.Find(ignore)
+
+	return err != nil && strings.Contains(err.Error(), "heartbeatLoop")
+}
+
+// TestLocker_CloseStopsTheHeartbeatsAndReleasesTheLeases checks that Close ends the heartbeat of every
+// live session and frees their leases, and that a second Close is harmless.
+func TestLocker_CloseStopsTheHeartbeatsAndReleasesTheLeases(t *testing.T) {
+	db := startPostgres(t)
+	table := "test_eid_lease_close"
+	cleanTable(t, db, table)
+	t.Cleanup(func() { cleanTable(t, db, table) })
+	l := newLocker(t, db, table, lockerpostgres.Config{
+		TTL: time.Minute, Heartbeat: 50 * time.Millisecond, Owner: "owner-1",
+	})
+	ignore := goleak.IgnoreCurrent()
+
+	ctx := context.Background()
+	require.NoError(t, l.AcquireLocks(ctx, "a1", "alice"))
+	require.NoError(t, l.AcquireLocks(ctx, "a2", "bob"))
+	require.True(t, heartbeatRunning(ignore), "the heartbeat runs until unlock")
+
+	require.NoError(t, l.Close())
+	require.NoError(t, l.Close())
+
+	require.False(t, heartbeatRunning(ignore))
+	var count int
+	require.NoError(t, db.QueryRow("SELECT COUNT(*) FROM "+table).Scan(&count))
+	assert.Equal(t, 0, count)
 }

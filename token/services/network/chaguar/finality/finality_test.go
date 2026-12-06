@@ -21,6 +21,7 @@ import (
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 func TestListenerEvent_Process_Valid(t *testing.T) {
@@ -978,4 +979,31 @@ func TestChaguarFSCStatus_UnknownCode(t *testing.T) {
 	assert.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, _, status, _, _ := mockListener.OnStatusArgsForCall(0)
 	assert.Equal(t, fdriver.Invalid, status)
+}
+
+func TestNSListenerManager_StopEndsThePoller(t *testing.T) {
+	mockQS := &mock.QueryService{}
+	mockQS.GetTransactionStatusesReturns(map[string]int32{}, nil)
+	ignore := goleak.IgnoreCurrent()
+
+	manager := finality.NewNSListenerManager(&mock.ListenerManager{}, &mock.Queue{}, mockQS, &mock.KeyTranslator{}, testPollerConfig{})
+	require.NoError(t, manager.AddFinalityListener("ns", "tx1", &mock.Listener{}))
+	require.Error(t, goleak.Find(ignore), "the poller runs until the manager stops")
+
+	require.NoError(t, manager.Stop())
+	require.NoError(t, manager.Stop())
+	require.NoError(t, goleak.Find(ignore))
+
+	// a listener added after Stop does not restart the poller
+	require.NoError(t, manager.AddFinalityListener("ns", "tx2", &mock.Listener{}))
+	require.NoError(t, goleak.Find(ignore))
+}
+
+func TestNSListenerManager_StopBeforeAnyListener(t *testing.T) {
+	ignore := goleak.IgnoreCurrent()
+	manager := finality.NewNSListenerManager(&mock.ListenerManager{}, &mock.Queue{}, &mock.QueryService{}, &mock.KeyTranslator{}, testPollerConfig{})
+
+	require.NoError(t, manager.Stop())
+	require.NoError(t, manager.AddFinalityListener("ns", "tx1", &mock.Listener{}))
+	require.NoError(t, goleak.Find(ignore))
 }

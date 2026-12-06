@@ -7,10 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package network
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +42,37 @@ func TestCertificationClientProvider_New(t *testing.T) {
 		// the provider exists and has the method available
 		assert.NotNil(t, provider)
 	})
+}
+
+// stoppingClient is a certification client that runs background work.
+type stoppingClient struct{ stops *int }
+
+func (*stoppingClient) IsCertified(context.Context, *token2.ID) bool { return true }
+
+func (*stoppingClient) RequestCertification(context.Context, ...*token2.ID) error { return nil }
+
+func (c *stoppingClient) Stop() error {
+	*c.stops++
+
+	return errors.New("stop_err")
+}
+
+// TestCertificationClientProvider_Stop checks that Stop stops every client the provider created,
+// and that a second Stop stops nothing again.
+func TestCertificationClientProvider_Stop(t *testing.T) {
+	provider := NewCertificationClientProvider()
+	stops := 0
+	provider.newClient = func(context.Context, *token.ManagementService) (driver.CertificationClient, error) {
+		return &stoppingClient{stops: &stops}, nil
+	}
+	_, err := provider.New(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = provider.New(t.Context(), nil)
+	require.NoError(t, err)
+
+	require.ErrorContains(t, provider.Stop(), "stop_err")
+	require.NoError(t, provider.Stop())
+	assert.Equal(t, 2, stops)
 }
 
 func TestCertificationClientProvider_MultipleInstances(t *testing.T) {
