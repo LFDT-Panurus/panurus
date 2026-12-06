@@ -15,7 +15,11 @@ import (
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
+	translatormock "github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/lookup"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens/mock"
@@ -156,4 +160,65 @@ func TestCommittedSetupListenerDoesNotBlockDelivery(t *testing.T) {
 	close(ledger.release)
 	l.wg.Wait()
 	require.Equal(t, [][]byte{[]byte("pp")}, inner.values)
+}
+
+type setupAction struct{ raw []byte }
+
+func (a setupAction) GetSetupParameters() ([]byte, error) { return a.raw, nil }
+
+// stateLedger serves the committed state recorded by a translator write.
+type stateLedger struct {
+	driver.Ledger
+	state map[string][]byte // namespace + "/" + key
+}
+
+func (s *stateLedger) GetStates(_ context.Context, namespace string, keys ...string) ([][]byte, error) {
+	out := make([][]byte, len(keys))
+	for i, k := range keys {
+		out[i] = s.state[namespace+"/"+k]
+	}
+
+	return out, nil
+}
+
+type fakeProvider struct{ l lookup.Listener }
+
+func (f fakeProvider) GetListener(token2.TMSID) lookup.Listener { return f.l }
+
+// GHSA-5v9q-94r4-qm8h: the key and the namespace that connect registers match what the translator
+// writes when public parameters are set, so a genuine update is not rejected by the hash check.
+func TestSetupListenerMatchesTranslatorWrites(t *testing.T) {
+	const ns = "tns"
+	kt := &keys.Translator{}
+	raw := []byte("genuine public parameters")
+
+	// What a setup transaction writes, recorded by the real translator.
+	rws := &translatormock.RWSet{}
+	state := map[string][]byte{}
+	rws.SetStateStub = func(namespace, key string, value []byte) error {
+		state[namespace+"/"+key] = value
+
+		return nil
+	}
+	require.NoError(t, translator.New("tx", translator.NewRWSetWrapper(rws, ns, "tx"), kt).Write(context.Background(), setupAction{raw: raw}))
+
+	// What connect registers.
+	inner := &recordingListener{}
+	n := &Network{keyTranslator: kt, ledger: &stateLedger{state: state}, setupListenerProvider: fakeProvider{inner}}
+	key, l, err := n.newSetupListener(ns, token2.TMSID{Network: "n", Channel: "c", Namespace: ns})
+	require.NoError(t, err)
+
+	cl := l.(*committedSetupListener)
+	cl.attempts, cl.delay = 2, time.Millisecond
+
+	require.Contains(t, state, ns+"/"+key, "the registered key is the one the translator writes the parameters under")
+
+	l.OnStatus(context.Background(), key, state[ns+"/"+key])
+	cl.wg.Wait()
+	require.Equal(t, [][]byte{raw}, inner.values, "the genuine value passes the committed-hash check")
+
+	// A value the translator did not commit does not.
+	l.OnStatus(context.Background(), key, []byte("forged"))
+	cl.wg.Wait()
+	require.Len(t, inner.values, 1)
 }

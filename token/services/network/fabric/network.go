@@ -454,6 +454,22 @@ func (n *Network) Ledger() (driver.Ledger, error) {
 	return n.ledger, nil
 }
 
+// newSetupListener returns the setup key of the namespace and the listener to register on it. The
+// listener forwards a value only if it matches the setup hash committed under the matching
+// setup-hash key of the same namespace.
+func (n *Network) newSetupListener(ns string, tmsID token2.TMSID) (string, lookup.Listener, error) {
+	setUpKey, err := n.keyTranslator.CreateSetupKey()
+	if err != nil {
+		return "", nil, errors.Errorf("failed creating setup key")
+	}
+	setupHashKey, err := n.keyTranslator.CreateSetupHashKey()
+	if err != nil {
+		return "", nil, errors.Errorf("failed creating setup hash key")
+	}
+
+	return setUpKey, newCommittedSetupListener(n.setupListenerProvider.GetListener(tmsID), n.ledger, ns, setupHashKey), nil
+}
+
 func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 	tmsID := token2.TMSID{
 		Network:   n.n.Name(),
@@ -461,16 +477,11 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		Namespace: ns,
 	}
 
-	setUpKey, err := n.keyTranslator.CreateSetupKey()
+	setUpKey, sl, err := n.newSetupListener(ns, tmsID)
 	if err != nil {
-		return nil, errors.Errorf("failed creating setup key")
+		return nil, err
 	}
-	setupHashKey, err := n.keyTranslator.CreateSetupHashKey()
-	if err != nil {
-		return nil, errors.Errorf("failed creating setup hash key")
-	}
-	setupListener := newCommittedSetupListener(n.setupListenerProvider.GetListener(tmsID), n.ledger, ns, setupHashKey)
-	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, setupListener); err != nil {
+	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, sl); err != nil {
 		return nil, errors.Errorf("failed adding setup key listener")
 	}
 
