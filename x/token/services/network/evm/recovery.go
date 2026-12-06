@@ -32,6 +32,7 @@ type recoveryStore interface {
 	recovery.Storage
 	NewTransaction() (dbdriver.TransactionStoreTransaction, error)
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
+	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
 	NotifyStatus(ctx context.Context, txID string, status storage.TxStatus, message string)
 }
 
