@@ -1097,6 +1097,8 @@ func TestForgedSetupKeyIgnored(network *integration.Infrastructure, auditorID st
 
 	// the nodes still hold the genuine parameters after a restart
 	Restart(network, false, nil, nodes...)
+	// the auditor registers its responder at runtime, so a restart loses it
+	RegisterAuditor(network, auditor)
 	gomega.Eventually(checkUntouched).WithTimeout(2 * time.Minute).WithPolling(10 * time.Second).Should(gomega.Succeed())
 
 	// and the network works
