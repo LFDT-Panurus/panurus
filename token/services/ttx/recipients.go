@@ -373,11 +373,11 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 		return nil, errors.Wrapf(err, "failed to register recipient identity")
 	}
 
-	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", recipientData.Identity, recipient.Identity)
+	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", recipientData.Identity, peer)
 	if err = endpoint.GetService(context).BindProven(context.Context(), peer, view.Identity(recipientData.Identity)); err != nil {
-		logger.ErrorfContext(context.Context(), "failed binding [%s] to [%s]: %s", recipientData.Identity, recipient.Identity, err)
+		logger.ErrorfContext(context.Context(), "failed binding [%s] to [%s]: %s", recipientData.Identity, peer, err)
 
-		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", recipientData.Identity, recipient.Identity)
+		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", recipientData.Identity, peer)
 	}
 
 	return recipientData.Identity, nil
@@ -989,13 +989,14 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 		return nil, errors.New("exchange responder returned empty recipient data")
 	}
 
+	if resp.RecipientData.Identity.Equal(localRecipientData.Identity) {
+		return nil, errors.New("exchange responder echoed the initiator's own identity")
+	}
+
 	// Verify key-ownership attestation
 	verifier, err := ts.SigService().OwnerVerifier(context.Context(), resp.RecipientData.Identity)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get verifier for exchange recipient")
-	}
-	if resp.RecipientData.Identity.Equal(localRecipientData.Identity) {
-		return nil, errors.New("exchange responder echoed the initiator's own identity")
 	}
 	scope = attestationScope{Tag: tagExchangeReply, SignerNode: peer, VerifierNode: context.Me()}
 	message, err := buildAttestationMessage(scope, request.TMSID, request.WalletID, resp.RecipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
@@ -1138,7 +1139,7 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 		return nil, err
 	}
 
-	// Bind locally before sending
+	// Bind locally before sending. The identity is our own wallet's, so no proof is needed.
 	resolver := endpoint.GetService(context)
 	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(recipientData.Identity)); err != nil {
 		return nil, errors.WithMessagef(err, "failed binding recipient data, wallet [%s]", w.ID())
@@ -1239,7 +1240,8 @@ func buildAttestationMessage(scope attestationScope, tmsID token.TMSID, walletID
 // peerNode returns the node identity the session reaches: the resolver
 // identity of the transport-verified RemotePKID, or of party if the session
 // has none. Bindings are made to it because the endpoint service follows a
-// single binding hop to a resolver.
+// single binding hop to a resolver. The fallback is safe: party comes from
+// local state (the view's own target), not from the wire.
 func peerNode(context view.Context, session interface{ Info() view.SessionInfo }, party view.Identity) (view.Identity, error) {
 	es := endpoint.GetService(context)
 	if pkid := session.Info().RemotePKID; len(pkid) != 0 {
