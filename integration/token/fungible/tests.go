@@ -1076,11 +1076,11 @@ func TestForgedSetupKeyIgnored(network *integration.Infrastructure, auditorID st
 	genuine := GetPublicParams(network, issuer)
 	gomega.Expect(hostilePP).NotTo(gomega.Equal(genuine), "the forged public parameters must differ from the genuine ones")
 
-	checkUntouched := func() {
+	checkUntouched := func(g gomega.Gomega) {
 		for _, n := range nodes {
-			gomega.Expect(GetPublicParams(network, n)).To(gomega.Equal(genuine), "in-memory public parameters of [%s]", n.Id())
+			g.Expect(GetPublicParams(network, n)).To(gomega.Equal(genuine), "in-memory public parameters of [%s]", n.Id())
 			// the storage holds the genuine parameters, or none yet: never the forged ones
-			gomega.Expect(GetStoredPublicParams(network, n, tms)).NotTo(gomega.Equal(hostilePP), "stored public parameters of [%s]", n.Id())
+			g.Expect(GetStoredPublicParams(network, n, tms)).NotTo(gomega.Equal(hostilePP), "stored public parameters of [%s]", n.Id())
 		}
 	}
 
