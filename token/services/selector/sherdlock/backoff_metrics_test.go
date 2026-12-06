@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token"
 	metricsa "github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/sherdlock"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/sherdlock/mocks"
@@ -91,13 +92,28 @@ func TestStubbornSelector_BackoffDurationOnContextCancel(t *testing.T) {
 	assert.Less(t, h.ObserveArgsForCall(0), 5.0, "elapsed wait, not the planned hour")
 }
 
-// TestStubbornSelector_BackoffAfterFinalAttempt pins the current behaviour: the loop sleeps
-// after the last failed attempt too, so max retries yields max+1 backoff waits.
-func TestStubbornSelector_BackoffAfterFinalAttempt(t *testing.T) {
+// TestStubbornSelector_NoBackoffAfterFinalAttempt: max retries N yields N+1 attempts and N
+// backoff waits; the final failed attempt is not followed by a wait.
+func TestStubbornSelector_NoBackoffAfterFinalAttempt(t *testing.T) {
 	h, m := backoffHistogram()
 	f, l := lostRaceFetcherAndLocker(1000) // never wins
 	s := sherdlock.NewStubbornSelector(sherdlock.Logger(), f, l, 64, time.Millisecond, 2, m)
 	_, _, err := s.Select(t.Context(), &unitTestMockOwnerFilter{id: "alice"}, "50", "ABC")
-	require.Error(t, err)
-	assert.Equal(t, 3, h.ObserveCallCount())
+	require.ErrorIs(t, err, token.SelectorInsufficientFunds)
+	assert.Equal(t, 2, h.ObserveCallCount())
+}
+
+// TestStubbornSelector_NoBackoffWithZeroRetries: with no retries the only attempt is the final
+// one, so Select fails at once instead of waiting up to backoffInterval (an hour here).
+func TestStubbornSelector_NoBackoffWithZeroRetries(t *testing.T) {
+	h, m := backoffHistogram()
+	f, l := lostRaceFetcherAndLocker(1000) // never wins
+	s := sherdlock.NewStubbornSelector(sherdlock.Logger(), f, l, 64, time.Hour, 0, m)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, _, err := s.Select(ctx, &unitTestMockOwnerFilter{id: "alice"}, "50", "ABC")
+	require.ErrorIs(t, err, token.SelectorInsufficientFunds)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Zero(t, h.ObserveCallCount())
 }
