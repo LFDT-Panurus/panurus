@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
@@ -65,8 +66,12 @@ type IdentityStore struct {
 	notifier idriver.IdentityConfigurationNotifier
 
 	signerInfoCache cache[bool]
-	auditInfoCache  cache[[]byte]
-	errorWrapper    driver2.SQLErrorWrapper
+	// signerMu guards signerStores and every signerInfoCache write, so that a read can tell
+	// whether a store landed while its query was in flight (#2586).
+	signerMu       sync.Mutex
+	signerStores   uint64
+	auditInfoCache cache[[]byte]
+	errorWrapper   driver2.SQLErrorWrapper
 
 	// limits bounds ConfigurationsByID and GetExistingSignerInfo; see limits.go.
 	limits Limits
@@ -507,6 +512,11 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 		return []string{}, nil
 	}
 
+	// Sampled before any read: a store counted after this point may be missing from the query.
+	db.signerMu.Lock()
+	storesBefore := db.signerStores
+	db.signerMu.Unlock()
+
 	result := make([]string, 0)
 	notFound := make([]string, 0)
 
@@ -540,17 +550,37 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 	if err != nil {
 		return nil, err
 	}
-	// Must precede the cache loop: the iterator ends a truncated scan with a nil
-	// error, which would cache a real signer as absent (#2562).
+	// The iterator already reports a truncated scan; this stays as a guard before the cache
+	// loop, since a missed error would cache a real signer as absent (#2562).
 	if err := rows.Err(); err != nil {
 		return nil, errors.Wrap(err, "error reading existing signer info")
 	}
 
+	// The counter is global, not per hash: under a steady stream of stores, reads cache fewer
+	// negatives and query more often. Answers stay correct.
+	// A negative is only trusted if no store landed since the read began; otherwise the query
+	// may predate a row whose store already cached true (#2586). Positives are always final:
+	// signer rows are never deleted.
+	db.signerMu.Lock()
+	storesChanged := db.signerStores != storesBefore
 	for _, idHash := range idHashes {
-		db.signerInfoCache.Add(idHash, found.Contains(idHash))
+		if isFound := found.Contains(idHash); isFound || !storesChanged {
+			db.signerInfoCache.Add(idHash, isFound)
+		}
 	}
+	db.signerMu.Unlock()
 
 	return append(result, found.ToSlice()...), nil
+}
+
+// cacheStoredSigner records that signer info for the identity hash h is committed. It must run
+// after the commit: it bumps the counter that GetExistingSignerInfo uses to discard negatives
+// read concurrently (#2586).
+func (db *IdentityStore) cacheStoredSigner(h string) {
+	db.signerMu.Lock()
+	db.signerStores++
+	db.signerInfoCache.Add(h, true)
+	db.signerMu.Unlock()
 }
 
 // SignerInfoExists returns true if signer info is stored for id.
@@ -655,13 +685,13 @@ func (db *IdentityStore) RegisterIdentityDescriptor(ctx context.Context, descrip
 	// update all caches
 	logger.DebugfContext(ctx, "register identity descriptor...update caches...")
 	h := descriptor.Identity.UniqueID()
-	db.signerInfoCache.Add(h, true)
+	db.cacheStoredSigner(h)
 	if len(descriptor.AuditInfo) != 0 {
 		db.auditInfoCache.Add(h, descriptor.AuditInfo)
 	}
 	if !alias.IsNone() && !descriptor.Identity.Equal(alias) {
 		h = alias.UniqueID()
-		db.signerInfoCache.Add(h, true)
+		db.cacheStoredSigner(h)
 		if len(descriptor.AuditInfo) != 0 {
 			db.auditInfoCache.Add(h, descriptor.AuditInfo)
 		}
@@ -844,7 +874,7 @@ func (db *IdentityStore) storeSignerInfo(ctx context.Context, tx dbTransaction, 
 		logger.DebugfContext(ctx, "signer info [%s] exists, no error to return", h)
 	}
 	if updateCache {
-		db.signerInfoCache.Add(h, true)
+		db.cacheStoredSigner(h)
 	}
 	logger.DebugfContext(ctx, "store signer info done")
 
