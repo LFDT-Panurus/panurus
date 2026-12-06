@@ -60,6 +60,16 @@ func FuzzUnwrapBodyNoPanic(f *testing.F) {
 			require.Error(t, err)
 			require.EqualError(t, err, envErr.Error())
 
+			// A well-formed current-version envelope of another type must report ErrTypeMismatch.
+			var probe jsession.Envelope
+			if json.Unmarshal(raw, &probe) == nil &&
+				probe.Version == jsession.CurrentVersion && probe.Type != "" &&
+				expectedType != "" && probe.Type != expectedType {
+				require.ErrorIs(t, err, jsession.ErrTypeMismatch)
+			} else {
+				require.NotErrorIs(t, err, jsession.ErrTypeMismatch)
+			}
+
 			return
 		}
 		if expectedType != "" {
