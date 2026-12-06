@@ -24,6 +24,11 @@ skicleanup config example > config.yaml
 
 No flags required.
 
+### `version`
+
+Prints the Panurus version, the protocol versions and the supported drivers. `--json` prints
+one JSON object. See [Reporting versions](../../docs/upgradability.md#reporting-versions).
+
 ### `signers`
 
 Iterates all entries in the `Signers` table in batches, unmarshals each identity, and checks whether it appears in the `Tokens` table. For every orphaned signer (not found in `Tokens`), the command prints the identity hash and the derived Subject Key Identifiers (SKIs) to stdout.

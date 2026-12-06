@@ -26,6 +26,11 @@ tokendiag config example > config.yaml
 
 No flags required.
 
+### `version`
+
+Prints the Panurus version, the protocol versions and the supported drivers. `--json` prints
+one JSON object. See [Reporting versions](../../docs/upgradability.md#reporting-versions).
+
 ### `locks`
 
 Reads every currently held row in the `token_locks` table, joined with the status of

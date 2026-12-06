@@ -10,6 +10,7 @@ import (
 	token3 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
+	"github.com/LFDT-Panurus/panurus/token/services/buildinfo"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	tokens2 "github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
@@ -44,6 +45,7 @@ func (p *PostInitializer) PostInit(tms driver.TokenManagerService, networkID, ch
 		Channel:   channel,
 		Namespace: namespace,
 	}
+	logger.Infof("tms [%s] started: %s", tmsID, buildinfo.Get())
 
 	// set supported tokens
 	tokens, err := p.tokensProvider.ServiceByTMSId(tmsID)
