@@ -68,6 +68,9 @@ var _ = Describe("EndToEnd", func() {
 			It("Test redeem rejected with unauthorized issuer", Label("T17"), func() {
 				fungible.TestRedeemUnauthorizedIssuer(ts.II, selector, "default", fungible.WithTokenType("USDt17"))
 			})
+			It("Test swap refuses an unrequested issue", Label("T20"), func() {
+				fungible.TestSwapRefusesUnrequestedIssue(ts.II, selector, fungible.WithTokenType("USDt20"))
+			})
 			It("Test Remote Wallet (GRPC)", Label("T4"), func() {
 				fungible.TestRemoteOwnerWallet(ts.II, "auditor", selector, false, fungible.WithTokenType("USDt4"))
 			})

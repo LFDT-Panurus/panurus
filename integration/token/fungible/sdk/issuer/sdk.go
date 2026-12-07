@@ -63,6 +63,7 @@ func (p *SDK) Install(ctx context.Context) error {
 			registry.RegisterResponder(&views.WithdrawalResponderView{}, &views.WithdrawalInitiatorView{}),
 			registry.RegisterResponder(&views.TokensUpgradeResponderView{}, &views.TokensUpgradeInitiatorView{}),
 			registry.RegisterResponder(&views.IssuerRedeemAcceptView{}, &views.RedeemView{}),
+			registry.RegisterResponder(&views.SwapIssuingResponderView{}, &views.SwapInitiatorView{}),
 		)
 	}); err != nil {
 		return errors.WithMessagef(err, "failed to install issuer's views")

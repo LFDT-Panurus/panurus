@@ -214,6 +214,15 @@ if err != nil {
     return nil, err
 }
 
+// Check the outputs you asked for. CollectActionsView refuses any action that
+// would make this node sign for tokens it did not select, or an issue, but it
+// does not check amounts, types or recipients: that is the caller's job.
+outputs, err := tx.Outputs(context.Context())
+if err != nil {
+    return nil, err
+}
+// ... compare the sums of outputs.ByRecipient(other) and outputs.ByRecipient(me) with the swap terms.
+
 // 5. Endorse & Submit
 _, err = context.RunView(ttx.NewCollectEndorsementsView(tx))
 if err != nil {

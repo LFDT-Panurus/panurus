@@ -518,6 +518,16 @@ A violation is treated as an error rather than silently accepted.
 Transient entries from the response are merged in; if a key is already set
 locally with a different value, the merge fails rather than silently picking one side.
 
+**What the initiator signs.** `CollectEndorsementsView` signs for every signer of the request that this node controls. Before it merges a response, `collectRemote` therefore refuses a response whose new actions would make the node sign for something it did not author (GHSA-g7p7-8638-644w):
+
+- A new issue action is refused, by its type or by its metadata. `ActionTransfer` requests a transfer only.
+- A new transfer is refused if any of its signers is controlled by this node: the owner signers (or the input senders), the issuer, and the extra signers. A multisig or policy identity is expanded first, within the node's identity nesting limits, so a local key in a component is found.
+- Control is `SignatureService.IsMe`, a resolvable local signer, or a local owner wallet, the same ways signing resolves a signer. If this cannot be determined, the response is refused.
+
+The check reads the request metadata, which is what signing reads too. It runs after `Request.IsValid`, which already matches the metadata against the actions.
+
+It does not check that the new actions fulfil the `ActionTransfer`. The caller must still verify the outputs it asked for, as `SwapInitiatorView` does, before `CollectEndorsementsView`. A caller that also redeems tokens of an issuer it controls must not collect those actions with `CollectActionsView`.
+
 **Identity binding.** After each remote collection, `appendResponse` records the external identities (senders, extra signers, receivers not in a local wallet) of the actions that collection added as *routing hints* for that party's node (`Request.BindActionsFrom`). A hint is not proof that the party owns the identity, so it is not written to the endpoint store. It lives in memory, for this transaction only, and an identity claimed by two different nodes loses its hint, so it is unroutable and the transaction fails closed. Actions already in the request keep their hints. The initiator's own recipients are bound by the recipient exchange flow, not here.
 
 `CollectEndorsementsView` uses a hint only when the endpoint store cannot resolve the identity: the store always wins. `route` returns the hinted node, and that node is the session target and the grouping key for signature requests and for distribution. The auditor never uses a hint. Once a hinted signer's signature verifies, the signer is bound to its node in the endpoint store (`Bind`, which keeps an existing owner). A receiver never signs, so its hint is never persisted.
