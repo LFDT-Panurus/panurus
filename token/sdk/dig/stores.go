@@ -14,6 +14,7 @@ import (
 	ftsconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	lockerpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/postgres"
+	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb"
@@ -21,6 +22,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokenlockdb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"go.uber.org/dig"
@@ -51,6 +53,7 @@ type storeManagers struct {
 	dig.In
 
 	Config    *ftsconfig.Service
+	NodeCfg   driver2.ConfigService
 	Token     tokendb.StoreServiceManager
 	TTX       ttxdb.StoreServiceManager
 	Audit     auditdb.StoreServiceManager
@@ -62,7 +65,13 @@ type storeManagers struct {
 }
 
 func openStores(m storeManagers) error {
-	return openAllStores(m.Config, storeSet{
+	// An unreadable storage configuration falls back to the defaults, as the drivers do.
+	storage, err := sqlcommon.LoadStorageConfig(m.NodeCfg)
+	if err != nil {
+		logger.Warnf("failed to load the storage config: %v - using defaults", err)
+	}
+
+	return openAllStores(m.Config, storage.ExternalSchema(), storeSet{
 		Token:     m.Token,
 		TTX:       m.TTX,
 		Audit:     m.Audit,
@@ -109,7 +118,16 @@ func openStore[S any](m interface {
 // It opens the endorser store of every TMS, also on a node that is not an endorser: the store
 // exists only if its schema does, and an endorser node that skipCreateTable stops from creating it
 // would otherwise fail at its first request.
-func openAllStores(configs tmsLister, m storeSet) error {
+//
+// With an external schema (token.storage.schemaManagement: external) it opens nothing and logs it:
+// the DDL is managed outside Panurus, so there is nothing to migrate or to check.
+func openAllStores(configs tmsLister, external bool, m storeSet) error {
+	if external {
+		logger.Infof("the schema of the SQL stores is managed externally (%s: %s): node migrate skips them",
+			sqlcommon.ConfigKeySchemaManagement, sqlcommon.SchemaManagementExternal)
+
+		return nil
+	}
 	all, err := configs.Configurations()
 	if err != nil {
 		return errors.WithMessage(err, "failed to list the TMS configurations")

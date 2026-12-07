@@ -244,3 +244,81 @@ func TestAdoptsADatabaseOfAnUnversionedRelease(t *testing.T) {
 		require.NoError(t, o.open(NewDriver(versionedCfg(dir, "adopt", true))), o.name)
 	}
 }
+
+// externalSchemaCfg is a configuration with token.storage.schemaManagement set to external.
+type externalSchemaCfg struct{ *mock.ConfigProvider }
+
+func (c externalSchemaCfg) IsSet(key string) bool {
+	return key == common2.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+}
+
+func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
+	if key == common2.ConfigKeySchemaManagement {
+		*rawVal.(*string) = common2.SchemaManagementExternal
+
+		return nil
+	}
+
+	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+}
+
+// TestExternalSchemaRunsNoDDL checks that with an external schema the stores open without creating
+// a table, an index or a version row, with and without skipCreateTable, and that they use the
+// tables that the DBA created.
+func TestExternalSchemaRunsNoDDL(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		t.Run("skipCreateTable="+map[bool]string{false: "false", true: "true"}[skip], func(t *testing.T) {
+			dir := t.TempDir()
+			for _, o := range openers() {
+				err := o.open(NewDriver(externalSchemaCfg{versionedCfg(dir, "ext", skip)}))
+				// A store whose tables are missing may fail later, on its first statement, but never
+				// with a pending step, and it must not create anything.
+				require.NotErrorIs(t, err, migrate.ErrPending, o.name)
+			}
+
+			raw, err := sql.Open("sqlite", "file:"+path.Join(dir, "db.sqlite"))
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, raw.Close()) })
+			var n int
+			require.NoError(t, raw.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_master WHERE type IN ('table', 'index')").Scan(&n))
+			assert.Zero(t, n, "an external schema must create no table, no index and no versions table")
+		})
+	}
+
+	t.Run("uses the tables of the DBA", func(t *testing.T) {
+		dir := t.TempDir()
+		tables, err := common2.GetTableNames("ext", "n", "c", "ns")
+		require.NoError(t, err)
+		store, err := NewKeystoreStore(&drivercommon.RWDB{}, tables)
+		require.NoError(t, err)
+		raw, err := sql.Open("sqlite", "file:"+path.Join(dir, "db.sqlite")+"?_pragma=busy_timeout(20000)")
+		require.NoError(t, err)
+		_, err = raw.ExecContext(t.Context(), store.GetSchema())
+		require.NoError(t, err)
+		require.NoError(t, raw.Close())
+
+		require.NoError(t, openers()[4].open(NewDriver(externalSchemaCfg{versionedCfg(dir, "ext", true)})))
+		assert.Empty(t, tablesOf(t, dir, "ext_schema_versions"), "an external schema writes no version row")
+	})
+}
+
+// tablesOf returns the names of the tables called name in the database at dir.
+func tablesOf(t *testing.T, dir, name string) []string {
+	t.Helper()
+
+	raw, err := sql.Open("sqlite", "file:"+path.Join(dir, "db.sqlite"))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, raw.Close()) })
+	rows, err := raw.QueryContext(t.Context(), "SELECT name FROM sqlite_master WHERE name = ?", name)
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	var names []string
+	for rows.Next() {
+		var n string
+		require.NoError(t, rows.Scan(&n))
+		names = append(names, n)
+	}
+	require.NoError(t, rows.Err())
+
+	return names
+}

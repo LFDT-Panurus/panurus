@@ -69,6 +69,10 @@ type Config struct {
 	// It is not a user option: the locker factory copies it from the audit
 	// store's persistence config (skipCreateTable).
 	SkipCreateTable bool `yaml:"-"`
+	// ExternalSchema is true when the DDL is managed outside Panurus: the locker then runs no
+	// DDL and checks no version. It is not a user option: the locker factory copies it from the
+	// audit store (token.storage.schemaManagement).
+	ExternalSchema bool `yaml:"-"`
 	// QueryTimeout bounds each statement and each write transaction of the locker; zero
 	// adds no deadline. It is not a user option: the locker factory copies it from the
 	// audit store's persistence config (queryTimeout).

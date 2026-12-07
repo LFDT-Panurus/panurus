@@ -203,6 +203,9 @@ The deadline does not cover the schema migration, the `LISTEN` connection of the
 
 Every SQL store implements `migrate.Versioned` of FSC: `StoreName`, the primary table of the store, and `Steps`, its schema as ordered steps.
 The drivers build the stores through `migrate.CreateSchema`, with the migration options of the persistence (`ConfigProvider.MigrateOptions`), so opening a store runs its pending steps, and with `skipCreateTable` it fails if any is pending.
+With `token.storage.schemaManagement: external` (`common.StorageConfig.ExternalSchema`) `prepareSchema` returns without calling `migrate.CreateSchema`: the drivers run no DDL and neither read nor write the versions and openers tables, with or without `skipCreateTable`.
+The audit store reports the mode through `ExternalSchema`, which the guard keeps visible, so the auditor EID locker skips its migration too.
+`node migrate` skips the stores of such a node (`openAllStores`).
 [Storage DB Schema Upgradability](../upgradability.md#storage-db-schema-upgradability) describes this for operators.
 The FSC documents, [Schema versioning](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-versioning.md) and [Schema migrations](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-migrations.md), describe the framework.
 

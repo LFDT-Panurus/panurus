@@ -455,7 +455,7 @@ func TestTransaction_AppendToken_SQLiteDuplicateDoesNotNotify(t *testing.T) {
 	tables, err := sqlcommon.GetTableNames("")
 	require.NoError(t, err)
 
-	store, err := sqlcommon.NewTokenStoreWithNotifier(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), nil)
+	store, err := sqlcommon.NewTokenStoreWithNotifier(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
 	require.NoError(t, store.CreateSchema())
 

@@ -90,7 +90,7 @@ func TestGuardedStoreLockerSkipCreateTable(t *testing.T) {
 		mock.ExpectQuery(versionsLookup).WithArgs("fsc_schema_versions").
 			WillReturnRows(sqlmock.NewRows([]string{"ok"}).AddRow(false))
 
-		store := &fakeSkipSQLAuditTxStore{fakeSQLAuditTxStore: fakeSQLAuditTxStore{db: db}, skip: true}
+		store := &fakeSkipSQLAuditTxStore{db: db, skip: true}
 		_, err = locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
 		require.ErrorIs(t, err, migrate.ErrPending)
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -104,7 +104,7 @@ func TestGuardedStoreLockerSkipCreateTable(t *testing.T) {
 		// Without skip the migration starts: it fails here on the first statement.
 		mock.ExpectQuery(versionsLookup).WillReturnError(errors.New("stop"))
 
-		store := &fakeSkipSQLAuditTxStore{fakeSQLAuditTxStore: fakeSQLAuditTxStore{db: db}}
+		store := &fakeSkipSQLAuditTxStore{db: db}
 		_, err = locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
 		require.ErrorContains(t, err, "failed to prepare the auditor eid lease table")
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -117,6 +117,7 @@ type fakePersistenceAuditTxStore struct {
 	fakeSQLAuditTxStore
 }
 
+func (f *fakePersistenceAuditTxStore) ExternalSchema() bool        { return true }
 func (f *fakePersistenceAuditTxStore) QueryTimeout() time.Duration { return 7 * time.Second }
 func (f *fakePersistenceAuditTxStore) TablePrefix() string         { return "pfx" }
 func (f *fakePersistenceAuditTxStore) MigrateOptions() []migrate.Option {
@@ -137,9 +138,14 @@ func TestWrapAuditTransactionKeepsPersistenceConfig(t *testing.T) {
 	require.Equal(t, "pfx", mp.TablePrefix())
 	require.Len(t, mp.MigrateOptions(), 1)
 
+	es, ok := wrapped.(locker.ExternalSchemaProvider)
+	require.True(t, ok, "guarded SQL audit store must expose ExternalSchema")
+	require.True(t, es.ExternalSchema())
+
 	// A store that reports none keeps the defaults: no deadline, the default prefix, no options.
 	plain := guard.WrapAuditTransaction(&fakeSQLAuditTxStore{}, guard.DefaultPolicy())
 	require.Zero(t, plain.(locker.QueryTimeoutProvider).QueryTimeout())
 	require.Empty(t, plain.(locker.MigrationProvider).TablePrefix())
 	require.Empty(t, plain.(locker.MigrationProvider).MigrateOptions())
+	require.False(t, plain.(locker.ExternalSchemaProvider).ExternalSchema())
 }

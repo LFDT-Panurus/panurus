@@ -927,6 +927,28 @@ to `<params>_<short_code>` (params still apply when provided; short-code overrid
 
 ---
 
+### Optional: token.storage.schemaManagement
+
+Says who manages the DDL of the SQL stores. It applies to every persistence of the node.
+
+| Value               | Meaning                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `managed` (default) | Panurus versions its schema. A node runs the pending steps. With `skipCreateTable: true` it runs no DDL and fails if a step is pending.                                               |
+| `external`          | The tables, indexes, functions and triggers are managed outside Panurus, for example by a DBA. Panurus runs no DDL, reads and writes no version row, and checks nothing. `node migrate` skips the Panurus stores. |
+
+```yaml
+token:
+  storage:
+    schemaManagement: external
+```
+
+`external` ignores `skipCreateTable`. It covers every Panurus store and the lease table of the auditor locker.
+FSC stores follow their own persistence options.
+Any other value is a configuration error: the node logs it and falls back to `managed`.
+See [Schema managed outside Panurus](upgradability.md#schema-managed-outside-panurus).
+
+---
+
 ### Optional: token.storage.db.poolMetricsInterval
 
 How often the connection-pool metrics sampler reads `(*sql.DB).Stats()` for each Postgres token

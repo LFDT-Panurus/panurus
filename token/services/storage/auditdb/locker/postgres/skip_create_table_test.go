@@ -62,3 +62,19 @@ func TestNew_SkipCreateTable(t *testing.T) {
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 }
+
+// TestNew_ExternalSchema checks that with an external schema New runs no statement at all: no DDL,
+// no version lookup and no opener row, with and without SkipCreateTable.
+func TestNew_ExternalSchema(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		db, mock, err := sqlmock.New()
+		require.NoError(t, err)
+
+		// sqlmock fails any statement that is not expected, and none is.
+		l, err := lockerpostgres.New(db, "eid_leases", lockerpostgres.Config{ExternalSchema: true, SkipCreateTable: skip}, stubReplicaID{id: "r1"})
+		require.NoError(t, err)
+		assert.NotNil(t, l)
+		require.NoError(t, mock.ExpectationsWereMet())
+		_ = db.Close()
+	}
+}

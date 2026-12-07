@@ -32,6 +32,24 @@ type configProvider interface {
 	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
 	// the lock timeout and, with skipCreateTable, WithCheckOnly.
 	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	// ExternalSchema reports whether the DDL is managed outside Panurus: the stores then run no
+	// DDL and check no version. See common3.ConfigKeySchemaManagement.
+	ExternalSchema() bool
+}
+
+// schemaManagement adds the schema management mode of the node to a configuration provider.
+type schemaManagement struct {
+	fscConfigProvider
+	external bool
+}
+
+// ExternalSchema reports whether the DDL is managed outside Panurus.
+func (s schemaManagement) ExternalSchema() bool { return s.external }
+
+// fscConfigProvider is what the drivers read from the configuration provider of FSC.
+type fscConfigProvider interface {
+	GetOpts(name driver2.PersistenceName, params ...string) (*fscPostgres.Config, error)
+	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
 }
 
 // Driver implements the token storage driver for Postgres.
@@ -87,7 +105,7 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 	}
 
 	d := &Driver{
-		cp:               fscPostgres.NewConfigProvider(common.NewConfig(config)),
+		cp:               schemaManagement{fscPostgres.NewConfigProvider(common.NewConfig(config)), storageConfig.ExternalSchema()},
 		tableNamesConfig: tableNamesConfig,
 	}
 
@@ -156,6 +174,7 @@ func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.
 			return nil, err
 		}
 		p.skipCreateTable = o.SkipCreateTable
+		p.externalSchema = cp.ExternalSchema()
 		p.tablePrefix = o.TablePrefix
 		if p.migrateOptions, err = cp.MigrateOptions(false); err != nil {
 			return nil, err
@@ -429,8 +448,12 @@ func newProviderWithKeyMapper[V common.DBObject](
 
 // prepareSchema brings the schema of p up to date, see migrate.CreateSchema. With
 // o.SkipCreateTable it runs no DDL: it fails with migrate.ErrPending if p has steps pending, which
-// includes a store whose tables do not exist.
+// includes a store whose tables do not exist. With an external schema it does nothing: the DDL is
+// managed outside Panurus, which neither checks nor records a version.
 func prepareSchema(cp configProvider, dbs *common.RWDB, o fscPostgres.Config, p common.DBObject) error {
+	if cp.ExternalSchema() {
+		return nil
+	}
 	opts, err := cp.MigrateOptions(o.SkipCreateTable)
 	if err != nil {
 		return err

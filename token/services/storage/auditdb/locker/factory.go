@@ -39,6 +39,14 @@ type QueryTimeoutProvider interface {
 	QueryTimeout() time.Duration
 }
 
+// ExternalSchemaProvider is an optional interface that SQL-backed AuditTransactionStore
+// implementations may satisfy to report that the DDL is managed outside Panurus
+// (token.storage.schemaManagement: external). The locker then runs no DDL and checks no version
+// for its lease table.
+type ExternalSchemaProvider interface {
+	ExternalSchema() bool
+}
+
 // MigrationProvider is an optional interface that SQL-backed AuditTransactionStore
 // implementations may satisfy to report how the schema of their persistence is migrated: the
 // table prefix that names the versions table, and the options of the migration. The locker
@@ -49,12 +57,13 @@ type MigrationProvider interface {
 }
 
 // The postgres audit store must keep satisfying WriteDBProvider, SkipCreateTableProvider,
-// QueryTimeoutProvider and MigrationProvider; both ends match dynamically.
+// QueryTimeoutProvider, MigrationProvider and ExternalSchemaProvider; both ends match dynamically.
 var (
 	_ WriteDBProvider         = (*sqlpostgres.AuditTransactionStore)(nil)
 	_ SkipCreateTableProvider = (*sqlpostgres.AuditTransactionStore)(nil)
 	_ QueryTimeoutProvider    = (*sqlpostgres.AuditTransactionStore)(nil)
 	_ MigrationProvider       = (*sqlpostgres.AuditTransactionStore)(nil)
+	_ ExternalSchemaProvider  = (*sqlpostgres.AuditTransactionStore)(nil)
 )
 
 // NewFromConfig builds the appropriate Locker based on cfg.
@@ -73,6 +82,9 @@ func NewFromConfig(cfg Config, store any, replicaID id.ReplicaIDProvider) (Locke
 		pgCfg := cfg.Postgres
 		if scp, ok := store.(SkipCreateTableProvider); ok {
 			pgCfg.SkipCreateTable = scp.SkipCreateTable()
+		}
+		if esp, ok := store.(ExternalSchemaProvider); ok {
+			pgCfg.ExternalSchema = esp.ExternalSchema()
 		}
 		if qtp, ok := store.(QueryTimeoutProvider); ok {
 			pgCfg.QueryTimeout = qtp.QueryTimeout()

@@ -33,6 +33,9 @@ type AuditTransactionStore struct {
 	claims  *recoveryClaimStore
 	// skipCreateTable is the persistence config's SkipCreateTable flag.
 	skipCreateTable bool
+	// externalSchema is true when the DDL is managed outside Panurus; the auditor locker then
+	// runs no DDL and checks no version for its lease table either.
+	externalSchema bool
 	// tablePrefix and migrateOptions are the table prefix and the migration options of the
 	// persistence, which the auditor locker migrates its lease table with.
 	tablePrefix    string
@@ -46,6 +49,10 @@ func (s *AuditTransactionStore) TablePrefix() string { return s.tablePrefix }
 // MigrateOptions returns the migration options of the persistence this store was built from,
 // without the one that skipCreateTable adds.
 func (s *AuditTransactionStore) MigrateOptions() []migrate.Option { return s.migrateOptions }
+
+// ExternalSchema reports whether the DDL is managed outside Panurus. The auditor distributed
+// locker reads it so its lease table follows the same rule.
+func (s *AuditTransactionStore) ExternalSchema() bool { return s.externalSchema }
 
 // WriteDB returns the underlying write *sql.DB.
 // Used by the auditor distributed locker to share the connection pool.

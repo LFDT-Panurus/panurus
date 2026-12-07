@@ -30,6 +30,24 @@ type configProvider interface {
 	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
 	// the lock timeout and, with skipCreateTable, WithCheckOnly.
 	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	// ExternalSchema reports whether the DDL is managed outside Panurus: the stores then run no
+	// DDL and check no version. See common2.ConfigKeySchemaManagement.
+	ExternalSchema() bool
+}
+
+// schemaManagement adds the schema management mode of the node to a configuration provider.
+type schemaManagement struct {
+	fscConfigProvider
+	external bool
+}
+
+// ExternalSchema reports whether the DDL is managed outside Panurus.
+func (s schemaManagement) ExternalSchema() bool { return s.external }
+
+// fscConfigProvider is what the drivers read from the configuration provider of FSC.
+type fscConfigProvider interface {
+	GetOpts(name driver2.PersistenceName, params ...string) (*fscSqlite.Config, error)
+	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
 }
 
 type Driver struct {
@@ -66,7 +84,7 @@ func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvi
 	limits := storageConfig.Limits
 
 	d := &Driver{
-		cp:               newConfigProvider(config),
+		cp:               schemaManagement{newConfigProvider(config), storageConfig.ExternalSchema()},
 		tableNamesConfig: tableNamesConfig,
 	}
 
@@ -251,7 +269,7 @@ func newProviderWithKeyMapper[V common.DBObject](
 // newConfigProvider returns the configuration provider of the driver. The in-memory driver has no
 // configuration: its stores take the persistence options from the memory driver of FSC, and their
 // schema migration has no node id and no lock timeout to read.
-func newConfigProvider(config driver3.Config) configProvider {
+func newConfigProvider(config driver3.Config) fscConfigProvider {
 	cp := fscSqlite.NewConfigProvider(common.NewConfig(config))
 	if config == nil {
 		return withoutNodeConfig{cp}
@@ -277,9 +295,13 @@ func (withoutNodeConfig) MigrateOptions(skipCreateTable bool) ([]migrate.Option,
 
 // prepareSchema brings the schema of p up to date, see migrate.CreateSchema. With
 // o.SkipCreateTable it runs no DDL: it fails with migrate.ErrPending if p has steps pending, which
-// includes a store whose tables do not exist. The steps run on the write pool of the data source,
+// includes a store whose tables do not exist. With an external schema it does nothing: the DDL is
+// managed outside Panurus, which neither checks nor records a version. The steps run on the write pool of the data source,
 // which has a single connection.
 func prepareSchema(cp configProvider, dbs *common.RWDB, o fscSqlite.Config, p common.DBObject) error {
+	if cp.ExternalSchema() {
+		return nil
+	}
 	opts, err := cp.MigrateOptions(o.SkipCreateTable)
 	if err != nil {
 		return err

@@ -181,19 +181,17 @@ func TestSkipCreateTableFailsOnMissingAndStaleSchema(t *testing.T) {
 	}
 }
 
-// TestMigrationConvertsTokenLocksTimestamp checks that a token_locks table that an earlier release
-// created with created_at TIMESTAMP gets TIMESTAMPTZ, and keeps the values it held, read as UTC.
-func TestMigrationConvertsTokenLocksTimestamp(t *testing.T) {
-	terminate, pgConnStr := startContainer(t)
-	defer terminate()
+// createLegacyTokenLocks creates the schema of an earlier release, with created_at as TIMESTAMP, and
+// one token with one lock in it. It returns the table names.
+func createLegacyTokenLocks(t *testing.T, db *sql.DB, prefix string) sqlcommon.TableNames {
+	t.Helper()
 
-	tables, err := sqlcommon.GetTableNames("tsz", "n", "c", "ns")
+	tables, err := sqlcommon.GetTableNames(prefix, "n", "c", "ns")
 	require.NoError(t, err)
 
 	// The earlier release: the schema script, with the old type of created_at.
 	tokenStore, err := NewTokenStoreWithNotifier(&drivercommon.RWDB{}, tables, nil)
 	require.NoError(t, err)
-	db := openDatabase(t, pgConnStr)
 	script := tokenStore.TokenStore.GetSchema()
 	require.Contains(t, script, "created_at TIMESTAMPTZ NOT NULL")
 	script = strings.ReplaceAll(script, "created_at TIMESTAMPTZ NOT NULL", "created_at TIMESTAMP NOT NULL")
@@ -208,6 +206,18 @@ func TestMigrationConvertsTokenLocksTimestamp(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), "INSERT INTO "+tables.TokenLocks+" (tx_id, idx, consumer_tx_id, created_at) VALUES ('tx1', 0, 'c1', '2026-01-02 03:04:05')")
 	require.NoError(t, err)
 
+	return tables
+}
+
+// TestMigrationConvertsTokenLocksTimestamp checks that a token_locks table that an earlier release
+// created with created_at TIMESTAMP gets TIMESTAMPTZ, and keeps the values it held, read as UTC.
+func TestMigrationConvertsTokenLocksTimestamp(t *testing.T) {
+	terminate, pgConnStr := startContainer(t)
+	defer terminate()
+
+	db := openDatabase(t, pgConnStr)
+	tables := createLegacyTokenLocks(t, db, "tsz")
+
 	require.NoError(t, openers()[0].open(NewDriver(versionedCfg(pgConnStr, "tsz", false))))
 	require.NoError(t, openers()[1].open(NewDriver(versionedCfg(pgConnStr, "tsz", false))))
 
@@ -219,6 +229,42 @@ func TestMigrationConvertsTokenLocksTimestamp(t *testing.T) {
 	var createdAt time.Time
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT created_at FROM "+tables.TokenLocks+" WHERE tx_id = 'tx1'").Scan(&createdAt))
 	assert.True(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).Equal(createdAt), "created_at is %s", createdAt)
+}
+
+// TestMigrationGivesUpWhenTokenLocksIsHeld checks that the conversion of created_at does not queue
+// behind a transaction that holds token_locks: it fails after the lock timeout, rolls back, leaves
+// the column as it was, and succeeds once the table is free.
+func TestMigrationGivesUpWhenTokenLocksIsHeld(t *testing.T) {
+	terminate, pgConnStr := startContainer(t)
+	defer terminate()
+
+	db := openDatabase(t, pgConnStr)
+	tables := createLegacyTokenLocks(t, db, "tszlock")
+
+	// A long transaction that reads the table: it conflicts with ACCESS EXCLUSIVE.
+	holder, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	_, err = holder.ExecContext(t.Context(), "LOCK TABLE "+tables.TokenLocks+" IN ACCESS SHARE MODE")
+	require.NoError(t, err)
+
+	start := time.Now()
+	err = openers()[0].open(NewDriver(versionedCfg(pgConnStr, "tszlock", false)))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "lock timeout")
+	assert.Less(t, time.Since(start), 30*time.Second, "the step must give up, not wait for the holder")
+
+	columnType := func() string {
+		var dataType string
+		require.NoError(t, db.QueryRowContext(t.Context(),
+			"SELECT data_type FROM information_schema.columns WHERE table_name = $1 AND column_name = 'created_at'", tables.TokenLocks).Scan(&dataType))
+
+		return dataType
+	}
+	assert.Equal(t, "timestamp without time zone", columnType(), "a failed step rolls back")
+
+	require.NoError(t, holder.Rollback())
+	require.NoError(t, openers()[0].open(NewDriver(versionedCfg(pgConnStr, "tszlock", false))))
+	assert.Equal(t, "timestamp with time zone", columnType())
 }
 
 // TestNotifiersRunNoDDL checks that the stores that the driver builds leave the installation of
@@ -239,4 +285,50 @@ func TestNotifiersRunNoDDL(t *testing.T) {
 	assert.Nil(t, tokens.(*TokenStore).notifier.ensureSchema)
 	assert.Nil(t, owner.(*TransactionStore).notifier.ensureSchema)
 	assert.Nil(t, identity.(*IdentityStore).notifier.ensureSchema)
+}
+
+// externalSchemaCfg is a configuration with token.storage.schemaManagement set to external.
+type externalSchemaCfg struct{ *mock.ConfigProvider }
+
+func (c externalSchemaCfg) IsSet(key string) bool {
+	return key == sqlcommon.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+}
+
+func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
+	if key == sqlcommon.ConfigKeySchemaManagement {
+		*rawVal.(*string) = sqlcommon.SchemaManagementExternal
+
+		return nil
+	}
+
+	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+}
+
+// TestExternalSchemaRunsNoDDL checks that with an external schema the stores create no table, no
+// index, no function, no trigger and no version row, with and without skipCreateTable, and that the
+// audit store tells the auditor locker.
+func TestExternalSchemaRunsNoDDL(t *testing.T) {
+	terminate, pgConnStr := startContainer(t)
+	defer terminate()
+	db := openDatabase(t, pgConnStr)
+
+	for _, skip := range []bool{false, true} {
+		for _, o := range openers() {
+			err := o.open(NewDriver(externalSchemaCfg{versionedCfg(pgConnStr, "ext", skip)}))
+			require.NotErrorIs(t, err, migrate.ErrPending, o.name)
+		}
+	}
+
+	var objects int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT
+		(SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema())
+		+ (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = current_schema())
+		+ (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal)`).Scan(&objects))
+	assert.Zero(t, objects, "an external schema must create nothing, not even the versions table")
+
+	s, err := NewDriver(externalSchemaCfg{versionedCfg(pgConnStr, "ext", false)}).NewAuditTransaction("")
+	require.NoError(t, err)
+	ats, ok := s.(*AuditTransactionStore)
+	require.True(t, ok)
+	assert.True(t, ats.ExternalSchema())
 }
