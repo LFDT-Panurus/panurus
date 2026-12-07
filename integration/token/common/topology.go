@@ -49,6 +49,10 @@ type Opts struct {
 	FSCBasedEndorsement bool
 	ExtraTMSs           []TMSOpts
 
+	// LogPeersToFile makes the Fabric peers write their logs under <network dir>/logs, so that a
+	// spec can read them. Without it the peers log to the Ginkgo writer.
+	LogPeersToFile bool
+
 	// Orgs is the list of organizations to create for the backend network.
 	// If empty, defaults to ["Org1", "Org2"].
 	Orgs []string
