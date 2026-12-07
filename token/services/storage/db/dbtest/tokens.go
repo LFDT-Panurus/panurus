@@ -1825,7 +1825,9 @@ func tSKICleanupOrderingBySpentAt(t *testing.T, ctx context.Context, db TestToke
 	t.Helper()
 	// Create tokens with time delays to ensure different spent_at times
 	createAndDeleteSKIToken(t, ctx, db, "order1", 0, "idemix")
+	time.Sleep(10 * time.Millisecond)
 	createAndDeleteSKIToken(t, ctx, db, "order2", 0, "idemix")
+	time.Sleep(10 * time.Millisecond)
 	createAndDeleteSKIToken(t, ctx, db, "order3", 0, "idemix")
 
 	tokens, err := db.GetDeletedTokensPendingSKICleanup(ctx, 0, 100)

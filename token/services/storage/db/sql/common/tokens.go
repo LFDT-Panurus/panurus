@@ -58,6 +58,9 @@ type TokenStore struct {
 	// limits bounds this store's materialised reads and variadic id inputs; see limits.go.
 	limits Limits
 
+	// ppMutex serializes StorePublicParams: choosing a strictly increasing storage time is a
+	// read followed by a write, and concurrent stores would tie.
+	ppMutex               sync.Mutex
 	sttMutex              sync.RWMutex
 	supportedTokenFormats []token.Format
 
@@ -1386,6 +1389,9 @@ func (db *TokenStore) TransactionExists(ctx context.Context, id string) (bool, e
 // would turn that into an opaque primary-key violation and leave the operator
 // without the reason.
 func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
+	db.ppMutex.Lock()
+	defer db.ppMutex.Unlock()
+
 	rawHash := utils.Hashable(raw).Raw()
 
 	pps, err := db.PublicParamsByHash(ctx, rawHash)
@@ -1471,8 +1477,9 @@ func (db *TokenStore) PublicParams(ctx context.Context) ([]byte, error) {
 }
 
 // PublicParamsHashes returns the hashes of every public parameters version stored so far,
-// most recently stored first. StorePublicParams never overwrites an existing row, so this is
-// the full history of public parameters this node has observed.
+// most recently stored first. StorePublicParams never overwrites the content of a row, so this
+// lists every public parameters version this node has observed. Storing a known version again
+// moves it to the front.
 func (db *TokenStore) PublicParamsHashes(ctx context.Context) ([]tdriver.PPHash, error) {
 	query, args := q.Select().
 		FieldsByName("raw_hash").

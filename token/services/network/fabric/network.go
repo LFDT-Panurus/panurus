@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
@@ -710,6 +711,11 @@ type committedSetupListener struct {
 	delay    time.Duration
 	// wg tracks the verifications in flight.
 	wg sync.WaitGroup
+	// next numbers the values in delivery order. A verification can finish out of order, so
+	// the forwarding is serialized and never goes back to an older value.
+	next      atomic.Uint64
+	forwardMu sync.Mutex
+	forwarded uint64
 }
 
 func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, namespace, hashKey string) *committedSetupListener {
@@ -722,6 +728,7 @@ func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, name
 func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value []byte) {
 	// The verification outlives the callback, but not by more than the attempts allow.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(l.attempts)*l.delay+time.Minute)
+	seq := l.next.Add(1)
 	l.wg.Add(1)
 	go func() {
 		defer l.wg.Done()
@@ -731,6 +738,14 @@ func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value
 
 			return
 		}
+		l.forwardMu.Lock()
+		defer l.forwardMu.Unlock()
+		if seq < l.forwarded {
+			logger.Warnf("ignoring public parameters [%s] for key [%s]: a newer value was already adopted", utils.Hashable(value), key)
+
+			return
+		}
+		l.forwarded = seq
 		l.Listener.OnStatus(ctx, key, value)
 	}()
 }

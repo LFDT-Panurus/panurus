@@ -10,6 +10,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -221,4 +223,53 @@ func TestSetupListenerMatchesTranslatorWrites(t *testing.T) {
 	l.OnStatus(context.Background(), key, []byte("forged"))
 	cl.wg.Wait()
 	require.Len(t, inner.values, 1)
+}
+
+// valueLedger answers with the hash of the value the test currently holds as committed.
+type valueLedger struct {
+	driver.Ledger
+	committed atomic.Pointer[[]byte]
+}
+
+func (v *valueLedger) GetStates(context.Context, string, ...string) ([][]byte, error) {
+	return [][]byte{hashOf(*v.committed.Load())}, nil
+}
+
+// orderingListener records the order in which OnStatus calls finish. The call for "slow" waits for the gate.
+type orderingListener struct {
+	gate    chan struct{}
+	entered chan struct{}
+	mu      sync.Mutex
+	done    []string
+}
+
+func (o *orderingListener) OnStatus(_ context.Context, _ string, v []byte) {
+	if string(v) == "slow" {
+		close(o.entered)
+		<-o.gate
+	}
+	o.mu.Lock()
+	o.done = append(o.done, string(v))
+	o.mu.Unlock()
+}
+func (o *orderingListener) OnError(context.Context, string, error) {}
+
+// GHSA-5v9q-94r4-qm8h: two verified values reach the TMS in the order the ledger delivered them,
+// even if the first one is slow to apply.
+func TestCommittedSetupListenerForwardsInOrder(t *testing.T) {
+	inner := &orderingListener{gate: make(chan struct{}), entered: make(chan struct{})}
+	ledger := &valueLedger{}
+	slow, fast := []byte("slow"), []byte("fast")
+	ledger.committed.Store(&slow)
+	l := newCommittedSetupListener(inner, ledger, "ns", "seh")
+
+	l.OnStatus(context.Background(), "se", slow)
+	<-inner.entered
+	ledger.committed.Store(&fast)
+	l.OnStatus(context.Background(), "se", fast)
+	time.Sleep(50 * time.Millisecond) // let the second verification run
+	close(inner.gate)
+	l.wg.Wait()
+
+	require.Equal(t, []string{"slow", "fast"}, inner.done)
 }
