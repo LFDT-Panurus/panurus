@@ -30,6 +30,8 @@ const (
 var tooling = []string{
 	"ci/scripts/release.sh", "ci/scripts/changelog.sh", "ci/scripts/api-report.sh", "ci/scripts/gomod-requires-check.sh",
 	"ci/scripts/lib/release-common.sh", ".github/workflows/release.yml", ".github/workflows/apidiff.yml", ".goreleaser.yaml",
+	"ci/scripts/license-check.sh", "ci/scripts/lib/license-check.jq", "ci/scripts/sbom-generate.sh",
+	"ci/scripts/module-graph-check.sh", "docs/development/license-policy.json",
 }
 
 const (
@@ -47,6 +49,14 @@ const (
 
 func TestMain(m *testing.M) {
 	os.Exit(scripttest.Main(m))
+}
+
+// writeSBOM writes an SBOM with one dependency under the given license into dir.
+func writeSBOM(t *testing.T, dir, license string) {
+	t.Helper()
+	sbom := `{"metadata":{"component":{"name":"m"}},"components":[{"name":"example.com/dep","version":"v1.0.0",` +
+		`"licenses":[{"license":{"id":"` + license + `"}}]}]}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "m.cdx.json"), []byte(sbom), 0o600))
 }
 
 // ready returns a synthetic repository in which every checked item is met.
@@ -79,6 +89,9 @@ func ready(t *testing.T) (*scripttest.Repo, []string) {
 	for _, tool := range []string{"apidiff", "govulncheck"} {
 		require.NoError(t, os.WriteFile(filepath.Join(stubs, tool), []byte("#!/bin/sh\nexit 0\n"), 0o700))
 	}
+	// SBOM_DIR makes the script check this SBOM instead of scanning (a scan needs the network).
+	sboms := t.TempDir()
+	writeSBOM(t, sboms, "MIT")
 	path := ""
 	for _, e := range r.Env {
 		if p, ok := strings.CutPrefix(e, "PATH="); ok {
@@ -86,7 +99,7 @@ func ready(t *testing.T) (*scripttest.Repo, []string) {
 		}
 	}
 	// gomod-requires-check.sh runs from the real ci/scripts, next to release-preflight.sh.
-	env := []string{"PATH=" + stubs + string(os.PathListSeparator) + path}
+	env := []string{"PATH=" + stubs + string(os.PathListSeparator) + path, "SBOM_DIR=" + sboms}
 
 	r.GH.On(scopes, "auth", "status", "--hostname", "github.com")
 	r.GH.On(`{"permissions":{"admin":false,"maintain":true},"delete_branch_on_merge":true}`, "api", repo)
@@ -125,6 +138,7 @@ func TestAllOK(t *testing.T) {
 		"OK      go env:",
 		"OK      make gomod-requires-check passes",
 		"OK      make checks runs gomod-requires-check",
+		"OK      license policy: license-check: ",
 		"OK      ruleset 'Tag immutability' is active",
 		"OK      label 'breaking-change' exists",
 		"OK      environment 'release' allows only the main branch",
@@ -164,6 +178,13 @@ func TestNotOK(t *testing.T) {
 		setup func(r *scripttest.Repo, env []string) []string
 		want  string
 	}{
+		{name: "license policy fails", setup: func(r *scripttest.Repo, env []string) []string {
+			dir := envValue(env, "SBOM_DIR")
+			require.NotEmpty(t, dir)
+			writeSBOM(t, dir, "GPL-3.0-only")
+
+			return env
+		}, want: "NOT OK  license policy: make license-policy-check fails"},
 		{name: "missing scope", setup: func(r *scripttest.Repo, env []string) []string {
 			r.GH.On("  - Token scopes: 'project', 'repo'\n", "auth", "status")
 

@@ -4,13 +4,48 @@ checks: checks-fast checks-heavy
 .PHONY: checks-fast
 # fast checks — textual, plus the token-api guard's import-graph walk. Cheap enough
 # to gate the integration-test matrix on. Run in CI's 'checks' job.
-checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check module-graph-check-test pr-issue-check-test
+checks-fast: licensecheck gofmt goimports misspell ineffassign protos-lint buf-format token-api-no-fsc-check tidy-check unit-tests-check unit-tests-mk-test gomod-requires-check gomod-requires-check-test module-graph-check module-graph-check-test pr-issue-check-test license-policy-check-test sbom-generate-test shellcheck
 
 .PHONY: token-api-no-fsc-check
 # check that token, token/token and token/driver carry no fabric-smart-client
 # reference, directly or transitively (issue #2890)
 token-api-no-fsc-check:
 	@./ci/scripts/token-api-no-fsc-check.sh
+
+.PHONY: license-policy-check-test
+# offline test of ci/scripts/license-check.sh (dependency license policy)
+license-policy-check-test:
+	@./ci/scripts/license-check-test.sh
+
+.PHONY: sbom-generate-test
+# offline test of ci/scripts/sbom-generate.sh, with stub go and cyclonedx-gomod
+sbom-generate-test:
+	@./ci/scripts/sbom-generate-test.sh
+
+.PHONY: license-policy-check
+# check dependency licenses against docs/development/license-policy.json. Builds one CycloneDX SBOM
+# per Go module (needs network and cyclonedx-gomod: go install
+# github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(cat ci/scripts/cyclonedx-gomod.version)),
+# then runs the check. Not part of 'checks': it is slow. CI runs it in license-policy.yml.
+# Set SBOM_DIR to reuse existing SBOMs.
+license-policy-check:
+	@dir="$(SBOM_DIR)"; \
+	if [ -z "$$dir" ]; then \
+		dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+		./ci/scripts/sbom-generate.sh "$$dir" || exit 1; \
+	fi; \
+	./ci/scripts/license-check.sh "$$dir"
+
+# Shell scripts that shellcheck covers. Add a script here when it passes; the older scripts do not yet.
+SHELLCHECK_FILES := ci/scripts/license-check.sh ci/scripts/license-check-test.sh ci/scripts/sbom-generate.sh \
+	ci/scripts/sbom-generate-test.sh ci/scripts/release-preflight.sh
+
+.PHONY: shellcheck
+# lint the shell scripts in SHELLCHECK_FILES with shellcheck (.shellcheckrc holds the options).
+# Install it with 'brew install shellcheck' or 'apt-get install shellcheck'.
+shellcheck:
+	@command -v shellcheck >/dev/null 2>&1 || { echo "shellcheck is not installed (brew install shellcheck, apt-get install shellcheck)" >&2; exit 1; }
+	@shellcheck $(SHELLCHECK_FILES)
 
 .PHONY: pr-issue-check-test
 # offline test of ci/scripts/pr-issue-check.sh (PR metadata workflow)
@@ -37,6 +72,8 @@ licensecheck:
 		echo "  Checking licenses in module: $$dir"; \
 		(cd $$dir && find . -path './.git' -prune -o -name '*.go' -not -name '*.pb.go' -print | xargs addlicense -check) || (echo "Missing license headers in $$dir"; exit 1); \
 	done
+	@echo "  Checking licenses in shell and Python scripts"
+	@git ls-files -z '*.sh' '*.py' | xargs -0 addlicense -check || (echo "Missing license headers in scripts"; exit 1)
 
 .PHONY: gofmt
 gofmt:

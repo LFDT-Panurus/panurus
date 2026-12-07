@@ -67,8 +67,13 @@ These targets help keep your project clean and tidy.
 | Target | Description |
 | :--- | :--- |
 | `make tidy` | Runs `go mod tidy` in all modules to ensure dependencies are clean. |
+| `make licensecheck` | Fails if a Go file (except `*.pb.go`) or a tracked `.sh` or `.py` file has no license header (`addlicense -check`). Part of `make checks-fast`. |
 | `make gomod-requires-check` | Fails if a `go.mod` requires a Panurus module at a placeholder version (`v0.0.0`, `v0.0.0-00010101000000-...`) or at a release with the old module path, requires one without an unversioned local `replace`, lacks a local `replace` for a Panurus module that a locally replaced Panurus module requires, or has a `toolchain` line. See [Versioning](versioning.md#internal-requires). Part of `make checks-fast`. |
 | `make gomod-requires-check-test` | Tests `ci/scripts/gomod-requires-check.sh` offline. Part of `make checks-fast`. |
+| `make license-policy-check` | Builds one SBOM per module (network, `cyclonedx-gomod`) and checks every dependency license against `license-policy.json`. Set `SBOM_DIR` to reuse SBOMs. Not part of `make checks`; CI runs it in `license-policy.yml`. See [License Policy](license-policy.md). |
+| `make license-policy-check-test` | Tests `ci/scripts/license-check.sh` offline with fixture SBOMs. Part of `make checks-fast`. |
+| `make sbom-generate-test` | Tests `ci/scripts/sbom-generate.sh` offline, with stub `go` and `cyclonedx-gomod`. Part of `make checks-fast`. |
+| `make shellcheck` | Runs `shellcheck` on the scripts in `SHELLCHECK_FILES` (`checks.mk`); `.shellcheckrc` holds the options. Needs `shellcheck` installed. Part of `make checks-fast`. Add a script to the list when it passes. |
 | `make module-graph-check` | Fails if `go list -mod=readonly -m all` cannot resolve the module graph of any tracked `go.mod`. Part of `make checks-fast`. |
 | `make module-graph-check-test` | Tests `ci/scripts/module-graph-check.sh` offline. Part of `make checks-fast`. |
 | `make clean` | cleans up Docker artifacts (containers, volumes, networks) and removes generated test output directories. **Use with caution as it removes Docker volumes.** |

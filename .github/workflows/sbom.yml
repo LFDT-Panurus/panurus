@@ -27,8 +27,6 @@ jobs:
     name: SBOM (CycloneDX, Go modules)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CYCLONEDX_GOMOD_VERSION: v1.12.0
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,41 +43,11 @@ jobs:
 
       - name: Install cyclonedx-gomod
         run: |
-          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@${CYCLONEDX_GOMOD_VERSION}"
+          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$(cat ci/scripts/cyclonedx-gomod.version)"
           cyclonedx-gomod version
 
       - name: Generate one SBOM per Go module
-        run: |
-          set -euo pipefail
-          mkdir -p sbom
-          mods=$(git ls-files '*go.mod' | sort)
-          for modfile in $mods; do
-            dir=$(dirname "$modfile")
-            if [ "$dir" = "." ]; then
-              name=panurus
-            else
-              name="panurus-$(printf '%s' "$dir" | tr '/' '-')"
-            fi
-            # The command-line tools are applications; everything else is
-            # consumed as a library.
-            case "$dir" in
-              cmd/*) type=application ;;
-              *)     type=library ;;
-            esac
-            echo "::group::${dir} -> sbom/${name}.cdx.json (${type})"
-
-            # 'make module-graph-check' keeps every module graph resolvable;
-            # fail here too rather than build an SBOM from a broken graph.
-            ./ci/scripts/module-graph-check.sh "$dir"
-
-            # License detection reads each dependency's source from the module
-            # cache, so fetch it first; a download failure is then reported by
-            # go itself rather than as a missing license.
-            (cd "$dir" && go mod download)
-            cyclonedx-gomod mod -json -licenses -type "$type" \
-              -output-version 1.6 -output "sbom/${name}.cdx.json" "$dir"
-            echo "::endgroup::"
-          done
+        run: ci/scripts/sbom-generate.sh sbom
 
       - name: Summarize
         run: |

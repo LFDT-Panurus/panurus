@@ -1,0 +1,163 @@
+{
+  "comment": "Dependency license policy. Read by ci/scripts/license-check.sh. See docs/development/license-policy.md.",
+  "allowed": [
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unlicense",
+    "Zlib"
+  ],
+  "reviewRequired": [
+    "BSD-Source-Code",
+    "CC-BY-4.0",
+    "CDDL-1.0",
+    "EPL-2.0",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "MPL-2.0"
+  ],
+  "denied": [
+    "AGPL-3.0",
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "BUSL-1.1",
+    "CC-BY-NC-4.0",
+    "CC-BY-SA-3.0",
+    "CC-BY-SA-4.0",
+    "GPL-2.0",
+    "GPL-2.0-only",
+    "GPL-2.0-or-later",
+    "GPL-3.0",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "SSPL-1.0"
+  ],
+  "ignoreModulePrefixes": [
+    "github.com/LFDT-Panurus/panurus"
+  ],
+  "warnOnlySbomModules": [
+    "github.com/LFDT-Panurus/panurus/integration",
+    "tools"
+  ],
+  "dispositions": [
+    {
+      "module": "github.com/opencontainers/go-digest",
+      "licenses": [
+        "CC-BY-SA-4.0"
+      ],
+      "reason": "Code license is Apache-2.0 (LICENSE). The scanner reports CC-BY-SA-4.0 from LICENSE.docs, which covers the documentation only. Verified v1.0.0."
+    },
+    {
+      "module": "github.com/DATA-DOG/go-sqlmock",
+      "licenses": [
+        "UNDETECTED"
+      ],
+      "reason": "No license detected. LICENSE is BSD-3-Clause. Verified v1.5.2."
+    },
+    {
+      "module": "github.com/flynn/noise",
+      "licenses": [
+        "UNDETECTED"
+      ],
+      "reason": "No license detected. LICENSE is BSD-3-Clause. Verified v1.1.0."
+    },
+    {
+      "module": "github.com/tidwall/btree",
+      "licenses": [
+        "UNDETECTED"
+      ],
+      "reason": "No license detected. LICENSE is MIT. Verified v1.8.1."
+    },
+    {
+      "module": "golang.org/x/*",
+      "licenses": [
+        "BSD-Source-Code"
+      ],
+      "reason": "The Go Authors LICENSE of every golang.org/x module is BSD-3-Clause text. The scanner reports BSD-Source-Code. Verified in the module cache."
+    },
+    {
+      "module": "github.com/hashicorp/errwrap",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-cleanhttp",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-multierror",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-retryablehttp",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-rootcerts",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-secure-stdlib/parseutil",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-secure-stdlib/strutil",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/go-sockaddr",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/hcl",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/hashicorp/vault/api",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    },
+    {
+      "module": "github.com/libp2p/go-yamux/v5",
+      "licenses": [
+        "MPL-2.0"
+      ],
+      "reason": "MPL-2.0, file-level copyleft. Used unmodified as a library; no MPL file is changed or vendored."
+    }
+  ]
+}
