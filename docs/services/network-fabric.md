@@ -85,7 +85,9 @@ of elements are bounded before any read happens (`MaxQueryRequestBytes`, default
 `MaxQueryItems`, default 4096). The defaults apply even when the chaincode is built without
 configuring them, and the standalone chaincode process can override them via
 `TOKEN_QUERY_MAX_REQUEST_BYTES` / `TOKEN_QUERY_MAX_ITEMS`. Clients that need more keys than the cap
-must chunk their requests. See [Token Chaincode Query Limits](../security/tcc_query_limits.md).
+must chunk their requests. The size of the values a query returns is bounded too
+(`MaxQueryResponseBytes`, default 32 MiB, `TOKEN_QUERY_MAX_RESPONSE_BYTES`): a response larger than
+the 100 MiB message limit of the chaincode shim would end the chaincode process. See [Token Chaincode Query Limits](../security/tcc_query_limits.md).
 
 ### Chaincode Deployment
 
