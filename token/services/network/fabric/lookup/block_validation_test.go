@@ -119,7 +119,7 @@ func TestUnparsableInvalidTxDoesNotDropTheBlock(t *testing.T) {
 				)
 				require.NoError(t, err)
 				rec := &valueRecorder{}
-				require.NoError(t, lm.AddPermanentEventListener(setupKey, &listenerEntry{"tns", rec}))
+				require.NoError(t, lm.AddPermanentEventListener(setupKey, &listenerEntry{namespace: "tns", listener: rec}))
 				close(delivery.start)
 				<-delivery.done
 

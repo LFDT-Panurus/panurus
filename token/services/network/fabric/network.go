@@ -711,8 +711,9 @@ type committedSetupListener struct {
 	delay    time.Duration
 	// wg tracks the verifications in flight.
 	wg sync.WaitGroup
-	// next numbers the values in delivery order. A verification can finish out of order, so
-	// the forwarding is serialized and never goes back to an older value.
+	// next numbers the values in arrival order, which the permanent lookup listener keeps in
+	// ledger order. A verification can finish out of order, so the forwarding is serialized and
+	// never goes back to an older value.
 	next      atomic.Uint64
 	forwardMu sync.Mutex
 	forwarded uint64

@@ -10,6 +10,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
@@ -49,6 +50,13 @@ type Listener interface {
 type listenerEntry struct {
 	namespace driver2.Namespace
 	listener  Listener
+
+	// ordered entries forward only values newer, in ledger order, than the last one forwarded.
+	// FSC maps blocks in parallel and replays cached events asynchronously, so values can arrive
+	// out of ledger order.
+	ordered bool
+	mu      sync.Mutex
+	last    *ledgerPosition
 }
 
 func (e *listenerEntry) Namespace() driver2.Namespace {
@@ -57,19 +65,45 @@ func (e *listenerEntry) Namespace() driver2.Namespace {
 
 func (e *listenerEntry) OnStatus(ctx context.Context, info KeyInfo) {
 	logger.DebugfContext(ctx, "notify info [%v] to namespace [%s]", info, e.namespace)
-	if len(e.namespace) == 0 || len(info.Namespace) == 0 || e.namespace == info.Namespace {
-		e.listener.OnStatus(ctx, info.Key, info.Value)
+	if len(e.namespace) != 0 && len(info.Namespace) != 0 && e.namespace != info.Namespace {
+		return
 	}
+	if !e.ordered || info.position == nil {
+		e.listener.OnStatus(ctx, info.Key, info.Value)
+
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.last != nil && !e.last.before(*info.position) {
+		logger.WarnfContext(ctx, "ignoring key [%s] at [%d:%d]: [%d:%d] was already delivered", info.Key, info.position.block, info.position.tx, e.last.block, e.last.tx)
+
+		return
+	}
+	e.last = info.position
+	e.listener.OnStatus(ctx, info.Key, info.Value)
 }
 
 func (e *listenerEntry) Equals(other events.ListenerEntry[KeyInfo]) bool {
 	return other != nil && other.(*listenerEntry).listener == e.listener
 }
 
+// ledgerPosition is the position in the ledger of the transaction that wrote a key.
+type ledgerPosition struct {
+	block driver2.BlockNum
+	tx    driver2.TxNum
+}
+
+func (p ledgerPosition) before(o ledgerPosition) bool {
+	return p.block < o.block || (p.block == o.block && p.tx < o.tx)
+}
+
 type KeyInfo struct {
 	Namespace driver2.Namespace
 	Key       driver2.PKey
 	Value     []byte
+	// position is nil when the value does not come from a block, as with a state query.
+	position *ledgerPosition
 }
 
 func (i KeyInfo) ID() driver2.PKey {
@@ -190,15 +224,15 @@ func (c *deliveryBasedLLM) PermanentLookupListenerSupported() bool {
 }
 
 func (m *deliveryBasedLLM) AddPermanentLookupListener(namespace string, key string, listener Listener) error {
-	return m.lm.AddPermanentEventListener(key, &listenerEntry{namespace, listener})
+	return m.lm.AddPermanentEventListener(key, &listenerEntry{namespace: namespace, listener: listener, ordered: true})
 }
 
 func (m *deliveryBasedLLM) AddLookupListener(namespace string, key string, listener Listener) error {
-	return m.lm.AddEventListener(key, &listenerEntry{namespace, listener})
+	return m.lm.AddEventListener(key, &listenerEntry{namespace: namespace, listener: listener})
 }
 
 func (m *deliveryBasedLLM) RemoveLookupListener(key string, listener Listener) error {
-	return m.lm.RemoveEventListener(key, &listenerEntry{"", listener})
+	return m.lm.RemoveEventListener(key, &listenerEntry{listener: listener})
 }
 
 type endorserTxInfoMapper struct {
@@ -237,7 +271,17 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 		return nil, errors.Wrapf(err, "failed extracting rwset")
 	}
 
-	return m.mapTxInfo(rwSet, chdr.TxId)
+	infos, err := m.mapTxInfo(rwSet, chdr.TxId)
+	if err != nil {
+		return nil, err
+	}
+	position := &ledgerPosition{block: blockNum, tx: txNum}
+	for k, info := range infos {
+		info.position = position
+		infos[k] = info
+	}
+
+	return infos, nil
 }
 
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
