@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/internal/endorsertx"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	vault2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/core/generic/vault"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -23,7 +24,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/fabricutils"
 	fscFinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/rwset"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/vault"
 	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
@@ -206,20 +206,6 @@ type EndorserTxInfoMapper struct {
 }
 
 func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver2.BlockNum, txNum driver2.TxNum) (map[driver2.Namespace]TxInfo, error) {
-	_, payl, chdr, err := fabricutils.UnmarshalTx(tx)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshaling tx [%d:%d]", blockNum, txNum)
-	}
-	if common.HeaderType(chdr.Type) != common.HeaderType_ENDORSER_TRANSACTION {
-		logger.DebugfContext(ctx, "Type of TX [%d:%d] is [%d]. Skipping...", blockNum, txNum, chdr.Type)
-
-		return nil, nil
-	}
-	rwSet, err := rwset.NewEndorserTransactionReader(m.Network).Read(payl, chdr)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed extracting rwset")
-	}
-
 	if len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
 		return nil, errors.Errorf("block metadata lacks transaction filter")
 	}
@@ -228,8 +214,40 @@ func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
 	}
 	code, message := committer.MapValidationCode(int32(txFilter[txNum]))
+	// Fabric keeps transactions it found invalid in the block, and any channel writer can order
+	// one that does not parse. A parse error fails the whole block, so an invalid transaction
+	// that does not parse is skipped: nothing it claims can be trusted, its txID included.
+	invalid := code != driver.Valid
 
-	return m.mapTxInfo(rwSet, chdr.TxId, code, message)
+	_, payl, chdr, err := fabricutils.UnmarshalTx(tx)
+	if err != nil {
+		if invalid {
+			logger.DebugfContext(ctx, "TX at [%d:%d] is not valid [%s] and does not parse, skipping it: [%v]", blockNum, txNum, message, err)
+
+			return nil, nil
+		}
+
+		return nil, errors.Wrapf(err, "failed unmarshaling tx [%d:%d]", blockNum, txNum)
+	}
+	if common.HeaderType(chdr.Type) != common.HeaderType_ENDORSER_TRANSACTION {
+		logger.DebugfContext(ctx, "Type of TX [%d:%d] is [%d]. Skipping...", blockNum, txNum, chdr.Type)
+
+		return nil, nil
+	}
+	results, err := endorsertx.Results(payl)
+	if err == nil {
+		var rwSet vault2.ReadWriteSet
+		if rwSet, err = vault.NewPopulator().Populate(results); err == nil {
+			return m.mapTxInfo(rwSet, chdr.TxId, code, message)
+		}
+	}
+	if invalid {
+		logger.DebugfContext(ctx, "TX [%s] at [%d:%d] is not valid [%s] and its rwset does not parse, skipping it: [%v]", chdr.TxId, blockNum, txNum, message, err)
+
+		return nil, nil
+	}
+
+	return nil, errors.Wrapf(err, "failed extracting rwset of tx [%s]", chdr.TxId)
 }
 
 func (m *EndorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]TxInfo, error) {

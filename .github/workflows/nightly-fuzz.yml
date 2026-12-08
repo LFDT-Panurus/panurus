@@ -198,6 +198,12 @@ jobs:
           - name: lookup-map-tx-data
             pkg: ./token/services/network/fabric/lookup
             func: FuzzMapTxData
+          - name: finality-map-tx-data
+            pkg: ./token/services/network/fabric/finality
+            func: FuzzFinalityMapTxData
+          - name: endorsertx-results
+            pkg: ./token/services/network/fabric/internal/endorsertx
+            func: FuzzResults
           - name: identity-role-register-recipient
             pkg: ./token/services/identity/role
             func: FuzzLongTermOwnerWalletRegisterRecipientNoPanic

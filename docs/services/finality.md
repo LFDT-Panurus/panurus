@@ -82,6 +82,17 @@ are wired into **FSC**'s `events.NewListenerManager[TxInfo]`, with `DeliveryScan
 as the eviction-time fallback and `normalizedLedger` remapping FSC's string-based not-found errors to
 the typed `ErrTxNotFound` sentinel.
 
+FSC fails a whole block when the mapper returns an error for one of its transactions. So
+`EndorserTxInfoMapper.MapTxData` reads the validation code first:
+
+- If a transaction that is not `VALID` does not parse, it is skipped. Any channel writer can
+  order one.
+- If it parses, it is reported as `Invalid`, as before.
+- A `VALID` transaction is parsed the way Fabric's committer parses it
+  ([`internal/endorsertx`](../../token/services/network/fabric/internal/endorsertx/endorsertx.go)):
+  the chaincode invocation spec is not read, because Fabric does not check it. A `VALID`
+  transaction that does not parse is an error.
+
 **One addition Panurus has that upstream doesn't:** resolving the scan's starting block
 (`Ledger.GetLedgerInfo().Height`) is now retried with exponential backoff —
 `token.finality.delivery.ledgerInfoAttempts` (default 7) and `ledgerInfoRetryDelay` (default 500ms,
