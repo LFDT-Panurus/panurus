@@ -12,7 +12,7 @@ import (
 	"hash"
 )
 
-//go:generate counterfeiter -o hash_mock.go -fake-name HashMock hash.Hash
+//go:generate counterfeiter -o hash_mock_test.go -fake-name HashMock hash.Hash
 
 type Hashable []byte
 
