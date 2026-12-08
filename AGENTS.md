@@ -17,6 +17,7 @@
 - `make lint-auto-fix` - Auto-fix linting issues (recommended pre-commit)
 - `make install-tools` - Install development dependencies
 - `make checks` - Run all pre-CI checks (license, fmt, vet, etc.)
+- `make api-surface-check` - Check that no public signature names an `internal/` type and that the exported surface matches the baselines in `ci/apisurface` (`make api-surface-baseline` rewrites them; [details](docs/development/api-surface.md)). Part of `make checks-heavy`.
 - `make protos-breaking` - Detect backward-incompatible protobuf changes vs. a base ref (defaults to local `main`, or on `release-X.Y` to its last `vX.Y.Z` tag, else that branch's tip; override with `BUF_BREAKING_AGAINST=".git#ref=origin/main"`). PR-only in CI; not part of `make checks`.
 - `make download-fabric` - Download Fabric binaries
 - `make docker-images` - Prepare Docker images
@@ -36,6 +37,7 @@
 - `make clean` - Remove build artifacts
 - `make clean-all-containers` - Remove Docker containers
 - `make tidy` - Synchronize Go dependencies
+- `make api-surface-baseline` - Rewrite the API-surface baselines in `ci/apisurface` after an intended change; commit them with the code
 - `go generate ./...` - Generate mocks
 
 ## 🔧 Development Workflow
@@ -80,6 +82,7 @@ make integration-tests-dlog-fabric TEST_FILTER="T1"
 - **Permission denied**: `chmod +x` on Fabric binaries in `$FAB_BINS`
 - **Container conflicts**: `make clean-all-containers`
 - **Go module issues**: `make tidy`
+- **`api-surface-check` fails**: a `+` entry is a new exported identifier no other package names, or a new public mock. Unexport it or move it under `internal/`; only if it is meant as API, run `make api-surface-baseline` and say why in the PR. A `-` entry means the surface shrank: run `make api-surface-baseline` to lock it in. An internal-type finding has no baseline: re-export the type with an alias, or move or unexport it ([details](docs/development/api-surface.md))
 - **Mock generation failures**: `make install-tools` (ensures counterfeiter is installed)
 
 ## 🏗️ Architecture Overview
@@ -127,6 +130,7 @@ make integration-tests-dlog-fabric TEST_FILTER="T1"
   package (`counterfeiter -test -o fake_<name>_test.go` for `package x_test`, plain `-o` for
   `package x`), not into a public `mock` package. Fakes that several packages share go under
   `internal/mock/<original path>` ([details](docs/development/mock.md#where-a-fake-goes))
+- Generate new mocks into an `internal/` package or a `_test.go` file, never into a public `mock` package (`make api-surface-check` enforces it)
 - Use `disabled.Provider` for metrics to avoid nil panics
 - Use `noop.NewTracerProvider()` for tracing
 - Employ Context Struct + Setup Helper pattern (see `token/services/ttx` for example)
@@ -139,6 +143,7 @@ make integration-tests-dlog-fabric TEST_FILTER="T1"
 - **Interfaces**: Define small, focused interfaces on consumer side; favor composition
 - **Concurrency**: Use goroutines and channels; avoid shared state; validate with race detector
 - **Globals**: Avoid global variables for testability
+- **New Packages**: A new package starts under `internal/` unless it is meant as API. No exported identifier of a public package may name an `internal/` type; re-export one with an alias if callers need it ([details](docs/development/api-surface.md))
 - **Secret Keys**: Never cache private keys; load them only when needed so they don't linger in memory ([details](docs/services/identity.md#key-handling))
 - **Documentation**: All exported functions MUST have Godoc comments
 - **Fiat-Shamir transcripts**: ZK protocols never seed their own transcript; they receive one from their caller (rooted in `fiatshamir.NewSystemTranscript`) and absorb a versioned label and their statement first. Follow the rules in [ZK-ATDLOG Fiat-Shamir Transcripts](docs/security/dlognogh_range_proof_transcripts.md#adding-or-changing-a-protocol).

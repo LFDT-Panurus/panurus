@@ -76,6 +76,8 @@ These targets help keep your project clean and tidy.
 | `make shellcheck` | Runs `shellcheck` on the scripts in `SHELLCHECK_FILES` (`checks.mk`); `.shellcheckrc` holds the options. Needs `shellcheck` installed. Part of `make checks-fast`. Add a script to the list when it passes. |
 | `make module-graph-check` | Fails if `go list -mod=readonly -m all` cannot resolve the module graph of any tracked `go.mod`. Part of `make checks-fast`. |
 | `make module-graph-check-test` | Tests `ci/scripts/module-graph-check.sh` offline. Part of `make checks-fast`. |
+| `make api-surface-check` | Fails if a public signature names an `internal/` type, or if the exported identifiers that no other package names, or the counterfeiter outputs in public packages, differ from the baselines in `ci/apisurface`. Part of `make checks-heavy`. See [API Surface Checks](api-surface.md). |
+| `make api-surface-baseline` | Rewrites the baselines in `ci/apisurface` from the working tree. |
 | `make clean` | cleans up Docker artifacts (containers, volumes, networks) and removes generated test output directories. **Use with caution as it removes Docker volumes.** |
 | `make clean-all-containers` | Removes all running and stopped Docker containers. |
 | `make clean-fabric-peer-images` | Removes Docker images related to Fabric peers. |

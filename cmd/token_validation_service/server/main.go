@@ -29,7 +29,7 @@ func main() {
 	}
 
 	// create server
-	n, err := bench.SetupNodeP2P(nodeConfPath, fscbench.NamedFactory{
+	n, err := bench.SetupNodeP2P(nodeConfPath, bench.NamedFactory{
 		Name:    "token-validation-service",
 		Factory: &bench.TokenValidationServiceViewFactory{},
 	})
