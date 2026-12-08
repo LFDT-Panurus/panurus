@@ -163,8 +163,12 @@ func (p *GenericBackend) UpdatePublicParams(tms *topology3.TMS, ppRaw []byte) er
 
 	paramsFile := PublicParamsTemplate(ppRaw)
 
-	err := packager.New().PackageChaincode(
-		cc.Chaincode.Path,
+	srcPath, err := packagerPath(cc.Chaincode.Path)
+	if err != nil {
+		return errors.Wrapf(err, "failed resolving chaincode source [%s]", cc.Chaincode.Path)
+	}
+	err = packager.New().PackageChaincode(
+		srcPath,
 		cc.Chaincode.Lang,
 		cc.Chaincode.Label,
 		packageFile,
@@ -222,8 +226,10 @@ func (p *GenericBackend) tccSetup(tms *topology3.TMS, cc *topology.ChannelChainc
 	paramsFile := PublicParamsTemplate(ppRaw)
 	port := p.TokenPlatform.GetContext().ReservePort()
 
+	srcPath, err := packagerPath(cc.Chaincode.Path)
+	gomega.Expect(err).ToNot(gomega.HaveOccurred())
 	err = packager.New().PackageChaincode(
-		cc.Chaincode.Path,
+		srcPath,
 		cc.Chaincode.Lang,
 		cc.Chaincode.Label,
 		packageFile,
