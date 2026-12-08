@@ -62,6 +62,11 @@ type EnrollmentIDUnmarshaler struct {
 }
 
 func (fake *EnrollmentIDUnmarshaler) GetEIDAndRH(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (string, string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -73,10 +78,10 @@ func (fake *EnrollmentIDUnmarshaler) GetEIDAndRH(arg1 context.Context, arg2 driv
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetEIDAndRHStub
 	fakeReturns := fake.getEIDAndRHReturns
-	fake.recordInvocation("GetEIDAndRH", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetEIDAndRH", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getEIDAndRHMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -136,6 +141,11 @@ func (fake *EnrollmentIDUnmarshaler) GetEIDAndRHReturnsOnCall(i int, result1 str
 }
 
 func (fake *EnrollmentIDUnmarshaler) GetEnrollmentID(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -147,10 +157,10 @@ func (fake *EnrollmentIDUnmarshaler) GetEnrollmentID(arg1 context.Context, arg2 
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetEnrollmentIDStub
 	fakeReturns := fake.getEnrollmentIDReturns
-	fake.recordInvocation("GetEnrollmentID", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetEnrollmentID", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getEnrollmentIDMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -207,6 +217,11 @@ func (fake *EnrollmentIDUnmarshaler) GetEnrollmentIDReturnsOnCall(i int, result1
 }
 
 func (fake *EnrollmentIDUnmarshaler) GetRevocationHandler(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -218,10 +233,10 @@ func (fake *EnrollmentIDUnmarshaler) GetRevocationHandler(arg1 context.Context, 
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetRevocationHandlerStub
 	fakeReturns := fake.getRevocationHandlerReturns
-	fake.recordInvocation("GetRevocationHandler", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetRevocationHandler", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getRevocationHandlerMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

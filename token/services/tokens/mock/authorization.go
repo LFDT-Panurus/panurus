@@ -190,16 +190,21 @@ func (fake *FakeAuthorization) IsMineReturnsOnCall(i int, result1 string, result
 }
 
 func (fake *FakeAuthorization) Issued(arg1 context.Context, arg2 driver.Identity, arg3 *token.Token) bool {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.issuedMutex.Lock()
 	ret, specificReturn := fake.issuedReturnsOnCall[len(fake.issuedArgsForCall)]
 	fake.issuedArgsForCall = append(fake.issuedArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 *token.Token
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3})
 	stub := fake.IssuedStub
 	fakeReturns := fake.issuedReturns
-	fake.recordInvocation("Issued", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("Issued", []interface{}{arg1, arg2Copy, arg3})
 	fake.issuedMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

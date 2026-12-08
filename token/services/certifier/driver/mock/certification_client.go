@@ -101,15 +101,20 @@ func (fake *CertificationClient) IsCertifiedReturnsOnCall(i int, result1 bool) {
 }
 
 func (fake *CertificationClient) RequestCertification(arg1 context.Context, arg2 ...*token.ID) error {
+	var arg2Copy []*token.ID
+	if arg2 != nil {
+		arg2Copy = make([]*token.ID, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.requestCertificationMutex.Lock()
 	ret, specificReturn := fake.requestCertificationReturnsOnCall[len(fake.requestCertificationArgsForCall)]
 	fake.requestCertificationArgsForCall = append(fake.requestCertificationArgsForCall, struct {
 		arg1 context.Context
 		arg2 []*token.ID
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.RequestCertificationStub
 	fakeReturns := fake.requestCertificationReturns
-	fake.recordInvocation("RequestCertification", []interface{}{arg1, arg2})
+	fake.recordInvocation("RequestCertification", []interface{}{arg1, arg2Copy})
 	fake.requestCertificationMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)

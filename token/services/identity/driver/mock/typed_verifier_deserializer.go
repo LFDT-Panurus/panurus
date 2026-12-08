@@ -148,6 +148,11 @@ func (fake *TypedVerifierDeserializer) DeserializeVerifierReturnsOnCall(i int, r
 }
 
 func (fake *TypedVerifierDeserializer) GetAuditInfo(arg1 context.Context, arg2 drivera.Identity, arg3 driver.IdentityType, arg4 []byte, arg5 drivera.AuditInfoProvider) ([]byte, error) {
+	var arg2Copy drivera.Identity
+	if arg2 != nil {
+		arg2Copy = make(drivera.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg4Copy []byte
 	if arg4 != nil {
 		arg4Copy = make([]byte, len(arg4))
@@ -161,10 +166,10 @@ func (fake *TypedVerifierDeserializer) GetAuditInfo(arg1 context.Context, arg2 d
 		arg3 driver.IdentityType
 		arg4 []byte
 		arg5 drivera.AuditInfoProvider
-	}{arg1, arg2, arg3, arg4Copy, arg5})
+	}{arg1, arg2Copy, arg3, arg4Copy, arg5})
 	stub := fake.GetAuditInfoStub
 	fakeReturns := fake.getAuditInfoReturns
-	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2, arg3, arg4Copy, arg5})
+	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2Copy, arg3, arg4Copy, arg5})
 	fake.getAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5)
@@ -221,6 +226,11 @@ func (fake *TypedVerifierDeserializer) GetAuditInfoReturnsOnCall(i int, result1 
 }
 
 func (fake *TypedVerifierDeserializer) GetAuditInfoMatcher(arg1 context.Context, arg2 drivera.Identity, arg3 []byte) (drivera.Matcher, error) {
+	var arg2Copy drivera.Identity
+	if arg2 != nil {
+		arg2Copy = make(drivera.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -232,10 +242,10 @@ func (fake *TypedVerifierDeserializer) GetAuditInfoMatcher(arg1 context.Context,
 		arg1 context.Context
 		arg2 drivera.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetAuditInfoMatcherStub
 	fakeReturns := fake.getAuditInfoMatcherReturns
-	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getAuditInfoMatcherMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -292,6 +302,11 @@ func (fake *TypedVerifierDeserializer) GetAuditInfoMatcherReturnsOnCall(i int, r
 }
 
 func (fake *TypedVerifierDeserializer) Recipients(arg1 drivera.Identity, arg2 driver.IdentityType, arg3 []byte) ([]drivera.Identity, error) {
+	var arg1Copy drivera.Identity
+	if arg1 != nil {
+		arg1Copy = make(drivera.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -303,10 +318,10 @@ func (fake *TypedVerifierDeserializer) Recipients(arg1 drivera.Identity, arg2 dr
 		arg1 drivera.Identity
 		arg2 driver.IdentityType
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1Copy, arg2, arg3Copy})
 	stub := fake.RecipientsStub
 	fakeReturns := fake.recipientsReturns
-	fake.recordInvocation("Recipients", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("Recipients", []interface{}{arg1Copy, arg2, arg3Copy})
 	fake.recipientsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

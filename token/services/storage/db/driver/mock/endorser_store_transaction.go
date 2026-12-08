@@ -85,6 +85,11 @@ func (fake *EndorserStoreTransaction) AddValidationRecord(arg1 context.Context, 
 		arg3Copy = make([]byte, len(arg3))
 		copy(arg3Copy, arg3)
 	}
+	var arg5Copy drivera.PPHash
+	if arg5 != nil {
+		arg5Copy = make(drivera.PPHash, len(arg5))
+		copy(arg5Copy, arg5)
+	}
 	fake.addValidationRecordMutex.Lock()
 	ret, specificReturn := fake.addValidationRecordReturnsOnCall[len(fake.addValidationRecordArgsForCall)]
 	fake.addValidationRecordArgsForCall = append(fake.addValidationRecordArgsForCall, struct {
@@ -93,10 +98,10 @@ func (fake *EndorserStoreTransaction) AddValidationRecord(arg1 context.Context, 
 		arg3 []byte
 		arg4 map[string][]byte
 		arg5 drivera.PPHash
-	}{arg1, arg2, arg3Copy, arg4, arg5})
+	}{arg1, arg2, arg3Copy, arg4, arg5Copy})
 	stub := fake.AddValidationRecordStub
 	fakeReturns := fake.addValidationRecordReturns
-	fake.recordInvocation("AddValidationRecord", []interface{}{arg1, arg2, arg3Copy, arg4, arg5})
+	fake.recordInvocation("AddValidationRecord", []interface{}{arg1, arg2, arg3Copy, arg4, arg5Copy})
 	fake.addValidationRecordMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5)

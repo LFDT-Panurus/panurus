@@ -39,16 +39,21 @@ type SignatureProvider struct {
 }
 
 func (fake *SignatureProvider) HasBeenSignedBy(arg1 context.Context, arg2 driver.Identity, arg3 driver.Verifier) ([]byte, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.hasBeenSignedByMutex.Lock()
 	ret, specificReturn := fake.hasBeenSignedByReturnsOnCall[len(fake.hasBeenSignedByArgsForCall)]
 	fake.hasBeenSignedByArgsForCall = append(fake.hasBeenSignedByArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 driver.Verifier
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3})
 	stub := fake.HasBeenSignedByStub
 	fakeReturns := fake.hasBeenSignedByReturns
-	fake.recordInvocation("HasBeenSignedBy", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("HasBeenSignedBy", []interface{}{arg1, arg2Copy, arg3})
 	fake.hasBeenSignedByMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

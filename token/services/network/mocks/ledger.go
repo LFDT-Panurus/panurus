@@ -75,16 +75,21 @@ type Ledger struct {
 }
 
 func (fake *Ledger) GetStates(arg1 context.Context, arg2 string, arg3 ...string) ([][]byte, error) {
+	var arg3Copy []string
+	if arg3 != nil {
+		arg3Copy = make([]string, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	fake.getStatesMutex.Lock()
 	ret, specificReturn := fake.getStatesReturnsOnCall[len(fake.getStatesArgsForCall)]
 	fake.getStatesArgsForCall = append(fake.getStatesArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
 		arg3 []string
-	}{arg1, arg2, arg3})
+	}{arg1, arg2, arg3Copy})
 	stub := fake.GetStatesStub
 	fakeReturns := fake.getStatesReturns
-	fake.recordInvocation("GetStates", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("GetStates", []interface{}{arg1, arg2, arg3Copy})
 	fake.getStatesMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3...)

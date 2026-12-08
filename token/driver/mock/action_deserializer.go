@@ -116,4 +116,6 @@ func (fake *ActionDeserializer[TA, IA]) recordInvocation(key string, args []inte
 	fake.invocations[key] = append(fake.invocations[key], args)
 }
 
-var _ driver.ActionDeserializer[driver.TransferAction, driver.IssueAction] = new(ActionDeserializer[driver.TransferAction, driver.IssueAction])
+func _[TA driver.TransferAction, IA driver.IssueAction]() {
+	var _ driver.ActionDeserializer[TA, IA] = new(ActionDeserializer[TA, IA])
+}

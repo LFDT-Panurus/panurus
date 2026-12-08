@@ -27,14 +27,19 @@ type TokenManagementServiceProvider struct {
 }
 
 func (fake *TokenManagementServiceProvider) TokenManagementService(arg1 ...token.ServiceOption) (dep.TokenManagementServiceWithExtensions, error) {
+	var arg1Copy []token.ServiceOption
+	if arg1 != nil {
+		arg1Copy = make([]token.ServiceOption, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.tokenManagementServiceMutex.Lock()
 	ret, specificReturn := fake.tokenManagementServiceReturnsOnCall[len(fake.tokenManagementServiceArgsForCall)]
 	fake.tokenManagementServiceArgsForCall = append(fake.tokenManagementServiceArgsForCall, struct {
 		arg1 []token.ServiceOption
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.TokenManagementServiceStub
 	fakeReturns := fake.tokenManagementServiceReturns
-	fake.recordInvocation("TokenManagementService", []interface{}{arg1})
+	fake.recordInvocation("TokenManagementService", []interface{}{arg1Copy})
 	fake.tokenManagementServiceMutex.Unlock()
 	if stub != nil {
 		return stub(arg1...)

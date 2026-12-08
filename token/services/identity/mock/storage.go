@@ -183,15 +183,20 @@ func (fake *Storage) GetAuditInfoReturnsOnCall(i int, result1 []byte, result2 er
 }
 
 func (fake *Storage) GetExistingSignerInfo(arg1 context.Context, arg2 ...driver.Identity) ([]string, error) {
+	var arg2Copy []driver.Identity
+	if arg2 != nil {
+		arg2Copy = make([]driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getExistingSignerInfoMutex.Lock()
 	ret, specificReturn := fake.getExistingSignerInfoReturnsOnCall[len(fake.getExistingSignerInfoArgsForCall)]
 	fake.getExistingSignerInfoArgsForCall = append(fake.getExistingSignerInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 []driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetExistingSignerInfoStub
 	fakeReturns := fake.getExistingSignerInfoReturns
-	fake.recordInvocation("GetExistingSignerInfo", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetExistingSignerInfo", []interface{}{arg1, arg2Copy})
 	fake.getExistingSignerInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)
@@ -318,16 +323,21 @@ func (fake *Storage) GetSignerInfoReturnsOnCall(i int, result1 []byte, result2 e
 }
 
 func (fake *Storage) RegisterIdentityDescriptor(arg1 context.Context, arg2 *drivera.IdentityDescriptor, arg3 driver.Identity) error {
+	var arg3Copy driver.Identity
+	if arg3 != nil {
+		arg3Copy = make(driver.Identity, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	fake.registerIdentityDescriptorMutex.Lock()
 	ret, specificReturn := fake.registerIdentityDescriptorReturnsOnCall[len(fake.registerIdentityDescriptorArgsForCall)]
 	fake.registerIdentityDescriptorArgsForCall = append(fake.registerIdentityDescriptorArgsForCall, struct {
 		arg1 context.Context
 		arg2 *drivera.IdentityDescriptor
 		arg3 driver.Identity
-	}{arg1, arg2, arg3})
+	}{arg1, arg2, arg3Copy})
 	stub := fake.RegisterIdentityDescriptorStub
 	fakeReturns := fake.registerIdentityDescriptorReturns
-	fake.recordInvocation("RegisterIdentityDescriptor", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("RegisterIdentityDescriptor", []interface{}{arg1, arg2, arg3Copy})
 	fake.registerIdentityDescriptorMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -536,6 +546,11 @@ func (fake *Storage) StoreIdentityDataReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *Storage) StoreSignerInfo(arg1 context.Context, arg2 driver.Identity, arg3 []byte) error {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -547,10 +562,10 @@ func (fake *Storage) StoreSignerInfo(arg1 context.Context, arg2 driver.Identity,
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.StoreSignerInfoStub
 	fakeReturns := fake.storeSignerInfoReturns
-	fake.recordInvocation("StoreSignerInfo", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("StoreSignerInfo", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.storeSignerInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

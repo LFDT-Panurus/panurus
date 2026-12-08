@@ -45,6 +45,11 @@ type IdentitySupport struct {
 }
 
 func (fake *IdentitySupport) BindIdentity(arg1 context.Context, arg2 driver.Identity, arg3 string, arg4 drivera.WalletID, arg5 any, arg6 string) error {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.bindIdentityMutex.Lock()
 	ret, specificReturn := fake.bindIdentityReturnsOnCall[len(fake.bindIdentityArgsForCall)]
 	fake.bindIdentityArgsForCall = append(fake.bindIdentityArgsForCall, struct {
@@ -54,10 +59,10 @@ func (fake *IdentitySupport) BindIdentity(arg1 context.Context, arg2 driver.Iden
 		arg4 drivera.WalletID
 		arg5 any
 		arg6 string
-	}{arg1, arg2, arg3, arg4, arg5, arg6})
+	}{arg1, arg2Copy, arg3, arg4, arg5, arg6})
 	stub := fake.BindIdentityStub
 	fakeReturns := fake.bindIdentityReturns
-	fake.recordInvocation("BindIdentity", []interface{}{arg1, arg2, arg3, arg4, arg5, arg6})
+	fake.recordInvocation("BindIdentity", []interface{}{arg1, arg2Copy, arg3, arg4, arg5, arg6})
 	fake.bindIdentityMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5, arg6)
@@ -111,16 +116,21 @@ func (fake *IdentitySupport) BindIdentityReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *IdentitySupport) ContainsIdentity(arg1 context.Context, arg2 driver.Identity, arg3 string) bool {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.containsIdentityMutex.Lock()
 	ret, specificReturn := fake.containsIdentityReturnsOnCall[len(fake.containsIdentityArgsForCall)]
 	fake.containsIdentityArgsForCall = append(fake.containsIdentityArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 string
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3})
 	stub := fake.ContainsIdentityStub
 	fakeReturns := fake.containsIdentityReturns
-	fake.recordInvocation("ContainsIdentity", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("ContainsIdentity", []interface{}{arg1, arg2Copy, arg3})
 	fake.containsIdentityMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

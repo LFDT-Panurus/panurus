@@ -29,15 +29,20 @@ type AuditInfoProvider struct {
 }
 
 func (fake *AuditInfoProvider) GetAuditInfo(arg1 context.Context, arg2 driver.Identity) ([]byte, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getAuditInfoMutex.Lock()
 	ret, specificReturn := fake.getAuditInfoReturnsOnCall[len(fake.getAuditInfoArgsForCall)]
 	fake.getAuditInfoArgsForCall = append(fake.getAuditInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetAuditInfoStub
 	fakeReturns := fake.getAuditInfoReturns
-	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2Copy})
 	fake.getAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

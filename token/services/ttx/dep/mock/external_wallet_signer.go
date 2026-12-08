@@ -91,6 +91,11 @@ func (fake *ExternalWalletSigner) DoneReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *ExternalWalletSigner) Sign(arg1 view.Identity, arg2 []byte) ([]byte, error) {
+	var arg1Copy view.Identity
+	if arg1 != nil {
+		arg1Copy = make(view.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	var arg2Copy []byte
 	if arg2 != nil {
 		arg2Copy = make([]byte, len(arg2))
@@ -101,10 +106,10 @@ func (fake *ExternalWalletSigner) Sign(arg1 view.Identity, arg2 []byte) ([]byte,
 	fake.signArgsForCall = append(fake.signArgsForCall, struct {
 		arg1 view.Identity
 		arg2 []byte
-	}{arg1, arg2Copy})
+	}{arg1Copy, arg2Copy})
 	stub := fake.SignStub
 	fakeReturns := fake.signReturns
-	fake.recordInvocation("Sign", []interface{}{arg1, arg2Copy})
+	fake.recordInvocation("Sign", []interface{}{arg1Copy, arg2Copy})
 	fake.signMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

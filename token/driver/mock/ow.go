@@ -269,15 +269,20 @@ func (fake *OwnerWallet) BalanceReturnsOnCall(i int, result1 *big.Int, result2 e
 }
 
 func (fake *OwnerWallet) Contains(arg1 context.Context, arg2 driver.Identity) bool {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.containsMutex.Lock()
 	ret, specificReturn := fake.containsReturnsOnCall[len(fake.containsArgsForCall)]
 	fake.containsArgsForCall = append(fake.containsArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.ContainsStub
 	fakeReturns := fake.containsReturns
-	fake.recordInvocation("Contains", []interface{}{arg1, arg2})
+	fake.recordInvocation("Contains", []interface{}{arg1, arg2Copy})
 	fake.containsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -446,15 +451,20 @@ func (fake *OwnerWallet) EnrollmentIDReturnsOnCall(i int, result1 string) {
 }
 
 func (fake *OwnerWallet) GetAuditInfo(arg1 context.Context, arg2 driver.Identity) ([]byte, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getAuditInfoMutex.Lock()
 	ret, specificReturn := fake.getAuditInfoReturnsOnCall[len(fake.getAuditInfoArgsForCall)]
 	fake.getAuditInfoArgsForCall = append(fake.getAuditInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetAuditInfoStub
 	fakeReturns := fake.getAuditInfoReturns
-	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2Copy})
 	fake.getAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -639,15 +649,20 @@ func (fake *OwnerWallet) GetRecipientIdentityReturnsOnCall(i int, result1 driver
 }
 
 func (fake *OwnerWallet) GetSigner(arg1 context.Context, arg2 driver.Identity) (driver.Signer, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getSignerMutex.Lock()
 	ret, specificReturn := fake.getSignerReturnsOnCall[len(fake.getSignerArgsForCall)]
 	fake.getSignerArgsForCall = append(fake.getSignerArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetSignerStub
 	fakeReturns := fake.getSignerReturns
-	fake.recordInvocation("GetSigner", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetSigner", []interface{}{arg1, arg2Copy})
 	fake.getSignerMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -704,14 +719,19 @@ func (fake *OwnerWallet) GetSignerReturnsOnCall(i int, result1 driver.Signer, re
 }
 
 func (fake *OwnerWallet) GetTokenMetadata(arg1 driver.Identity) ([]byte, error) {
+	var arg1Copy driver.Identity
+	if arg1 != nil {
+		arg1Copy = make(driver.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.getTokenMetadataMutex.Lock()
 	ret, specificReturn := fake.getTokenMetadataReturnsOnCall[len(fake.getTokenMetadataArgsForCall)]
 	fake.getTokenMetadataArgsForCall = append(fake.getTokenMetadataArgsForCall, struct {
 		arg1 driver.Identity
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.GetTokenMetadataStub
 	fakeReturns := fake.getTokenMetadataReturns
-	fake.recordInvocation("GetTokenMetadata", []interface{}{arg1})
+	fake.recordInvocation("GetTokenMetadata", []interface{}{arg1Copy})
 	fake.getTokenMetadataMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)
@@ -768,14 +788,19 @@ func (fake *OwnerWallet) GetTokenMetadataReturnsOnCall(i int, result1 []byte, re
 }
 
 func (fake *OwnerWallet) GetTokenMetadataAuditInfo(arg1 driver.Identity) ([]byte, error) {
+	var arg1Copy driver.Identity
+	if arg1 != nil {
+		arg1Copy = make(driver.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.getTokenMetadataAuditInfoMutex.Lock()
 	ret, specificReturn := fake.getTokenMetadataAuditInfoReturnsOnCall[len(fake.getTokenMetadataAuditInfoArgsForCall)]
 	fake.getTokenMetadataAuditInfoArgsForCall = append(fake.getTokenMetadataAuditInfoArgsForCall, struct {
 		arg1 driver.Identity
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.GetTokenMetadataAuditInfoStub
 	fakeReturns := fake.getTokenMetadataAuditInfoReturns
-	fake.recordInvocation("GetTokenMetadataAuditInfo", []interface{}{arg1})
+	fake.recordInvocation("GetTokenMetadataAuditInfo", []interface{}{arg1Copy})
 	fake.getTokenMetadataAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)

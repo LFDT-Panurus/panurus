@@ -113,16 +113,21 @@ type Deserializer struct {
 }
 
 func (fake *Deserializer) GetAuditInfo(arg1 context.Context, arg2 driver.Identity, arg3 driver.AuditInfoProvider) ([]byte, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getAuditInfoMutex.Lock()
 	ret, specificReturn := fake.getAuditInfoReturnsOnCall[len(fake.getAuditInfoArgsForCall)]
 	fake.getAuditInfoArgsForCall = append(fake.getAuditInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 driver.AuditInfoProvider
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3})
 	stub := fake.GetAuditInfoStub
 	fakeReturns := fake.getAuditInfoReturns
-	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2Copy, arg3})
 	fake.getAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -179,6 +184,11 @@ func (fake *Deserializer) GetAuditInfoReturnsOnCall(i int, result1 []byte, resul
 }
 
 func (fake *Deserializer) GetAuditInfoMatcher(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (driver.Matcher, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -190,10 +200,10 @@ func (fake *Deserializer) GetAuditInfoMatcher(arg1 context.Context, arg2 driver.
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetAuditInfoMatcherStub
 	fakeReturns := fake.getAuditInfoMatcherReturns
-	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getAuditInfoMatcherMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -250,15 +260,20 @@ func (fake *Deserializer) GetAuditInfoMatcherReturnsOnCall(i int, result1 driver
 }
 
 func (fake *Deserializer) GetAuditorVerifier(arg1 context.Context, arg2 driver.Identity) (driver.Verifier, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getAuditorVerifierMutex.Lock()
 	ret, specificReturn := fake.getAuditorVerifierReturnsOnCall[len(fake.getAuditorVerifierArgsForCall)]
 	fake.getAuditorVerifierArgsForCall = append(fake.getAuditorVerifierArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetAuditorVerifierStub
 	fakeReturns := fake.getAuditorVerifierReturns
-	fake.recordInvocation("GetAuditorVerifier", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetAuditorVerifier", []interface{}{arg1, arg2Copy})
 	fake.getAuditorVerifierMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -315,15 +330,20 @@ func (fake *Deserializer) GetAuditorVerifierReturnsOnCall(i int, result1 driver.
 }
 
 func (fake *Deserializer) GetIssuerVerifier(arg1 context.Context, arg2 driver.Identity) (driver.Verifier, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getIssuerVerifierMutex.Lock()
 	ret, specificReturn := fake.getIssuerVerifierReturnsOnCall[len(fake.getIssuerVerifierArgsForCall)]
 	fake.getIssuerVerifierArgsForCall = append(fake.getIssuerVerifierArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetIssuerVerifierStub
 	fakeReturns := fake.getIssuerVerifierReturns
-	fake.recordInvocation("GetIssuerVerifier", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetIssuerVerifier", []interface{}{arg1, arg2Copy})
 	fake.getIssuerVerifierMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -380,15 +400,20 @@ func (fake *Deserializer) GetIssuerVerifierReturnsOnCall(i int, result1 driver.V
 }
 
 func (fake *Deserializer) GetOwnerVerifier(arg1 context.Context, arg2 driver.Identity) (driver.Verifier, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getOwnerVerifierMutex.Lock()
 	ret, specificReturn := fake.getOwnerVerifierReturnsOnCall[len(fake.getOwnerVerifierArgsForCall)]
 	fake.getOwnerVerifierArgsForCall = append(fake.getOwnerVerifierArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetOwnerVerifierStub
 	fakeReturns := fake.getOwnerVerifierReturns
-	fake.recordInvocation("GetOwnerVerifier", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetOwnerVerifier", []interface{}{arg1, arg2Copy})
 	fake.getOwnerVerifierMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -445,6 +470,11 @@ func (fake *Deserializer) GetOwnerVerifierReturnsOnCall(i int, result1 driver.Ve
 }
 
 func (fake *Deserializer) MatchIdentity(arg1 context.Context, arg2 driver.Identity, arg3 []byte) error {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -456,10 +486,10 @@ func (fake *Deserializer) MatchIdentity(arg1 context.Context, arg2 driver.Identi
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.MatchIdentityStub
 	fakeReturns := fake.matchIdentityReturns
-	fake.recordInvocation("MatchIdentity", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("MatchIdentity", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.matchIdentityMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -513,14 +543,19 @@ func (fake *Deserializer) MatchIdentityReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *Deserializer) Recipients(arg1 driver.Identity) ([]driver.Identity, error) {
+	var arg1Copy driver.Identity
+	if arg1 != nil {
+		arg1Copy = make(driver.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.recipientsMutex.Lock()
 	ret, specificReturn := fake.recipientsReturnsOnCall[len(fake.recipientsArgsForCall)]
 	fake.recipientsArgsForCall = append(fake.recipientsArgsForCall, struct {
 		arg1 driver.Identity
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.RecipientsStub
 	fakeReturns := fake.recipientsReturns
-	fake.recordInvocation("Recipients", []interface{}{arg1})
+	fake.recordInvocation("Recipients", []interface{}{arg1Copy})
 	fake.recipientsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)

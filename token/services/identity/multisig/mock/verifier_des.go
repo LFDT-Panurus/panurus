@@ -28,15 +28,20 @@ type VerifierDES struct {
 }
 
 func (fake *VerifierDES) DeserializeVerifier(arg1 context.Context, arg2 driver.Identity) (driver.Verifier, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.deserializeVerifierMutex.Lock()
 	ret, specificReturn := fake.deserializeVerifierReturnsOnCall[len(fake.deserializeVerifierArgsForCall)]
 	fake.deserializeVerifierArgsForCall = append(fake.deserializeVerifierArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.DeserializeVerifierStub
 	fakeReturns := fake.deserializeVerifierReturns
-	fake.recordInvocation("DeserializeVerifier", []interface{}{arg1, arg2})
+	fake.recordInvocation("DeserializeVerifier", []interface{}{arg1, arg2Copy})
 	fake.deserializeVerifierMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

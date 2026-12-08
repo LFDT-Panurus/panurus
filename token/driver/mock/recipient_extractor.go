@@ -26,14 +26,19 @@ type RecipientExtractor struct {
 }
 
 func (fake *RecipientExtractor) Recipients(arg1 driver.Identity) ([]driver.Identity, error) {
+	var arg1Copy driver.Identity
+	if arg1 != nil {
+		arg1Copy = make(driver.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.recipientsMutex.Lock()
 	ret, specificReturn := fake.recipientsReturnsOnCall[len(fake.recipientsArgsForCall)]
 	fake.recipientsArgsForCall = append(fake.recipientsArgsForCall, struct {
 		arg1 driver.Identity
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.RecipientsStub
 	fakeReturns := fake.recipientsReturns
-	fake.recordInvocation("Recipients", []interface{}{arg1})
+	fake.recordInvocation("Recipients", []interface{}{arg1Copy})
 	fake.recipientsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)

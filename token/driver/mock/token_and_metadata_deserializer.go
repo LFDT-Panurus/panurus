@@ -198,4 +198,6 @@ func (fake *TokenAndMetadataDeserializer[T, M]) recordInvocation(key string, arg
 	fake.invocations[key] = append(fake.invocations[key], args)
 }
 
-var _ driver.TokenAndMetadataDeserializer[any, any] = new(TokenAndMetadataDeserializer[any, any])
+func _[T any, M any]() {
+	var _ driver.TokenAndMetadataDeserializer[T, M] = new(TokenAndMetadataDeserializer[T, M])
+}

@@ -29,15 +29,20 @@ type ConfIDResolver struct {
 }
 
 func (fake *ConfIDResolver) GetConfID(arg1 context.Context, arg2 driver.Identity) (string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getConfIDMutex.Lock()
 	ret, specificReturn := fake.getConfIDReturnsOnCall[len(fake.getConfIDArgsForCall)]
 	fake.getConfIDArgsForCall = append(fake.getConfIDArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetConfIDStub
 	fakeReturns := fake.getConfIDReturns
-	fake.recordInvocation("GetConfID", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetConfID", []interface{}{arg1, arg2Copy})
 	fake.getConfIDMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

@@ -28,15 +28,20 @@ type Vault struct {
 }
 
 func (fake *Vault) GetTokens(arg1 context.Context, arg2 ...*token.ID) ([]*token.Token, error) {
+	var arg2Copy []*token.ID
+	if arg2 != nil {
+		arg2Copy = make([]*token.ID, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getTokensMutex.Lock()
 	ret, specificReturn := fake.getTokensReturnsOnCall[len(fake.getTokensArgsForCall)]
 	fake.getTokensArgsForCall = append(fake.getTokensArgsForCall, struct {
 		arg1 context.Context
 		arg2 []*token.ID
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetTokensStub
 	fakeReturns := fake.getTokensReturns
-	fake.recordInvocation("GetTokens", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetTokens", []interface{}{arg1, arg2Copy})
 	fake.getTokensMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)

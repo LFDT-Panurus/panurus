@@ -59,16 +59,26 @@ type TokensService struct {
 }
 
 func (fake *TokensService) Deobfuscate(arg1 context.Context, arg2 driver.TokenOutput, arg3 driver.TokenOutputMetadata) (*token.Token, driver.Identity, []driver.Identity, token.Format, error) {
+	var arg2Copy driver.TokenOutput
+	if arg2 != nil {
+		arg2Copy = make(driver.TokenOutput, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	var arg3Copy driver.TokenOutputMetadata
+	if arg3 != nil {
+		arg3Copy = make(driver.TokenOutputMetadata, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	fake.deobfuscateMutex.Lock()
 	ret, specificReturn := fake.deobfuscateReturnsOnCall[len(fake.deobfuscateArgsForCall)]
 	fake.deobfuscateArgsForCall = append(fake.deobfuscateArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.TokenOutput
 		arg3 driver.TokenOutputMetadata
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.DeobfuscateStub
 	fakeReturns := fake.deobfuscateReturns
-	fake.recordInvocation("Deobfuscate", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("Deobfuscate", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.deobfuscateMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -134,14 +144,19 @@ func (fake *TokensService) DeobfuscateReturnsOnCall(i int, result1 *token.Token,
 }
 
 func (fake *TokensService) Recipients(arg1 driver.TokenOutput) ([]driver.Identity, error) {
+	var arg1Copy driver.TokenOutput
+	if arg1 != nil {
+		arg1Copy = make(driver.TokenOutput, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.recipientsMutex.Lock()
 	ret, specificReturn := fake.recipientsReturnsOnCall[len(fake.recipientsArgsForCall)]
 	fake.recipientsArgsForCall = append(fake.recipientsArgsForCall, struct {
 		arg1 driver.TokenOutput
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.RecipientsStub
 	fakeReturns := fake.recipientsReturns
-	fake.recordInvocation("Recipients", []interface{}{arg1})
+	fake.recordInvocation("Recipients", []interface{}{arg1Copy})
 	fake.recipientsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)
