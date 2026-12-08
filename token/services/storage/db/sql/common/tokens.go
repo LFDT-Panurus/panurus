@@ -1419,6 +1419,8 @@ func (db *TokenStore) PublicParams(ctx context.Context) ([]byte, error) {
 		OrderBy(q.Desc(common3.FieldName("stored_at"))).
 		Limit(1).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	return common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 }
@@ -1461,6 +1463,8 @@ func (db *TokenStore) PublicParamsByHash(ctx context.Context, rawHash tdriver.PP
 		From(q.Table(db.table.PublicParams)).
 		Where(cond.Eq("raw_hash", rawHash)).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	raw, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
@@ -1511,6 +1515,8 @@ func (db *TokenStore) ExistsCertification(ctx context.Context, tokenID *token.ID
 		From(q.Table(db.table.Certifications)).
 		Where(HasTokens("tx_id", "idx", tokenID)).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	certification, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {

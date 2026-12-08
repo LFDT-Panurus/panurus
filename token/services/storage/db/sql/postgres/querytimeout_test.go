@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token"
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
+	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
 	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
@@ -52,6 +54,10 @@ func TestQueryTimeoutBoundsBlockedStatements(t *testing.T) {
 	require.NoError(t, err)
 	claims, err := d.NewAuditTransaction("", "n", "c", "ns")
 	require.NoError(t, err)
+	tokens, err := d.NewToken("", "n", "c", "ns")
+	require.NoError(t, err)
+	wallets, err := d.NewWallet("", "n", "c", "ns")
+	require.NoError(t, err)
 
 	tables, err := sqlcommon.GetTableNames("qtblock", "n", "c", "ns")
 	require.NoError(t, err)
@@ -65,7 +71,7 @@ func TestQueryTimeoutBoundsBlockedStatements(t *testing.T) {
 	tx, err := raw.BeginTx(t.Context(), nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = tx.Rollback() })
-	for _, table := range []string{tables.KeyStore, auditTables.Requests} {
+	for _, table := range []string{tables.KeyStore, auditTables.Requests, tables.PublicParams, tables.Certifications, tables.Wallets} {
 		_, err = tx.ExecContext(t.Context(), "LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE")
 		require.NoError(t, err)
 	}
@@ -78,4 +84,31 @@ func TestQueryTimeoutBoundsBlockedStatements(t *testing.T) {
 	err = claims.ReleaseRecoveryClaim(t.Context(), "tx1", "owner", "")
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 10*time.Second, "the recovery claim statements must stop at the queryTimeout")
+
+	reads := map[string]func() error{
+		"PublicParams": func() error {
+			_, err := tokens.PublicParams(t.Context())
+
+			return err
+		},
+		"PublicParamsByHash": func() error {
+			_, err := tokens.PublicParamsByHash(t.Context(), []byte("h"))
+
+			return err
+		},
+		"LoadMeta": func() error {
+			_, err := wallets.LoadMeta(t.Context(), token.Identity("id"), "w", 0)
+
+			return err
+		},
+	}
+	for name, read := range reads {
+		start = time.Now()
+		require.Error(t, read(), name)
+		assert.Less(t, time.Since(start), 10*time.Second, "%s must stop at the queryTimeout", name)
+	}
+
+	start = time.Now()
+	assert.False(t, tokens.ExistsCertification(t.Context(), &token2.ID{TxId: "tx", Index: 0}))
+	assert.Less(t, time.Since(start), 10*time.Second, "ExistsCertification must stop at the queryTimeout")
 }

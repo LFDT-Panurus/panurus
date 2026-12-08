@@ -163,6 +163,8 @@ func (db *WalletStore) LoadMeta(ctx context.Context, identity token.Identity, wI
 		From(q.Table(db.table.Wallets)).
 		Where(cond.And(cond.Eq("identity_hash", idHash), cond.Eq("wallet_id", wID), cond.Eq("role_id", roleID))).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed loading meta for id [%v]", idHash)
