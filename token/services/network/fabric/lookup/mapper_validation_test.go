@@ -20,77 +20,91 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func marshalMsg(t testing.TB, m proto.Message) []byte {
-	t.Helper()
+func marshalMsg(tb testing.TB, m proto.Message) []byte {
+	tb.Helper()
 	b, err := proto.Marshal(m)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	return b
 }
 
 // unendorsedEnvelope builds an endorser transaction with no endorsements that writes key=value in ns.
-func unendorsedEnvelope(t testing.TB, txID, ns, key string, value []byte) []byte {
-	t.Helper()
-	nsRWSet := marshalMsg(t, &kvrwset.KVRWSet{Writes: []*kvrwset.KVWrite{{Key: key, Value: value}}})
-	rwsetBytes := marshalMsg(t, &rwset.TxReadWriteSet{
+func unendorsedEnvelope(tb testing.TB, txID, ns, key string, value []byte) []byte {
+	tb.Helper()
+
+	return envelopeWithResults(tb, txID, ns, writeResults(tb, ns, key, value))
+}
+
+// writeResults returns the serialized rwset of a transaction that writes key=value in ns.
+func writeResults(tb testing.TB, ns, key string, value []byte) []byte {
+	tb.Helper()
+	nsRWSet := marshalMsg(tb, &kvrwset.KVRWSet{Writes: []*kvrwset.KVWrite{{Key: key, Value: value}}})
+
+	return marshalMsg(tb, &rwset.TxReadWriteSet{
 		DataModel: rwset.TxReadWriteSet_KV,
 		NsRwset:   []*rwset.NsReadWriteSet{{Namespace: ns, Rwset: nsRWSet}},
 	})
-
-	return envelopeWithResults(t, txID, ns, rwsetBytes)
 }
 
 // envelopeWithResults builds an endorser transaction with no endorsements whose chaincode action
 // carries the passed results.
-func envelopeWithResults(t testing.TB, txID, ns string, rwsetBytes []byte) []byte {
-	t.Helper()
-	resp := marshalMsg(t, &peer.ProposalResponsePayload{Extension: marshalMsg(t, &peer.ChaincodeAction{Results: rwsetBytes})})
-	spec := marshalMsg(t, &peer.ChaincodeInvocationSpec{ChaincodeSpec: &peer.ChaincodeSpec{
+func envelopeWithResults(tb testing.TB, txID, ns string, rwsetBytes []byte) []byte {
+	tb.Helper()
+
+	return envelopeWithSpec(tb, txID, rwsetBytes, &peer.ChaincodeSpec{
 		ChaincodeId: &peer.ChaincodeID{Name: ns, Version: "1.0"},
 		Input:       &peer.ChaincodeInput{Args: [][]byte{[]byte("invoke")}},
-	}})
-	capBytes := marshalMsg(t, &peer.ChaincodeActionPayload{
-		ChaincodeProposalPayload: marshalMsg(t, &peer.ChaincodeProposalPayload{Input: spec}),
+	})
+}
+
+// envelopeWithSpec builds an endorser transaction with no endorsements whose proposal carries
+// the passed chaincode spec and whose chaincode action carries the passed results.
+func envelopeWithSpec(tb testing.TB, txID string, rwsetBytes []byte, chaincodeSpec *peer.ChaincodeSpec) []byte {
+	tb.Helper()
+	resp := marshalMsg(tb, &peer.ProposalResponsePayload{Extension: marshalMsg(tb, &peer.ChaincodeAction{Results: rwsetBytes})})
+	spec := marshalMsg(tb, &peer.ChaincodeInvocationSpec{ChaincodeSpec: chaincodeSpec})
+	capBytes := marshalMsg(tb, &peer.ChaincodeActionPayload{
+		ChaincodeProposalPayload: marshalMsg(tb, &peer.ChaincodeProposalPayload{Input: spec}),
 		Action:                   &peer.ChaincodeEndorsedAction{ProposalResponsePayload: resp, Endorsements: []*peer.Endorsement{}},
 	})
-	sigHdr := marshalMsg(t, &common.SignatureHeader{
-		Creator: marshalMsg(t, &msp.SerializedIdentity{Mspid: "Org2MSP", IdBytes: []byte("writer")}),
+	sigHdr := marshalMsg(tb, &common.SignatureHeader{
+		Creator: marshalMsg(tb, &msp.SerializedIdentity{Mspid: "Org2MSP", IdBytes: []byte("writer")}),
 		Nonce:   []byte("nonce"),
 	})
-	txBytes := marshalMsg(t, &peer.Transaction{Actions: []*peer.TransactionAction{{Header: sigHdr, Payload: capBytes}}})
+	txBytes := marshalMsg(tb, &peer.Transaction{Actions: []*peer.TransactionAction{{Header: sigHdr, Payload: capBytes}}})
 
-	return envelopeWithData(t, txID, txBytes)
+	return envelopeWithData(tb, txID, txBytes)
 }
 
 // envelopeWithData builds an endorser transaction envelope whose payload data is data.
-func envelopeWithData(t testing.TB, txID string, txBytes []byte) []byte {
-	t.Helper()
-	sigHdr := marshalMsg(t, &common.SignatureHeader{
-		Creator: marshalMsg(t, &msp.SerializedIdentity{Mspid: "Org2MSP", IdBytes: []byte("writer")}),
+func envelopeWithData(tb testing.TB, txID string, txBytes []byte) []byte {
+	tb.Helper()
+	sigHdr := marshalMsg(tb, &common.SignatureHeader{
+		Creator: marshalMsg(tb, &msp.SerializedIdentity{Mspid: "Org2MSP", IdBytes: []byte("writer")}),
 		Nonce:   []byte("nonce"),
 	})
 	payload := &common.Payload{
 		Header: &common.Header{
-			ChannelHeader:   marshalMsg(t, &common.ChannelHeader{Type: int32(common.HeaderType_ENDORSER_TRANSACTION), ChannelId: "ch", TxId: txID}),
+			ChannelHeader:   marshalMsg(tb, &common.ChannelHeader{Type: int32(common.HeaderType_ENDORSER_TRANSACTION), ChannelId: "ch", TxId: txID}),
 			SignatureHeader: sigHdr,
 		},
 		Data: txBytes,
 	}
 
-	return marshalMsg(t, &common.Envelope{Payload: marshalMsg(t, payload)})
+	return marshalMsg(tb, &common.Envelope{Payload: marshalMsg(tb, payload)})
 }
 
 func filterMD(code peer.TxValidationCode) *common.BlockMetadata {
 	return &common.BlockMetadata{Metadata: [][]byte{{}, {}, {byte(code)}}} //nolint:gosec // validation codes fit a byte
 }
 
-func newSetupMapper(t testing.TB) (*endorserTxInfoMapper, string) {
-	t.Helper()
+func newSetupMapper(tb testing.TB) (*endorserTxInfoMapper, string) {
+	tb.Helper()
 	kt := &keys.Translator{}
 	setupKey, err := kt.CreateSetupKey()
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	prefix, err := kt.TransferActionMetadataKeyPrefix()
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	return &endorserTxInfoMapper{network: "n", prefixes: []string{prefix, setupKey}}, setupKey
 }
@@ -179,6 +193,26 @@ func TestMapTxDataFailsOnUnparsableValidTransaction(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := m.MapTxData(context.Background(), tx, filterMD(peer.TxValidationCode_VALID), 1, 0)
 			require.Error(t, err)
+		})
+	}
+}
+
+// GHSA-5v9q-94r4-qm8h: Fabric's endorser and committer do not read the chaincode id of the
+// invocation spec, nor require arguments (core/endorser/msgvalidation.go UnpackProposal,
+// core/common/validation/msgvalidation.go validateEndorserTransaction). A VALID transaction with
+// such a spec must be mapped, not fail the block.
+func TestMapTxDataReadsFabricValidSpecs(t *testing.T) {
+	m, setupKey := newSetupMapper(t)
+	results := writeResults(t, "tns", setupKey, []byte("pp"))
+	for name, spec := range map[string]*peer.ChaincodeSpec{
+		"no chaincode id": {Input: &peer.ChaincodeInput{Args: [][]byte{[]byte("invoke"), []byte("request")}}},
+		"no arguments":    {ChaincodeId: &peer.ChaincodeID{Name: "tns"}, Input: &peer.ChaincodeInput{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			infos, err := m.MapTxData(context.Background(), envelopeWithSpec(t, "tx1", results, spec), filterMD(peer.TxValidationCode_VALID), 1, 0)
+			require.NoError(t, err)
+			require.Contains(t, infos, "tns/"+setupKey)
+			require.Equal(t, []byte("pp"), infos["tns/"+setupKey].Value)
 		})
 	}
 }

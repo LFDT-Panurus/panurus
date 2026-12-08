@@ -25,8 +25,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/fabricutils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/rwset"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/vault"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/protoutil"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"go.opentelemetry.io/otel/trace"
@@ -266,7 +266,11 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 		return nil, nil
 	}
-	rwSet, err := rwset.NewEndorserTransactionReader(m.network).Read(payl, chdr)
+	results, err := committedResults(payl)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed reading the results of tx [%s] at [%d:%d]", chdr.TxId, blockNum, txNum)
+	}
+	rwSet, err := vault.NewPopulator().Populate(results)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed extracting rwset")
 	}
@@ -282,6 +286,42 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 	}
 
 	return infos, nil
+}
+
+// committedResults returns the rwset results of an endorser transaction. It reads only what
+// Fabric's committer reads to validate and commit one: the single action, its proposal response
+// payload and its chaincode action (Fabric core/common/validation/msgvalidation.go
+// validateEndorserTransaction, protoutil.GetActionFromEnvelopeMsg). The invocation spec is not
+// read: Fabric does not check it, so a VALID transaction need not carry a chaincode id or
+// arguments there.
+func committedResults(payl *common.Payload) ([]byte, error) {
+	tx, err := protoutil.UnmarshalTransaction(payl.Data)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed unmarshalling the transaction")
+	}
+	if len(tx.Actions) != 1 {
+		return nil, errors.Errorf("expected one transaction action, got [%d]", len(tx.Actions))
+	}
+	ccPayload, err := protoutil.UnmarshalChaincodeActionPayload(tx.Actions[0].Payload)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed unmarshalling the chaincode action payload")
+	}
+	if ccPayload.Action == nil {
+		return nil, errors.New("chaincode action payload has no action")
+	}
+	prp, err := protoutil.UnmarshalProposalResponsePayload(ccPayload.Action.ProposalResponsePayload)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed unmarshalling the proposal response payload")
+	}
+	if prp.Extension == nil {
+		return nil, errors.New("proposal response payload has no extension")
+	}
+	action, err := protoutil.UnmarshalChaincodeAction(prp.Extension)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed unmarshalling the chaincode action")
+	}
+
+	return action.Results, nil
 }
 
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
