@@ -39,9 +39,11 @@ type TokenLockStore struct {
 	Logger       logging.Logger
 	ci           common3.CondInterpreter
 	errorWrapper fscdriver.SQLErrorWrapper
+	// Timeout bounds each statement of the store; zero adds no deadline.
+	Timeout QueryTimeout
 }
 
-func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper) *TokenLockStore {
+func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper, timeout QueryTimeout) *TokenLockStore {
 	return &TokenLockStore{
 		ReadDB:       readDB,
 		WriteDB:      writeDB,
@@ -49,10 +51,12 @@ func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, 
 		Logger:       logger,
 		ci:           ci,
 		errorWrapper: errorWrapper,
+		Timeout:      timeout,
 	}
 }
 
-func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper) (*TokenLockStore, error) {
+// NewTokenLockStore returns a TokenLockStore. timeout bounds each statement; zero adds no deadline.
+func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper, timeout QueryTimeout) (*TokenLockStore, error) {
 	return newTokenLockStore(
 		readDB,
 		writeDB,
@@ -63,6 +67,7 @@ func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci co
 		},
 		ci,
 		errorWrapper,
+		timeout,
 	), nil
 }
 
@@ -92,6 +97,8 @@ func (db *TokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerT
 func (db *TokenLockStore) LockAt(ctx context.Context, tokenID *token.ID, consumerTxID transaction.ID, _ string, createdAt time.Time) error {
 	query, args := db.lockQuery(tokenID, consumerTxID, createdAt)
 	logging.Debug(logger, query, tokenID, consumerTxID)
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	res, err := db.WriteDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		if errors.Is(db.errorWrapper.WrapError(err), fscdriver.UniqueKeyViolation) {
@@ -148,6 +155,8 @@ func (db *TokenLockStore) UnlockByTxID(ctx context.Context, consumerTxID transac
 		Format(db.ci)
 	logging.Debug(logger, query, consumerTxID)
 
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	if _, err := db.WriteDB.ExecContext(ctx, query, args...); err != nil {
 		return errors.Wrapf(err, "failed unlocking tokens for consumer [%s]", consumerTxID)
 	}
@@ -171,6 +180,8 @@ func (db *TokenLockStore) ListLocks(ctx context.Context) ([]driver.LockRecord, e
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.ReadDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -370,6 +381,8 @@ func (db *TokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration
 		Format(db.ci)
 
 	db.Logger.Debug(query, args)
+	ctx, cancel := db.Timeout.Context(ctx)
+	defer cancel()
 	_, err := db.WriteDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		db.Logger.Errorf("query failed: %s", query)

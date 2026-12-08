@@ -222,7 +222,7 @@ func NewDB(tb testing.TB) *DB {
 	tb.Cleanup(func() { require.NoError(tb, db.Close()) })
 	tables, err := sqlcommon.GetTableNamesWithConfig("", sqlcommon.StorageConfig{})
 	require.NoError(tb, err)
-	identityStore, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{})
+	identityStore, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(tb, err)
 	tokenStore, err := sqlite.NewTokenStore(&scommon.RWDB{ReadDB: db, WriteDB: db}, tables)
 	require.NoError(tb, err)

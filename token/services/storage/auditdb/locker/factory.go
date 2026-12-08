@@ -8,6 +8,7 @@ package locker
 
 import (
 	"database/sql"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/id"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/memory"
@@ -30,11 +31,19 @@ type SkipCreateTableProvider interface {
 	SkipCreateTable() bool
 }
 
-// The postgres audit store must keep satisfying WriteDBProvider and
-// SkipCreateTableProvider; both ends match dynamically.
+// QueryTimeoutProvider is an optional interface that SQL-backed
+// AuditTransactionStore implementations may satisfy to report the persistence
+// queryTimeout, which also bounds the statements of the locker.
+type QueryTimeoutProvider interface {
+	QueryTimeout() time.Duration
+}
+
+// The postgres audit store must keep satisfying WriteDBProvider, SkipCreateTableProvider and
+// QueryTimeoutProvider; both ends match dynamically.
 var (
 	_ WriteDBProvider         = (*sqlpostgres.AuditTransactionStore)(nil)
 	_ SkipCreateTableProvider = (*sqlpostgres.AuditTransactionStore)(nil)
+	_ QueryTimeoutProvider    = (*sqlpostgres.AuditTransactionStore)(nil)
 )
 
 // NewFromConfig builds the appropriate Locker based on cfg.
@@ -53,6 +62,9 @@ func NewFromConfig(cfg Config, store any, replicaID id.ReplicaIDProvider) (Locke
 		pgCfg := cfg.Postgres
 		if scp, ok := store.(SkipCreateTableProvider); ok {
 			pgCfg.SkipCreateTable = scp.SkipCreateTable()
+		}
+		if qtp, ok := store.(QueryTimeoutProvider); ok {
+			pgCfg.QueryTimeout = qtp.QueryTimeout()
 		}
 
 		return lockerpostgres.New(
