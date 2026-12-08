@@ -891,8 +891,9 @@ See FSC's
   reach FSC stores only, so they succeed while the Panurus tables stay untouched. Prepare Panurus
   tables as described in [Storage DB Schema Upgradability](#storage-db-schema-upgradability)
   (issue #2636).
-- **`queryTimeout` does not apply to Panurus tables.** A persistence's `queryTimeout` bounds FSC
-  statements only; Panurus statements stay unbounded (issue #2695).
+- **`queryTimeout` applies to Panurus tables.** A persistence's `queryTimeout` bounds every Panurus
+  store statement, as it does the FSC ones. Schema creation, and the begin and end of a store
+  transaction, are not bounded. See [Query Timeout](services/storage.md#query-timeout) (issue #2695).
 - **`schema_openers` grants.** Every FSC store records its open in `<prefix>_schema_openers`. A node
   with `skipCreateTable: true` needs `SELECT`, `INSERT` and `UPDATE` on that table, or its FSC
   stores fail to open and the node does not start. With `skipCreateTable: true`, an FSC store with a

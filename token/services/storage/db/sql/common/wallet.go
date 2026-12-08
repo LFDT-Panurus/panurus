@@ -35,14 +35,17 @@ type WalletStore struct {
 	ci      common3.CondInterpreter
 	// limits bounds GetWalletIDs; see limits.go.
 	limits Limits
+	// timeout bounds each statement of the store; zero adds no deadline.
+	timeout QueryTimeout
 }
 
-func newWalletStore(readDB *sql.DB, writeDB WriteDB, tables walletTables, ci common3.CondInterpreter) *WalletStore {
+func newWalletStore(readDB *sql.DB, writeDB WriteDB, tables walletTables, ci common3.CondInterpreter, timeout QueryTimeout) *WalletStore {
 	return &WalletStore{
 		readDB:  readDB,
 		writeDB: writeDB,
 		table:   tables,
 		ci:      ci,
+		timeout: timeout,
 		limits:  DefaultLimits(),
 	}
 }
@@ -50,11 +53,12 @@ func newWalletStore(readDB *sql.DB, writeDB WriteDB, tables walletTables, ci com
 // ApplyLimits implements LimitsConfigurable; see limits.go.
 func (db *WalletStore) ApplyLimits(l Limits) { db.limits = l }
 
-func NewWalletStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter) (*WalletStore, error) {
+// NewWalletStore returns a WalletStore. timeout bounds each statement; zero adds no deadline.
+func NewWalletStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, timeout QueryTimeout) (*WalletStore, error) {
 	return newWalletStore(readDB, writeDB, walletTables{
 		Wallets:                tables.Wallets,
 		IdentityConfigurations: tables.IdentityConfigurations,
-	}, ci), nil
+	}, ci, timeout), nil
 }
 
 func (db *WalletStore) CreateSchema() error {
@@ -69,6 +73,8 @@ func (db *WalletStore) GetWalletID(ctx context.Context, identity token.Identity,
 		Where(cond.And(cond.Eq("identity_hash", idHash), cond.Eq("role_id", roleID))).
 		Format(db.ci)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := common.QueryUniqueContext[driver.WalletID](ctx, db.readDB, query, args...)
 	if err != nil {
 		return "", errors.Wrapf(err, "failed getting wallet id for identity [%v]", idHash)
@@ -93,6 +99,8 @@ func (db *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]driver.W
 		query, args = sel.Format(db.ci)
 	}
 	logging.Debug(logger, query)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -118,6 +126,8 @@ func (db *WalletStore) StoreIdentity(ctx context.Context, identity token.Identit
 		Format()
 	logging.Debug(logger, query)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	_, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return errors.Wrapf(err, "failed storing wallet [%v] for identity [%s]", wID, identity)
@@ -135,6 +145,8 @@ func (db *WalletStore) GetConfID(ctx context.Context, identity token.Identity) (
 		Where(cond.Eq("identity_hash", idHash)).
 		Format(db.ci)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 	if err != nil {
 		return "", errors.Wrapf(err, "failed getting conf id for identity [%v]", idHash)
@@ -151,6 +163,8 @@ func (db *WalletStore) LoadMeta(ctx context.Context, identity token.Identity, wI
 		From(q.Table(db.table.Wallets)).
 		Where(cond.And(cond.Eq("identity_hash", idHash), cond.Eq("wallet_id", wID), cond.Eq("role_id", roleID))).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed loading meta for id [%v]", idHash)
@@ -171,6 +185,8 @@ func (db *WalletStore) IdentityExists(ctx context.Context, identity token.Identi
 		From(q.Table(db.table.Wallets)).
 		Where(cond.And(cond.Eq("identity_hash", idHash), cond.Eq("wallet_id", wID), cond.Eq("role_id", roleID))).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := common.QueryUniqueContext[driver.WalletID](ctx, db.readDB, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "failed looking up wallet-identity [%s-%s]", wID, idHash)

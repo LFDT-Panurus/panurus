@@ -355,7 +355,7 @@ func TestCmd_TableNameOverride(t *testing.T) {
 	tables, err := sqlcommon.GetTableNamesWithConfig("", sqlcommon.StorageConfig{TableNames: map[string]string{"id_cfgs": "custom_cfgs"}})
 	require.NoError(t, err)
 	require.Contains(t, tables.IdentityConfigurations, "custom_cfgs")
-	store, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{})
+	store, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(t, err)
 	require.NoError(t, store.CreateSchema())
 	require.NoError(t, store.AddConfiguration(t.Context(), storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a"}))

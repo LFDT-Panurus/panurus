@@ -75,6 +75,8 @@ type IdentityStore struct {
 
 	// limits bounds ConfigurationsByID and GetExistingSignerInfo; see limits.go.
 	limits Limits
+	// timeout bounds each statement of the store; zero adds no deadline.
+	timeout QueryTimeout
 }
 
 func newIdentityStore(
@@ -86,6 +88,7 @@ func newIdentityStore(
 	ci common3.CondInterpreter,
 	errorWrapper driver2.SQLErrorWrapper,
 	notifier idriver.IdentityConfigurationNotifier,
+	timeout QueryTimeout,
 ) *IdentityStore {
 	return &IdentityStore{
 		readDB:          readDB,
@@ -96,6 +99,7 @@ func newIdentityStore(
 		ci:              ci,
 		errorWrapper:    errorWrapper,
 		notifier:        notifier,
+		timeout:         timeout,
 		limits:          DefaultLimits(),
 	}
 }
@@ -109,6 +113,7 @@ func NewCachedIdentityStore(
 	tables TableNames,
 	ci common3.CondInterpreter,
 	errorWrapper driver2.SQLErrorWrapper,
+	timeout QueryTimeout,
 ) (*IdentityStore, error) {
 	return NewIdentityStore(
 		readDB,
@@ -118,6 +123,7 @@ func NewCachedIdentityStore(
 		cache2.NewSecondChanceCache[[]byte](5000, 1),
 		ci,
 		errorWrapper,
+		timeout,
 	)
 }
 
@@ -127,6 +133,7 @@ func NewNoCacheIdentityStore(
 	tables TableNames,
 	ci common3.CondInterpreter,
 	errorWrapper driver2.SQLErrorWrapper,
+	timeout QueryTimeout,
 ) (*IdentityStore, error) {
 	return NewIdentityStore(
 		readDB,
@@ -136,6 +143,7 @@ func NewNoCacheIdentityStore(
 		cache2.NewNoCache[[]byte](),
 		ci,
 		errorWrapper,
+		timeout,
 	)
 }
 
@@ -147,6 +155,7 @@ func NewIdentityStore(
 	auditInfoCache cache[[]byte],
 	ci common3.CondInterpreter,
 	errorWrapper driver2.SQLErrorWrapper,
+	timeout QueryTimeout,
 ) (*IdentityStore, error) {
 	return newIdentityStore(
 		readDB,
@@ -161,6 +170,7 @@ func NewIdentityStore(
 		ci,
 		errorWrapper,
 		nil,
+		timeout,
 	), nil
 }
 
@@ -174,6 +184,7 @@ func NewIdentityStoreWithNotifier(
 	ci common3.CondInterpreter,
 	errorWrapper driver2.SQLErrorWrapper,
 	notifier idriver.IdentityConfigurationNotifier,
+	timeout QueryTimeout,
 ) (*IdentityStore, error) {
 	return newIdentityStore(
 		readDB,
@@ -188,6 +199,7 @@ func NewIdentityStoreWithNotifier(
 		ci,
 		errorWrapper,
 		notifier,
+		timeout,
 	), nil
 }
 
@@ -204,6 +216,8 @@ func (db *IdentityStore) AddConfiguration(ctx context.Context, wp driver.Identit
 		Format()
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	_, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
@@ -220,6 +234,8 @@ func (db *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url stri
 		Where(cond.And(cond.Eq("id", id), cond.Eq("type", typ), cond.Eq("url", url))).
 		Format(db.ci)
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	row := db.readDB.QueryRowContext(ctx, query, args...)
 	c := &driver.IdentityConfiguration{}
 	err := row.Scan(&c.ID, &c.Type, &c.URL, &c.Config, &c.Raw)
@@ -249,6 +265,8 @@ func (db *IdentityStore) GetConfigurationID(ctx context.Context, id, typ, url st
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 	var confID string
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	if err := db.readDB.QueryRowContext(ctx, query, args...).Scan(&confID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil
@@ -275,6 +293,8 @@ func (db *IdentityStore) ConfigurationsByID(ctx context.Context, id, configurati
 		query, args = sel.Format(db.ci)
 	}
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -307,16 +327,19 @@ func (db *IdentityStore) IteratorConfigurations(ctx context.Context, configurati
 		Where(cond.Eq("type", configurationType)).
 		Format(db.ci)
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	return common.NewIterator(rows, func(c *driver.IdentityConfiguration) error {
+	return newCancelIterator(rows, func(c *driver.IdentityConfiguration) error {
 		c.Type = configurationType
 
 		return rows.Scan(&c.ID, &c.URL, &c.Config, &c.Raw)
-	}), nil
+	}, cancel), nil
 }
 
 // IteratorAllConfigurations returns an iterator to all configurations of every type,
@@ -328,14 +351,17 @@ func (db *IdentityStore) IteratorAllConfigurations(ctx context.Context) (idriver
 		OrderBy(q.Asc(common3.FieldName("id")), q.Asc(common3.FieldName("type")), q.Asc(common3.FieldName("url"))).
 		Format(db.ci)
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	return common.NewIterator(rows, func(c *driver.IdentityConfiguration) error {
+	return newCancelIterator(rows, func(c *driver.IdentityConfiguration) error {
 		return rows.Scan(&c.ID, &c.Type, &c.URL, &c.Config, &c.Raw)
-	}), nil
+	}, cancel), nil
 }
 
 func (db *IdentityStore) ConfigurationExists(ctx context.Context, id, typ, url string) (bool, error) {
@@ -344,6 +370,8 @@ func (db *IdentityStore) ConfigurationExists(ctx context.Context, id, typ, url s
 		From(q.Table(db.table.IdentityConfigurations)).
 		Where(cond.And(cond.Eq("id", id), cond.Eq("type", typ), cond.Eq("url", url))).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	result, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "failed getting configuration for [%s:%s:%s]", id, typ, url)
@@ -373,6 +401,8 @@ func (db *IdentityStore) StoreIdentityData(ctx context.Context, id []byte, ident
 		return errors.WithMessage(err, "refusing to store identity data")
 	}
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	_, err := db.storeIdentityData(ctx, db.writeDB, tdriver.Identity(id).UniqueID(), id, identityAudit, tokenMetadata, tokenMetadataAudit, true)
 
 	return err
@@ -402,6 +432,8 @@ func (db *IdentityStore) GetAuditInfo(ctx context.Context, id []byte) ([]byte, e
 			Format(db.ci)
 		logging.Debug(logger, query, args)
 
+		ctx, cancel := db.timeout.Context(ctx)
+		defer cancel()
 		row := db.readDB.QueryRowContext(ctx, query, args...)
 		var storedIdentity []byte
 		var auditInfo []byte
@@ -446,6 +478,8 @@ func (db *IdentityStore) GetTokenInfo(ctx context.Context, id []byte) ([]byte, [
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	row := db.readDB.QueryRowContext(ctx, query, args...)
 	var storedIdentity []byte
 	var tokenMetadata []byte
@@ -477,6 +511,8 @@ func (db *IdentityStore) StoreSignerInfo(ctx context.Context, id tdriver.Identit
 	if err := integrity.CheckIdentity(id); err != nil {
 		return errors.WithMessage(err, "refusing to store signer info")
 	}
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	_, err := db.storeSignerInfo(ctx, db.writeDB, id.UniqueID(), id, info, true)
 
 	return err
@@ -540,6 +576,8 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "error querying db")
@@ -618,6 +656,8 @@ func (db *IdentityStore) GetSignerInfo(ctx context.Context, identity []byte) ([]
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	row := db.readDB.QueryRowContext(ctx, query, args...)
 	var storedIdentity []byte
 	var info []byte
@@ -649,6 +689,8 @@ func (db *IdentityStore) IterateSigners(ctx context.Context, offset, limit int) 
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "error querying signers")
@@ -712,6 +754,9 @@ func (db *IdentityStore) registerIdentityDescriptor(
 	if err := integrity.CheckIdentity(descriptor.Identity); err != nil {
 		return errors.WithMessage(err, "refusing to register identity descriptor")
 	}
+	// One deadline bounds the whole write transaction.
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	tx, err := db.writeDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err

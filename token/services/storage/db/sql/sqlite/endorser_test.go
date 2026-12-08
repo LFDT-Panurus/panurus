@@ -31,7 +31,7 @@ func mockEndorserStore(db *sql.DB) *common2.EndorserStore {
 		Requests:              "REQUESTS",
 		Validations:           "VALIDATIONS",
 		TransactionEndorseAck: "TRANSACTION_ENDORSE_ACK",
-	}, NewConditionInterpreter(), NewPaginationInterpreter())
+	}, NewConditionInterpreter(), NewPaginationInterpreter(), 0)
 
 	return store
 }
@@ -312,7 +312,7 @@ func TestValidationFailureRetentionCap(t *testing.T) {
 
 	tables, err := common2.GetTableNames("")
 	require.NoError(t, err)
-	store, err := common2.NewEndorserStore(db, db, tables, NewConditionInterpreter(), NewPaginationInterpreter())
+	store, err := common2.NewEndorserStore(db, db, tables, NewConditionInterpreter(), NewPaginationInterpreter(), 0)
 	require.NoError(t, err)
 	require.NoError(t, store.CreateSchema())
 	store.SetMaxValidationFailureRecords(3)

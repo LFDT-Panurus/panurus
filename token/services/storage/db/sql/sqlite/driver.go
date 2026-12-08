@@ -79,17 +79,7 @@ func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvi
 
 func newIdentityStoreProvider(dbProvider fscSqlite.DbProvider, tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (*IdentityStore, error) {
-		opts := fscSqlite.Opts{
-			DataSource:      o.DataSource,
-			SkipPragmas:     o.SkipPragmas,
-			MaxOpenConns:    o.MaxOpenConns,
-			MaxIdleConns:    *o.MaxIdleConns,
-			MaxIdleTime:     *o.MaxIdleTime,
-			TablePrefix:     o.TablePrefix,
-			TableNameParams: o.TableNameParams,
-			Tracing:         o.Tracing,
-		}
-		dbs, err := dbProvider.Get(opts)
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -107,6 +97,7 @@ func newIdentityStoreProvider(dbProvider fscSqlite.DbProvider, tableNamesConfig 
 			NewConditionInterpreter(),
 			&fscSqlite.ErrorMapper{},
 			nil,
+			common2.QueryTimeout(dbs.QueryTimeout),
 		)
 		if err != nil {
 			return nil, err
@@ -132,17 +123,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, tableNam
 			return nil, err
 		}
 
-		opts := fscSqlite.Opts{
-			DataSource:      o.DataSource,
-			SkipPragmas:     o.SkipPragmas,
-			MaxOpenConns:    o.MaxOpenConns,
-			MaxIdleConns:    *o.MaxIdleConns,
-			MaxIdleTime:     *o.MaxIdleTime,
-			TablePrefix:     o.TablePrefix,
-			TableNameParams: o.TableNameParams,
-			Tracing:         o.Tracing,
-		}
-		dbs, err := dbProvider.Get(opts)
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
@@ -239,17 +220,7 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 
 func newProviderWithKeyMapper[V common.DBObject](dbProvider fscSqlite.DbProvider, constructor common2.PersistenceConstructor[V], tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, V] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (V, error) {
-		opts := fscSqlite.Opts{
-			DataSource:      o.DataSource,
-			SkipPragmas:     o.SkipPragmas,
-			MaxOpenConns:    o.MaxOpenConns,
-			MaxIdleConns:    *o.MaxIdleConns,
-			MaxIdleTime:     *o.MaxIdleTime,
-			TablePrefix:     o.TablePrefix,
-			TableNameParams: o.TableNameParams,
-			Tracing:         o.Tracing,
-		}
-		dbs, err := dbProvider.Get(opts)
+		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return utils.Zero[V](), err
 		}
@@ -270,6 +241,26 @@ func newProviderWithKeyMapper[V common.DBObject](dbProvider fscSqlite.DbProvider
 
 		return p, nil
 	})
+}
+
+// openDB opens the data source of o. It returns a copy of the pools that carries the queryTimeout
+// of o: the pools are shared by every persistence on the data source.
+func openDB(dbProvider fscSqlite.DbProvider, o fscSqlite.Config) (*common.RWDB, error) {
+	dbs, err := dbProvider.Get(fscSqlite.Opts{
+		DataSource:      o.DataSource,
+		SkipPragmas:     o.SkipPragmas,
+		MaxOpenConns:    o.MaxOpenConns,
+		MaxIdleConns:    *o.MaxIdleConns,
+		MaxIdleTime:     *o.MaxIdleTime,
+		TablePrefix:     o.TablePrefix,
+		TableNameParams: o.TableNameParams,
+		Tracing:         o.Tracing,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &common.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
 }
 
 func key(k fscSqlite.Config) string {

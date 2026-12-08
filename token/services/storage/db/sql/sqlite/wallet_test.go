@@ -15,7 +15,7 @@ import (
 func mockWalletStore(db *sql.DB) *WalletStore {
 	store, _ := common2.NewWalletStore(db, db, common2.TableNames{
 		Wallets: "WALLETS",
-	}, NewConditionInterpreter())
+	}, NewConditionInterpreter(), 0)
 
 	return store
 }

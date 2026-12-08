@@ -51,6 +51,8 @@ type TokenStore struct {
 	ci                   common3.CondInterpreter
 	notifier             driver.TokenNotifier
 	cleanupLeaderFactory func(context.Context, WriteDB) (driver.CleanupLeadership, bool, error)
+	// timeout bounds each statement of the store; zero adds no deadline.
+	timeout QueryTimeout
 
 	// limits bounds this store's materialised reads and variadic id inputs; see limits.go.
 	limits Limits
@@ -75,7 +77,15 @@ type TokenStore struct {
 	balanceStmts PreparedStmtHolder[string]
 }
 
-func newTokenStore(readDB *sql.DB, writeDB WriteDB, tables tokenTables, ci common3.CondInterpreter, notifier driver.TokenNotifier, cleanupLeaderFactory func(context.Context, WriteDB) (driver.CleanupLeadership, bool, error)) *TokenStore {
+func newTokenStore(
+	readDB *sql.DB,
+	writeDB WriteDB,
+	tables tokenTables,
+	ci common3.CondInterpreter,
+	notifier driver.TokenNotifier,
+	cleanupLeaderFactory func(context.Context, WriteDB) (driver.CleanupLeadership, bool, error),
+	timeout QueryTimeout,
+) *TokenStore {
 	ts := &TokenStore{
 		readDB:               readDB,
 		writeDB:              writeDB,
@@ -83,6 +93,7 @@ func newTokenStore(readDB *sql.DB, writeDB WriteDB, tables tokenTables, ci commo
 		ci:                   ci,
 		notifier:             notifier,
 		cleanupLeaderFactory: cleanupLeaderFactory,
+		timeout:              timeout,
 		limits:               DefaultLimits(),
 	}
 	ts.unspentTokensStmts = newPreparedStmtHolder[string]()
@@ -95,7 +106,8 @@ func newTokenStore(readDB *sql.DB, writeDB WriteDB, tables tokenTables, ci commo
 // ApplyLimits implements LimitsConfigurable; see limits.go.
 func (db *TokenStore) ApplyLimits(l Limits) { db.limits = l }
 
-func NewTokenStoreWithNotifier(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, notifier driver.TokenNotifier) (*TokenStore, error) {
+// NewTokenStoreWithNotifier returns a TokenStore. timeout bounds each statement it runs; zero adds no deadline.
+func NewTokenStoreWithNotifier(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, notifier driver.TokenNotifier, timeout QueryTimeout) (*TokenStore, error) {
 	return newTokenStore(readDB, writeDB, tokenTables{
 		Tokens:           tables.Tokens,
 		Ownership:        tables.Ownership,
@@ -104,9 +116,10 @@ func NewTokenStoreWithNotifier(readDB *sql.DB, writeDB WriteDB, tables TableName
 		Requests:         tables.Requests,
 		TokenSKICleanups: tables.TokenSKICleanups,
 		TokenLocks:       tables.TokenLocks,
-	}, ci, notifier, nil), nil
+	}, ci, notifier, nil, timeout), nil
 }
 
+// NewTokenStoreWithNotifierAndCleanup is NewTokenStoreWithNotifier with a cleanup leader factory.
 func NewTokenStoreWithNotifierAndCleanup(
 	readDB *sql.DB,
 	writeDB WriteDB,
@@ -114,6 +127,7 @@ func NewTokenStoreWithNotifierAndCleanup(
 	ci common3.CondInterpreter,
 	notifier driver.TokenNotifier,
 	cleanupLeaderFactory func(context.Context, WriteDB) (driver.CleanupLeadership, bool, error),
+	timeout QueryTimeout,
 ) (*TokenStore, error) {
 	return newTokenStore(readDB, writeDB, tokenTables{
 		Tokens:           tables.Tokens,
@@ -123,7 +137,7 @@ func NewTokenStoreWithNotifierAndCleanup(
 		Requests:         tables.Requests,
 		TokenSKICleanups: tables.TokenSKICleanups,
 		TokenLocks:       tables.TokenLocks,
-	}, ci, notifier, cleanupLeaderFactory), nil
+	}, ci, notifier, cleanupLeaderFactory, timeout), nil
 }
 
 func (db *TokenStore) CreateSchema() error {
@@ -217,6 +231,8 @@ func (db *TokenStore) DeleteTokens(ctx context.Context, deletedBy string, ids ..
 		Where(HasTokens("tx_id", "idx", ids...)).
 		Format(db.ci)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	step := "beginning or committing delete tokens"
 	err := execInTx(ctx, db.writeDB, func(tx *sql.Tx) error {
 		step = "setting tokens to deleted"
@@ -249,6 +265,8 @@ func (db *TokenStore) IsMine(ctx context.Context, txID string, index uint64) (bo
 		Limit(1).
 		Format(db.ci)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	id, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 
 	logger.DebugfContext(ctx, "token [%s:%d] is mine [%s]", txID, index, id)
@@ -392,6 +410,8 @@ func (db *TokenStore) PreparedStmtCount() int {
 
 func (db *TokenStore) UnspentTokensIteratorBy(ctx context.Context, walletID string, tokenType token.Type) (tdriver.UnspentTokensIterator, error) {
 	key := unspentTokensStmtKey(walletID, tokenType)
+	// The deadline lasts until the iterator is closed, so it covers reading the rows.
+	ctx, cancel := db.timeout.Context(ctx)
 	//nolint:rowserrcheck // rows.Err is checked by dedupedTokenRowsIterator.Next, which owns rows from here on
 	rows, err := db.unspentTokensStmts.Execute(ctx, db.readDB, key, func() (string, []any, error) {
 		query, args := buildUnspentTokensIteratorByQuery(db, walletID, tokenType)
@@ -399,12 +419,15 @@ func (db *TokenStore) UnspentTokensIteratorBy(ctx context.Context, walletID stri
 		return query, args, nil
 	})
 	if err != nil {
+		cancel()
+
 		return nil, errors.Wrapf(err, "error querying unspent tokens for wallet [%s] type [%s]", walletID, tokenType)
 	}
 
 	return &dedupedTokenRowsIterator{
-		rows: rows,
-		seen: make(map[string]struct{}),
+		rows:   rows,
+		cancel: cancel,
+		seen:   make(map[string]struct{}),
 	}, nil
 }
 
@@ -423,11 +446,16 @@ func (db *TokenStore) UnspentTokensIteratorBy(ctx context.Context, walletID stri
 // allows that when owners is empty), so it is scanned as sql.NullString.
 type dedupedTokenRowsIterator struct {
 	rows *sql.Rows
-	seen map[string]struct{}
+	// cancel releases the query timeout context; Close calls it after closing rows.
+	cancel context.CancelFunc
+	seen   map[string]struct{}
 }
 
 func (it *dedupedTokenRowsIterator) Close() {
 	_ = it.rows.Close()
+	if it.cancel != nil {
+		it.cancel()
+	}
 }
 
 func (it *dedupedTokenRowsIterator) Next() (*token.UnspentToken, error) {
@@ -615,18 +643,22 @@ func (db *TokenStore) SpendableTokensIteratorBy(ctx context.Context, walletID st
 // QuerySpendableTokens returns an iterator over the spendable tokens matching params.
 func (db *TokenStore) QuerySpendableTokens(ctx context.Context, params driver.SpendableTokensQuery) (tdriver.SpendableTokensIterator, error) {
 	key := spendableTokensStmtKey(params)
+	// The deadline lasts until the iterator is closed, so it covers reading the rows.
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.spendableTokensStmts.Execute(ctx, db.readDB, key, func() (string, []any, error) {
 		query, args := buildSpendableTokensQuery(db, params)
 
 		return query, args, nil
 	})
 	if err != nil {
+		cancel()
+
 		return nil, errors.Wrapf(err, "error querying db")
 	}
 
-	return common.NewIterator(rows, func(r *token.UnspentTokenInWallet) error {
+	return newCancelIterator(rows, func(r *token.UnspentTokenInWallet) error {
 		return rows.Scan(&r.Id.TxId, &r.Id.Index, &r.Type, &r.Quantity, &r.WalletID)
-	}), nil
+	}, cancel), nil
 }
 
 // buildHasEnoughSpendableTokensQuery builds the SQL query and args for
@@ -653,6 +685,8 @@ func buildHasEnoughSpendableTokensQuery(db *TokenStore, walletID string, typ tok
 func (db *TokenStore) HasEnoughSpendableTokens(ctx context.Context, walletID string, typ token.Type, target *big.Int) (bool, error) {
 	query, args := buildHasEnoughSpendableTokensQuery(db, walletID, typ)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "error querying db")
@@ -709,14 +743,17 @@ func (db *TokenStore) queryLedgerTokens(ctx context.Context, details driver.Quer
 
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, errors.Wrapf(err, "error querying db")
 	}
 
-	return common.NewIterator(rows, func(tok *token.LedgerToken) error {
+	return newCancelIterator(rows, func(tok *token.LedgerToken) error {
 		return rows.Scan(&tok.ID.TxId, &tok.ID.Index, &tok.Token, &tok.TokenMetadata, &tok.Format)
-	}), nil
+	}, cancel), nil
 }
 
 // Balance returns the sum of the amounts of the tokens with type and EID equal to those passed as arguments.
@@ -767,6 +804,8 @@ func balanceStmtKey(opts driver.QueryTokenDetailsParams) string {
 
 func (db *TokenStore) balance(ctx context.Context, opts driver.QueryTokenDetailsParams) (*big.Int, error) {
 	key := balanceStmtKey(opts)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.balanceStmts.Execute(ctx, db.readDB, key, func() (string, []any, error) {
 		query, args := buildBalanceQuery(db, opts)
 
@@ -848,6 +887,8 @@ func (db *TokenStore) ListAuditTokens(ctx context.Context, ids ...*token.ID) ([]
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -936,6 +977,8 @@ func (db *TokenStore) issuerBalance(ctx context.Context, redeemed bool, opts tdr
 
 	logging.Debug(logger, query, args)
 	var sum BigInt
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	err := db.readDB.QueryRowContext(ctx, query, args...).Scan(&sum)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -962,14 +1005,17 @@ func (db *TokenStore) ListHistoryIssuedTokens(ctx context.Context) (tdriver.Issu
 		Format(db.ci)
 
 	logging.Debug(logger, query)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	return common.NewIterator(rows, func(tok *token.IssuedToken) error {
+	return newCancelIterator(rows, func(tok *token.IssuedToken) error {
 		return rows.Scan(&tok.Id.TxId, &tok.Id.Index, &tok.Owner, &tok.Type, &tok.Quantity, &tok.Issuer)
-	}), nil
+	}, cancel), nil
 }
 
 func (db *TokenStore) GetTokenOutputs(ctx context.Context, ids []*token.ID, callback tdriver.QueryCallbackFunc) error {
@@ -1025,6 +1071,8 @@ func (db *TokenStore) getLedgerToken(ctx context.Context, ids []*token.ID) ([][]
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -1071,6 +1119,8 @@ func (db *TokenStore) getLedgerTokenAndMeta(ctx context.Context, ids []*token.ID
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, nil, nil, err
@@ -1129,13 +1179,16 @@ func (db *TokenStore) GetTokens(ctx context.Context, inputs ...*token.ID) ([]*to
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
-	it := common.NewIterator(rows, func(tok *token.UnspentToken) error {
+	it := newCancelIterator(rows, func(tok *token.UnspentToken) error {
 		return rows.Scan(&tok.Id.TxId, &tok.Id.Index, &tok.Owner, &tok.Type, &tok.Quantity)
-	})
+	}, cancel)
 	counter := 0
 	tokens := make([]*token.Token, len(inputs))
 	err = iterators.ForEach(it, func(tok *token.UnspentToken) error {
@@ -1190,6 +1243,8 @@ func (db *TokenStore) HasTokenForIdentity(ctx context.Context, ownerIdentity []b
 		Format(db.ci)
 	logging.Debug(logger, query, args)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	txID, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "error querying token by identity")
@@ -1221,12 +1276,15 @@ func (db *TokenStore) QueryTokenDetails(ctx context.Context, params driver.Query
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
+		cancel()
+
 		return nil, err
 	}
 
-	return common.NewIterator(rows, func(td *driver.TokenDetails) error {
+	return newCancelIterator(rows, func(td *driver.TokenDetails) error {
 		var amount BigInt
 		// Both are NULL-able: wallet_id when the token has no Ownership row (LEFT JOIN),
 		// owner_wallet_id when the token has no owner wallet.
@@ -1241,7 +1299,7 @@ func (db *TokenStore) QueryTokenDetails(ctx context.Context, params driver.Query
 		}
 
 		return nil
-	}), nil
+	}, cancel), nil
 }
 
 // WhoDeletedTokens returns information about which transaction deleted the passed tokens.
@@ -1258,6 +1316,8 @@ func (db *TokenStore) WhoDeletedTokens(ctx context.Context, inputs ...*token.ID)
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, nil, err
@@ -1308,6 +1368,8 @@ func (db *TokenStore) TransactionExists(ctx context.Context, id string) (bool, e
 		Limit(1).
 		Format(db.ci)
 
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	txID, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 
 	return len(txID) > 0, err
@@ -1341,6 +1403,8 @@ func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
 		OnConflictDoNothing().
 		Format()
 	logger.DebugfContext(ctx, query, fmt.Sprintf("store public parameters (%d bytes), hash [%s]", len(raw), logging.Base64(rawHash)))
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
 		return errors.Wrapf(err, "failed storing public parameters with hash [%s]", logging.Base64(rawHash))
 	}
@@ -1355,6 +1419,8 @@ func (db *TokenStore) PublicParams(ctx context.Context) ([]byte, error) {
 		OrderBy(q.Desc(common3.FieldName("stored_at"))).
 		Limit(1).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	return common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 }
@@ -1370,6 +1436,8 @@ func (db *TokenStore) PublicParamsHashes(ctx context.Context) ([]tdriver.PPHash,
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "error querying db")
@@ -1395,6 +1463,8 @@ func (db *TokenStore) PublicParamsByHash(ctx context.Context, rawHash tdriver.PP
 		From(q.Table(db.table.PublicParams)).
 		Where(cond.Eq("raw_hash", rawHash)).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	raw, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
@@ -1426,6 +1496,8 @@ func (db *TokenStore) StoreCertifications(ctx context.Context, certifications ma
 		Fields("tx_id", "idx", "certification", "stored_at").
 		Rows(rows).
 		Format()
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
 		return tokenDBError(err)
 	}
@@ -1443,6 +1515,8 @@ func (db *TokenStore) ExistsCertification(ctx context.Context, tokenID *token.ID
 		From(q.Table(db.table.Certifications)).
 		Where(HasTokens("tx_id", "idx", tokenID)).
 		Format(db.ci)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	certification, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
@@ -1471,6 +1545,8 @@ func (db *TokenStore) GetCertifications(ctx context.Context, ids []*token.ID) ([
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to query")
@@ -1549,6 +1625,8 @@ func (db *TokenStore) GetDeletedTokensPendingSKICleanup(ctx context.Context, old
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to query deleted tokens pending SKI cleanup")
@@ -1612,6 +1690,8 @@ func (db *TokenStore) MarkTokenCleaned(ctx context.Context, txID string, index u
 		Format()
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	_, err := db.writeDB.ExecContext(ctx, query, args...)
 	if err != nil {
 		return errors.Wrapf(err, "failed to insert cleanup record for token [%s:%d]", txID, index)
@@ -1631,6 +1711,10 @@ func (db *TokenStore) AcquireCleanupLeadership(ctx context.Context) (driver.Clea
 	if db.cleanupLeaderFactory == nil {
 		return noopCleanupLeadership{}, true, nil
 	}
+
+	// The deadline bounds acquiring the leadership only: the connection it returns outlives ctx.
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 
 	return db.cleanupLeaderFactory(ctx, db.writeDB)
 }
@@ -1775,7 +1859,7 @@ func (db *TokenStore) NewTokenDBTransaction() (driver.TokenStoreTransaction, err
 		return nil, errors.Errorf("failed starting a db transaction")
 	}
 
-	return &TokenTransaction{ci: db.ci, table: &db.table, tx: tx}, nil
+	return &TokenTransaction{ci: db.ci, table: &db.table, tx: tx, timeout: db.timeout}, nil
 }
 
 func (db *TokenStore) ContinueTokenDBTransaction(tx driver.Transaction) (driver.TokenStoreTransaction, error) {
@@ -1784,7 +1868,7 @@ func (db *TokenStore) ContinueTokenDBTransaction(tx driver.Transaction) (driver.
 		return nil, errors.Errorf("failed continuing a db transaction, expecting an sql transaction")
 	}
 
-	return &TokenTransaction{ci: db.ci, table: &db.table, tx: sqlTx}, nil
+	return &TokenTransaction{ci: db.ci, table: &db.table, tx: sqlTx, timeout: db.timeout}, nil
 }
 
 func (db *TokenStore) SetSupportedTokenFormats(formats []token.Format) error {
@@ -1815,6 +1899,8 @@ func (db *TokenStore) unspendableTokenFormats(ctx context.Context, walletID stri
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	rows, err := db.readDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "error querying db")
@@ -1835,9 +1921,14 @@ type TokenTransaction struct {
 	table *tokenTables
 	ci    common3.CondInterpreter
 	tx    *sql.Tx
+	// timeout bounds each method call that runs statements on tx; zero adds no deadline.
+	timeout QueryTimeout
 }
 
 func (t *TokenTransaction) GetToken(ctx context.Context, tokenID token.ID, includeDeleted bool) (*token.Token, []string, error) {
+	ctx, cancel := t.timeout.Context(ctx)
+	defer cancel()
+
 	tokenTable, ownershipTable := q.Table(t.table.Tokens), q.Table(t.table.Ownership)
 	query, args := q.Select().
 		Fields(
@@ -1898,6 +1989,9 @@ func (t *TokenTransaction) GetToken(ctx context.Context, tokenID token.ID, inclu
 }
 
 func (t *TokenTransaction) Delete(ctx context.Context, tokenID token.ID, deletedBy string) error {
+	ctx, cancel := t.timeout.Context(ctx)
+	defer cancel()
+
 	// We don't delete audit tokens, and we keep the 'ownership' relation marked spent.
 	query, args := q.Update(t.table.Tokens).
 		Set("is_deleted", true).
@@ -1932,6 +2026,9 @@ func (t *TokenTransaction) StoreToken(ctx context.Context, tr driver.TokenRecord
 }
 
 func (t *TokenTransaction) StoreTokenIfAbsent(ctx context.Context, tr driver.TokenRecord, owners []string) (bool, error) {
+	ctx, cancel := t.timeout.Context(ctx)
+	defer cancel()
+
 	if len(tr.OwnerWalletID) == 0 && len(owners) == 0 && tr.Owner {
 		return false, errors.Errorf("no owners specified [%s]", string(debug.Stack()))
 	}
@@ -2008,6 +2105,9 @@ func (t *TokenTransaction) StoreTokenIfAbsent(ctx context.Context, tr driver.Tok
 }
 
 func (t *TokenTransaction) SetSpendable(ctx context.Context, tokenID token.ID, spendable bool) error {
+	ctx, cancel := t.timeout.Context(ctx)
+	defer cancel()
+
 	query, args := q.Update(t.table.Tokens).
 		Set("spendable", spendable).
 		Where(cond.And(cond.Eq("tx_id", tokenID.TxId), cond.Eq("idx", tokenID.Index))).
@@ -2031,6 +2131,9 @@ func (t *TokenTransaction) SetSpendable(ctx context.Context, tokenID token.ID, s
 // before setting the supported ones - costs a full-table rewrite and the
 // attendant MVCC bloat on every call, however little has changed.
 func (t *TokenTransaction) SetSpendableBySupportedTokenFormats(ctx context.Context, formats []token.Format) error {
+	ctx, cancel := t.timeout.Context(ctx)
+	defer cancel()
+
 	// Clear the flag on tokens whose format is no longer supported. With no
 	// supported format at all, that is every token still marked spendable: note
 	// that cond.In degrades to AlwaysTrue on an empty value list, so the
