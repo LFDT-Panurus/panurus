@@ -10,12 +10,12 @@ import (
 	"errors"
 	"testing"
 
+	dmock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/core"
 	mock2 "github.com/LFDT-Panurus/panurus/token/core/common/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/driver"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
-	dmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	imock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	idmock "github.com/LFDT-Panurus/panurus/token/services/identity/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network"

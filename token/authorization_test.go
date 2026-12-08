@@ -9,7 +9,7 @@ package token
 import (
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/stretchr/testify/assert"
 )
 

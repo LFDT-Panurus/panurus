@@ -2,10 +2,10 @@
 
 We use `counterfeiter` to generate mocks. 
 
-For example, `token/driver/mock` contains mock auto-generated files for the Driver API..
+For example, `internal/mock` contains mock auto-generated files for the Driver API (`token/driver`).
 The generation directives can be found close to the interface that needs to be mocked, for example at `token/driver/transfer.go`:
 ```
-//go:generate counterfeiter -o mock/ts.go -fake-name TransferService . TransferService
+//go:generate counterfeiter -o ../../internal/mock/ts.go -fake-name TransferService . TransferService
 ```
 To regenerate all mock files, go to `token/driver` and run `go generate`.
 The same applies to other packages containing the `//go:generate` directive.
@@ -46,3 +46,17 @@ package (files declaring `package <pkg>_test`) can use it.
 Fakes record a copy of every slice argument, including named slice types such as
 `driver.Identity`. Mutating a slice after the call does not change what `XxxArgsForCall`
 returns, and the recorded slice is not the same backing array the caller passed.
+
+## Fakes of the Driver API for driver authors
+
+The `token/driver` fakes live under `internal/`, so they are not part of the public API
+and only Panurus code can import them. They used to be the public package `token/driver/mock`.
+A driver written outside this repository generates its own fakes from `token/driver`, in its
+own module, for example:
+
+```go
+//go:generate counterfeiter -o mock/ts.go -fake-name TransferService github.com/LFDT-Panurus/panurus/token/driver.TransferService
+```
+
+The fakes then follow the `token/driver` version the driver pins, and a Panurus upgrade
+does not break the driver's tests through a change to a generated file.

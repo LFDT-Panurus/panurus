@@ -10,7 +10,7 @@ import "github.com/LFDT-Panurus/panurus/token/token"
 
 // Driver is the interface that must be implemented by a token driver to create TokenManagerService instances.
 //
-//go:generate counterfeiter -o mock/driver.go -fake-name Driver . Driver
+//go:generate counterfeiter -o ../../internal/mock/driver.go -fake-name Driver . Driver
 type Driver interface {
 	PPReader
 	// NewTokenService returns a new TokenManagerService instance.
@@ -19,7 +19,7 @@ type Driver interface {
 
 // ValidatorDriver is the interface that must be implemented by a token driver to create Validator instances.
 //
-//go:generate counterfeiter -o mock/validator_driver.go -fake-name ValidatorDriver . ValidatorDriver
+//go:generate counterfeiter -o ../../internal/mock/validator_driver.go -fake-name ValidatorDriver . ValidatorDriver
 type ValidatorDriver interface {
 	PPReader
 	// NewValidator returns a new Validator instance from the passed public parameters, enforcing

@@ -10,7 +10,7 @@ package driver
 // It abstracts the configuration's source and structure, allowing the TMS to retrieve settings
 // such as identifiers, paths, and values in different formats.
 //
-//go:generate counterfeiter -o mock/configuration.go -fake-name Configuration . Configuration
+//go:generate counterfeiter -o ../../internal/mock/configuration.go -fake-name Configuration . Configuration
 type Configuration interface {
 	// ID returns the unique identifier of the TMS to which this configuration applies.
 	ID() TMSID

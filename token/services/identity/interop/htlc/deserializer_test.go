@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	mockDriver "github.com/LFDT-Panurus/panurus/token/driver/mock"
+	mockDriver "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	identityDriverMock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
