@@ -35,17 +35,16 @@ var findingFields = []common3.FieldName{
 	"resolved_at",
 }
 
-// getFindingsSchema returns the schema of the drift findings table.
+// findingsSchema returns the DDL of the drift findings table.
 //
 // The table is keyed by the finding key rather than by a surrogate id, which is
 // what makes the upsert on a repeated finding an update instead of a new row.
 // It deliberately does not reference the requests table: a finding can be about
 // a transaction this node never stored, which is precisely one of the cases the
 // checks look for.
-func (db *TransactionStore) getFindingsSchema() string {
-	return fmt.Sprintf(`
-		-- findings
-		CREATE TABLE IF NOT EXISTS %s (
+func (db *TransactionStore) findingsSchema() (tables, indexes []string) {
+	t := db.table.Findings
+	tables = []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			finding_key TEXT NOT NULL PRIMARY KEY,
 			checker TEXT NOT NULL,
 			code TEXT NOT NULL,
@@ -57,16 +56,14 @@ func (db *TransactionStore) getFindingsSchema() string {
 			last_seen TIMESTAMP NOT NULL,
 			occurrences BIGINT NOT NULL,
 			resolved_at TIMESTAMP
-		);
-		CREATE INDEX IF NOT EXISTS idx_findings_open_%s ON %s ( checker, last_seen ) WHERE resolved_at IS NULL;
-		CREATE INDEX IF NOT EXISTS idx_findings_severity_%s ON %s ( severity DESC, last_seen DESC );
-		CREATE INDEX IF NOT EXISTS idx_findings_tx_id_%s ON %s ( tx_id );
-		`,
-		db.table.Findings,
-		db.table.Findings, db.table.Findings,
-		db.table.Findings, db.table.Findings,
-		db.table.Findings, db.table.Findings,
-	)
+		)`, t)}
+	indexes = []string{
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_findings_open_%s ON %s ( checker, last_seen ) WHERE resolved_at IS NULL", t, t),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_findings_severity_%s ON %s ( severity DESC, last_seen DESC )", t, t),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_findings_tx_id_%s ON %s ( tx_id )", t, t),
+	}
+
+	return tables, indexes
 }
 
 // findingsUpsertChunkSize caps how many finding rows one upsert statement
@@ -250,7 +247,7 @@ func (db *TransactionStore) QueryFindings(ctx context.Context, params dbdriver.Q
 func (db *TransactionStore) CountOpenFindings(ctx context.Context) (map[int]int64, error) {
 	// The interpolated value is a table name, not row data: SQL placeholders can't
 	// parameterize an identifier, and db.table.Findings comes from this node's own
-	// TMS configuration, never from a request, the same trust level getFindingsSchema
+	// TMS configuration, never from a request, the same trust level findingsSchema
 	// above already interpolates the table name at.
 	query := fmt.Sprintf(`SELECT severity, COUNT(*) FROM %s WHERE resolved_at IS NULL GROUP BY severity`, db.table.Findings) // #nosec G201
 
