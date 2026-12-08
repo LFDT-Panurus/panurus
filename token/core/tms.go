@@ -37,6 +37,13 @@ type PublicParametersStorage interface {
 	PublicParams(ctx context.Context, networkID string, channel string, namespace string) ([]byte, error)
 }
 
+// PublicParametersWriter is implemented by a PublicParametersStorage that can also persist
+// public parameters. newTMS uses it to store the public parameters it fetched from the ledger.
+type PublicParametersWriter interface {
+	// StorePublicParams stores the public parameters for the specified network, channel, and namespace.
+	StorePublicParams(ctx context.Context, networkID string, channel string, namespace string, raw []byte) error
+}
+
 // ConfigService defines the interface for retrieving TMS configurations.
 //
 //go:generate counterfeiter -o mock/cs.go -fake-name ConfigService . ConfigService
@@ -257,6 +264,8 @@ func (m *TMSProvider) getTokenManagerService(opts driver.ServiceOptions, sources
 	return service, nil
 }
 
+const fetcherSourceName = "fetcher"
+
 // ppSource is a named source of public parameters. newTMS walks the sources in priority
 // order, giving each one the chance to produce public parameters the driver accepts.
 type ppSource struct {
@@ -279,7 +288,7 @@ type ppSource struct {
 func (m *TMSProvider) publicParamsSources() []ppSource {
 	return []ppSource{
 		{name: "options", retrieve: m.ppFromOpts},
-		{name: "fetcher", retrieve: m.ppFromFetcher},
+		{name: fetcherSourceName, retrieve: m.ppFromFetcher},
 		{name: "storage", retrieve: m.ppFromStorage},
 		{name: "configuration", retrieve: m.ppFromConfig},
 	}
@@ -371,6 +380,10 @@ func (m *TMSProvider) newTMS(opts *driver.ServiceOptions, sources []ppSource) (d
 			logger.Infof("instantiated token service for [%s] with the public params from [%s] after [%d] unusable public params", opts, source.name, len(instantiationErrs))
 		}
 
+		if source.name == fetcherSourceName {
+			m.storeFetchedPublicParams(context.Background(), opts, ppRaw)
+		}
+
 		return ts, nil
 	}
 
@@ -385,6 +398,18 @@ func (m *TMSProvider) newTMS(opts *driver.ServiceOptions, sources []ppSource) (d
 	errs := append([]error{errors.Errorf("failed to instantiate token service for [%s]", opts)}, instantiationErrs...)
 
 	return nil, errors.Join(append(errs, retrievalErrs...)...)
+}
+
+// storeFetchedPublicParams persists the ledger public parameters the driver accepted, so that the
+// storage fallback never serves a forged or outdated copy. A failure is logged: the TMS is up.
+func (m *TMSProvider) storeFetchedPublicParams(ctx context.Context, opts *driver.ServiceOptions, ppRaw []byte) {
+	w, ok := m.publicParametersStorage.(PublicParametersWriter)
+	if !ok {
+		return
+	}
+	if err := w.StorePublicParams(ctx, opts.Network, opts.Channel, opts.Namespace, ppRaw); err != nil {
+		logger.Warnf("failed to store the fetched public params for [%s]: [%s]", opts, err)
+	}
 }
 
 // newTokenService instantiates the token service for the passed public parameters, converting

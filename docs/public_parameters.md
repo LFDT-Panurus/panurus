@@ -78,6 +78,8 @@ For each source, the provider retrieves the parameters **and immediately tries t
 - holds public parameters the driver rejects — driver name/version skew (`invalid identifier, expecting [dlog.v1], got [dlog.v2]`), an unparsable container, an invalid curve id, or any other field-level validation failure; or
 - holds public parameters byte-identical to those a higher-priority source already tried (they are not deserialized twice).
 
+When the driver accepts the parameters from the `fetcher`, the provider writes them to the storage, replacing any other copy. A write failure is logged and does not stop the start.
+
 This is what lets a node recover on its own during an upgrade: when the local copy of the parameters is stale or malformed, it does not shadow the authoritative parameters on the ledger — the provider consults the fetcher first. The ledger read is bounded by `DefaultFetchTimeout` (30 seconds, `TMSProvider.SetFetchTimeout`); on timeout the walk continues with the storage. Note that source 2 is only available when the caller supplied a `PublicParamsFetcher` in the service options.
 
 ### Resolution vs. update

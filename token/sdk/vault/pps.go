@@ -26,3 +26,8 @@ func (p *PublicParamsStorage) PublicParams(ctx context.Context, networkID string
 
 	return vault.QueryEngine().PublicParams(ctx)
 }
+
+// StorePublicParams persists the serialized public parameters for the given TMS coordinates.
+func (p *PublicParamsStorage) StorePublicParams(ctx context.Context, networkID string, channel string, namespace string, raw []byte) error {
+	return p.Provider.StorePublicParams(ctx, networkID, channel, namespace, raw)
+}

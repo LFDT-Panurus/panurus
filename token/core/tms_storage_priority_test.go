@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package core_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -101,4 +102,69 @@ func TestStartDoesNotWaitForeverForLedger(t *testing.T) {
 
 	_, raw := d.NewTokenServiceArgsForCall(0)
 	require.Equal(t, stored, raw)
+}
+
+type writableStorage struct {
+	*mock.PublicParametersStorage
+	stored [][]byte
+	err    error
+}
+
+func (w *writableStorage) StorePublicParams(_ context.Context, _, _, _ string, raw []byte) error {
+	w.stored = append(w.stored, raw)
+
+	return w.err
+}
+
+func newWritableProvider(t *testing.T, ledger []byte, storeErr error) (*core.TMSProvider, *writableStorage, *drivermock.PublicParamsFetcher) {
+	t.Helper()
+	fetcher := &drivermock.PublicParamsFetcher{}
+	fetcher.FetchReturns(ledger, nil)
+	base := &mock.PublicParametersStorage{}
+	base.PublicParamsReturns(marshalPP(t, "hostile"), nil)
+	ws := &writableStorage{PublicParametersStorage: base, err: storeErr}
+	cfg := &mock.ConfigService{}
+	cfg.ConfigurationForReturns(nil, errors.New("no config"))
+	d := &drivermock.Driver{}
+	ppm := &drivermock.PublicParameters{}
+	ppm.TokenDriverNameReturns("test")
+	ppm.TokenDriverVersionReturns(1)
+	d.PublicParametersFromBytesReturns(ppm, nil)
+	d.NewTokenServiceReturns(&drivermock.TokenManagerService{}, nil)
+
+	return core.NewTMSProvider(cfg, ws, core.NewTokenDriverService([]core.NamedFactory[driver.Driver]{
+		{Name: core.TokenDriverIdentifier("test.v1"), Driver: d},
+	})), ws, fetcher
+}
+
+// GHSA-5v9q-94r4-qm8h: the ledger public parameters accepted at start replace the stored copy.
+func TestStartStoresLedgerPublicParams(t *testing.T) {
+	genuine := marshalPP(t, "genuine")
+	provider, ws, fetcher := newWritableProvider(t, genuine, nil)
+
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+	})
+	require.NoError(t, err)
+	require.Equal(t, [][]byte{genuine}, ws.stored)
+}
+
+// A storage failure does not stop the start.
+func TestStartSurvivesStoreFailure(t *testing.T) {
+	provider, ws, fetcher := newWritableProvider(t, marshalPP(t, "genuine"), errors.New("disk full"))
+
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+	})
+	require.NoError(t, err)
+	require.Len(t, ws.stored, 1)
+}
+
+// Public parameters that do not come from the ledger are not written back.
+func TestStartDoesNotStoreStoragePublicParams(t *testing.T) {
+	provider, ws, _ := newWritableProvider(t, nil, nil)
+
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{Network: "n", Channel: "c", Namespace: "ns"})
+	require.NoError(t, err)
+	require.Empty(t, ws.stored)
 }

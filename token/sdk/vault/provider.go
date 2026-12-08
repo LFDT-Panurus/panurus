@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package vault
 
 import (
+	"context"
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -92,4 +93,14 @@ func (v *Provider) Vault(network string, channel string, namespace string) (driv
 	v.vaultCache[k] = res
 
 	return res, nil
+}
+
+// StorePublicParams stores the public parameters in the token store of the given TMS.
+func (v *Provider) StorePublicParams(ctx context.Context, network string, channel string, namespace string, raw []byte) error {
+	tokenDB, err := v.tokenStoreServiceManager.StoreServiceByTMSId(token.TMSID{Network: network, Channel: channel, Namespace: namespace})
+	if err != nil {
+		return errors.WithMessagef(err, "failed to get token db")
+	}
+
+	return tokenDB.StorePublicParams(ctx, raw)
 }
