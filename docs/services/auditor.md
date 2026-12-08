@@ -183,7 +183,7 @@ token:
 
 The Postgres backend creates an `eid_leases` table (prefixed per TMS persistence settings) and uses lease rows with heartbeat renewal.
 
-**Pre-created schema (`skipCreateTable`):** the locker follows the `skipCreateTable` flag of the audit store's persistence config. When it is set, the locker runs no DDL, and the deployment must create the lease table and its two indexes beforehand. `<table>` is the `eid_leases` short code formatted with the audit store's prefix and params: `fsc_eid_leases_<prefix>_<params>` by default (see [Short Code Reference](storage.md#short-code-reference)). A `tableNames.eid_leases` override has no effect on this name. Do not pre-create the table under the override name:
+**Schema migration (`skipCreateTable`):** the lease table is versioned like the tables of the stores, and the locker follows the persistence config of the audit store: its `skipCreateTable`, its `tablePrefix` and its `queryTimeout`. The table has two steps, create the table and create its indexes, recorded in the `<prefix>_schema_versions` table of the persistence under the name of the lease table. `node migrate` creates it when it opens the audit store of a TMS whose `auditor.locker.backend` is `postgres`. When `skipCreateTable` is set, the locker runs no DDL and fails to start if the table has pending steps, which includes a table that was created by hand and has no version row. See [Storage DB Schema Upgradability](../upgradability.md#storage-db-schema-upgradability). `<table>` is the `eid_leases` short code formatted with the audit store's prefix and params: `fsc_eid_leases_<prefix>_<params>` by default (see [Short Code Reference](storage.md#short-code-reference)). A `tableNames.eid_leases` override has no effect on this name. The two steps run:
 
 ```sql
 CREATE TABLE IF NOT EXISTS <table> (
@@ -195,6 +195,8 @@ CREATE TABLE IF NOT EXISTS <table> (
 CREATE INDEX IF NOT EXISTS <table>_anchor_idx     ON <table> (anchor);
 CREATE INDEX IF NOT EXISTS <table>_expires_at_idx ON <table> (expires_at);
 ```
+
+The `queryTimeout` bounds each statement of the locker, so a database that stops answering fails an acquisition at the `queryTimeout` and not at `acquireDeadline`.
 
 **Lease ownership:** each row is keyed by EID and carries the holding replica (`owner`) plus the request it was taken for (`anchor`). An acquisition may only take over an existing row when the lease has expired, or when the row is the same replica's lease for the *same* anchor — a re-acquisition, which just refreshes the deadline. Two different anchors therefore never hold the same EID at once, including two concurrent audits on a single replica; the second one is contended and retried until `acquireDeadline`.
 
