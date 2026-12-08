@@ -463,14 +463,14 @@ sequenceDiagram
     participant F as TokenStateFactory
     participant C as TokenState clone
 
-    S->>EV: new EndorsementVerifier(endorsers, threshold)
+    S->>EV: new EndorsementVerifier(endorsers, threshold, admin)
     S->>I: new TokenState()
     Note over I: locks itself in its constructor,<br/>so only a clone can be initialized
     S->>F: new TokenStateFactory(implementation)
 
-    S->>F: create(verifier, deployer, pp0, graphHiding)
+    S->>F: create(verifier, deployer, admin, pp0, graphHiding)
     F->>C: Clones.clone deploys an EIP-1167 proxy
-    F->>C: initialize(verifier, deployer, pp0, graphHiding)
+    F->>C: initialize(verifier, deployer, admin, pp0, graphHiding)
     Note over F,C: both in one transaction, so an<br/>uninitialized clone is never reachable
     F-->>S: clone address
 
@@ -618,6 +618,7 @@ the table to reach for when a transaction reverts.
 | `MetadataKeyOccupied` | A metadata key was already written | A reused key, for example an HTLC claim seen twice |
 | `MalformedSetupDelta` | A setup delta carried spends, outputs or metadata, or no parameters | A driver bug; setup deltas carry only new parameters |
 | `MalformedTransferDelta` | A transfer delta carried setup parameters | A driver bug |
+| `EnforcedPause` | The clone is paused | An admin stopped state changes; resubmit after `unpause` |
 | `UnsupportedForGraphHiding` | `isSpent`/`areTokensSpent` called on a graph-hiding clone | Spend state there is keyed by serial number, not token ID; use `isSerialUsed` instead |
 
 Metadata keys being write-once is worth calling out. A reused key reverts rather than overwriting, which
@@ -675,11 +676,43 @@ interface IEndorsementVerifier {
 ```
 
 There is deliberately no `setPublicParameters(address admin)`: parameters update through an endorsed
-setup delta, gated by the same threshold as any other state change (see "Phase 2" above). There is also
-no `addEndorser`/`removeEndorser`/`setThreshold` in v1 — the endorser set and threshold are fixed at
-construction. Runtime endorser-set changes are a quorum-gated feature for a later version, not a
-deployer privilege; none of the v1 flows (issue, transfer, redeem, parameters update) need to mutate the
-endorser set.
+setup delta, gated by the same threshold as any other state change (see "Phase 2" above).
+
+#### Authorisation outside the quorum
+
+The quorum decides every state transition, but some controls have to hold when the quorum does not. Both
+contracts carry a small role table (`AccessControl.sol`); `DEFAULT_ADMIN_ROLE` grants and revokes every
+role. The roles are seeded from the `admin` argument at deployment.
+
+| Contract | Role | Allows |
+|---|---|---|
+| TokenState | `PAUSER_ROLE` | `pause()` / `unpause()`: while paused, `applyStateDelta` reverts with `EnforcedPause` |
+| EndorsementVerifier | `ENDORSER_ADMIN_ROLE` | `setEndorsers(address[], uint256)`: replaces the whole endorser set and threshold, emits `EndorserSetUpdated` |
+
+None of these touch token state: an admin cannot issue, move or burn a token, or change the public
+parameters. A zero `admin` leaves both contracts with no roles, which is the quorum-only model: no pause,
+and an endorser set fixed at construction. `deployer` stays a record and grants nothing.
+
+```solidity
+// TokenState
+function pause() external;      // PAUSER_ROLE
+function unpause() external;    // PAUSER_ROLE
+function paused() external view returns (bool);
+event Paused(address account);
+event Unpaused(address account);
+
+// EndorsementVerifier
+function setEndorsers(address[] calldata endorsers, uint256 threshold) external; // ENDORSER_ADMIN_ROLE
+event EndorserSetUpdated(address[] endorsers, uint256 threshold);
+
+// Both
+function hasRole(bytes32 role, address account) external view returns (bool);
+function grantRole(bytes32 role, address account) external;   // DEFAULT_ADMIN_ROLE
+function revokeRole(bytes32 role, address account) external;  // DEFAULT_ADMIN_ROLE
+function renounceRole(bytes32 role, address callerConfirmation) external;
+```
+
+The operator side is in the [deployment guide](network-ethereum-deployment.md#administration).
 
 ### The endorsement flow (driver side)
 
@@ -786,9 +819,9 @@ bundle as an unauthorized signer.
 Only a contradiction the driver actually observed is fatal. If the verifier cannot be read at all — the
 contract is not deployed yet, or the node is briefly unhappy — the check is logged and skipped rather
 than refusing the connection. These reads use the `latest` block tag rather than the configured one:
-the endorser set and threshold are immutable after the verifier is constructed, so there is nothing a
-later block can change, and reading at `finalized` would leave a freshly deployed network unable to see
-its own verifier for the whole finalization window.
+the endorser set and threshold change only by an explicit admin rotation, which also needs every node
+reconfigured and restarted, and reading at `finalized` would leave a freshly deployed network unable to
+see its own verifier for the whole finalization window.
 
 A third check runs once, when the driver builds the network rather than per TMS: every TMS declaring the
 same `network` name has to agree on `endpoint` and `chainID`. One `network` name means one JSON-RPC

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 pragma solidity 0.8.24;
 
+import {AccessControl} from "./AccessControl.sol";
+
 /// @title EndorsementVerifier
 /// @notice Holds the authorized endorser set + threshold and verifies a quorum of EIP-712 endorser
 ///         signatures over a precomputed digest. This contract performs NO token validation. Under the
@@ -13,12 +15,18 @@ pragma solidity 0.8.24;
 ///         pure digest-checker decouples it from any specific TokenState address and avoids a
 ///         verifier<->TokenState address chicken-and-egg. See EIP712.digest / TokenState.
 ///
-///         Governance: the deployer seeds the initial endorser set + threshold at construction. The
-///         quorum owns everything post-bootstrap; runtime endorser-set / threshold changes are a
-///         quorum-gated governance feature deferred beyond v1 (none of the v1 acceptance flows,
-///         issue/transfer/redeem/PP-update, mutate the endorser set), so the set is immutable after
-///         construction for now.
-contract EndorsementVerifier {
+///         Governance: the deployer seeds the initial endorser set + threshold at construction. A holder
+///         of ENDORSER_ADMIN_ROLE can replace the whole set and threshold afterwards, which is how a
+///         compromised or retired endorser key is rotated out. The role sits outside the quorum on
+///         purpose: a rotation is exactly what is needed when the quorum can no longer be trusted. A
+///         verifier constructed with a zero admin has no roles, and its set is immutable, as before.
+///
+///         Every TokenState pointing at this verifier sees a rotation from the next block on. Deltas
+///         signed by a removed endorser stop verifying, including ones already endorsed and in flight.
+contract EndorsementVerifier is AccessControl {
+    /// @notice May replace the endorser set and threshold.
+    bytes32 public constant ENDORSER_ADMIN_ROLE = keccak256("ENDORSER_ADMIN_ROLE");
+
     /// @dev secp256k1 group-order / 2. Signatures with `s` above this are malleable (EIP-2) and rejected.
     uint256 private constant SECP256K1_N_HALF = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
@@ -39,9 +47,33 @@ contract EndorsementVerifier {
     error UnauthorizedSigner(address signer);
     error DuplicateSigner(address signer);
 
+    /// @notice Emitted at construction and on every rotation with the complete new set.
+    event EndorserSetUpdated(address[] endorsers, uint256 threshold);
+
     /// @param endorsers the initial authorized endorser addresses (no zero, no duplicates).
     /// @param threshold minimum number of distinct endorser signatures required; 1 <= threshold <= len.
-    constructor(address[] memory endorsers, uint256 threshold) {
+    /// @param admin receives DEFAULT_ADMIN_ROLE and ENDORSER_ADMIN_ROLE; address(0) makes the set
+    ///        immutable.
+    constructor(address[] memory endorsers, uint256 threshold, address admin) {
+        _setEndorsers(endorsers, threshold);
+        if (admin != address(0)) {
+            _grantRole(DEFAULT_ADMIN_ROLE, admin);
+            _grantRole(ENDORSER_ADMIN_ROLE, admin);
+        }
+    }
+
+    /// @notice Replaces the endorser set and threshold, under the same rules as the constructor.
+    /// @dev    The replacement is whole, not incremental, so the resulting set is exactly what the
+    ///         caller passed and the emitted event describes it completely.
+    function setEndorsers(address[] calldata endorsers, uint256 threshold) external onlyRole(ENDORSER_ADMIN_ROLE) {
+        for (uint256 i = 0; i < _endorsers.length; i++) {
+            _isEndorser[_endorsers[i]] = false;
+        }
+        delete _endorsers;
+        _setEndorsers(endorsers, threshold);
+    }
+
+    function _setEndorsers(address[] memory endorsers, uint256 threshold) private {
         if (threshold == 0 || threshold > endorsers.length) {
             revert InvalidThreshold(threshold, endorsers.length);
         }
@@ -53,6 +85,7 @@ contract EndorsementVerifier {
             _endorsers.push(e);
         }
         _threshold = threshold;
+        emit EndorserSetUpdated(endorsers, threshold);
     }
 
     /// @notice Reverts unless `signatures` contains at least `threshold` signatures AND every provided

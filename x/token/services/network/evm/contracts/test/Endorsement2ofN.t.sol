@@ -30,7 +30,7 @@ contract Endorsement2ofNTest is Test {
 
     /// @dev The gate: the initiator-assembled quorum verifies against the full endorser set.
     function test_AssembledQuorum_VerifiesOnChain() public {
-        EndorsementVerifier verifier = new EndorsementVerifier(signers, threshold);
+        EndorsementVerifier verifier = new EndorsementVerifier(signers, threshold, address(0));
         assertTrue(verifier.verify(digest, sigs), "assembled 2-of-3 quorum must verify");
     }
 
@@ -47,7 +47,7 @@ contract Endorsement2ofNTest is Test {
     /// @dev The same quorum must not verify for a different digest (the signatures are bound to the
     ///      delta the endorsers actually signed).
     function test_AssembledQuorum_WrongDigest_Rejected() public {
-        EndorsementVerifier verifier = new EndorsementVerifier(signers, threshold);
+        EndorsementVerifier verifier = new EndorsementVerifier(signers, threshold, address(0));
         vm.expectPartialRevert(EndorsementVerifier.UnauthorizedSigner.selector);
         verifier.verify(keccak256("not-the-assembled-digest"), sigs);
     }

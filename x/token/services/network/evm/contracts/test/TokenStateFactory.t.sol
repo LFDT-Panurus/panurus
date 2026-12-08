@@ -27,11 +27,11 @@ contract TokenStateFactoryTest is Test {
         address[] memory endorsers = new address[](2);
         endorsers[0] = vm.addr(0xA11CE);
         endorsers[1] = vm.addr(0xB0B);
-        verifier = new EndorsementVerifier(endorsers, 2);
+        verifier = new EndorsementVerifier(endorsers, 2, address(0));
 
         address[] memory theirs = new address[](1);
         theirs[0] = vm.addr(0xBADBAD);
-        attackerVerifier = new EndorsementVerifier(theirs, 1);
+        attackerVerifier = new EndorsementVerifier(theirs, 1, address(0));
 
         pp0 = "pp-v0";
         impl = new TokenState();
@@ -39,7 +39,7 @@ contract TokenStateFactoryTest is Test {
     }
 
     function test_Create_ReturnsFullySeededClone() public {
-        TokenState ts = TokenState(factory.create(address(verifier), deployer, pp0, false));
+        TokenState ts = TokenState(factory.create(address(verifier), deployer, address(0), pp0, false));
 
         assertEq(ts.endorsementVerifier(), address(verifier), "verifier");
         assertEq(ts.deployer(), deployer, "deployer");
@@ -50,18 +50,18 @@ contract TokenStateFactoryTest is Test {
     }
 
     function test_Create_HonoursGraphHiding() public {
-        TokenState ts = TokenState(factory.create(address(verifier), deployer, pp0, true));
+        TokenState ts = TokenState(factory.create(address(verifier), deployer, address(0), pp0, true));
         assertEq(ts.graphHiding(), true, "graphHiding");
     }
 
     /// @dev The whole point: the clone is already initialized when the factory returns, so there is no
     ///      state in which somebody else can seed it.
     function test_Create_CloneCannotBeReinitialized() public {
-        TokenState ts = TokenState(factory.create(address(verifier), deployer, pp0, false));
+        TokenState ts = TokenState(factory.create(address(verifier), deployer, address(0), pp0, false));
 
         vm.prank(attacker);
         vm.expectRevert(TokenState.AlreadyInitialized.selector);
-        ts.initialize(address(attackerVerifier), attacker, "attacker-pp", false);
+        ts.initialize(address(attackerVerifier), attacker, address(0), "attacker-pp", false);
 
         assertEq(ts.endorsementVerifier(), address(verifier), "verifier survived");
     }
@@ -73,19 +73,19 @@ contract TokenStateFactoryTest is Test {
 
         // The deployer has broadcast the clone but not yet the initialize. Anyone can land first.
         vm.prank(attacker);
-        TokenState(clone).initialize(address(attackerVerifier), attacker, "attacker-pp", false);
+        TokenState(clone).initialize(address(attackerVerifier), attacker, address(0), "attacker-pp", false);
 
         assertEq(TokenState(clone).endorsementVerifier(), address(attackerVerifier), "attacker won the race");
 
         // The honest deployer's initialize now reverts, which is the only signal it gets. A deploy
         // script that does not check would record this address as the TMS contract.
         vm.expectRevert(TokenState.AlreadyInitialized.selector);
-        TokenState(clone).initialize(address(verifier), deployer, pp0, false);
+        TokenState(clone).initialize(address(verifier), deployer, address(0), pp0, false);
     }
 
     function test_Create_ClonesAreIndependent() public {
-        TokenState a = TokenState(factory.create(address(verifier), deployer, "pp-a", false));
-        TokenState b = TokenState(factory.create(address(verifier), deployer, "pp-b", true));
+        TokenState a = TokenState(factory.create(address(verifier), deployer, address(0), "pp-a", false));
+        TokenState b = TokenState(factory.create(address(verifier), deployer, address(0), "pp-b", true));
 
         assertTrue(address(a) != address(b), "distinct addresses");
         assertEq(a.getPublicParameters(), "pp-a", "a keeps its own parameters");
@@ -96,7 +96,7 @@ contract TokenStateFactoryTest is Test {
 
     function test_Create_RejectsZeroVerifier() public {
         vm.expectRevert(TokenState.ZeroVerifier.selector);
-        factory.create(address(0), deployer, pp0, false);
+        factory.create(address(0), deployer, address(0), pp0, false);
     }
 
     function test_Constructor_RejectsZeroImplementation() public {
@@ -108,6 +108,6 @@ contract TokenStateFactoryTest is Test {
     ///      live TokenState and used to re-seed it.
     function test_ImplementationStaysLocked() public {
         vm.expectRevert(TokenState.AlreadyInitialized.selector);
-        impl.initialize(address(verifier), deployer, pp0, false);
+        impl.initialize(address(verifier), deployer, address(0), pp0, false);
     }
 }

@@ -34,6 +34,7 @@ contract TokenStateFactory {
     /// @notice Clones the implementation and initializes the clone in the same transaction.
     /// @param  verifier     the EndorsementVerifier holding the endorser set and threshold
     /// @param  deployer_    recorded on the clone as its deployer
+    /// @param  admin        receives the clone's DEFAULT_ADMIN_ROLE and PAUSER_ROLE; zero for none
     /// @param  pp0          initial public parameters, stored at version 0
     /// @param  graphHiding_ selects the spentRefs semantics; fixed for the life of the clone
     /// @return tokenState   the initialized clone
@@ -43,12 +44,14 @@ contract TokenStateFactory {
     ///         `msg.sender` is not the same account in the two passes and the recorded deployer would
     ///         depend on which one you looked at. TokenState treats `deployer` as a record, not as
     ///         authority: nothing on it is gated on that address, so nothing is delegated by passing it.
-    function create(address verifier, address deployer_, bytes calldata pp0, bool graphHiding_)
+    ///         Authority goes to `admin`, which is likewise passed explicitly. Anyone can call `create`,
+    ///         and naming somebody admin of a clone they did not ask for gives the caller nothing.
+    function create(address verifier, address deployer_, address admin, bytes calldata pp0, bool graphHiding_)
         external
         returns (address tokenState)
     {
         tokenState = Clones.clone(implementation);
-        TokenState(tokenState).initialize(verifier, deployer_, pp0, graphHiding_);
+        TokenState(tokenState).initialize(verifier, deployer_, admin, pp0, graphHiding_);
         emit TokenStateCreated(tokenState, verifier, deployer_);
     }
 }
