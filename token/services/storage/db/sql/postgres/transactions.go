@@ -16,6 +16,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 
 	tokensdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
@@ -32,7 +33,19 @@ type AuditTransactionStore struct {
 	claims  *recoveryClaimStore
 	// skipCreateTable is the persistence config's SkipCreateTable flag.
 	skipCreateTable bool
+	// tablePrefix and migrateOptions are the table prefix and the migration options of the
+	// persistence, which the auditor locker migrates its lease table with.
+	tablePrefix    string
+	migrateOptions []migrate.Option
 }
+
+// TablePrefix returns the table prefix of the persistence this store was built from. It names the
+// versions table, so the auditor distributed locker versions its lease table in the same one.
+func (s *AuditTransactionStore) TablePrefix() string { return s.tablePrefix }
+
+// MigrateOptions returns the migration options of the persistence this store was built from,
+// without the one that skipCreateTable adds.
+func (s *AuditTransactionStore) MigrateOptions() []migrate.Option { return s.migrateOptions }
 
 // WriteDB returns the underlying write *sql.DB.
 // Used by the auditor distributed locker to share the connection pool.
@@ -74,6 +87,19 @@ type TransactionStore struct {
 	writeDB *sql.DB
 	lockID  int64
 	claims  *recoveryClaimStore
+	// notifier is the notifier of the Requests table; its trigger is installed by the last step.
+	notifier *TransactionNotifier
+}
+
+// Steps returns the schema steps of the store: those of the base store, then the one that installs
+// the notification trigger of the Requests table.
+func (s *TransactionStore) Steps() []migrate.Step {
+	steps := s.TransactionStore.Steps()
+	if s.notifier == nil {
+		return steps
+	}
+
+	return append(steps, s.notifier.schemaStep(len(steps)+1))
 }
 
 // recoveryClaimStore holds the PostgreSQL-specific recovery claim operations shared by the
@@ -194,6 +220,7 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 		writeDB:          dbs.WriteDB,
 		lockID:           createTableLockID("transactions"),
 		claims:           newRecoveryClaimStore(dbs, tableNames),
+		notifier:         notifier,
 	}, nil
 }
 
