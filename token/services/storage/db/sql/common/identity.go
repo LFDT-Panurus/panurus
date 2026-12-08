@@ -28,6 +28,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
@@ -860,43 +861,61 @@ func (db *IdentityStore) Close() error {
 	return CloseRWDB(db.readDB, db.writeDB)
 }
 
-func (db *IdentityStore) GetSchema() string {
-	return fmt.Sprintf(`
-		-- IdentityConfigurations
-		CREATE TABLE IF NOT EXISTS %s (
+// identitySchema returns the DDL of the identity store: the IdentityConfigurations, IdentityInfo
+// and Signers tables.
+func (db *IdentityStore) identitySchema() schema {
+	t := db.table
+
+	return schema{
+		tables: []string{
+			fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			id TEXT NOT NULL,
-            type TEXT NOT NULL,
+			type TEXT NOT NULL,
 			url TEXT NOT NULL,
 			conf BYTEA,
 			raw BYTEA,
 			conf_id TEXT NOT NULL,
 			PRIMARY KEY(id, type, url),
 			UNIQUE(conf_id)
-		);
-		CREATE INDEX IF NOT EXISTS idx_ic_type_%s ON %s ( type );
-
-		-- IdentityInfo
-		CREATE TABLE IF NOT EXISTS %s (
-            identity_hash TEXT NOT NULL PRIMARY KEY,
+		)`, t.IdentityConfigurations),
+			fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
+			identity_hash TEXT NOT NULL PRIMARY KEY,
 			identity BYTEA NOT NULL,
 			identity_audit_info BYTEA NOT NULL,
 			token_metadata BYTEA,
 			token_metadata_audit_info BYTEA
-		);
-
-		-- Signers
-		CREATE TABLE IF NOT EXISTS %s (
-            identity_hash TEXT NOT NULL PRIMARY KEY,
+		)`, t.IdentityInfo),
+			fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
+			identity_hash TEXT NOT NULL PRIMARY KEY,
 			identity BYTEA NOT NULL,
 			info BYTEA
-		);
-		`,
-		db.table.IdentityConfigurations,
-		db.table.IdentityConfigurations, db.table.IdentityConfigurations,
-		db.table.IdentityInfo,
-		db.table.Signers,
-	)
+		)`, t.Signers),
+		},
+		addColumns: func(ctx context.Context, q migrate.Execer) error {
+			return requireColumn(ctx, q, t.IdentityConfigurations, "conf_id", confIDHint)
+		},
+		indexes: []string{
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_ic_type_%s ON %s ( type )", t.IdentityConfigurations, t.IdentityConfigurations),
+		},
+	}
 }
+
+// confIDHint tells the operator what to do about a database that predates the conf_id columns of
+// the IdentityConfigurations and Wallets tables. A step cannot add them: the Wallets column is a
+// NOT NULL foreign key whose values the old schema does not record, and SQLite cannot add the
+// constraints to an existing table.
+const confIDHint = "migrate the table by hand as described in docs/upgradability.md, then start the node again"
+
+// GetSchema returns the SQL script that creates the tables and the indexes of the store. It does
+// not check the columns that databases of older releases lack: Steps does.
+func (db *IdentityStore) GetSchema() string { return db.identitySchema().script() }
+
+// StoreName returns the name of the IdentityConfigurations table. It identifies the store in the
+// versions table.
+func (db *IdentityStore) StoreName() string { return db.table.IdentityConfigurations }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *IdentityStore) Steps() []migrate.Step { return db.identitySchema().steps() }
 
 // storeSignerInfo inserts the signer info for the identity hashed to h. A duplicate key is
 // not an error: the insert is idempotent and the returned boolean reports whether the row was
