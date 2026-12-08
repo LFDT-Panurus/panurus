@@ -729,9 +729,7 @@ func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value
 	// The verification outlives the callback, but not by more than the attempts allow.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(l.attempts)*l.delay+time.Minute)
 	seq := l.next.Add(1)
-	l.wg.Add(1)
-	go func() {
-		defer l.wg.Done()
+	l.wg.Go(func() {
 		defer cancel()
 		if err := l.verify(ctx, value); err != nil {
 			logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
@@ -747,7 +745,7 @@ func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value
 		}
 		l.forwarded = seq
 		l.Listener.OnStatus(ctx, key, value)
-	}()
+	})
 }
 
 func (l *committedSetupListener) verify(ctx context.Context, value []byte) error {
