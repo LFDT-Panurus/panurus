@@ -195,6 +195,9 @@ jobs:
           - name: tcc-query-tokens-limits
             pkg: ./token/services/network/fabric/tcc
             func: FuzzQueryTokensLedgerReadsAreBounded
+          - name: lookup-map-tx-data
+            pkg: ./token/services/network/fabric/lookup
+            func: FuzzMapTxData
           - name: identity-role-register-recipient
             pkg: ./token/services/identity/role
             func: FuzzLongTermOwnerWalletRegisterRecipientNoPanic

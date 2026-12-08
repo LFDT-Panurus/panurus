@@ -207,6 +207,22 @@ type endorserTxInfoMapper struct {
 }
 
 func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver2.BlockNum, txNum driver2.TxNum) (map[driver2.Namespace]KeyInfo, error) {
+	if len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
+		return nil, errors.Errorf("block metadata lacks transaction filter")
+	}
+	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	if txNum >= uint64(len(txFilter)) {
+		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
+	}
+	// Fabric keeps transactions it found invalid in the block, and any channel writer can
+	// order one. Only the writes of a VALID transaction are committed state. The check comes
+	// before any parsing: an invalid transaction need not parse, and a parse error fails the block.
+	if status, message := committer.MapValidationCode(int32(txFilter[txNum])); status != driver.Valid {
+		logger.DebugfContext(ctx, "TX at [%d:%d] is not valid [%s], skipping it", blockNum, txNum, message)
+
+		return nil, nil
+	}
+
 	_, payl, chdr, err := fabricutils.UnmarshalTx(tx)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshaling tx [%d:%d]", blockNum, txNum)
@@ -219,21 +235,6 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 	rwSet, err := rwset.NewEndorserTransactionReader(m.network).Read(payl, chdr)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed extracting rwset")
-	}
-
-	if len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
-		return nil, errors.Errorf("block metadata lacks transaction filter")
-	}
-	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
-	if txNum >= uint64(len(txFilter)) {
-		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
-	}
-	// Fabric keeps transactions it found invalid in the block, and any channel writer can
-	// order one. Only the writes of a VALID transaction are committed state.
-	if status, message := committer.MapValidationCode(int32(txFilter[txNum])); status != driver.Valid {
-		logger.DebugfContext(ctx, "TX [%s] at [%d:%d] is not valid [%s], skipping its writes", chdr.TxId, blockNum, txNum, message)
-
-		return nil, nil
 	}
 
 	return m.mapTxInfo(rwSet, chdr.TxId)
