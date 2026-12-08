@@ -575,20 +575,26 @@ func (db *Notifier) schemaStatements() []string {
 }
 
 // schemaStep returns the migration step that installs the notification function and the trigger.
-// The table must exist, so it comes after the steps that create it.
+// The table must exist, so it comes after the steps that create it. The function name does not
+// depend on the table prefix, so the step takes the function lock first: the migrate lock is per
+// prefix and would not serialize two prefixes that replace the same function.
 func (db *Notifier) schemaStep(version int) migrate.Step {
-	return migrate.Step{Version: version, Name: "install the notification trigger", SQL: db.schemaStatements()}
+	return migrate.Step{Version: version, Name: "install the notification trigger", SQL: append([]string{db.lockStatement()}, db.schemaStatements()...)}
 }
 
-// GetSchema returns the SQL schema for creating the notification objects in the database.
-func (db *Notifier) GetSchema() string {
+// lockStatement returns the statement that takes the transaction-scoped lock of the notification function.
+func (db *Notifier) lockStatement() string {
 	primaryKeys := make([]driver.ColumnKey, len(db.primaryKeys))
 	for i, key := range db.primaryKeys {
 		primaryKeys[i] = key.name
 	}
-	lock := createLockTag(triggerFuncName(primaryKeys))
 
-	return fmt.Sprintf("\n\tSELECT pg_advisory_xact_lock(%d);\n\t%s;\n\t", lock, strings.Join(db.schemaStatements(), ";\n\t"))
+	return fmt.Sprintf("SELECT pg_advisory_xact_lock(%d)", createLockTag(triggerFuncName(primaryKeys)))
+}
+
+// GetSchema returns the SQL schema for creating the notification objects in the database.
+func (db *Notifier) GetSchema() string {
+	return fmt.Sprintf("\n\t%s;\n\t%s;\n\t", db.lockStatement(), strings.Join(db.schemaStatements(), ";\n\t"))
 }
 
 // skipSchemaManagement disables the lazy trigger installation; the deployment

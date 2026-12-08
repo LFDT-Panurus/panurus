@@ -16,6 +16,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
@@ -239,4 +240,34 @@ func TestNotifiersRunNoDDL(t *testing.T) {
 	assert.Nil(t, tokens.(*TokenStore).notifier.ensureSchema)
 	assert.Nil(t, owner.(*TransactionStore).notifier.ensureSchema)
 	assert.Nil(t, identity.(*IdentityStore).notifier.ensureSchema)
+}
+
+// TestConcurrentPrefixesShareTriggerFunctions checks that persistences with different table
+// prefixes on one database can open at once. The notification functions are named without the
+// prefix, so the trigger steps of the prefixes replace the same functions and must serialize.
+func TestConcurrentPrefixesShareTriggerFunctions(t *testing.T) {
+	terminate, pgConnStr := startContainer(t)
+	defer terminate()
+
+	const prefixes = 8
+	errs := make(chan error, prefixes)
+	start := make(chan struct{})
+	for i := range prefixes {
+		go func() {
+			d := NewDriver(versionedCfg(pgConnStr, "conc"+string(rune('a'+i)), false))
+			<-start
+			for _, o := range openers() {
+				if err := o.open(d); err != nil {
+					errs <- errors.Wrapf(err, "prefix %d, %s", i, o.name)
+
+					return
+				}
+			}
+			errs <- nil
+		}()
+	}
+	close(start)
+	for range prefixes {
+		require.NoError(t, <-errs)
+	}
 }
