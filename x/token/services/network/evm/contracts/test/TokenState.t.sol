@@ -28,7 +28,7 @@ contract TokenStateTest is Test {
         address[] memory endorsers = new address[](2);
         endorsers[0] = vm.addr(keyA);
         endorsers[1] = vm.addr(keyB);
-        verifier = new EndorsementVerifier(endorsers, 2, address(0));
+        verifier = new EndorsementVerifier(endorsers, 2);
 
         pp0 = "pp-v0";
         impl = new TokenState();

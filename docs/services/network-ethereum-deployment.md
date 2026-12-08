@@ -65,7 +65,7 @@ export EVM_ENDORSERS=0xAAA...,0xBBB...,0xCCC...   # endorser addresses, comma se
 export EVM_THRESHOLD=2                            # signatures required
 export EVM_PP0=0x$(xxd -p pp0.bin | tr -d '\n')   # initial public parameters, 0x-prefixed hex
 export EVM_GRAPH_HIDING=false                     # true for a graph-hiding token driver
-export EVM_ADMIN=0xADM...                         # admin of both contracts (default: the deployer key)
+export EVM_ADMIN=0xADM...                         # optional: admin of the clone (default: none)
 
 forge script script/Deploy.s.sol:Deploy \
   --rpc-url "$RPC_URL" --broadcast --json \
@@ -95,14 +95,13 @@ from the public parameters for you.
 
 ### The admin
 
-`EVM_ADMIN` gets `DEFAULT_ADMIN_ROLE`, `PAUSER_ROLE` and `RESCUER_ROLE` on the clone and `DEFAULT_ADMIN_ROLE` and
-`ENDORSER_ADMIN_ROLE` on the verifier. Those roles sit outside the endorser quorum on purpose: they are
-the controls that must still work when the endorsers cannot be trusted. Use a multisig or a key held
-apart from every endorser key, not the deployer's hot key. The admin can hand each role to a separate
-account with `grantRole` and drop its own with `renounceRole`.
+`EVM_ADMIN` is opt-in. When set, it gets `DEFAULT_ADMIN_ROLE`, `PAUSER_ROLE` and `RESCUER_ROLE` on the
+clone: it can stop state changes and return assets sent to the clone by mistake, nothing more. Use a
+multisig or a key held apart from every endorser key, not the deployer's hot key. The admin can hand
+each role to a separate account with `grantRole` and drop its own with `renounceRole`.
 
-Set `EVM_ADMIN=0x0000000000000000000000000000000000000000` for no admin at all. The clone then cannot be
-paused, assets sent to it by mistake stay there, and the endorser set cannot change.
+Left unset, the clone has no admin: it cannot be paused, and assets sent to it by mistake stay there.
+The endorser set has no admin either way; it changes only with a quorum of the current endorsers.
 
 See [Administration](#administration) for what each role does.
 
@@ -238,7 +237,7 @@ for what it does.
 
 ## Administration
 
-The admin roles act directly on the contracts; nothing goes through the driver. With `cast`:
+The admin roles act directly on the clone; nothing goes through the driver. With `cast`:
 
 ```bash
 # Emergency stop: every applyStateDelta reverts with EnforcedPause until unpause.
@@ -250,16 +249,39 @@ cast send "$TOKEN_STATE" "rescueERC20(address,address,uint256)" "$ERC20" "$OWNER
   --rpc-url "$RPC_URL" --private-key "$RESCUER_KEY"
 cast send "$TOKEN_STATE" "rescueETH(address,uint256)" "$OWNER" "$(cast balance "$TOKEN_STATE" --rpc-url "$RPC_URL")" \
   --rpc-url "$RPC_URL" --private-key "$RESCUER_KEY"
-
-# Rotate a compromised endorser out: replace the whole set and threshold.
-cast send "$VERIFIER" "setEndorsers(address[],uint256)" "[0xAAA...,0xCCC...,0xDDD...]" 2 \
-  --rpc-url "$RPC_URL" --private-key "$ENDORSER_ADMIN_KEY"
 ```
 
 A pause stops state changes only. Queries keep working, and a delta endorsed before or during the pause
 can still be submitted after `unpause`, unless the public parameters moved in between.
 
-A rotation takes effect from the next block for every clone using the verifier. Deltas signed by a
+### Rotating endorsers
+
+A compromised or retired endorser key is rotated out with `updateEndorsers`, approved by a quorum of the
+**current** set. No admin can do it alone: TokenState accepts whatever the verifier's quorum signs, so
+naming the endorsers is the same power as moving every token, and it stays with the quorum.
+
+Each approving endorser signs the EIP-712 message below with its key. The nonce is the verifier's
+`getRotationNonce()`, so an approval works once. Anyone can then submit the signatures:
+
+```bash
+NONCE=$(cast call "$VERIFIER" "getRotationNonce()(uint256)" --rpc-url "$RPC_URL")
+cat > rotation.json <<JSON
+{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"version","type":"string"},
+  {"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],
+  "EndorserSetUpdate":[{"name":"endorsers","type":"address[]"},{"name":"threshold","type":"uint256"},
+  {"name":"nonce","type":"uint256"}]},
+ "primaryType":"EndorserSetUpdate",
+ "domain":{"name":"Panurus","version":"1","chainId":$CHAIN_ID,"verifyingContract":"$VERIFIER"},
+ "message":{"endorsers":["0xAAA...","0xCCC...","0xDDD..."],"threshold":"2","nonce":"$NONCE"}}
+JSON
+SIG_A=$(cast wallet sign --data --from-file rotation.json --private-key "$ENDORSER_A_KEY")
+SIG_C=$(cast wallet sign --data --from-file rotation.json --private-key "$ENDORSER_C_KEY")
+cast send "$VERIFIER" "updateEndorsers(address[],uint256,bytes[])" \
+  "[0xAAA...,0xCCC...,0xDDD...]" 2 "[$SIG_A,$SIG_C]" --rpc-url "$RPC_URL" --private-key "$ANY_KEY"
+```
+
+`endorserSetUpdateDigest(endorsers, threshold)` on the verifier returns the digest to sign, for signers
+that take a raw digest. A rotation takes effect from the next block for every clone using the verifier. Deltas signed by a
 removed endorser stop verifying, including any already in flight, which revert with
 `UnauthorizedSigner`. Update each node's `endorsement.endorsers` and `endorsement.threshold` to the
 new set and restart it: a node checks its configuration against the verifier at startup and refuses

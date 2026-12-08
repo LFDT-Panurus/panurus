@@ -34,7 +34,7 @@ contract TokenStateFactory {
     /// @notice Clones the implementation and initializes the clone in the same transaction.
     /// @param  verifier     the EndorsementVerifier holding the endorser set and threshold
     /// @param  deployer_    recorded on the clone as its deployer
-    /// @param  admin        receives the clone's DEFAULT_ADMIN_ROLE and PAUSER_ROLE; zero for none
+    /// @param  admin        receives the clone's DEFAULT_ADMIN_ROLE, PAUSER_ROLE and RESCUER_ROLE; zero for none
     /// @param  pp0          initial public parameters, stored at version 0
     /// @param  graphHiding_ selects the spentRefs semantics; fixed for the life of the clone
     /// @return tokenState   the initialized clone

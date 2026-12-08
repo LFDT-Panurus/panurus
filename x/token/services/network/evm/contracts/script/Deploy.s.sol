@@ -17,19 +17,18 @@ import {EndorsementVerifier} from "../src/EndorsementVerifier.sol";
 ///           EVM_THRESHOLD      signature threshold
 ///           EVM_PP0            initial public parameters, hex-encoded bytes
 ///           EVM_GRAPH_HIDING   true for a graph-hiding driver (default false)
-///           EVM_ADMIN          admin of the verifier and the clone (default: the broadcasting
-///                              account); set it to 0x0000000000000000000000000000000000000000 for none
+///           EVM_ADMIN          admin of the clone: pause and rescue only (default: none)
 contract Deploy is Script {
     function run() external returns (address verifier, address implementation, address tokenState) {
         address[] memory endorsers = vm.envAddress("EVM_ENDORSERS", ",");
         uint256 threshold = vm.envUint("EVM_THRESHOLD");
         bytes memory pp0 = vm.envBytes("EVM_PP0");
         bool graphHiding = vm.envOr("EVM_GRAPH_HIDING", false);
-        address admin = vm.envOr("EVM_ADMIN", msg.sender);
+        address admin = vm.envOr("EVM_ADMIN", address(0));
 
         vm.startBroadcast();
 
-        EndorsementVerifier v = new EndorsementVerifier(endorsers, threshold, admin);
+        EndorsementVerifier v = new EndorsementVerifier(endorsers, threshold);
         TokenState impl = new TokenState();
         // The clone is created and seeded by the factory in one transaction, so there is no window in
         // which an uninitialized clone is reachable.
@@ -48,7 +47,6 @@ contract Deploy is Script {
         require(ts.deployer() == msg.sender, "Deploy: deployer not recorded on the clone");
         if (admin != address(0)) {
             require(ts.hasRole(ts.DEFAULT_ADMIN_ROLE(), admin), "Deploy: admin not granted on the clone");
-            require(v.hasRole(v.ENDORSER_ADMIN_ROLE(), admin), "Deploy: admin not granted on the verifier");
         }
 
         verifier = address(v);

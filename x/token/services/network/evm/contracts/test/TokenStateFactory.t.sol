@@ -27,11 +27,11 @@ contract TokenStateFactoryTest is Test {
         address[] memory endorsers = new address[](2);
         endorsers[0] = vm.addr(0xA11CE);
         endorsers[1] = vm.addr(0xB0B);
-        verifier = new EndorsementVerifier(endorsers, 2, address(0));
+        verifier = new EndorsementVerifier(endorsers, 2);
 
         address[] memory theirs = new address[](1);
         theirs[0] = vm.addr(0xBADBAD);
-        attackerVerifier = new EndorsementVerifier(theirs, 1, address(0));
+        attackerVerifier = new EndorsementVerifier(theirs, 1);
 
         pp0 = "pp-v0";
         impl = new TokenState();

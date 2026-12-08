@@ -56,7 +56,7 @@ contract RescueTest is Test {
     function setUp() public {
         address[] memory endorsers = new address[](1);
         endorsers[0] = vm.addr(0xA11CE);
-        EndorsementVerifier verifier = new EndorsementVerifier(endorsers, 1, admin);
+        EndorsementVerifier verifier = new EndorsementVerifier(endorsers, 1);
         TokenStateFactory factory = new TokenStateFactory(address(new TokenState()));
         ts = TokenState(factory.create(address(verifier), address(this), admin, "pp-v0", false));
     }
@@ -157,7 +157,7 @@ contract RescueTest is Test {
     function test_ZeroAdmin_CannotRescue() public {
         address[] memory endorsers = new address[](1);
         endorsers[0] = vm.addr(0xA11CE);
-        EndorsementVerifier verifier = new EndorsementVerifier(endorsers, 1, address(0));
+        EndorsementVerifier verifier = new EndorsementVerifier(endorsers, 1);
         TokenStateFactory factory = new TokenStateFactory(address(new TokenState()));
         TokenState bare = TokenState(factory.create(address(verifier), address(this), address(0), "pp-v0", false));
         assertFalse(bare.hasRole(bare.RESCUER_ROLE(), address(0)));

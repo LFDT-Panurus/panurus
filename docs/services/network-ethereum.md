@@ -463,7 +463,7 @@ sequenceDiagram
     participant F as TokenStateFactory
     participant C as TokenState clone
 
-    S->>EV: new EndorsementVerifier(endorsers, threshold, admin)
+    S->>EV: new EndorsementVerifier(endorsers, threshold)
     S->>I: new TokenState()
     Note over I: locks itself in its constructor,<br/>so only a clone can be initialized
     S->>F: new TokenStateFactory(implementation)
@@ -680,15 +680,14 @@ setup delta, gated by the same threshold as any other state change (see "Phase 2
 
 #### Authorisation outside the quorum
 
-The quorum decides every state transition, but some controls have to hold when the quorum does not. Both
-contracts carry a small role table (`AccessControl.sol`); `DEFAULT_ADMIN_ROLE` grants and revokes every
-role. The roles are seeded from the `admin` argument at deployment.
+The quorum decides every state transition, but a couple of controls have to hold when the quorum does
+not. TokenState carries a small role table (`AccessControl.sol`); `DEFAULT_ADMIN_ROLE` grants and
+revokes every role. The roles are seeded from the optional `admin` argument at deployment.
 
 | Contract | Role | Allows |
 |---|---|---|
 | TokenState | `PAUSER_ROLE` | `pause()` / `unpause()`: while paused, `applyStateDelta` reverts with `EnforcedPause` |
 | TokenState | `RESCUER_ROLE` | `rescueERC20(token, to, amount)` / `rescueETH(to, amount)`: returns assets sent to the clone by mistake |
-| EndorsementVerifier | `ENDORSER_ADMIN_ROLE` | `setEndorsers(address[], uint256)`: replaces the whole endorser set and threshold, emits `EndorserSetUpdated` |
 
 TokenState holds no ERC-20 balances and accepts no ETH by design; its tokens are records, not balances.
 An ERC-20 transfer needs no consent from the recipient, though, and ETH can be forced in by `selfdestruct`
@@ -697,8 +696,17 @@ way out, and since nothing the clone legitimately owns is a balance, they cannot
 token holder. `rescueERC20` accepts tokens whose `transfer` returns nothing.
 
 None of these touch token state: an admin cannot issue, move or burn a token, or change the public
-parameters. A zero `admin` leaves both contracts with no roles, which is the quorum-only model: no pause,
-and an endorser set fixed at construction. `deployer` stays a record and grants nothing.
+parameters. A zero `admin` leaves the clone with no roles, which is the quorum-only model.
+`deployer` stays a record and grants nothing.
+
+The endorser set deliberately has no admin. TokenState does no token validation of its own and accepts
+whatever the verifier's quorum signs, so whoever can name the endorsers controls every token. The set
+therefore changes only through `updateEndorsers`, approved by a quorum of the current endorsers over an
+EIP-712 `EndorserSetUpdate(address[] endorsers,uint256 threshold,uint256 nonce)`, signed under the
+verifier's own domain (`verifyingContract` is the verifier, so a delta signature can never serve as a
+rotation approval). The nonce makes each approval single-use. This gives no new power to anyone: the
+quorum could already move every token. What it adds is a way to retire one bad key while the rest of
+the quorum is honest.
 
 ```solidity
 // TokenState
@@ -711,11 +719,13 @@ function rescueERC20(address token, address to, uint256 amount) external; // RES
 function rescueETH(address payable to, uint256 amount) external;          // RESCUER_ROLE
 event Rescued(address indexed asset, address indexed to, uint256 amount); // asset 0 = ETH
 
-// EndorsementVerifier
-function setEndorsers(address[] calldata endorsers, uint256 threshold) external; // ENDORSER_ADMIN_ROLE
+// EndorsementVerifier: no roles; a quorum of the current set approves a rotation
+function updateEndorsers(address[] calldata endorsers, uint256 threshold, bytes[] calldata signatures) external;
+function endorserSetUpdateDigest(address[] calldata endorsers, uint256 threshold) external view returns (bytes32);
+function getRotationNonce() external view returns (uint256);
 event EndorserSetUpdated(address[] endorsers, uint256 threshold);
 
-// Both
+// TokenState role management
 function hasRole(bytes32 role, address account) external view returns (bool);
 function grantRole(bytes32 role, address account) external;   // DEFAULT_ADMIN_ROLE
 function revokeRole(bytes32 role, address account) external;  // DEFAULT_ADMIN_ROLE
@@ -829,7 +839,7 @@ bundle as an unauthorized signer.
 Only a contradiction the driver actually observed is fatal. If the verifier cannot be read at all — the
 contract is not deployed yet, or the node is briefly unhappy — the check is logged and skipped rather
 than refusing the connection. These reads use the `latest` block tag rather than the configured one:
-the endorser set and threshold change only by an explicit admin rotation, which also needs every node
+the endorser set and threshold change only by an explicit quorum-approved rotation, which also needs every node
 reconfigured and restarted, and reading at `finalized` would leave a freshly deployed network unable to
 see its own verifier for the whole finalization window.
 

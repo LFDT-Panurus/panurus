@@ -39,7 +39,7 @@ contract EndorsementVerifierTest is Test {
         endorsers[0] = A;
         endorsers[1] = B;
         endorsers[2] = C;
-        verifier = new EndorsementVerifier(endorsers, 2, address(0));
+        verifier = new EndorsementVerifier(endorsers, 2);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -149,7 +149,7 @@ contract EndorsementVerifierTest is Test {
         address[] memory es = new address[](1);
         es[0] = A;
         vm.expectPartialRevert(EndorsementVerifier.InvalidThreshold.selector);
-        new EndorsementVerifier(es, 0, address(0));
+        new EndorsementVerifier(es, 0);
     }
 
     function test_Constructor_ThresholdAboveSetSize_Reverts() public {
@@ -157,7 +157,7 @@ contract EndorsementVerifierTest is Test {
         es[0] = A;
         es[1] = B;
         vm.expectPartialRevert(EndorsementVerifier.InvalidThreshold.selector);
-        new EndorsementVerifier(es, 3, address(0));
+        new EndorsementVerifier(es, 3);
     }
 
     function test_Constructor_DuplicateEndorser_Reverts() public {
@@ -165,7 +165,7 @@ contract EndorsementVerifierTest is Test {
         es[0] = A;
         es[1] = A;
         vm.expectPartialRevert(EndorsementVerifier.DuplicateEndorser.selector);
-        new EndorsementVerifier(es, 1, address(0));
+        new EndorsementVerifier(es, 1);
     }
 
     function test_Constructor_ZeroEndorser_Reverts() public {
@@ -173,7 +173,7 @@ contract EndorsementVerifierTest is Test {
         es[0] = A;
         es[1] = address(0);
         vm.expectPartialRevert(EndorsementVerifier.ZeroEndorser.selector);
-        new EndorsementVerifier(es, 1, address(0));
+        new EndorsementVerifier(es, 1);
     }
 
     // ---------------------------------------------------------------------------------------------

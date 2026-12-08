@@ -28,7 +28,7 @@ contract GoEndorsementTest is Test {
     /// @dev The Week-3 gate: a quorum of real Go-produced signatures verifies on-chain.
     function test_GoSignatures_VerifyOnChain() public {
         uint256 threshold = vm.parseJsonUint(fixture, ".endorsement.threshold");
-        EndorsementVerifier verifier = new EndorsementVerifier(signers, threshold, address(0));
+        EndorsementVerifier verifier = new EndorsementVerifier(signers, threshold);
         assertTrue(verifier.verify(digest, sigs));
     }
 
@@ -51,7 +51,7 @@ contract GoEndorsementTest is Test {
 
     /// @dev A Go signature over the frozen digest must not verify for a different digest.
     function test_GoSignature_WrongDigest_Rejected() public {
-        EndorsementVerifier verifier = new EndorsementVerifier(signers, 2, address(0));
+        EndorsementVerifier verifier = new EndorsementVerifier(signers, 2);
         vm.expectPartialRevert(EndorsementVerifier.UnauthorizedSigner.selector);
         verifier.verify(keccak256("some-other-digest"), sigs);
     }

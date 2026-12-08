@@ -10,8 +10,8 @@ import {EIP712} from "../src/EIP712.sol";
 import {StateDelta, OutputToken} from "../src/StateDelta.sol";
 
 /// @title Authorisation tests
-/// @notice The controls that sit outside the endorser quorum: the admin and its roles, the pause on
-///         TokenState, and the endorser-set rotation on EndorsementVerifier.
+/// @notice The admin and its roles, the pause on TokenState, and the quorum-signed endorser-set
+///         rotation on EndorsementVerifier.
 contract AuthorisationTest is Test {
     TokenState private ts;
     EndorsementVerifier private verifier;
@@ -31,7 +31,7 @@ contract AuthorisationTest is Test {
         address[] memory endorsers = new address[](2);
         endorsers[0] = vm.addr(keyA);
         endorsers[1] = vm.addr(keyB);
-        verifier = new EndorsementVerifier(endorsers, 2, admin);
+        verifier = new EndorsementVerifier(endorsers, 2);
         factory = new TokenStateFactory(address(new TokenState()));
         ts = TokenState(factory.create(address(verifier), address(this), admin, pp0, false));
     }
@@ -70,8 +70,6 @@ contract AuthorisationTest is Test {
         assertTrue(ts.hasRole(ts.DEFAULT_ADMIN_ROLE(), admin));
         assertTrue(ts.hasRole(ts.PAUSER_ROLE(), admin));
         assertFalse(ts.hasRole(ts.DEFAULT_ADMIN_ROLE(), address(this)), "deployer is a record, not an admin");
-        assertTrue(verifier.hasRole(verifier.DEFAULT_ADMIN_ROLE(), admin));
-        assertTrue(verifier.hasRole(verifier.ENDORSER_ADMIN_ROLE(), admin));
     }
 
     function test_ZeroAdmin_LeavesNoRoles() public {
@@ -160,19 +158,38 @@ contract AuthorisationTest is Test {
 
     // --- endorser rotation -------------------------------------------------------------------------
 
-    function test_Rotation_RetiresAnEndorser() public {
-        // B's key is compromised: replace it with C.
-        address[] memory next = new address[](2);
+    function _approve(address[] memory next, uint256 threshold, uint256 k1, uint256 k2)
+        internal
+        view
+        returns (bytes[] memory sigs)
+    {
+        bytes32 digest = verifier.endorserSetUpdateDigest(next, threshold);
+        sigs = new bytes[](2);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(k1, digest);
+        sigs[0] = abi.encodePacked(r, s, v);
+        (v, r, s) = vm.sign(k2, digest);
+        sigs[1] = abi.encodePacked(r, s, v);
+    }
+
+    function _setAC() internal pure returns (address[] memory next) {
+        next = new address[](2);
         next[0] = vm.addr(keyA);
         next[1] = vm.addr(keyC);
+    }
+
+    function test_Rotation_QuorumRetiresAnEndorser() public {
+        // B's key is retired: A and B approve replacing it with C. Anyone may submit the approval.
+        address[] memory next = _setAC();
+        bytes[] memory sigs = _approve(next, 2, keyA, keyB);
         vm.expectEmit(address(verifier));
         emit EndorsementVerifier.EndorserSetUpdated(next, 2);
-        vm.prank(admin);
-        verifier.setEndorsers(next, 2);
+        vm.prank(stranger);
+        verifier.updateEndorsers(next, 2, sigs);
 
         assertFalse(verifier.isEndorser(vm.addr(keyB)));
         assertTrue(verifier.isEndorser(vm.addr(keyC)));
         assertEq(verifier.getEndorsers().length, 2);
+        assertEq(verifier.getRotationNonce(), 1);
 
         StateDelta memory d = _issue(keccak256("a2"));
         vm.expectRevert(abi.encodeWithSelector(EndorsementVerifier.UnauthorizedSigner.selector, vm.addr(keyB)));
@@ -180,37 +197,66 @@ contract AuthorisationTest is Test {
         assertTrue(ts.applyStateDelta(d, _sign(d, keyA, keyC)));
     }
 
+    /// @dev The review finding this design answers: no single key, admin included, can name itself
+    ///      the endorser set and so take over token state.
+    function test_Rotation_AdminAloneCannotTakeOver() public {
+        address[] memory mine = new address[](1);
+        mine[0] = admin;
+        vm.prank(admin);
+        vm.expectRevert(abi.encodeWithSelector(EndorsementVerifier.InsufficientEndorsements.selector, 0, 2));
+        verifier.updateEndorsers(mine, 1, new bytes[](0));
+    }
+
+    function test_Rotation_BelowQuorum_Reverts() public {
+        address[] memory next = _setAC();
+        bytes[] memory one = new bytes[](1);
+        one[0] = _approve(next, 2, keyA, keyB)[0];
+        vm.expectRevert(abi.encodeWithSelector(EndorsementVerifier.InsufficientEndorsements.selector, 1, 2));
+        verifier.updateEndorsers(next, 2, one);
+    }
+
+    function test_Rotation_SignedByOutsider_Reverts() public {
+        address[] memory next = _setAC();
+        bytes[] memory sigs = _approve(next, 2, keyA, keyC); // C is not an endorser yet
+        vm.expectRevert(abi.encodeWithSelector(EndorsementVerifier.UnauthorizedSigner.selector, vm.addr(keyC)));
+        verifier.updateEndorsers(next, 2, sigs);
+    }
+
+    function test_Rotation_TamperedSet_Reverts() public {
+        address[] memory next = _setAC();
+        bytes[] memory sigs = _approve(next, 2, keyA, keyB);
+        next[1] = stranger; // not what A and B approved
+        vm.expectPartialRevert(EndorsementVerifier.UnauthorizedSigner.selector);
+        verifier.updateEndorsers(next, 2, sigs);
+    }
+
+    function test_Rotation_ApprovalCannotBeReplayed() public {
+        address[] memory next = _setAC();
+        bytes[] memory sigs = _approve(next, 2, keyA, keyB);
+        verifier.updateEndorsers(next, 2, sigs);
+        // Same approval again: the nonce moved on, and B is no longer an endorser anyway.
+        vm.expectPartialRevert(EndorsementVerifier.UnauthorizedSigner.selector);
+        verifier.updateEndorsers(next, 2, sigs);
+    }
+
+    function test_Rotation_DeltaSignatureIsNotAnApproval() public {
+        // A quorum signature over a StateDelta digest must not authorise a rotation.
+        address[] memory next = _setAC();
+        StateDelta memory d = _issue(keccak256("a3"));
+        vm.expectPartialRevert(EndorsementVerifier.UnauthorizedSigner.selector);
+        verifier.updateEndorsers(next, 2, _sign(d, keyA, keyB));
+    }
+
     function test_Rotation_ValidatesLikeConstructor() public {
         address[] memory dup = new address[](2);
         dup[0] = vm.addr(keyA);
         dup[1] = vm.addr(keyA);
-        vm.startPrank(admin);
+        bytes[] memory sigs = _approve(dup, 1, keyA, keyB);
         vm.expectRevert(abi.encodeWithSelector(EndorsementVerifier.DuplicateEndorser.selector, vm.addr(keyA)));
-        verifier.setEndorsers(dup, 1);
-        vm.expectRevert(abi.encodeWithSelector(EndorsementVerifier.InvalidThreshold.selector, 3, 2));
-        verifier.setEndorsers(dup, 3);
-        vm.stopPrank();
+        verifier.updateEndorsers(dup, 1, sigs);
         // Nothing changed.
         assertTrue(verifier.isEndorser(vm.addr(keyB)));
         assertEq(verifier.getThreshold(), 2);
-    }
-
-    function test_Rotation_OnlyEndorserAdmin() public {
-        address[] memory next = new address[](1);
-        next[0] = stranger;
-        bytes32 role = verifier.ENDORSER_ADMIN_ROLE();
-        vm.prank(stranger);
-        vm.expectRevert(_unauthorized(stranger, role));
-        verifier.setEndorsers(next, 1);
-    }
-
-    function test_Rotation_ImmutableWithoutAdmin() public {
-        address[] memory es = new address[](1);
-        es[0] = vm.addr(keyA);
-        EndorsementVerifier fixedSet = new EndorsementVerifier(es, 1, address(0));
-        bytes32 role = fixedSet.ENDORSER_ADMIN_ROLE();
-        vm.prank(address(0));
-        vm.expectRevert(_unauthorized(address(0), role));
-        fixedSet.setEndorsers(es, 1);
+        assertEq(verifier.getRotationNonce(), 0);
     }
 }
