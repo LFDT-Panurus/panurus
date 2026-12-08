@@ -8,6 +8,7 @@ package core_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -167,4 +168,60 @@ func TestStartDoesNotStoreStoragePublicParams(t *testing.T) {
 	_, err := provider.GetTokenManagerService(driver.ServiceOptions{Network: "n", Channel: "c", Namespace: "ns"})
 	require.NoError(t, err)
 	require.Empty(t, ws.stored)
+}
+
+// GHSA-5v9q-94r4-qm8h: the setup listener stores a newer value only after its TMS update returns.
+// The update waits for a start that is still resolving, so the value the start fetched and stored
+// cannot land after the newer one.
+func TestStartStoreCannotOvertakeAnUpdate(t *testing.T) {
+	older, newer := marshalPP(t, "older"), marshalPP(t, "newer")
+	base := &mock.PublicParametersStorage{}
+	ws := &writableStorage{PublicParametersStorage: base}
+	cfg := &mock.ConfigService{}
+	cfg.ConfigurationForReturns(nil, errors.New("no config"))
+	ppm := &drivermock.PublicParameters{}
+	ppm.TokenDriverNameReturns("test")
+	ppm.TokenDriverVersionReturns(1)
+	ppMgr := &drivermock.PublicParamsManager{}
+	olderHash := sha256.Sum256(older)
+	ppMgr.PublicParamsHashReturns(olderHash[:])
+	tms := &drivermock.TokenManagerService{}
+	tms.PublicParamsManagerReturns(ppMgr)
+	d := &drivermock.Driver{}
+	d.PublicParametersFromBytesReturns(ppm, nil)
+	d.NewTokenServiceReturns(tms, nil)
+	provider := core.NewTMSProvider(cfg, ws, core.NewTokenDriverService([]core.NamedFactory[driver.Driver]{
+		{Name: core.TokenDriverIdentifier("test.v1"), Driver: d},
+	}))
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	fetcher := &drivermock.PublicParamsFetcher{}
+	fetcher.FetchStub = func() ([]byte, error) {
+		close(entered)
+		<-release
+
+		return older, nil
+	}
+	started := make(chan error, 1)
+	go func() {
+		_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+			Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+		})
+		started <- err
+	}()
+	<-entered
+
+	updated := make(chan error, 1)
+	go func() {
+		updated <- provider.Update(driver.ServiceOptions{Network: "n", Channel: "c", Namespace: "ns", PublicParams: newer})
+	}()
+	select {
+	case <-updated:
+		t.Fatal("the update must wait for the start")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	require.NoError(t, <-started)
+	require.NoError(t, <-updated)
+	require.Equal(t, [][]byte{older}, ws.stored, "the start stored before the update returned")
 }

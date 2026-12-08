@@ -74,6 +74,9 @@ import (
 
 var logger = logging.MustGetLogger()
 
+// The TMS provider stores the ledger public parameters only if its storage is a writer.
+var _ ftscore.PublicParametersWriter = (*vault.PublicParamsStorage)(nil)
+
 // selectorProviders maps selector driver types to their constructor functions.
 var selectorProviders = map[sdriver.Driver]any{
 	sdriver.Simple:    simple.NewService,
