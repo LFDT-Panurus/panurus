@@ -310,7 +310,7 @@ func (s *scannableTime) Scan(src any) error {
 // of the table prefix, so the stores of one prefix never run steps at the same time. The
 // CreateSchema path, which does not take that lock, serializes with advisory locks instead, see
 // postgres.prefixSchemaWithLocks.
-func tokenLocksSchema(tokenLocks, tokens string) (tables, indexes []string, probe func(context.Context, migrate.Execer) error) {
+func tokenLocksSchema(tokenLocks, tokens string) (tables, indexes []string, columns []columnChange) {
 	tables = []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
@@ -322,18 +322,16 @@ func tokenLocksSchema(tokenLocks, tokens string) (tables, indexes []string, prob
 	indexes = []string{
 		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_consumer_tx_id_%s ON %s ( consumer_tx_id )", tokenLocks, tokenLocks),
 	}
-	probe = func(ctx context.Context, q migrate.Execer) error {
-		return convertTimestampToTimestamptz(ctx, q, tokenLocks, "created_at")
-	}
+	columns = []columnChange{timestamptzColumn(tokenLocks, "created_at")}
 
-	return tables, indexes, probe
+	return tables, indexes, columns
 }
 
 // tokenLocksSchema returns the DDL of the token lock store: the TokenLocks table and its index.
 func (db *TokenLockStore) tokenLocksSchema() schema {
-	tables, indexes, probe := tokenLocksSchema(db.Table.TokenLocks, db.Table.Tokens)
+	tables, indexes, columns := tokenLocksSchema(db.Table.TokenLocks, db.Table.Tokens)
 
-	return schema{tables: tables, addColumns: probe, indexes: indexes}
+	return schema{tables: tables, columns: columns, indexes: indexes}
 }
 
 // GetSchema returns the SQL script that creates the TokenLocks table and its index.

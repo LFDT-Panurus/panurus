@@ -891,9 +891,7 @@ func (db *IdentityStore) identitySchema() schema {
 			info BYTEA
 		)`, t.Signers),
 		},
-		addColumns: func(ctx context.Context, q migrate.Execer) error {
-			return requireColumn(ctx, q, t.IdentityConfigurations, "conf_id", confIDHint)
-		},
+		columns: []columnChange{requireColumnChange(t.IdentityConfigurations, "conf_id")},
 		indexes: []string{
 			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_ic_type_%s ON %s ( type )", t.IdentityConfigurations, t.IdentityConfigurations),
 		},

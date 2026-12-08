@@ -691,10 +691,8 @@ func (db *TransactionStore) transactionSchema() schema {
 	indexes = append(indexes, findingsIndexes...)
 
 	return schema{
-		tables: tables,
-		addColumns: func(ctx context.Context, q migrate.Execer) error {
-			return addMissingColumns(ctx, q, requestsColumns)
-		},
+		tables:  tables,
+		columns: requestsColumns,
 		indexes: indexes,
 	}
 }

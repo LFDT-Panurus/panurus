@@ -1,3 +1,3 @@
 1 5abe87a3d4a6b3853fd72790b1697c15c3e130a9c9baf9e7477bf31242511776 create tables
-2 781693d963b7b06a692c4a7857695fc2fbee8e7133771d3e0053120744d9bdc1 add the columns that older schemas lack
+2 39461fdf1505b0416c177484d78ff254c064193cb883bb9a199e3525214a2faf add the columns that older schemas lack: add fsc_requests.recovery_claimed_by TEXT, add fsc_requests.recovery_claim_expires_at TIMESTAMP, add fsc_tokens.ledger_metadata BYTEA NOT NULL DEFAULT '', add fsc_tokens.redeemed BOOL NOT NULL DEFAULT false, add fsc_tkn_own.spent BOOLEAN NOT NULL DEFAULT false, timestamptz fsc_tkn_locks.created_at
 3 6a4f674fbca49f6ed81e3047ff15d1733a7b949b849aae083da39633347fcca5 create indexes

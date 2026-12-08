@@ -1732,7 +1732,7 @@ func (noopCleanupLeadership) Close() error { return nil }
 func (db *TokenStore) tokenSchema() schema {
 	t := db.table
 	requestsTables, requestsIndexes, requestsColumns := requestsSchema(t.Requests)
-	locksTables, locksIndexes, locksProbe := tokenLocksSchema(t.TokenLocks, t.Tokens)
+	locksTables, locksIndexes, locksColumns := tokenLocksSchema(t.TokenLocks, t.Tokens)
 
 	tables := append([]string{}, requestsTables...)
 	tables = append(tables,
@@ -1815,24 +1815,19 @@ func (db *TokenStore) tokenSchema() schema {
 	)
 	indexes = append(indexes, locksIndexes...)
 
-	columns := append([]columnDef{}, requestsColumns...)
+	columns := append([]columnChange{}, requestsColumns...)
 	columns = append(columns,
-		columnDef{table: t.Tokens, name: "ledger_metadata", definition: "BYTEA NOT NULL DEFAULT ''"},
-		columnDef{table: t.Tokens, name: "redeemed", definition: "BOOL NOT NULL DEFAULT false"},
+		addColumn(t.Tokens, "ledger_metadata", "BYTEA NOT NULL DEFAULT ''"),
+		addColumn(t.Tokens, "redeemed", "BOOL NOT NULL DEFAULT false"),
 		// Pre-existing rows keep spent = false. They stay correct, because the queries also filter
 		// on tokens.is_deleted; only the partial index does not skip them.
-		columnDef{table: t.Ownership, name: "spent", definition: "BOOLEAN NOT NULL DEFAULT false"},
+		addColumn(t.Ownership, "spent", "BOOLEAN NOT NULL DEFAULT false"),
 	)
+	columns = append(columns, locksColumns...)
 
 	return schema{
-		tables: tables,
-		addColumns: func(ctx context.Context, q migrate.Execer) error {
-			if err := addMissingColumns(ctx, q, columns); err != nil {
-				return err
-			}
-
-			return locksProbe(ctx, q)
-		},
+		tables:  tables,
+		columns: columns,
 		indexes: indexes,
 	}
 }
