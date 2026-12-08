@@ -147,3 +147,24 @@ func TestNewFromConfig_PostgresVersionsTheLeaseTableInThePersistencePrefix(t *te
 	require.ErrorIs(t, err, migrate.ErrPending)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+// externalAuditStore is a SQL audit store whose DDL is managed outside Panurus.
+type externalAuditStore struct {
+	sqlAuditStore
+}
+
+func (externalAuditStore) ExternalSchema() bool { return true }
+
+// TestNewFromConfig_PostgresHonoursAnExternalSchema checks that the locker takes the external
+// schema mode of the store and then runs no statement, even when the store says skipCreateTable.
+func TestNewFromConfig_PostgresHonoursAnExternalSchema(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	l, err := locker.NewFromConfig(locker.Config{Backend: locker.BackendPostgres},
+		externalAuditStore{sqlAuditStore{db: db, skip: true}}, stubReplicaID{id: "r1"})
+	require.NoError(t, err)
+	assert.NotNil(t, l)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

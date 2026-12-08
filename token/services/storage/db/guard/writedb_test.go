@@ -117,6 +117,7 @@ type fakePersistenceAuditTxStore struct {
 	fakeSQLAuditTxStore
 }
 
+func (f *fakePersistenceAuditTxStore) ExternalSchema() bool        { return true }
 func (f *fakePersistenceAuditTxStore) QueryTimeout() time.Duration { return 7 * time.Second }
 func (f *fakePersistenceAuditTxStore) TablePrefix() string         { return "pfx" }
 func (f *fakePersistenceAuditTxStore) MigrateOptions() []migrate.Option {
@@ -137,9 +138,14 @@ func TestWrapAuditTransactionKeepsPersistenceConfig(t *testing.T) {
 	require.Equal(t, "pfx", mp.TablePrefix())
 	require.Len(t, mp.MigrateOptions(), 1)
 
+	es, ok := wrapped.(locker.ExternalSchemaProvider)
+	require.True(t, ok, "guarded SQL audit store must expose ExternalSchema")
+	require.True(t, es.ExternalSchema())
+
 	// A store that reports none keeps the defaults: no deadline, the default prefix, no options.
 	plain := guard.WrapAuditTransaction(&fakeSQLAuditTxStore{}, guard.DefaultPolicy())
 	require.Zero(t, plain.(locker.QueryTimeoutProvider).QueryTimeout())
 	require.Empty(t, plain.(locker.MigrationProvider).TablePrefix())
 	require.Empty(t, plain.(locker.MigrationProvider).MigrateOptions())
+	require.False(t, plain.(locker.ExternalSchemaProvider).ExternalSchema())
 }

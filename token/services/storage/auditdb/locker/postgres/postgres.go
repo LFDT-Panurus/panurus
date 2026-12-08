@@ -49,7 +49,8 @@ type lockSession struct {
 
 // New creates a Postgres-backed distributed Locker.
 // The table is created, and its schema steps are run, unless cfg.SkipCreateTable is set; then
-// New runs no DDL and fails if the table is missing or its steps are pending. db must be a
+// New runs no DDL and fails if the table is missing or its steps are pending. With
+// cfg.ExternalSchema New touches neither the DDL nor the version: the table must exist. db must be a
 // *sql.DB connected to Postgres.
 //
 // cfg.Owner defaults to the identifier reported by replicaID (the FSC node ID in
@@ -79,7 +80,12 @@ func New(db *sql.DB, table string, cfg Config, replicaID id.ReplicaIDProvider) (
 	}
 	// The table is versioned like the tables of the stores, so node migrate creates it too. With
 	// SkipCreateTable the locker runs no DDL and fails if the table is missing or its steps are
-	// pending.
+	// pending. With ExternalSchema it neither runs DDL nor checks the version.
+	if cfg.ExternalSchema {
+		logger.Infof("postgres auditor locker for table [%s] locking as owner [%s], schema managed externally", table, cfg.Owner)
+
+		return l, nil
+	}
 	if err := migrate.CreateSchema(context.Background(), db, migrate.Postgres, cfg.TablePrefix, l, cfg.migrateOptions()...); err != nil {
 		return nil, errors.Wrap(err, "failed to prepare the auditor eid lease table")
 	}
