@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	_ "modernc.org/sqlite"
 )
 
@@ -49,7 +50,7 @@ func generate(release string) error {
 			return err
 		}
 		if _, err := db.Exec(string(raw)); err != nil {
-			return fmt.Errorf("%s: %w", script, err)
+			return errors.Wrap(err, script)
 		}
 	}
 	// Leave a single file: no write-ahead log is needed to read it.

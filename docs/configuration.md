@@ -944,7 +944,7 @@ token:
 
 `external` ignores `skipCreateTable`. It covers every Panurus store and the lease table of the auditor locker.
 FSC stores follow their own persistence options.
-Any other value is a configuration error: the node logs it and falls back to `managed`.
+Any other value is a configuration error: the stores fail to open and run no DDL. The node does not fall back to `managed`.
 See [Schema managed outside Panurus](upgradability.md#schema-managed-outside-panurus).
 
 ---

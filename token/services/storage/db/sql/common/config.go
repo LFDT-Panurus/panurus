@@ -150,6 +150,11 @@ type StorageConfig struct {
 	Limits Limits
 }
 
+// ErrInvalidSchemaManagement is wrapped by the error that LoadStorageConfig returns for an unreadable
+// or unknown ConfigKeySchemaManagement. The drivers refuse to open their stores then: falling back
+// to managed would run DDL on a schema that the operator meant to manage outside Panurus.
+var ErrInvalidSchemaManagement = errors.New("invalid schema management")
+
 // ExternalSchema reports whether the DDL is managed outside Panurus.
 func (c StorageConfig) ExternalSchema() bool { return c.SchemaManagement == SchemaManagementExternal }
 
@@ -179,14 +184,15 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	schemaManagement := SchemaManagementManaged
 	if cfg != nil && cfg.IsSet(ConfigKeySchemaManagement) {
 		if err := cfg.UnmarshalKey(ConfigKeySchemaManagement, &schemaManagement); err != nil {
-			return StorageConfig{SchemaManagement: SchemaManagementManaged, Limits: DefaultLimits()}, err
+			return StorageConfig{SchemaManagement: SchemaManagementManaged, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
 		}
 		switch schemaManagement {
 		case SchemaManagementManaged, SchemaManagementExternal:
 		default:
 			bad := schemaManagement
 
-			return StorageConfig{SchemaManagement: SchemaManagementManaged, Limits: DefaultLimits()}, errors.Errorf(
+			return StorageConfig{SchemaManagement: SchemaManagementManaged, Limits: DefaultLimits()}, errors.Wrapf(
+				ErrInvalidSchemaManagement,
 				"invalid value [%s] for [%s]: must be one of [%s, %s]",
 				bad, ConfigKeySchemaManagement, SchemaManagementManaged, SchemaManagementExternal,
 			)

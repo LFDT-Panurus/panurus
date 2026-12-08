@@ -201,8 +201,29 @@ func TestLoadStorageConfigSchemaManagementExternal(t *testing.T) {
 func TestLoadStorageConfigSchemaManagementInvalid(t *testing.T) {
 	result, err := common.LoadStorageConfig(schemaManagementConfig("External"))
 	require.ErrorContains(t, err, common.ConfigKeySchemaManagement)
+	require.ErrorIs(t, err, common.ErrInvalidSchemaManagement)
 	assert.False(t, result.ExternalSchema())
 	assert.Equal(t, common.SchemaManagementManaged, result.SchemaManagement)
+}
+
+// TestLoadStorageConfigOtherErrorsAreNotSchemaManagementErrors checks that a typo in another option
+// is not reported as an invalid schema management, so that it does not stop the stores.
+func TestLoadStorageConfigOtherErrorsAreNotSchemaManagementErrors(t *testing.T) {
+	cfg := schemaManagementConfig(common.SchemaManagementManaged)
+	inner := cfg.unmarshal
+	cfg.unmarshal = func(key string, rawVal any) error {
+		if key == common.ConfigKeyLockStrategy {
+			*rawVal.(*string) = "bogus"
+
+			return nil
+		}
+
+		return inner(key, rawVal)
+	}
+
+	_, err := common.LoadStorageConfig(cfg)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, common.ErrInvalidSchemaManagement)
 }
 
 // TestLoadStorageConfigSchemaManagementSurvivesOtherErrors checks that a typo in another option

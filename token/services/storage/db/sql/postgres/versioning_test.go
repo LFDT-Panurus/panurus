@@ -304,6 +304,41 @@ func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
 	return c.ConfigProvider.UnmarshalKey(key, rawVal)
 }
 
+// invalidSchemaCfg is a node configuration with an invalid schemaManagement value.
+type invalidSchemaCfg struct{ *mock.ConfigProvider }
+
+func (c invalidSchemaCfg) IsSet(key string) bool {
+	return key == sqlcommon.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+}
+
+func (c invalidSchemaCfg) UnmarshalKey(key string, rawVal any) error {
+	if key == sqlcommon.ConfigKeySchemaManagement {
+		*rawVal.(*string) = "External"
+
+		return nil
+	}
+
+	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+}
+
+// TestInvalidSchemaManagementFailsClosed checks that an unknown schemaManagement value stops every
+// store from opening and creates nothing, rather than falling back to a managed schema.
+func TestInvalidSchemaManagementFailsClosed(t *testing.T) {
+	terminate, pgConnStr := startContainer(t)
+	defer terminate()
+	db := openDatabase(t, pgConnStr)
+
+	for _, o := range openers() {
+		err := o.open(NewDriver(invalidSchemaCfg{versionedCfg(pgConnStr, "bad", false)}))
+		require.ErrorIs(t, err, sqlcommon.ErrInvalidSchemaManagement, o.name)
+	}
+
+	var tables int
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()").Scan(&tables))
+	assert.Zero(t, tables)
+}
+
 // TestExternalSchemaRunsNoDDL checks that with an external schema the stores create no table, no
 // index, no function, no trigger and no version row, with and without skipCreateTable, and that the
 // audit store tells the auditor locker.

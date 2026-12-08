@@ -18,6 +18,7 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/dbpool"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
@@ -32,6 +33,9 @@ type configProvider interface {
 	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
 	// the lock timeout and, with skipCreateTable, WithCheckOnly.
 	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	// SchemaManagementError is the error of an invalid schema management setting, or nil. The stores
+	// fail to open while it is set.
+	SchemaManagementError() error
 	// ExternalSchema reports whether the DDL is managed outside Panurus: the stores then run no
 	// DDL and check no version. See common3.ConfigKeySchemaManagement.
 	ExternalSchema() bool
@@ -41,7 +45,12 @@ type configProvider interface {
 type schemaManagement struct {
 	fscConfigProvider
 	external bool
+	// invalid is the error of an invalid schema management setting.
+	invalid error
 }
+
+// SchemaManagementError returns the error of an invalid schema management setting, or nil.
+func (s schemaManagement) SchemaManagementError() error { return s.invalid }
 
 // ExternalSchema reports whether the DDL is managed outside Panurus.
 func (s schemaManagement) ExternalSchema() bool { return s.external }
@@ -105,7 +114,7 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 	}
 
 	d := &Driver{
-		cp:               schemaManagement{fscPostgres.NewConfigProvider(common.NewConfig(config)), storageConfig.ExternalSchema()},
+		cp:               schemaManagement{fscPostgres.NewConfigProvider(common.NewConfig(config)), storageConfig.ExternalSchema(), invalidSchemaManagement(err)},
 		tableNamesConfig: tableNamesConfig,
 	}
 
@@ -449,8 +458,12 @@ func newProviderWithKeyMapper[V common.DBObject](
 // prepareSchema brings the schema of p up to date, see migrate.CreateSchema. With
 // o.SkipCreateTable it runs no DDL: it fails with migrate.ErrPending if p has steps pending, which
 // includes a store whose tables do not exist. With an external schema it does nothing: the DDL is
-// managed outside Panurus, which neither checks nor records a version.
+// managed outside Panurus, which neither checks nor records a version. An invalid schema management
+// setting fails it.
 func prepareSchema(cp configProvider, dbs *common.RWDB, o fscPostgres.Config, p common.DBObject) error {
+	if err := cp.SchemaManagementError(); err != nil {
+		return err
+	}
 	if cp.ExternalSchema() {
 		return nil
 	}
@@ -518,4 +531,13 @@ func prefixSchemaWithLocks(schema string, lockIDs ...int64) string {
 	sb.WriteString(schema)
 
 	return sb.String()
+}
+
+// invalidSchemaManagement returns err if it reports an invalid schema management setting, else nil.
+func invalidSchemaManagement(err error) error {
+	if errors.Is(err, common3.ErrInvalidSchemaManagement) {
+		return err
+	}
+
+	return nil
 }

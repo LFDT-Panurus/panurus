@@ -262,6 +262,40 @@ func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
 	return c.ConfigProvider.UnmarshalKey(key, rawVal)
 }
 
+// invalidSchemaCfg is a node configuration with an invalid schemaManagement value.
+type invalidSchemaCfg struct{ *mock.ConfigProvider }
+
+func (c invalidSchemaCfg) IsSet(key string) bool {
+	return key == common2.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+}
+
+func (c invalidSchemaCfg) UnmarshalKey(key string, rawVal any) error {
+	if key == common2.ConfigKeySchemaManagement {
+		*rawVal.(*string) = "External"
+
+		return nil
+	}
+
+	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+}
+
+// TestInvalidSchemaManagementFailsClosed checks that an unknown schemaManagement value stops every
+// store from opening and creates nothing, rather than falling back to a managed schema.
+func TestInvalidSchemaManagementFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	for _, o := range openers() {
+		err := o.open(NewDriver(invalidSchemaCfg{versionedCfg(dir, "bad", false)}))
+		require.ErrorIs(t, err, common2.ErrInvalidSchemaManagement, o.name)
+	}
+
+	raw, err := sql.Open("sqlite", "file:"+path.Join(dir, "db.sqlite"))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, raw.Close()) })
+	var n int
+	require.NoError(t, raw.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_master WHERE type IN ('table', 'index')").Scan(&n))
+	assert.Zero(t, n)
+}
+
 // TestExternalSchemaRunsNoDDL checks that with an external schema the stores open without creating
 // a table, an index or a version row, with and without skipCreateTable, and that they use the
 // tables that the DBA created.
