@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/config/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/ratelimit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"

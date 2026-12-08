@@ -61,6 +61,19 @@ Two consequences are worth internalising before writing a query or a dashboard:
   `panurus_services_network_chaguar_finality_queue_finality_queue_pending_events`. They are correct as
   listed; see [Metric hygiene](#metric-hygiene) for why they are not renamed here.
 
+### Names of internal packages
+
+Moving a package under `token/internal` would rename its metrics (and its loggers and tracers,
+which are named the same way): `token/internal/selector/sherdlock` would export
+`panurus_internal_selector_sherdlock_*`. To keep the names stable, `token/services/logging/init.go`
+lists each moved directory in `movedPackages` with the directory it had before, and registers a
+replacer for it. The selector implementations, moved from `token/services/selector` to
+`token/internal/selector` (#2740), therefore still export `panurus_services_selector_*`, and their
+loggers are still named `panurus.services.selector.*`.
+
+When moving another package under `token/internal`, add its old and new directories to
+`movedPackages`.
+
 ### The TMS-scoped provider changes the prefix
 
 `metrics.NewTMSProvider` (`token/core/common/metrics/provider.go`) wraps a provider so that every metric
@@ -274,7 +287,7 @@ short by context cancellation records what was actually waited), which lets you 
 No wait follows the final failed round, so a selection that gives up records at most max retries waits.
 The metrics are process-global, with no `tms` label.
 
-Source: `token/services/selector/sherdlock/metrics.go`.
+Source: `token/internal/selector/sherdlock/metrics.go`.
 
 ## Token selection (simple)
 
@@ -294,7 +307,7 @@ The simple driver exports no other selection metrics, in particular no `selectio
 This histogram therefore shows how much time and how many waits backoff accounts for, but there is no
 total selection latency to split it against, as there is for sherdlock.
 
-Source: `token/services/selector/simple/metrics.go`.
+Source: `token/internal/selector/simple/metrics.go`.
 
 ## Token selection rate limiting
 
@@ -311,15 +324,17 @@ at `rateLimitMaxBuckets` the limiter is evicting live wallets, which resets thei
 
 The names omit the `ratelimit_` prefix the issue proposed, because the package name is already part
 of the Prometheus name. The `tms` label is an intentional exception to the `network`/`channel`/`namespace`
-convention: the limiter only knows the TMS id string. A pre-built limiter passed with
-`ratelimit.WithLimiter` is metered only if it was built with `ratelimit.Config.Metrics`.
+convention: the limiter only knows the TMS id string. The limiter can only be enabled from
+configuration, and the one built from it is always metered. Rate limiting done in a custom
+`TokenLockStore` (see [Selector Resource Limits](../security/selector_resource_limits.md#integrating-your-own-rate-limiting-in-the-lock-store))
+exports none of these metrics.
 
 | Metric | Type | Labels | Description |
 |---|---|---|---|
 | `panurus_services_selector_ratelimit_denied_total` | counter | `tms` | Total number of token selection requests denied by the per-wallet rate limiter |
 | `panurus_services_selector_ratelimit_buckets_active` | gauge | — | Number of live per-wallet buckets held by the token selection rate limiter |
 
-Source: `token/services/selector/ratelimit/metrics.go`.
+Source: `token/internal/selector/ratelimit/metrics.go`.
 
 ## Certification (interactive)
 

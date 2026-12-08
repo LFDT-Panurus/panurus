@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/selector/testutils"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/testutils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -487,14 +487,14 @@ See [token/services/selector/README.md](../../token/services/selector/README.md#
 for the `BENCH_COUNT`/`-col` recipe this follows, and for the `PANURUS_SELECTOR_BENCH_LOGSPEC`
 knob that keeps the output `benchstat`-clean.
 
-**`BenchmarkNewPermutation`** (`token/services/selector/sherdlock/fetcher_bench_test.go`)
+**`BenchmarkNewPermutation`** (`token/internal/selector/sherdlock/fetcher_bench_test.go`)
 measures the cost of `bucketedIterator.NewPermutation` — the shuffle
 [the ordering and sufficiency window mechanism](selector.md#ordering-and-the-sufficiency-window)
 runs on every cache hit under the `eager`/`mixed` fetcher strategies, regardless of how few
 tokens the request actually needs:
 
 ```bash
-go test ./token/services/selector/sherdlock/ -run '^$' -bench BenchmarkNewPermutation -benchmem -count=5
+go test ./token/internal/selector/sherdlock/ -run '^$' -bench BenchmarkNewPermutation -benchmem -count=5
 ```
 
 At 1M cached tokens: ~12-14ms per call when every token shares one amount (the worst case —
@@ -510,7 +510,7 @@ bucket-boundary scan (the `Quantity` string comparisons that find each equal-amo
 the full function — to see where that cost actually goes, rather than assuming it is the copy:
 
 ```bash
-go test ./token/services/selector/sherdlock/ -run '^$' -bench BenchmarkNewPermutationStages -benchmem -count=5
+go test ./token/internal/selector/sherdlock/ -run '^$' -bench BenchmarkNewPermutationStages -benchmem -count=5
 ```
 
 | Stage | 1k tokens | 1M tokens | Share of full (1M) |

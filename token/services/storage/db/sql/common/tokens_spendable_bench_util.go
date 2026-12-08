@@ -27,7 +27,7 @@ import (
 // by SpendableTokensIteratorBy is dynamic (its shape depends on whether
 // walletID / typ are empty), so this comparison fixes both parameters to
 // non-empty values matching the seeded data, which is the common case in
-// production (see token/services/selector/sherdlock/fetcher.go).
+// production (see token/internal/selector/sherdlock/fetcher.go).
 func RunSpendableTokensIteratorByPreparedComparison(b *testing.B, store *TokenStore) {
 	b.Helper()
 

@@ -15,6 +15,9 @@ import (
 	ftscore "github.com/LFDT-Panurus/panurus/token/core"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	ftsdriver "github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple/inmemory"
 	"github.com/LFDT-Panurus/panurus/token/sdk/db"
 	"github.com/LFDT-Panurus/panurus/token/sdk/identity"
 	network2 "github.com/LFDT-Panurus/panurus/token/sdk/network"
@@ -31,8 +34,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx/uniqueness"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/config"
 	sdriver "github.com/LFDT-Panurus/panurus/token/services/selector/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/simple"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	auditdblocker "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker"
 	db2 "github.com/LFDT-Panurus/panurus/token/services/storage/db"
@@ -152,8 +153,8 @@ func (p *SDK) Install() error {
 		p.Container().Provide(digutils.Identity[*ftscore.TMSProvider](), dig.As(new(ftsdriver.TokenManagerServiceProvider))),
 		p.Container().Provide(tms.NewPostInitializer),
 
-		p.Container().Provide(func(ttxStoreServiceManager ttxdb.StoreServiceManager) *network2.LockerProvider {
-			return network2.NewLockerProvider(ttxStoreServiceManager, 2*time.Second, 5*time.Minute)
+		p.Container().Provide(func(ttxStoreServiceManager ttxdb.StoreServiceManager) *inmemory.LockerProvider {
+			return inmemory.NewLockerProvider(ttxStoreServiceManager, 2*time.Second, 5*time.Minute)
 		}, dig.As(new(simple.LockerProvider))),
 		p.Container().Provide(selectorProviders[sdriver.Driver(p.ConfigService().GetString("token.selector.driver"))], dig.As(new(token.SelectorManagerProvider))),
 		p.Container().Provide(network2.NewCertificationClientProvider, dig.As(new(token.CertificationClientProvider))),

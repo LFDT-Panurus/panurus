@@ -25,6 +25,9 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	commonmetrics "github.com/LFDT-Panurus/panurus/token/core/common/metrics"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/ratelimit"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
@@ -32,9 +35,6 @@ import (
 	_ "github.com/LFDT-Panurus/panurus/token/services/logging" // registers the "panurus" metric namespace replacer
 	chaguarqueue "github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
 	"github.com/LFDT-Panurus/panurus/token/services/observability"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/ratelimit"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/simple"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/dbpool"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/checks"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
@@ -283,29 +283,29 @@ var groups = []group{
 	},
 	{
 		subsystem: "Token selection (sherdlock)",
-		source:    "token/services/selector/sherdlock/metrics.go",
+		source:    "token/internal/selector/sherdlock/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/services/selector/sherdlock/service.go", call: "NewMetrics(metricsProvider)"},
-			{file: "token/services/selector/sherdlock/fetcher.go", call: "NewMetrics(metricsProvider)"},
+			{file: "token/internal/selector/sherdlock/service.go", call: "NewMetrics(metricsProvider)"},
+			{file: "token/internal/selector/sherdlock/fetcher.go", call: "NewMetrics(metricsProvider)"},
 		},
 		build: func(p metrics.Provider) { sherdlock.NewMetrics(p) },
 	},
 	{
 		subsystem: "Token selection (simple)",
-		source:    "token/services/selector/simple/metrics.go",
+		source:    "token/internal/selector/simple/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/services/selector/simple/service.go", call: "NewMetrics(metricsProvider)"},
+			{file: "token/internal/selector/simple/service.go", call: "NewMetrics(metricsProvider)"},
 		},
 		build: func(p metrics.Provider) { simple.NewMetrics(p) },
 	},
 	{
 		subsystem: "Token selection (rate limiter)",
-		source:    "token/services/selector/ratelimit/metrics.go",
+		source:    "token/internal/selector/ratelimit/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/services/selector/ratelimit/limiter.go", call: "NewMetrics(c.Metrics)"},
+			{file: "token/internal/selector/ratelimit/limiter.go", call: "NewMetrics(c.Metrics)"},
 		},
 		build: func(p metrics.Provider) { ratelimit.NewMetrics(p) },
 	},

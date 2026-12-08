@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/testutils"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/testutils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )

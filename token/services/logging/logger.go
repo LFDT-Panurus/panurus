@@ -37,7 +37,7 @@ func MustGetLogger(params ...string) Logger {
 }
 
 func GetLogger(params ...string) (Logger, error) {
-	return logging.GetLoggerWithReplacements(map[string]string{"github.com.LFDT-Panurus.panurus.token": "panurus"}, params)
+	return logging.GetLoggerWithReplacements(nameReplacements(loggerNameSeparator), params)
 }
 
 func DriverLogger(prefix string, networkID string, channel string, namespace string) Logger {
