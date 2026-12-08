@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package cc
 
 import (
-	errors2 "errors"
+	"bytes"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -43,39 +43,38 @@ func packagerPath(importPath string) (string, error) {
 		return "", errors.New("the working directory is not inside a Go module")
 	}
 
-	return packagerPathFor(filepath.Dir(gomod), pkgDir)
+	return packagerPathFor(importPath, filepath.Dir(gomod), pkgDir), nil
 }
 
 // packagerPathFor returns the path that makes the FSC packager read pkgDir when
-// the module root of the working directory is moduleRootDir.
-func packagerPathFor(moduleRootDir, pkgDir string) (string, error) {
+// the module root of the working directory is moduleRootDir. If pkgDir is outside
+// the tree FSC reads from (for example the module cache), it returns importPath.
+func packagerPathFor(importPath, moduleRootDir, pkgDir string) string {
 	if before, _, ok := strings.Cut(moduleRootDir, fscGithubMarker); ok {
 		// FSC reads: before + path
 		if !strings.HasPrefix(pkgDir, before) {
-			return "", errors.Errorf("source dir [%s] is not under [%s]", pkgDir, before)
+			return importPath
 		}
 
-		return strings.TrimPrefix(pkgDir, before), nil
+		return strings.TrimPrefix(pkgDir, before)
 	}
 
 	// FSC reads: moduleRootDir + path[index(path, fscDirName)+len(fscDirName):]
 	rel, err := filepath.Rel(moduleRootDir, pkgDir)
 	if err != nil {
-		return "", errors.Wrapf(err, "source dir [%s] is not relative to [%s]", pkgDir, moduleRootDir)
+		return importPath
 	}
 
-	return fscDirName + string(filepath.Separator) + rel, nil
+	return fscDirName + string(filepath.Separator) + rel
 }
 
 func goOutput(args ...string) (string, error) {
-	out, err := exec.Command("go", args...).Output()
+	var stderr bytes.Buffer
+	cmd := exec.Command("go", args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		var ee *exec.ExitError
-		if errors2.As(err, &ee) {
-			return "", errors.Wrapf(err, "go %s: %s", strings.Join(args, " "), ee.Stderr)
-		}
-
-		return "", errors.Wrapf(err, "go %s", strings.Join(args, " "))
+		return "", errors.Wrapf(err, "go %s: %s", strings.Join(args, " "), stderr.String())
 	}
 
 	return strings.TrimSpace(string(out)), nil

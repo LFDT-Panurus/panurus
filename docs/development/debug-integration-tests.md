@@ -136,8 +136,7 @@ Practical implications for debugging:
   channel join is unrelated to this builder — it means the local `$FAB_BINS`
   binaries are a mismatched set (e.g. `configtxgen` built separately from
   `peer`/`orderer`). Re-run `make download-fabric` to get a consistent set.
-- **A worktree or a checkout with another directory name works, if it is
-  under a path with a `github.` segment.** The harness resolves the real
+- **A worktree or a checkout with another directory name works.** The harness resolves the real
   directory of the token chaincode (`go list`) and gives the packager the
   path FSC maps back to it (`packagerPath` in
   `integration/nwo/token/fabric/cc/packagepath.go`). Without this, FSC reads

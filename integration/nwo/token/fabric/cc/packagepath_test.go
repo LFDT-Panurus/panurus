@@ -29,7 +29,6 @@ func TestPackagerPathFor(t *testing.T) {
 		moduleRoot string
 		pkgDir     string
 		want       string
-		wantErr    bool
 	}{
 		{
 			name:       "worktree under GOPATH",
@@ -50,22 +49,16 @@ func TestPackagerPathFor(t *testing.T) {
 			want:       "fabric-smart-client/../token/tcc/main",
 		},
 		{
-			name:       "source outside the prefix",
+			name:       "source outside the prefix falls back to the import path",
 			moduleRoot: "/home/u/go/src/github.com/LFDT-Panurus/panurus/integration",
 			pkgDir:     "/elsewhere/token/tcc/main",
-			wantErr:    true,
+			want:       ccpackage.ChaincodePath,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := packagerPathFor(tc.moduleRoot, tc.pkgDir)
-			if tc.wantErr {
-				require.Error(t, err)
-
-				return
-			}
-			require.NoError(t, err)
+			got := packagerPathFor(ccpackage.ChaincodePath, tc.moduleRoot, tc.pkgDir)
 			assert.Equal(t, tc.want, got)
 		})
 	}
