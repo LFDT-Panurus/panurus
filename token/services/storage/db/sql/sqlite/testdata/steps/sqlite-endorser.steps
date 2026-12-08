@@ -1,3 +1,3 @@
 1 f17e9ef48d8b89fd5dab5b724a3675ee1d5bb1d50232ca02323f604901191bd8 create tables
-2 781693d963b7b06a692c4a7857695fc2fbee8e7133771d3e0053120744d9bdc1 add the columns that older schemas lack
+2 11a83afc28d99b63bf1018d90129c3880ac1885578a96d0803bde6412a6393c0 add the columns that older schemas lack: add fsc_req_vals.rejected BOOL NOT NULL DEFAULT false, add fsc_req_vals.reason TEXT NOT NULL DEFAULT ''
 3 bbf63cd8e7e9bc34736ae220313202ff1faa8ee0233e8d231e3f48cc21b55b87 create indexes

@@ -107,11 +107,9 @@ func (db *EndorserStore) endorserSchema() schema {
 			stored_at TIMESTAMP NOT NULL
 		)`, t)},
 		// The rejected and reason columns came after the first release of the store.
-		addColumns: func(ctx context.Context, q migrate.Execer) error {
-			return addMissingColumns(ctx, q, []columnDef{
-				{table: t, name: "rejected", definition: "BOOL NOT NULL DEFAULT false"},
-				{table: t, name: "reason", definition: "TEXT NOT NULL DEFAULT ''"},
-			})
+		columns: []columnChange{
+			addColumn(t, "rejected", "BOOL NOT NULL DEFAULT false"),
+			addColumn(t, "reason", "TEXT NOT NULL DEFAULT ''"),
 		},
 		indexes: []string{
 			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_status_storedat_%s ON %s ( status, stored_at )", t, t),

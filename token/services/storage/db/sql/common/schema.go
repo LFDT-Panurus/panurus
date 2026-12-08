@@ -38,8 +38,9 @@ const (
 type schema struct {
 	// tables are CREATE TABLE IF NOT EXISTS statements, in dependency order.
 	tables []string
-	// addColumns adds the columns that databases of older releases lack. It may be nil.
-	addColumns func(ctx context.Context, q migrate.Execer) error
+	// columns are the changes that databases of older releases need, in order. They may be empty.
+	// They are data, not code, so that the step name, which the step hash covers, lists them.
+	columns []columnChange
 	// indexes are CREATE INDEX IF NOT EXISTS statements.
 	indexes []string
 }
@@ -47,8 +48,8 @@ type schema struct {
 // steps returns the migration steps of the schema.
 func (s schema) steps() []migrate.Step {
 	steps := []migrate.Step{{Version: 1, Name: stepNameCreateTables, SQL: s.tables}}
-	if s.addColumns != nil {
-		steps = append(steps, migrate.Step{Version: len(steps) + 1, Name: stepNameAddColumns, Go: s.addColumns})
+	if len(s.columns) > 0 {
+		steps = append(steps, migrate.Step{Version: len(steps) + 1, Name: columnsStepName(s.columns), Go: applyColumnChanges(s.columns)})
 	}
 	if len(s.indexes) > 0 {
 		steps = append(steps, migrate.Step{Version: len(steps) + 1, Name: stepNameCreateIndexes, SQL: s.indexes})
@@ -66,7 +67,7 @@ func (s schema) script() string {
 // requestsSchema is the DDL of a Requests table. Both the token store and the transaction store
 // create it, so they share this definition: whichever store is opened first creates the table
 // and the other one finds it.
-func requestsSchema(requests string) (tables, indexes []string, columns []columnDef) {
+func requestsSchema(requests string) (tables, indexes []string, columns []columnChange) {
 	tables = []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL PRIMARY KEY,
 			request BYTEA NOT NULL,
@@ -84,9 +85,9 @@ func requestsSchema(requests string) (tables, indexes []string, columns []column
 		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_recovery_claim_%s ON %s ( status, recovery_claim_expires_at, stored_at ) WHERE status = 1", requests, requests),
 		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_recovery_expiry_%s ON %s ( recovery_claim_expires_at ) WHERE recovery_claim_expires_at IS NOT NULL", requests, requests),
 	}
-	columns = []columnDef{
-		{table: requests, name: "recovery_claimed_by", definition: "TEXT"},
-		{table: requests, name: "recovery_claim_expires_at", definition: "TIMESTAMP"},
+	columns = []columnChange{
+		addColumn(requests, "recovery_claimed_by", "TEXT"),
+		addColumn(requests, "recovery_claim_expires_at", "TIMESTAMP"),
 	}
 
 	return tables, indexes, columns
@@ -97,6 +98,85 @@ type columnDef struct {
 	table      string
 	name       string
 	definition string
+}
+
+// columnOp is the kind of a columnChange.
+type columnOp string
+
+const (
+	opAdd             columnOp = "add"
+	opRequire         columnOp = "require"
+	opToTimestamptz   columnOp = "timestamptz"
+	columnsNameHeader          = stepNameAddColumns + ": "
+)
+
+// columnChange is one change that a database of an older release may need. A step holds a list of
+// them and lists them in its name, so that the hash of the step, and the golden files, cover them.
+type columnChange struct {
+	op         columnOp
+	table      string
+	name       string
+	definition string
+}
+
+// addColumn returns the change that adds the column to the table when the table lacks it.
+func addColumn(table, name, definition string) columnChange {
+	return columnChange{op: opAdd, table: table, name: name, definition: definition}
+}
+
+// requireColumnChange returns the change that fails when the table lacks the column, see requireColumn.
+func requireColumnChange(table, name string) columnChange {
+	return columnChange{op: opRequire, table: table, name: name}
+}
+
+// timestamptzColumn returns the change that converts the column to TIMESTAMPTZ, see
+// convertTimestampToTimestamptz.
+func timestamptzColumn(table, name string) columnChange {
+	return columnChange{op: opToTimestamptz, table: table, name: name}
+}
+
+func (c columnChange) String() string {
+	s := string(c.op) + " " + c.table + "." + c.name
+	if c.definition != "" {
+		s += " " + c.definition
+	}
+
+	return s
+}
+
+// columnsStepName names the step that applies changes. The name lists them: it is the only
+// description of a Go step that Step.Hash covers.
+func columnsStepName(changes []columnChange) string {
+	parts := make([]string, len(changes))
+	for i, c := range changes {
+		parts[i] = c.String()
+	}
+
+	return columnsNameHeader + strings.Join(parts, ", ")
+}
+
+// applyColumnChanges returns the Go of the step that applies changes.
+func applyColumnChanges(changes []columnChange) func(ctx context.Context, q migrate.Execer) error {
+	return func(ctx context.Context, q migrate.Execer) error {
+		for _, c := range changes {
+			var err error
+			switch c.op {
+			case opAdd:
+				err = addMissingColumns(ctx, q, []columnDef{{table: c.table, name: c.name, definition: c.definition}})
+			case opRequire:
+				err = requireColumn(ctx, q, c.table, c.name, confIDHint)
+			case opToTimestamptz:
+				err = convertTimestampToTimestamptz(ctx, q, c.table, c.name)
+			default:
+				err = errors.Errorf("unknown column change [%s]", c.op)
+			}
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
 }
 
 // addMissingColumns adds each column of columns that its table lacks. It runs in the step's

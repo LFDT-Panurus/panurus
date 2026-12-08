@@ -214,9 +214,7 @@ func (db *WalletStore) walletSchema() schema {
 			PRIMARY KEY(identity_hash, wallet_id, role_id),
 			FOREIGN KEY(conf_id) REFERENCES %s(conf_id)
 		)`, t.Wallets, t.IdentityConfigurations)},
-		addColumns: func(ctx context.Context, q migrate.Execer) error {
-			return requireColumn(ctx, q, t.Wallets, "conf_id", confIDHint)
-		},
+		columns: []columnChange{requireColumnChange(t.Wallets, "conf_id")},
 		indexes: []string{
 			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_identity_hash_and_role%s ON %s ( identity_hash, role_id )", t.Wallets, t.Wallets),
 			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_role_id_%s ON %s ( role_id )", t.Wallets, t.Wallets),

@@ -7,11 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package common
 
 import (
-	"context"
 	"database/sql"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -108,10 +106,10 @@ func TestConvertTimestampToTimestamptzOnSQLite(t *testing.T) {
 }
 
 func TestSchemaSteps(t *testing.T) {
-	probe := func(context.Context, migrate.Execer) error { return nil }
+	columns := []columnChange{addColumn("t", "b", "INT")}
 
 	t.Run("tables, columns and indexes", func(t *testing.T) {
-		steps := schema{tables: []string{"T"}, addColumns: probe, indexes: []string{"I"}}.steps()
+		steps := schema{tables: []string{"T"}, columns: columns, indexes: []string{"I"}}.steps()
 		require.Len(t, steps, 3)
 		assert.Equal(t, []string{"T"}, steps[0].SQL)
 		assert.NotNil(t, steps[1].Go)
@@ -120,6 +118,20 @@ func TestSchemaSteps(t *testing.T) {
 			assert.Equal(t, i+1, s.Version)
 			assert.False(t, s.Contract, "a step of the stores must be expand-only")
 		}
+	})
+
+	t.Run("the hash of the columns step covers the columns", func(t *testing.T) {
+		hash := func(c ...columnChange) string {
+			return schema{tables: []string{"T"}, columns: c}.steps()[1].Hash()
+		}
+		base := hash(addColumn("t", "x", "INT"))
+		assert.Equal(t, base, hash(addColumn("t", "x", "INT")))
+		assert.NotEqual(t, base, hash(addColumn("t", "y", "INT")), "name")
+		assert.NotEqual(t, base, hash(addColumn("t", "x", "TEXT")), "definition")
+		assert.NotEqual(t, base, hash(addColumn("u", "x", "INT")), "table")
+		assert.NotEqual(t, base, hash(addColumn("t", "x", "INT"), addColumn("t", "y", "INT")), "extra column")
+		assert.NotEqual(t, hash(requireColumnChange("t", "x")), hash(timestamptzColumn("t", "x")), "operation")
+		assert.NotEqual(t, hash(requireColumnChange("t", "x")), base, "operation")
 	})
 
 	t.Run("a store without columns numbers its indexes 2", func(t *testing.T) {
@@ -135,4 +147,25 @@ func TestSchemaSteps(t *testing.T) {
 	t.Run("the script lists the tables, then the indexes", func(t *testing.T) {
 		assert.Equal(t, "T1;\nT2;\nI1;\n", schema{tables: []string{"T1", "T2"}, indexes: []string{"I1"}}.script())
 	})
+}
+
+func TestApplyColumnChanges(t *testing.T) {
+	tx := stepTx(t)
+
+	// add, then require the added column, then convert on SQLite (a no-op): all in order.
+	apply := applyColumnChanges([]columnChange{
+		addColumn("t", "b", "INT"),
+		requireColumnChange("t", "b"),
+		timestamptzColumn("t", "a"),
+	})
+	require.NoError(t, apply(t.Context(), tx))
+	require.NoError(t, apply(t.Context(), tx), "idempotent")
+
+	// A required column that is absent fails with the hint.
+	err := applyColumnChanges([]columnChange{requireColumnChange("t", "conf_id")})(t.Context(), tx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), confIDHint)
+
+	// An unknown operation fails.
+	require.Error(t, applyColumnChanges([]columnChange{{op: "drop", table: "t", name: "a"}})(t.Context(), tx))
 }
