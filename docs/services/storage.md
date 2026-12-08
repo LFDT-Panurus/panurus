@@ -489,6 +489,23 @@ Each divergence is recorded as a finding with a stable key, a code and a severit
 
 Drift check behavior is controlled by the `token.tms.<name>.services.storage.checks` configuration section. See [**Ledger Drift Checks**](storage/checks.md) for the parameters.
 
+## Query Timeout
+
+The `queryTimeout` of a persistence (`opts.queryTimeout`, a duration such as `30s`; see FSC's
+[Query timeout](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.28.0/docs/configuration.md#query-timeout))
+bounds the statements of the Panurus stores that use it: the token, token lock, transaction, endorser,
+identity, wallet and keystore stores, on Postgres and SQLite. Zero, the default, adds no deadline.
+
+- Each statement gets the deadline. A deadline of the caller that expires earlier still applies.
+- A query that returns rows keeps the deadline until its iterator is closed.
+- The statements of a store transaction (`NewTokenDBTransaction`, `NewTransactionStoreTransaction`,
+  `NewEndorserStoreTransaction`) each get the deadline. The transaction itself does not: its begin,
+  commit and rollback are not bounded.
+- Schema creation is not bounded.
+- The release of a Postgres advisory lock is not bounded.
+- On Postgres the deadline closes the connection that runs the statement. The server may keep
+  running it, and holding its locks, until it notices. Set `statement_timeout` to end it there too.
+
 ## Postgres Startup Connection Timeout
 
 A Postgres persistence takes an optional `startupConnectTimeout` (a Go duration string) under its
