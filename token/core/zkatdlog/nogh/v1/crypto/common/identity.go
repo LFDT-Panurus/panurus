@@ -11,8 +11,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-//go:generate counterfeiter -o ../mock/signing_identity.go -fake-name SigningIdentity . SigningIdentity
-
 // SigningIdentity defines the interface for a signing identity.
 type SigningIdentity interface {
 	driver.SigningIdentity

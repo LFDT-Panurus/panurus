@@ -21,8 +21,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-//go:generate counterfeiter -o mock/endorser_store_service_manager.go --fake-name EndorserStoreServiceManager . StoreServiceManager
-
 type StoreServiceManager db.StoreServiceManager[*StoreService]
 
 var (
