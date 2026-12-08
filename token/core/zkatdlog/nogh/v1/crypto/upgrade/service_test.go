@@ -9,12 +9,12 @@ package upgrade_test
 import (
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/core/zkatdlog/nogh/v1/crypto/upgrade/mock"
+	mock2 "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/upgrade"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/upgrade/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	mock2 "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"

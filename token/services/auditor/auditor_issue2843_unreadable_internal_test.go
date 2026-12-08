@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
+	tokenmock "github.com/LFDT-Panurus/panurus/internal/mock/token/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	tokenmock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"

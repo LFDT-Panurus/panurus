@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client/mock"
 )
 
 // TestDeltaFactoryRefusesStalePublicParams is the regression test for F1: an endorser used to stamp a

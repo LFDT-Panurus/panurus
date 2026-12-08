@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	idrivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
-	idrivermock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/stretchr/testify/assert"

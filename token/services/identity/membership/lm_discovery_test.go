@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/membership/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/membership/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

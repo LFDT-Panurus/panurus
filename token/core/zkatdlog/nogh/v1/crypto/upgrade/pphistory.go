@@ -29,7 +29,7 @@ var ErrPublicParamsNotFound = errors.New("public parameters not found")
 // has observed so far. The token store never overwrites a public parameters entry, so it
 // keeps the full history and can be queried by hash.
 //
-//go:generate counterfeiter -o mock/pps.go -fake-name PublicParamsStore . PublicParamsStore
+//go:generate counterfeiter -o ../../../../../../../internal/mock/token/core/zkatdlog/nogh/v1/crypto/upgrade/mock/pps.go -fake-name PublicParamsStore . PublicParamsStore
 type PublicParamsStore interface {
 	// PublicParamsHashes returns the hashes of all the stored public parameters, most recent first.
 	PublicParamsHashes(ctx context.Context) ([]driver.PPHash, error)

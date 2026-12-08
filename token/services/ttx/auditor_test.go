@@ -9,10 +9,10 @@ package ttx_test
 import (
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor/mock"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

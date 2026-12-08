@@ -23,12 +23,12 @@ var logger = logging.MustGetLogger()
 
 // QueryService models the Chaguar query service needed to read public parameters.
 //
-//go:generate counterfeiter -o mock/qs.go -fake-name QueryService . QueryService
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/network/chaguar/pp/mock/qs.go -fake-name QueryService . QueryService
 type QueryService = queryservice.QueryService
 
 // QueryServiceProvider is an alias for queryservice.Provider.
 //
-//go:generate counterfeiter -o mock/qps.go -fake-name QueryServiceProvider . QueryServiceProvider
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/network/chaguar/pp/mock/qps.go -fake-name QueryServiceProvider . QueryServiceProvider
 type QueryServiceProvider = queryservice.Provider
 
 // PublicParametersService models a service for fetching and loading public parameters.

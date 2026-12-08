@@ -12,10 +12,10 @@ import (
 	"reflect"
 	"testing"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
+	tokenmock "github.com/LFDT-Panurus/panurus/internal/mock/token/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
-	tokenmock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"

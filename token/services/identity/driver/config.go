@@ -32,7 +32,7 @@ func (i *ConfiguredIdentity) String() string {
 // Implementors provide lookup helpers used by the identity service to resolve configured
 // identities and to normalize configured paths.
 //
-//go:generate counterfeiter -o mock/config.go -fake-name Config . Config
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/config.go -fake-name Config . Config
 type Config interface {
 	// CacheSizeForOwnerID returns the cache size to be used for the given owner wallet.
 	// A return value of 0 disables the cache.

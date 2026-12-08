@@ -21,7 +21,7 @@ import (
 // TMSID models a TMS identifier
 type TMSID = driver.TMSID
 
-//go:generate counterfeiter -o mock/service_provider.go -fake-name ServiceProvider . ServiceProvider
+//go:generate counterfeiter -o ../internal/mock/token/mock/service_provider.go -fake-name ServiceProvider . ServiceProvider
 
 // ServiceProvider is used to return instances of a given type
 type ServiceProvider interface {

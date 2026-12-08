@@ -10,8 +10,8 @@ import (
 	"context"
 	"testing"
 
+	dmock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
-	dmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/wallet"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"

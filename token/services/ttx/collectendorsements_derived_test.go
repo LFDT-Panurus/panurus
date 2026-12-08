@@ -10,11 +10,11 @@ import (
 	"context"
 	"testing"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
+	tokenmock "github.com/LFDT-Panurus/panurus/internal/mock/token/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	tokenmock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	fsclogging "github.com/hyperledger-labs/fabric-smart-client/pkg/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/fabric/endorsement/fsc/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
 )
 
 type stubView struct{ name string }

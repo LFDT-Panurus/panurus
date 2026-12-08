@@ -55,7 +55,7 @@ type OwnerFilter interface {
 
 // Selector is the interface of token selectors
 //
-//go:generate counterfeiter -o mock/selector.go -fake-name Selector . Selector
+//go:generate counterfeiter -o ../internal/mock/token/mock/selector.go -fake-name Selector . Selector
 type Selector interface {
 	// Select returns the list of token identifiers where
 	// 1. The owner match the passed owner filter.

@@ -44,7 +44,7 @@ func GetResourceLimitsProvider(sp token.ServiceProvider) (utils.ResourceLimitsPr
 
 // Network defines the subset of function of the network service needed by the ttx service.
 //
-//go:generate counterfeiter -o mock/network.go -fake-name Network . Network
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/network.go -fake-name Network . Network
 type Network interface {
 	AddFinalityListener(namespace string, txID string, listener network.FinalityListener) error
 	GetTransactionStatus(ctx context.Context, namespace, txID string) (status int, tokenRequestHash []byte, message string, err error)
@@ -56,7 +56,7 @@ type Network interface {
 
 // NetworkProvider given access to instances of the Network interface.
 //
-//go:generate counterfeiter -o mock/network_provider.go -fake-name NetworkProvider . NetworkProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/network_provider.go -fake-name NetworkProvider . NetworkProvider
 type NetworkProvider interface {
 	// GetNetwork returns the Network instance for the given network and channel identifiers.
 	GetNetwork(network string, channel string) (Network, error)
@@ -81,7 +81,7 @@ type SignatureService interface {
 
 // TokenManagementService defines the interface of a token management service needed by ttx service.
 //
-//go:generate counterfeiter -o mock/tms.go -fake-name TokenManagementService . TokenManagementService
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/tms.go -fake-name TokenManagementService . TokenManagementService
 type TokenManagementService interface {
 	ID() token.TMSID
 	Network() string
@@ -97,7 +97,7 @@ type TokenManagementService interface {
 
 // TokenManagementServiceWithExtensions extends TokenManagementService with additional functions needed by ttx service.
 //
-//go:generate counterfeiter -o mock/tmse.go -fake-name TokenManagementServiceWithExtensions . TokenManagementServiceWithExtensions
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/tmse.go -fake-name TokenManagementServiceWithExtensions . TokenManagementServiceWithExtensions
 type TokenManagementServiceWithExtensions interface {
 	TokenManagementService
 	SetTokenManagementService(req *token.Request) error
@@ -105,7 +105,7 @@ type TokenManagementServiceWithExtensions interface {
 
 // TokenManagementServiceProvider provides instances of TokenManagementServiceWithExtensions.
 //
-//go:generate counterfeiter -o mock/tmsp.go -fake-name TokenManagementServiceProvider . TokenManagementServiceProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/tmsp.go -fake-name TokenManagementServiceProvider . TokenManagementServiceProvider
 type TokenManagementServiceProvider interface {
 	// TokenManagementService returns the TokenManagementServiceWithExtensions instance for the given options.
 	TokenManagementService(opts ...token.ServiceOption) (TokenManagementServiceWithExtensions, error)
@@ -127,12 +127,12 @@ func GetManagementService(sp token.ServiceProvider, opts ...token.ServiceOption)
 
 // NetworkIdentitySigner is an alias for the FSC's Signer interface
 //
-//go:generate counterfeiter -o mock/nis.go -fake-name NetworkIdentitySigner . NetworkIdentitySigner
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/nis.go -fake-name NetworkIdentitySigner . NetworkIdentitySigner
 type NetworkIdentitySigner = cdriver.Signer
 
 // NetworkIdentityProvider defines the subset of function of the network identity provider needed by the ttx service.
 //
-//go:generate counterfeiter -o mock/nip.go -fake-name NetworkIdentityProvider . NetworkIdentityProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/nip.go -fake-name NetworkIdentityProvider . NetworkIdentityProvider
 type NetworkIdentityProvider interface {
 	DefaultIdentity() view.Identity
 	GetSigner(identity view.Identity) (NetworkIdentitySigner, error)
@@ -158,7 +158,7 @@ func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvid
 // bindings resolved by type; collapsing them would make the container unable to tell the
 // owner transaction store from the audit store.
 //
-//go:generate counterfeiter -o mock/transaction_db.go -fake-name TransactionDB . TransactionDB
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/transaction_db.go -fake-name TransactionDB . TransactionDB
 //nolint:iface // separate DI binding from AuditDB, see above
 type TransactionDB interface {
 	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
@@ -171,7 +171,7 @@ type TransactionDB interface {
 
 // TransactionDBProvider is used to retrieves instances of TransactionDB
 //
-//go:generate counterfeiter -o mock/transaction_db_provider.go -fake-name TransactionDBProvider . TransactionDBProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/transaction_db_provider.go -fake-name TransactionDBProvider . TransactionDBProvider
 type TransactionDBProvider interface {
 	// TransactionDB returns the TransactionDB for the given tms id
 	TransactionDB(tmsID token.TMSID) (TransactionDB, error)
@@ -193,7 +193,7 @@ func GetTransactionDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionD
 
 // AuditDB defines the subset of function of the audit db needed by the ttx service.
 //
-//go:generate counterfeiter -o mock/audit_db.go -fake-name AuditDB . AuditDB
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/audit_db.go -fake-name AuditDB . AuditDB
 //nolint:iface // See the note on TransactionDB: separate DI binding, resolved by type.
 type AuditDB interface {
 	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
@@ -206,7 +206,7 @@ type AuditDB interface {
 
 // AuditDBProvider is used to retrieves instances of AuditDB
 //
-//go:generate counterfeiter -o mock/audit_db_provider.go -fake-name AuditDBProvider . AuditDBProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/ttx/dep/mock/audit_db_provider.go -fake-name AuditDBProvider . AuditDBProvider
 type AuditDBProvider interface {
 	// AuditDB returns the AuditDB for the given tms id
 	AuditDB(tmsID token.TMSID) (AuditDB, error)

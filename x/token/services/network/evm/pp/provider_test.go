@@ -15,7 +15,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client/mock"
 )
 
 // newProviderHarness returns a provider reading a chainState a test can move underneath it, the way

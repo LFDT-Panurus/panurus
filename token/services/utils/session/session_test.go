@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/utils/session/mock"
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
-	"github.com/LFDT-Panurus/panurus/token/services/utils/session/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	fscsession "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/session"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"

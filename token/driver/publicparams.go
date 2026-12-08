@@ -23,7 +23,7 @@ type PPReader interface {
 
 // PPMFactory contains the static logic of the driver
 //
-//go:generate counterfeiter -o mock/ppm_factory.go -fake-name PPMFactory . PPMFactory
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ppm_factory.go -fake-name PPMFactory . PPMFactory
 type PPMFactory interface {
 	PPReader
 	// NewPublicParametersManager returns a new PublicParametersManager instance from the passed public parameters
@@ -32,7 +32,7 @@ type PPMFactory interface {
 
 // PublicParamsFetcher models a public parameters fetcher.
 //
-//go:generate counterfeiter -o mock/pp_fetcher.go -fake-name PublicParamsFetcher . PublicParamsFetcher
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/pp_fetcher.go -fake-name PublicParamsFetcher . PublicParamsFetcher
 type PublicParamsFetcher interface {
 	// Fetch fetches the public parameters from a repository.
 	Fetch() ([]byte, error)
@@ -44,7 +44,7 @@ type Extras = map[string][]byte
 // These parameters are shared among all participants in the token network and
 // define the rules and characteristics of the token system.
 //
-//go:generate counterfeiter -o mock/pp.go -fake-name PublicParameters . PublicParameters
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/pp.go -fake-name PublicParameters . PublicParameters
 type PublicParameters interface {
 	// TokenDriverName returns the unique name of the token driver.
 	TokenDriverName() TokenDriverName
@@ -77,7 +77,7 @@ type PublicParameters interface {
 // PublicParamsManager provides methods for managing and accessing the driver's public parameters.
 // It also facilitates the generation of cryptographic materials like certifier key pairs.
 //
-//go:generate counterfeiter -o mock/ppm.go -fake-name PublicParamsManager . PublicParamsManager
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ppm.go -fake-name PublicParamsManager . PublicParamsManager
 type PublicParamsManager interface {
 	// PublicParameters returns the current set of public parameters.
 	PublicParameters() PublicParameters

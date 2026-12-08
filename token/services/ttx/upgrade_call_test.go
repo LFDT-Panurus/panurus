@@ -10,11 +10,11 @@ import (
 	"encoding/json"
 	"testing"
 
+	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
+	mock2 "github.com/LFDT-Panurus/panurus/internal/mock/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	driver_mock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	endpointmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"

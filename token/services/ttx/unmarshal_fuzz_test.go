@@ -10,11 +10,11 @@ import (
 	"encoding/asn1"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/mocks"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/network/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/stretchr/testify/require"
 )

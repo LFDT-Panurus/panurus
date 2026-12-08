@@ -14,7 +14,7 @@ type SetupAction interface {
 	GetSetupParameters() ([]byte, error)
 }
 
-//go:generate counterfeiter -o mock/ia.go -fake-name IssueAction . IssueAction
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ia.go -fake-name IssueAction . IssueAction
 
 // IssueAction represents a single token issuance event on the ledger.
 type IssueAction interface {
@@ -62,7 +62,7 @@ type Output interface {
 	GetOwner() []byte
 }
 
-//go:generate counterfeiter -o mock/ta.go -fake-name TransferAction . TransferAction
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ta.go -fake-name TransferAction . TransferAction
 
 // TransferAction represents a token transfer event on the ledger.
 type TransferAction interface {
@@ -88,7 +88,7 @@ type TransferAction interface {
 	GetIssuer() Identity
 }
 
-//go:generate counterfeiter -o mock/action_with_inputs.go -fake-name ActionWithInputs . ActionWithInputs
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/action_with_inputs.go -fake-name ActionWithInputs . ActionWithInputs
 
 // ActionWithInputs models an action with inputs
 type ActionWithInputs interface {
@@ -112,7 +112,7 @@ type Action interface {
 	Validate() error
 }
 
-//go:generate counterfeiter -o mock/action_deserializer.go -fake-name ActionDeserializer . ActionDeserializer
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/action_deserializer.go -fake-name ActionDeserializer . ActionDeserializer
 
 type ActionDeserializer[TA TransferAction, IA IssueAction] interface {
 	DeserializeActions(tr *TokenRequest) ([]IA, []TA, error)

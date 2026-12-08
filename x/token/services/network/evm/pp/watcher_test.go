@@ -19,7 +19,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client/mock"
 )
 
 // chainState is a mutable stand-in for the contract's parameters and version, so a test can move them

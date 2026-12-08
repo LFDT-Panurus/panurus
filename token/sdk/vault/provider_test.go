@@ -10,13 +10,13 @@ import (
 	"errors"
 	"testing"
 
+	auditmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/storage/auditdb/mock"
+	tokenmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/storage/tokendb/mock"
+	ttxmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/storage/ttxdb/mock"
 	"github.com/LFDT-Panurus/panurus/token/sdk/vault"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
-	auditmock "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
-	tokenmock "github.com/LFDT-Panurus/panurus/token/services/storage/tokendb/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
-	ttxmock "github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

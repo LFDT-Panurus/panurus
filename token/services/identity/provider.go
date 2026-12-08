@@ -35,7 +35,7 @@ type StorageProvider = idriver.StorageProvider
 
 // EnrollmentIDUnmarshaler decodes an enrollment ID form an audit info
 //
-//go:generate counterfeiter -o mock/eidu.go -fake-name EnrollmentIDUnmarshaler . EnrollmentIDUnmarshaler
+//go:generate counterfeiter -o ../../../internal/mock/token/services/identity/mock/eidu.go -fake-name EnrollmentIDUnmarshaler . EnrollmentIDUnmarshaler
 type EnrollmentIDUnmarshaler interface {
 	// GetEnrollmentID returns the enrollment ID from the audit info
 	GetEnrollmentID(ctx context.Context, identity driver.Identity, auditInfo []byte) (string, error)
@@ -45,7 +45,7 @@ type EnrollmentIDUnmarshaler interface {
 	GetEIDAndRH(ctx context.Context, identity driver.Identity, auditInfo []byte) (string, string, error)
 }
 
-//go:generate counterfeiter -o mock/storage.go -fake-name Storage . Storage
+//go:generate counterfeiter -o ../../../internal/mock/token/services/identity/mock/storage.go -fake-name Storage . Storage
 type Storage interface {
 	GetAuditInfo(ctx context.Context, id []byte) ([]byte, error)
 	StoreIdentityData(ctx context.Context, id []byte, identityAudit []byte, tokenMetadata []byte, tokenMetadataAudit []byte) error
@@ -56,12 +56,12 @@ type Storage interface {
 	RegisterIdentityDescriptor(ctx context.Context, descriptor *idriver.IdentityDescriptor, alias driver.Identity) error
 }
 
-//go:generate counterfeiter -o mock/deserializer.go -fake-name Deserializer . Deserializer
+//go:generate counterfeiter -o ../../../internal/mock/token/services/identity/mock/deserializer.go -fake-name Deserializer . Deserializer
 type Deserializer interface {
 	DeserializeSigner(ctx context.Context, raw []byte) (driver.Signer, error)
 }
 
-//go:generate counterfeiter -o mock/nbs.go -fake-name NetworkBinderService . NetworkBinderService
+//go:generate counterfeiter -o ../../../internal/mock/token/services/identity/mock/nbs.go -fake-name NetworkBinderService . NetworkBinderService
 type NetworkBinderService interface {
 	Bind(ctx context.Context, longTerm driver.Identity, ephemeral ...driver.Identity) error
 }

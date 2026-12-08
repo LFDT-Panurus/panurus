@@ -43,7 +43,7 @@ const writeTimeout = 2 * time.Minute
 // flooding the log and burying the summary line behind it.
 const maxLoggedCriticalFindings = 20
 
-//go:generate counterfeiter -o mock/storage.go -fake-name Storage . Storage
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/storage/services/checks/mock/storage.go -fake-name Storage . Storage
 
 // Storage is the part of a transaction store the checks sweep needs: the lock it
 // elects a leader with, and the table it records findings in.
@@ -61,7 +61,7 @@ type Storage interface {
 	CountOpenFindings(ctx context.Context) (map[int]int64, error)
 }
 
-//go:generate counterfeiter -o mock/leadership.go -fake-name Leadership . Leadership
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/storage/services/checks/mock/leadership.go -fake-name Leadership . Leadership
 
 // Leadership is an acquired advisory lock session.
 //
@@ -70,7 +70,7 @@ type Storage interface {
 // each other.
 type Leadership = dbdriver.RecoveryLeadership
 
-//go:generate counterfeiter -o mock/checker.go -fake-name Checker . Checker
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/storage/services/checks/mock/checker.go -fake-name Checker . Checker
 
 // Checker runs the drift checks.
 type Checker interface {

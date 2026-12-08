@@ -9,9 +9,9 @@ package config_test
 import (
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/config/mocks"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
-	"github.com/LFDT-Panurus/panurus/token/services/config/mocks"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

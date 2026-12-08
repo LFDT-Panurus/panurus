@@ -21,7 +21,7 @@ type SigningIdentity interface {
 	Serialize() ([]byte, error)
 }
 
-//go:generate counterfeiter -o mock/verifier.go -fake-name Verifier . Verifier
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/verifier.go -fake-name Verifier . Verifier
 
 // Verifier defines the interface for verifying cryptographic signatures.
 type Verifier interface {
@@ -29,7 +29,7 @@ type Verifier interface {
 	Verify(message, sigma []byte) error
 }
 
-//go:generate counterfeiter -o mock/signer.go -fake-name Signer . Signer
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/signer.go -fake-name Signer . Signer
 
 // Signer defines the interface for generating cryptographic signatures.
 type Signer interface {

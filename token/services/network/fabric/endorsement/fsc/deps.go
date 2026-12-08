@@ -18,18 +18,18 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-//go:generate counterfeiter -o mock/fabric_envelope.go -fake-name Envelope . Envelope
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/fabric_envelope.go -fake-name Envelope . Envelope
 type Envelope = driver.Envelope
 
-//go:generate counterfeiter -o mock/fabric_rws.go -fake-name FabricRWSet . FabricRWSet
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/fabric_rws.go -fake-name FabricRWSet . FabricRWSet
 type FabricRWSet = driver.RWSet
 
-//go:generate counterfeiter -o mock/tmsp.go -fake-name TokenManagementSystemProvider . TokenManagementSystemProvider
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/tmsp.go -fake-name TokenManagementSystemProvider . TokenManagementSystemProvider
 type TokenManagementSystemProvider interface {
 	GetManagementService(opts ...token.ServiceOption) (*token.ManagementService, error)
 }
 
-//go:generate counterfeiter -o mock/translator.go -fake-name Translator . Translator
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/translator.go -fake-name Translator . Translator
 type Translator interface {
 	AddPublicParamsDependency() error
 	CommitTokenRequest(raw []byte, storeHash bool) ([]byte, error)
@@ -44,7 +44,7 @@ type TMSTranslatorProviderFunc = func(tmsID token.TMSID, txID string, rws *fabri
 
 // EndorserService defines the behaviors of the FSC's fabric endorser service that are needed by this package
 //
-//go:generate counterfeiter -o mock/endorser_service.go -fake-name EndorserService . EndorserService
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/endorser_service.go -fake-name EndorserService . EndorserService
 type EndorserService interface {
 	NewTransaction(context view.Context, opts ...fabric.TransactionOption) (*endorser.Transaction, error)
 	ReceiveTx(ctx view.Context) (*endorser.Transaction, error)
@@ -55,12 +55,12 @@ type EndorserService interface {
 
 // Context is an alias for view.Context
 //
-//go:generate counterfeiter -o mock/ctx.go -fake-name Context . Context
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/ctx.go -fake-name Context . Context
 type Context = view.Context
 
 // FabricTransaction is an alias for driver.Transaction
 //
-//go:generate counterfeiter -o mock/fabric_transaction.go -fake-name FabricTransaction . FabricTransaction
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/fabric_transaction.go -fake-name FabricTransaction . FabricTransaction
 type FabricTransaction = driver.Transaction
 
 type IdentityProvider interface {
@@ -84,7 +84,7 @@ type NamespaceTxProcessor interface {
 // MSPManager provides MSP-based identity validation and signature verification for a Fabric channel.
 // It is used to verify that the proposal creator is known to the network.
 //
-//go:generate counterfeiter -o mock/msp_manager.go -fake-name MSPManager . MSPManager
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/msp_manager.go -fake-name MSPManager . MSPManager
 type MSPManager interface {
 	// IsValid checks that the identity is valid (i.e., known to the network via MSP)
 	IsValid(identity view.Identity) error
@@ -99,14 +99,14 @@ type MSPManager interface {
 // are network-specific (Fabric discovery / Chaguar query service). It returns an error if the
 // policy cannot be satisfied by the configured endorsers.
 //
-//go:generate counterfeiter -o mock/endorser_selector.go -fake-name EndorserSelector . EndorserSelector
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/endorser_selector.go -fake-name EndorserSelector . EndorserSelector
 type EndorserSelector interface {
 	SelectEndorsers(ctx context.Context, tmsID token.TMSID, configured []view.Identity) ([]view.Identity, error)
 }
 
 // ACLProvider offers ACL-related services
 //
-//go:generate counterfeiter -o mock/acl_provider.go -fake-name ACLProvider . ACLProvider
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/acl_provider.go -fake-name ACLProvider . ACLProvider
 type ACLProvider interface {
 	// CheckACL checks the ACL for the resource for the Channel using the
 	// SignedProposal from which an id can be extracted for testing against a policy
@@ -115,7 +115,7 @@ type ACLProvider interface {
 
 // ChannelProvider provides access to the MSP manager for a given Fabric network and channel.
 //
-//go:generate counterfeiter -o mock/channel_provider.go -fake-name ChannelProvider . ChannelProvider
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/channel_provider.go -fake-name ChannelProvider . ChannelProvider
 type ChannelProvider interface {
 	// GetMSPManager returns the MSP manager for the given network and channel
 	GetMSPManager(network, channel string) (MSPManager, error)
@@ -126,7 +126,7 @@ type ChannelProvider interface {
 // instance. It is used by the setup responder to parse the submitted public parameters before
 // validating and committing them. token/core.PPManagerFactoryService satisfies this interface.
 //
-//go:generate counterfeiter -o mock/pp_validator.go -fake-name PublicParamsValidator . PublicParamsValidator
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/pp_validator.go -fake-name PublicParamsValidator . PublicParamsValidator
 type PublicParamsValidator interface {
 	// PublicParametersFromBytes unmarshals the bytes to a driver.PublicParameters instance.
 	PublicParametersFromBytes(raw []byte) (tdriver.PublicParameters, error)

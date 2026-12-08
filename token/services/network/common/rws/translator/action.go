@@ -12,7 +12,7 @@ type SetupAction interface {
 	GetSetupParameters() ([]byte, error)
 }
 
-//go:generate counterfeiter -o mock/issue_action.go -fake-name IssueAction . IssueAction
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/common/rws/translator/mock/issue_action.go -fake-name IssueAction . IssueAction
 
 type IssueAction interface {
 	ActionWithInputs
@@ -26,7 +26,7 @@ type IssueAction interface {
 	IsGraphHiding() bool
 }
 
-//go:generate counterfeiter -o mock/transfer_action.go -fake-name TransferAction . TransferAction
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/common/rws/translator/mock/transfer_action.go -fake-name TransferAction . TransferAction
 
 // TransferAction is the action used to transfer tokens
 type TransferAction interface {
@@ -47,7 +47,7 @@ type TransferAction interface {
 	GetMetadata() map[string][]byte
 }
 
-//go:generate counterfeiter -o mock/action_with_inputs.go -fake-name ActionWithInputs . ActionWithInputs
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/common/rws/translator/mock/action_with_inputs.go -fake-name ActionWithInputs . ActionWithInputs
 
 type ActionWithInputs interface {
 	// GetInputs returns the identifiers of the inputs in the action.

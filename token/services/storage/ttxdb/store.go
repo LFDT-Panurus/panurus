@@ -27,7 +27,7 @@ import (
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 )
 
-//go:generate counterfeiter -o mock/ttx_store_service_manager.go --fake-name TTXStoreServiceManager . StoreServiceManager
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/storage/ttxdb/mock/ttx_store_service_manager.go --fake-name TTXStoreServiceManager . StoreServiceManager
 
 type StoreServiceManager db.StoreServiceManager[*StoreService]
 

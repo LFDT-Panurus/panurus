@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/utils/session/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
-	"github.com/LFDT-Panurus/panurus/token/services/utils/session/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"

@@ -13,7 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/require"
 
-	"github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	"github.com/stretchr/testify/assert"
 )
 

@@ -11,10 +11,10 @@ import (
 	"strconv"
 
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/common/rws/translator/mock"
 	noghtoken "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
-	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

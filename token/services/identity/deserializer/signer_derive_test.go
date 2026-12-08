@@ -10,8 +10,8 @@ import (
 	"context"
 	"testing"
 
+	drvmock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drvmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

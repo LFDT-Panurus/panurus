@@ -50,7 +50,7 @@ type Keystore interface {
 // Callers request the concrete store service for the given TMS and use the returned service to
 // access persisted wallet, identity, or keystore data.
 //
-//go:generate counterfeiter -o mock/sp.go -fake-name StorageProvider . StorageProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/sp.go -fake-name StorageProvider . StorageProvider
 type StorageProvider interface {
 	// WalletStore returns a WalletStoreService for the given tmsID.
 	WalletStore(tmsID token.TMSID) (WalletStoreService, error)
@@ -81,7 +81,7 @@ type WalletID = string
 // WalletStoreService provides operations for binding identities to wallets and
 // managing associated metadata.
 //
-//go:generate counterfeiter -o mock/wss.go -fake-name WalletStoreService . WalletStoreService
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/wss.go -fake-name WalletStoreService . WalletStoreService
 type WalletStoreService interface {
 	// GetWalletID fetches a walletID that is bound to the identity passed.
 	// It returns an empty WalletID and no error if the identity has no stored
@@ -155,7 +155,7 @@ type IdentityConfigurationNotifier interface {
 // IdentityStoreService provides persistent storage operations for identity
 // configurations, audit data, token metadata, and signer-related information.
 //
-//go:generate counterfeiter -o mock/iss.go -fake-name IdentityStoreService . IdentityStoreService
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/iss.go -fake-name IdentityStoreService . IdentityStoreService
 type IdentityStoreService interface {
 	// AddConfiguration stores an identity and the path to the credentials relevant to this identity
 	AddConfiguration(ctx context.Context, wp IdentityConfiguration) error

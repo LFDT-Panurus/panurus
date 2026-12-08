@@ -15,7 +15,7 @@ import (
 
 // Storage defines the interface for storing token transaction records
 //
-//go:generate counterfeiter -o mock/storage.go -fake-name Storage . Storage
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/storage.go -fake-name Storage . Storage
 type Storage interface {
 	// AlreadyProcessed reports whether the request identified by txID has already
 	// been approved by this endorser (i.e. a validation record already exists for it).
@@ -36,7 +36,7 @@ type Storage interface {
 
 // StorageProvider defines the interface for obtaining token transaction storage instances
 //
-//go:generate counterfeiter -o mock/storage_provider.go -fake-name StorageProvider . StorageProvider
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/fabric/endorsement/fsc/mock/storage_provider.go -fake-name StorageProvider . StorageProvider
 type StorageProvider interface {
 	// GetStorage returns the Storage instance for the given TMS ID
 	GetStorage(id token.TMSID) (Storage, error)

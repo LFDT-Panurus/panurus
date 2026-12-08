@@ -44,7 +44,7 @@ type IdentityConfiguration = tdriver.IdentityConfiguration
 // Config models the part of idriver.Config that LocalMembership needs.
 // It is used to translate configured filesystem paths into runtime paths.
 //
-//go:generate counterfeiter -o mock/config.go -fake-name Config . Config
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/config.go -fake-name Config . Config
 type Config interface {
 	// TranslatePath converts a configured path (may contain ~ or env vars)
 	// into an absolute path usable by the runtime.
@@ -57,22 +57,22 @@ type Config interface {
 // signer-deserializers for key managers so that signatures can be deserialized
 // later on when processing tokens.
 //
-//go:generate counterfeiter -o mock/sdm.go -fake-name SignerDeserializerManager . SignerDeserializerManager
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/sdm.go -fake-name SignerDeserializerManager . SignerDeserializerManager
 type SignerDeserializerManager interface {
 	AddTypedSignerDeserializer(typ idriver.IdentityType, d idriver.TypedSignerDeserializer)
 }
 
-//go:generate counterfeiter -o mock/in.go -fake-name IdentityConfigurationNotifier . IdentityConfigurationNotifier
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/in.go -fake-name IdentityConfigurationNotifier . IdentityConfigurationNotifier
 type IdentityConfigurationNotifier = idriver.IdentityConfigurationNotifier
 
-//go:generate counterfeiter -o mock/ici.go -fake-name IdentityConfigurationIterator . IdentityConfigurationIterator
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/ici.go -fake-name IdentityConfigurationIterator . IdentityConfigurationIterator
 type IdentityConfigurationIterator = idriver.IdentityConfigurationIterator
 
 // IdentityStoreService models the part of idriver.IdentityStoreService that
 // LocalMembership needs. It provides a persistent place to record which
 // identity configurations have been registered so they can be reloaded later.
 //
-//go:generate counterfeiter -o mock/iss.go -fake-name IdentityStoreService . IdentityStoreService
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/iss.go -fake-name IdentityStoreService . IdentityStoreService
 type IdentityStoreService interface {
 	// AddConfiguration stores an identity configuration and the path to the
 	// credentials relevant to this identity. The context may carry caller info.
@@ -98,7 +98,7 @@ type IdentityStoreService interface {
 // register identity descriptors, bind identities and resolve whether an
 // identity belongs to this node (IsMe).
 //
-//go:generate counterfeiter -o mock/ip.go -fake-name IdentityProvider . IdentityProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/ip.go -fake-name IdentityProvider . IdentityProvider
 type IdentityProvider interface {
 	IsMe(context.Context, idriver.Identity) (bool, error)
 	// Bind an ephemeral identity to another identity
@@ -115,7 +115,7 @@ type IdentityProvider interface {
 // KeyManager must either be independently owned by the caller or safe for
 // concurrent EnrollmentID calls.
 //
-//go:generate counterfeiter -o mock/kmp.go -fake-name KeyManagerProvider . KeyManagerProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/kmp.go -fake-name KeyManagerProvider . KeyManagerProvider
 type KeyManagerProvider interface {
 	Get(ctx context.Context, identityConfig *IdentityConfiguration) (KeyManager, error)
 }
@@ -126,7 +126,7 @@ type KeyManagerProvider interface {
 // fetch the identity descriptor (Identity + AuditInfo) used for binding and
 // registration.
 //
-//go:generate counterfeiter -o mock/km.go -fake-name KeyManager . KeyManager
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/km.go -fake-name KeyManager . KeyManager
 type KeyManager interface {
 	DeserializeVerifier(ctx context.Context, raw []byte) (tdriver.Verifier, error)
 	DeserializeSigner(ctx context.Context, raw []byte) (tdriver.Signer, error)

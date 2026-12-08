@@ -60,7 +60,7 @@ func (id Identity) IsNone() bool { return len(id) == 0 }
 // IdentityProvider provides services for managing identities, including signing, verification, and audit information.
 // It acts as a central registry for identities and their associated cryptographic materials.
 //
-//go:generate counterfeiter -o mock/ip.go -fake-name IdentityProvider . IdentityProvider
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ip.go -fake-name IdentityProvider . IdentityProvider
 type IdentityProvider interface {
 	// RegisterRecipientData stores information about a token recipient, including their identity and audit metadata.
 	RegisterRecipientData(ctx context.Context, data *RecipientData) error
@@ -122,7 +122,7 @@ type ListTokensOptions struct {
 
 // Wallet models a generic wallet
 //
-//go:generate counterfeiter -o mock/w.go -fake-name Wallet . Wallet
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/w.go -fake-name Wallet . Wallet
 type Wallet interface {
 	// ID returns the ID of this wallet
 	ID() string
@@ -139,7 +139,7 @@ type Wallet interface {
 
 // OwnerWallet models the wallet of a token recipient.
 //
-//go:generate counterfeiter -o mock/ow.go -fake-name OwnerWallet . OwnerWallet
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ow.go -fake-name OwnerWallet . OwnerWallet
 type OwnerWallet interface {
 	Wallet
 
@@ -197,7 +197,7 @@ type IssuerBalanceOptions struct {
 
 // IssuerWallet models the wallet of an issuer
 //
-//go:generate counterfeiter -o mock/iw.go -fake-name IssuerWallet . IssuerWallet
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/iw.go -fake-name IssuerWallet . IssuerWallet
 type IssuerWallet interface {
 	Wallet
 
@@ -227,7 +227,7 @@ type IssuerWallet interface {
 
 // AuditorWallet models the wallet of an auditor
 //
-//go:generate counterfeiter -o mock/aw.go -fake-name AuditorWallet . AuditorWallet
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/aw.go -fake-name AuditorWallet . AuditorWallet
 type AuditorWallet interface {
 	Wallet
 
@@ -238,7 +238,7 @@ type AuditorWallet interface {
 
 // CertifierWallet models the wallet of a certifier
 //
-//go:generate counterfeiter -o mock/cw.go -fake-name CertifierWallet . CertifierWallet
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/cw.go -fake-name CertifierWallet . CertifierWallet
 type CertifierWallet interface {
 	Wallet
 
@@ -391,7 +391,7 @@ const (
 // Authorization checks the relationship between a token and different wallet types (owner, issuer, auditor).
 // It determines if a given wallet can perform specific actions on a token.
 //
-//go:generate counterfeiter -o mock/authorization.go -fake-name Authorization . Authorization
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/authorization.go -fake-name Authorization . Authorization
 type Authorization interface {
 	// IsMine determines if a given token belongs to a known owner wallet.
 	// It returns the ID of the wallet (if any) and additional identifiers that may indicate ownership,
@@ -411,7 +411,7 @@ type Authorization interface {
 // WalletService manages different types of token wallets: issuer, owner, auditor, and certifier.
 // It provides methods for looking up wallets, registering identities, and extracting audit data.
 //
-//go:generate counterfeiter -o mock/ws.go -fake-name WalletService . WalletService
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ws.go -fake-name WalletService . WalletService
 type WalletService interface {
 	// RegisterRecipientIdentity registers a recipient identity and its audit data.
 	RegisterRecipientIdentity(ctx context.Context, data *RecipientData) error
@@ -459,7 +459,7 @@ type WalletService interface {
 	Done() error
 }
 
-//go:generate counterfeiter -o mock/wallet_service_factory.go -fake-name WalletServiceFactory . WalletServiceFactory
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/wallet_service_factory.go -fake-name WalletServiceFactory . WalletServiceFactory
 type WalletServiceFactory interface {
 	PPReader
 	// NewWalletService returns an instance of the WalletService interface for the passed arguments
@@ -468,7 +468,7 @@ type WalletServiceFactory interface {
 
 // Matcher models a matcher that can be used to match identities
 //
-//go:generate counterfeiter -o mock/matcher.go -fake-name Matcher . Matcher
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/matcher.go -fake-name Matcher . Matcher
 type Matcher interface {
 	// Match returns true if the passed identity matches this matcher
 	Match(ctx context.Context, identity []byte) error
@@ -476,7 +476,7 @@ type Matcher interface {
 
 // AuditInfoProvider models a provider of audit information
 //
-//go:generate counterfeiter -o mock/audit_info_provider.go -fake-name AuditInfoProvider . AuditInfoProvider
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/audit_info_provider.go -fake-name AuditInfoProvider . AuditInfoProvider
 type AuditInfoProvider interface {
 	// GetAuditInfo returns the audit information for the given identity, if available.
 	GetAuditInfo(ctx context.Context, identity Identity) ([]byte, error)
@@ -485,7 +485,7 @@ type AuditInfoProvider interface {
 // Deserializer provides methods for converting serialized identities (owner, issuer, auditor)
 // into cryptographic signature verifiers, which are used to validate transaction signatures.
 //
-//go:generate counterfeiter -o mock/deserializer.go -fake-name Deserializer . Deserializer
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/deserializer.go -fake-name Deserializer . Deserializer
 type Deserializer interface {
 	// GetOwnerVerifier returns a signature verifier for a given owner identity.
 	GetOwnerVerifier(ctx context.Context, id Identity) (Verifier, error)

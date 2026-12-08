@@ -10,8 +10,8 @@ import (
 	"context"
 	"testing"
 
+	driver2 "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	driver2 "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

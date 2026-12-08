@@ -10,10 +10,10 @@ import (
 	"context"
 	"testing"
 
+	drvmock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/membership/mock"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
-	drvmock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/membership/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/require"
 )

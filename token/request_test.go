@@ -12,8 +12,8 @@ import (
 	"errors"
 	"testing"
 
+	driver2 "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	driver2 "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"

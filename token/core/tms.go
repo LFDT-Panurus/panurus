@@ -26,7 +26,7 @@ type CallbackFunc func(tms driver.TokenManagerService, network, channel, namespa
 
 // PublicParametersStorage defines the interface for retrieving public parameters from a storage.
 //
-//go:generate counterfeiter -o mock/pps.go -fake-name PublicParametersStorage . PublicParametersStorage
+//go:generate counterfeiter -o ../../internal/mock/token/core/mock/pps.go -fake-name PublicParametersStorage . PublicParametersStorage
 type PublicParametersStorage interface {
 	// PublicParams returns the public parameters for the specified network, channel, and namespace.
 	PublicParams(ctx context.Context, networkID string, channel string, namespace string) ([]byte, error)
@@ -34,7 +34,7 @@ type PublicParametersStorage interface {
 
 // ConfigService defines the interface for retrieving TMS configurations.
 //
-//go:generate counterfeiter -o mock/cs.go -fake-name ConfigService . ConfigService
+//go:generate counterfeiter -o ../../internal/mock/token/core/mock/cs.go -fake-name ConfigService . ConfigService
 type ConfigService interface {
 	// Configurations returns all available TMS configurations.
 	Configurations() ([]driver.Configuration, error)

@@ -28,7 +28,7 @@ type Normalizer interface {
 
 type TMSNormalizer Normalizer
 
-//go:generate counterfeiter -o mock/vp.go -fake-name VaultProvider . VaultProvider
+//go:generate counterfeiter -o ../internal/mock/token/mock/vp.go -fake-name VaultProvider . VaultProvider
 
 // VaultProvider provides token vault instances
 type VaultProvider interface {

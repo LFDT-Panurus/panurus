@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/core/mock"
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/core"
-	"github.com/LFDT-Panurus/panurus/token/core/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

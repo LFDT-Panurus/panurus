@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
+	idrivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
-	idrivermock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"

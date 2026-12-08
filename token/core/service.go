@@ -17,7 +17,7 @@ import (
 
 // Config defines the configuration interface for a Token Management Service (TMS).
 //
-//go:generate counterfeiter -o mock/config.go -fake-name Config . Config
+//go:generate counterfeiter -o ../../internal/mock/token/core/mock/config.go -fake-name Config . Config
 type Config interface {
 	// ID returns the TMS identifier.
 	ID() driver.TMSID

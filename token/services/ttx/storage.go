@@ -17,14 +17,14 @@ import (
 
 var storageProviderType = reflect.TypeFor[*StorageProvider]()
 
-//go:generate counterfeiter -o dep/mock/storage.go -fake-name Storage . Storage
+//go:generate counterfeiter -o ../../../internal/mock/token/services/ttx/dep/mock/storage.go -fake-name Storage . Storage
 
 // Storage defines the interface for storing token transaction records
 type Storage interface {
 	Append(ctx context.Context, tx *Transaction) error
 }
 
-//go:generate counterfeiter -o dep/mock/storage_provider.go -fake-name StorageProvider . StorageProvider
+//go:generate counterfeiter -o ../../../internal/mock/token/services/ttx/dep/mock/storage_provider.go -fake-name StorageProvider . StorageProvider
 
 // StorageProvider defines the interface for obtaining token transaction storage instances
 type StorageProvider interface {

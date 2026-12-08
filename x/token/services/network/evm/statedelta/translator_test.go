@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator/mock"
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/common/rws/translator/mock"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"

@@ -17,7 +17,7 @@ import (
 
 // SetupVersionReader reads the ledger version of the public parameters of a namespace.
 //
-//go:generate counterfeiter -o mock/svr.go -fake-name SetupVersionReader . SetupVersionReader
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/network/chaguar/pp/mock/svr.go -fake-name SetupVersionReader . SetupVersionReader
 type SetupVersionReader interface {
 	// FetchSetupHashVersion returns the ledger version of the public parameters
 	// setup hash key for the given network, channel, and namespace, and whether

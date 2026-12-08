@@ -14,10 +14,10 @@ import (
 
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/Chaguar/common/api/committerpb"
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/chaguar/pp/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	tokenconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"

@@ -18,7 +18,7 @@ import (
 // driver.IdentityConfiguration.UniqueID) that an identity was bound under, regardless of role.
 // It mirrors the read side of idriver.WalletStoreService.GetConfID.
 //
-//go:generate counterfeiter -o mock/confid_resolver.go -fake-name ConfIDResolver . ConfIDResolver
+//go:generate counterfeiter -o ../../../internal/mock/token/services/identity/mock/confid_resolver.go -fake-name ConfIDResolver . ConfIDResolver
 type ConfIDResolver interface {
 	// GetConfID returns the conf_id the identity was bound under, or an empty string and no
 	// error if the identity has no known binding.

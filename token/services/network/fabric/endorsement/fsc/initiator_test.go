@@ -10,10 +10,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/fabric/endorsement/fsc/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/tokenapi"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"

@@ -18,11 +18,11 @@ type TransferOptions struct {
 	Attributes map[string]any
 }
 
-//go:generate counterfeiter -o mock/ts.go -fake-name TransferService . TransferService
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ts.go -fake-name TransferService . TransferService
 
 // TransferService defines the methods to manage the token transfer lifecycle.
 //
-//go:generate counterfeiter -o mock/ts.go -fake-name TransferService . TransferService
+//go:generate counterfeiter -o ../../internal/mock/token/driver/mock/ts.go -fake-name TransferService . TransferService
 type TransferService interface {
 	// Transfer generates a TransferAction to transfer the specified tokens.
 	// It uses the provided wallet and anchor, along with a list of token identifiers and target outputs.

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/config/mocks"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	tokenconfig "github.com/LFDT-Panurus/panurus/token/services/config"
-	"github.com/LFDT-Panurus/panurus/token/services/config/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"

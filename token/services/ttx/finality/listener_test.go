@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
+	depmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	drivermock "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver/mock"
-	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"

@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	netsdk "github.com/LFDT-Panurus/panurus/token/sdk/network"
 	"github.com/LFDT-Panurus/panurus/token/sdk/tms"
 	ftsconfig "github.com/LFDT-Panurus/panurus/token/services/config"

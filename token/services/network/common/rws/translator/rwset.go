@@ -20,7 +20,7 @@ type (
 	Namespace = string
 )
 
-//go:generate counterfeiter -o mock/rwset.go -fake-name RWSet . RWSet
+//go:generate counterfeiter -o ../../../../../../internal/mock/token/services/network/common/rws/translator/mock/rwset.go -fake-name RWSet . RWSet
 
 // KeyTranslator is used to translate tokens' concepts into backend's keys.
 type KeyTranslator interface {

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/config/mocks"
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
-	"github.com/LFDT-Panurus/panurus/token/services/config/mocks"
 	config3 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

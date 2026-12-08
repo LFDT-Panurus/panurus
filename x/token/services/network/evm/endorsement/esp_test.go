@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client/mock"
 )
 
 func testFactoryConfig(t *testing.T) FactoryConfig {

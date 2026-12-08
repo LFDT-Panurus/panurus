@@ -16,8 +16,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/storage/tokendb/mock/token_store_service_manager.go --fake-name TokenStoreServiceManager . StoreServiceManager
+
 type (
-	//go:generate counterfeiter -o mock/token_store_service_manager.go --fake-name TokenStoreServiceManager . StoreServiceManager
 	StoreServiceManager db.StoreServiceManager[*StoreService]
 )
 

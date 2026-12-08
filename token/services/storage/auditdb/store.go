@@ -42,7 +42,7 @@ type tokenRequest interface {
 	String() string
 }
 
-//go:generate counterfeiter -o mock/audit_store_service_manager.go --fake-name AuditStoreServiceManager . StoreServiceManager
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/storage/auditdb/mock/audit_store_service_manager.go --fake-name AuditStoreServiceManager . StoreServiceManager
 type StoreServiceManager db.StoreServiceManager[*StoreService]
 
 type auditManager struct {

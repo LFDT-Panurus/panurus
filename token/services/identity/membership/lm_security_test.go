@@ -12,9 +12,9 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/membership/mock"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/membership/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/stretchr/testify/require"

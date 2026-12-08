@@ -16,7 +16,7 @@ import (
 // Signer for a given IdentityType.
 // Implementations should validate the raw data and return an error on invalid input or decoding failure.
 //
-//go:generate counterfeiter -o mock/tsdes.go -fake-name TypedSignerDeserializer . TypedSignerDeserializer
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/tsdes.go -fake-name TypedSignerDeserializer . TypedSignerDeserializer
 type TypedSignerDeserializer interface {
 	// DeserializeSigner deserializes the provided raw bytes into a tdriver.Signer
 	// appropriate for the supplied identity type.
@@ -28,7 +28,7 @@ type TypedSignerDeserializer interface {
 // It provides methods to extract verifiers, recipients, audit information, and audit matchers
 // from typed identity representations.
 //
-//go:generate counterfeiter -o mock/typed_verifier_deserializer.go -fake-name TypedVerifierDeserializer . TypedVerifierDeserializer
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/typed_verifier_deserializer.go -fake-name TypedVerifierDeserializer . TypedVerifierDeserializer
 type TypedVerifierDeserializer interface {
 	// DeserializeVerifier deserializes a verifier for the given identity type and raw identity
 	DeserializeVerifier(ctx context.Context, typ IdentityType, raw []byte) (tdriver.Verifier, error)
@@ -63,7 +63,7 @@ type ProbeFreeSignerDeserializer interface {
 // It exposes the enrollment id and the revocation handle necessary for audit
 // and revocation operations.
 //
-//go:generate counterfeiter -o mock/audit_info.go -fake-name AuditInfo . AuditInfo
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/audit_info.go -fake-name AuditInfo . AuditInfo
 type AuditInfo interface {
 	// EnrollmentID returns the enrollment identifier associated with this audit info.
 	EnrollmentID() string
@@ -74,7 +74,7 @@ type AuditInfo interface {
 // AuditInfoDeserializer converts a raw byte representation into an AuditInfo instance.
 // Implementations should validate and parse the raw bytes and return an error on failure.
 //
-//go:generate counterfeiter -o mock/aides.go -fake-name AuditInfoDeserializer . AuditInfoDeserializer
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/driver/mock/aides.go -fake-name AuditInfoDeserializer . AuditInfoDeserializer
 type AuditInfoDeserializer interface {
 	// DeserializeAuditInfo deserializes the provided raw bytes into an AuditInfo value.
 	// The context may carry ancillary information required for deserialization.

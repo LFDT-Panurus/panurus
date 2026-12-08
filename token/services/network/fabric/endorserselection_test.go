@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/config/mocks"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
-	"github.com/LFDT-Panurus/panurus/token/services/config/mocks"
 	config3 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement"
 	"github.com/stretchr/testify/assert"

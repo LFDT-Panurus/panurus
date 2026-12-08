@@ -23,8 +23,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	fabactions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client/mock"
 )
 
 // This is the Week-4 gate. The Go side drives the REAL Initiator.Call and Responder.Call over

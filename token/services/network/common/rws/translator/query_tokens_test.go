@@ -10,9 +10,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/network/common/rws/translator/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
-	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator/mock"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

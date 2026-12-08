@@ -24,7 +24,7 @@ var toString = map[driver.IdentityRoleType]string{
 	driver.CertifierRole: "Certifier",
 }
 
-//go:generate counterfeiter -o mock/sp.go -fake-name StorageProvider . StorageProvider
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/membership/mock/sp.go -fake-name StorageProvider . StorageProvider
 type StorageProvider interface {
 	IdentityStore(tmsID token.TMSID) (driver.IdentityStoreService, error)
 }

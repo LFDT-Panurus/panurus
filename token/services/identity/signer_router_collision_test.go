@@ -10,9 +10,9 @@ import (
 	"context"
 	"testing"
 
+	idmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
-	idmock "github.com/LFDT-Panurus/panurus/token/services/identity/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

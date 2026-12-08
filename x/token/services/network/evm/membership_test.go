@@ -11,7 +11,7 @@ import (
 
 	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

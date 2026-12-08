@@ -10,10 +10,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/storage/db/common/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/sdk/db"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/checks"
 	"github.com/stretchr/testify/assert"

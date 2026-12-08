@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
+	auditmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/storage/auditdb/mock"
+	ttxmock "github.com/LFDT-Panurus/panurus/internal/mock/token/services/storage/ttxdb/mock"
 	"github.com/LFDT-Panurus/panurus/token"
-	auditmock "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/mock"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	ttxmock "github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
