@@ -442,6 +442,43 @@ func TestSecurityHTLC_ClockSkewBoundary(t *testing.T) {
 		require.Error(t, err,
 			"FA-5: claim after expiry must be rejected")
 	})
+
+	// Sub-test 3: the deadline is in the future by the local clock, but the request is validated
+	// at a pinned instant past it (#2670). The pinned instant decides: the claim is rejected as
+	// after expiry, exactly as sub-test 2, and the local clock is never consulted.
+	t.Run("pinned-validation-time-overrides-wall-clock", func(t *testing.T) {
+		deadline := time.Now().Add(24 * time.Hour)
+		lockID := buildLockID(t, deadline)
+		newCtx := func() *validator.Context {
+			return &validator.Context{
+				Logger:      logging.MustGetLogger(),
+				PP:          pp,
+				InputTokens: []*token.Token{{Owner: lockID}},
+				TransferAction: &transfer.Action{
+					Inputs:  []*transfer.ActionInput{{}},
+					Outputs: []*token.Token{{Owner: validRecipientID, Data: &math.G1{}}},
+				},
+				Signatures:      [][]byte{[]byte("sig")},
+				MetadataCounter: make(map[string]int),
+			}
+		}
+
+		wallClockErr := validator.TransferHTLCValidate(context.Background(), newCtx())
+		require.Error(t, wallClockErr)
+
+		pinned := htlc.WithValidationTime(context.Background(), deadline.Add(time.Hour))
+		pinnedErr := validator.TransferHTLCValidate(pinned, newCtx())
+		require.Error(t, pinnedErr)
+		assert.NotEqual(t, wallClockErr.Error(), pinnedErr.Error(),
+			"the pinned instant, not the wall clock, must decide claim or reclaim")
+
+		expired := buildLockID(t, time.Now().Add(-24*time.Hour))
+		expiredCtx := newCtx()
+		expiredCtx.InputTokens = []*token.Token{{Owner: expired}}
+		expiredErr := validator.TransferHTLCValidate(context.Background(), expiredCtx)
+		assert.Equal(t, expiredErr.Error(), pinnedErr.Error(),
+			"validated past its deadline, a future script must fail like an expired one")
+	})
 }
 
 // ===========================================================================
