@@ -95,14 +95,14 @@ from the public parameters for you.
 
 ### The admin
 
-`EVM_ADMIN` gets `DEFAULT_ADMIN_ROLE` and `PAUSER_ROLE` on the clone and `DEFAULT_ADMIN_ROLE` and
+`EVM_ADMIN` gets `DEFAULT_ADMIN_ROLE`, `PAUSER_ROLE` and `RESCUER_ROLE` on the clone and `DEFAULT_ADMIN_ROLE` and
 `ENDORSER_ADMIN_ROLE` on the verifier. Those roles sit outside the endorser quorum on purpose: they are
 the controls that must still work when the endorsers cannot be trusted. Use a multisig or a key held
 apart from every endorser key, not the deployer's hot key. The admin can hand each role to a separate
 account with `grantRole` and drop its own with `renounceRole`.
 
 Set `EVM_ADMIN=0x0000000000000000000000000000000000000000` for no admin at all. The clone then cannot be
-paused, and the endorser set cannot change.
+paused, assets sent to it by mistake stay there, and the endorser set cannot change.
 
 See [Administration](#administration) for what each role does.
 
@@ -244,6 +244,12 @@ The admin roles act directly on the contracts; nothing goes through the driver. 
 # Emergency stop: every applyStateDelta reverts with EnforcedPause until unpause.
 cast send "$TOKEN_STATE" "pause()" --rpc-url "$RPC_URL" --private-key "$PAUSER_KEY"
 cast send "$TOKEN_STATE" "unpause()" --rpc-url "$RPC_URL" --private-key "$PAUSER_KEY"
+
+# Return 500 units of an ERC-20 someone sent to the clone by mistake, or forced-in ETH.
+cast send "$TOKEN_STATE" "rescueERC20(address,address,uint256)" "$ERC20" "$OWNER" 500 \
+  --rpc-url "$RPC_URL" --private-key "$RESCUER_KEY"
+cast send "$TOKEN_STATE" "rescueETH(address,uint256)" "$OWNER" "$(cast balance "$TOKEN_STATE" --rpc-url "$RPC_URL")" \
+  --rpc-url "$RPC_URL" --private-key "$RESCUER_KEY"
 
 # Rotate a compromised endorser out: replace the whole set and threshold.
 cast send "$VERIFIER" "setEndorsers(address[],uint256)" "[0xAAA...,0xCCC...,0xDDD...]" 2 \

@@ -687,7 +687,14 @@ role. The roles are seeded from the `admin` argument at deployment.
 | Contract | Role | Allows |
 |---|---|---|
 | TokenState | `PAUSER_ROLE` | `pause()` / `unpause()`: while paused, `applyStateDelta` reverts with `EnforcedPause` |
+| TokenState | `RESCUER_ROLE` | `rescueERC20(token, to, amount)` / `rescueETH(to, amount)`: returns assets sent to the clone by mistake |
 | EndorsementVerifier | `ENDORSER_ADMIN_ROLE` | `setEndorsers(address[], uint256)`: replaces the whole endorser set and threshold, emits `EndorserSetUpdated` |
+
+TokenState holds no ERC-20 balances and accepts no ETH by design; its tokens are records, not balances.
+An ERC-20 transfer needs no consent from the recipient, though, and ETH can be forced in by `selfdestruct`
+or a coinbase reward, so assets can still land on a clone by mistake. The rescue functions are the only
+way out, and since nothing the clone legitimately owns is a balance, they cannot take anything from a
+token holder. `rescueERC20` accepts tokens whose `transfer` returns nothing.
 
 None of these touch token state: an admin cannot issue, move or burn a token, or change the public
 parameters. A zero `admin` leaves both contracts with no roles, which is the quorum-only model: no pause,
@@ -700,6 +707,9 @@ function unpause() external;    // PAUSER_ROLE
 function paused() external view returns (bool);
 event Paused(address account);
 event Unpaused(address account);
+function rescueERC20(address token, address to, uint256 amount) external; // RESCUER_ROLE
+function rescueETH(address payable to, uint256 amount) external;          // RESCUER_ROLE
+event Rescued(address indexed asset, address indexed to, uint256 amount); // asset 0 = ETH
 
 // EndorsementVerifier
 function setEndorsers(address[] calldata endorsers, uint256 threshold) external; // ENDORSER_ADMIN_ROLE
