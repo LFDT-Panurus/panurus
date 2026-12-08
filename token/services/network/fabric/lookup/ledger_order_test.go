@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
@@ -52,12 +53,20 @@ func (r *releasingRecorder) OnStatus(ctx context.Context, key fscdriver.PKey, va
 // before block N. The setup listener must still end on the value of the newest block.
 func TestPermanentListenerFollowsLedgerOrder(t *testing.T) {
 	m, setupKey := newSetupMapper(t)
+	prefix, err := (&keys.Translator{}).TransferActionMetadataKeyPrefix()
+	require.NoError(t, err)
+	markerKey := prefix + "marker"
 	release := make(chan struct{})
 	delivery := &scriptedDelivery{
 		start: make(chan struct{}),
 		done:  make(chan struct{}),
 		blocks: []*common.Block{
-			block(5, [][]byte{unendorsedEnvelope(t, "txA", "tns", setupKey, []byte("A"))}, peer.TxValidationCode_VALID),
+			// tx 1 of block 5 writes a marker: FSC dispatches the transactions of a block in order,
+			// so the marker reaches its listener after the setup value of tx 0 was dispatched.
+			block(5, [][]byte{
+				unendorsedEnvelope(t, "txA", "tns", setupKey, []byte("A")),
+				unendorsedEnvelope(t, "txM", "tns", markerKey, []byte("M")),
+			}, peer.TxValidationCode_VALID, peer.TxValidationCode_VALID),
 			block(6, [][]byte{unendorsedEnvelope(t, "txB", "tns", setupKey, []byte("B"))}, peer.TxValidationCode_VALID),
 		},
 	}
@@ -72,13 +81,20 @@ func TestPermanentListenerFollowsLedgerOrder(t *testing.T) {
 	)
 	require.NoError(t, err)
 	rec := &releasingRecorder{release: release}
-	require.NoError(t, (&deliveryBasedLLM{lm}).AddPermanentLookupListener("tns", setupKey, rec))
+	llm := &deliveryBasedLLM{lm}
+	require.NoError(t, llm.AddPermanentLookupListener("tns", setupKey, rec))
+	marker := &releasingRecorder{release: make(chan struct{})}
+	require.NoError(t, llm.AddPermanentLookupListener("tns", markerKey, marker))
 	close(delivery.start)
 	<-delivery.done
 
-	// Block 5 is mapped only after block 6 reached the listener; wait for its dispatch too.
-	<-release
-	time.Sleep(100 * time.Millisecond)
+	// Block 5 is mapped only after block 6 reached the listener. Its marker shows that its setup
+	// value was dispatched too.
+	select {
+	case <-marker.release:
+	case <-time.After(10 * time.Second):
+		t.Fatal("block 5 was never dispatched")
+	}
 	require.Equal(t, []string{"B"}, rec.get(), "an older block must not reach the listener after a newer one")
 }
 

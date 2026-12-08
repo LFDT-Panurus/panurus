@@ -168,9 +168,8 @@ func newEndorserDeliveryBasedLLMProvider(
 		panic(err)
 	}
 
-	return NewDeliveryBasedLLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[KeyInfo] {
+	return NewDeliveryBasedLLMProvider(fnsp, tracerProvider, config, func(_, _ string) events.EventInfoMapper[KeyInfo] {
 		return &endorserTxInfoMapper{
-			network:  network,
 			prefixes: []string{prefix, setupKey},
 		}
 	}, opts...)
@@ -236,7 +235,6 @@ func (m *deliveryBasedLLM) RemoveLookupListener(key string, listener Listener) e
 }
 
 type endorserTxInfoMapper struct {
-	network  string
 	prefixes []string
 }
 

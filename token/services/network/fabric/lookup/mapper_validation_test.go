@@ -106,7 +106,7 @@ func newSetupMapper(tb testing.TB) (*endorserTxInfoMapper, string) {
 	prefix, err := kt.TransferActionMetadataKeyPrefix()
 	require.NoError(tb, err)
 
-	return &endorserTxInfoMapper{network: "n", prefixes: []string{prefix, setupKey}}, setupKey
+	return &endorserTxInfoMapper{prefixes: []string{prefix, setupKey}}, setupKey
 }
 
 // GHSA-5v9q-94r4-qm8h: only the writes of a VALID transaction are emitted.
