@@ -73,23 +73,6 @@ type NetworkProvider interface {
 	GetNetwork(network string, channel string) (*network.Network, error)
 }
 
-// Checker reports divergences between the local databases and the ledger as
-// plain messages.
-//
-// Deprecated: implement FindingChecker instead. A Checker's messages cannot be
-// aged across sweeps, because there is nothing stable to key them on. This type
-// is kept because it is the dependency injection contract third parties register
-// custom checks with.
-type Checker = func(ctx context.Context) ([]string, error)
-
-// NamedChecker is a Checker together with the name it reports under.
-type NamedChecker struct {
-	// Name identifies the check in reports and logs.
-	Name string
-	// Checker is the check itself.
-	Checker Checker
-}
-
 // FindingChecker reports divergences between the local databases and the ledger
 // as structured findings.
 type FindingChecker = func(ctx context.Context) ([]Finding, error)
@@ -108,115 +91,57 @@ type NamedFindingChecker struct {
 	// because the latest run did not report it again. A check that only looks at
 	// part of the history says nothing about the part it skipped, so closing its
 	// older findings would quietly discard real problems. The zero value is the
-	// safe answer, which is why a check lifted from the plain message contract
-	// never has its findings closed automatically.
+	// safe answer.
 	Complete bool
 }
 
-// AsNamedChecker downgrades a structured check to the plain message contract, so
-// that it can be served through the legacy Checker API.
-//
-// SeverityInfo findings are dropped rather than downgraded. The plain message
-// contract has no way to carry severity, so every message it returns reads as a
-// problem to callers of the legacy on-demand Check API - both production callers
-// and the message-count assertions integration tests make. Info is documented as
-// "expected to resolve on its own" (a ledger that has not caught up with a
-// restarted node's own committed history yet, for example), which this contract
-// must not turn into a false alarm on every legacy caller.
-//
-// This is not a blanket "Info never matters" policy: a check that wants a
-// specific inconclusive result to still reach the legacy caller (see
-// compareTransactionStatus's Confirmed case below) reports it above Info in the
-// first place, precisely so it survives this filter. The structured findings
-// table this feeds in parallel keeps every finding regardless, since severity is
-// representable there and losing any of it would hide real
-// degraded-observability signal from anyone looking at it directly.
-func AsNamedChecker(checker NamedFindingChecker) NamedChecker {
-	return NamedChecker{
-		Name: checker.Name,
-		Checker: func(ctx context.Context) ([]string, error) {
-			findings, err := checker.Checker(ctx)
-			if err != nil {
-				return nil, err
-			}
-			var messages []string
-			for _, finding := range findings {
-				if finding.Severity == SeverityInfo {
-					continue
-				}
-				messages = append(messages, finding.String())
-			}
-
-			return messages, nil
-		},
-	}
-}
-
-// AsNamedCheckers downgrades a list of structured checks. See AsNamedChecker.
-func AsNamedCheckers(checkers []NamedFindingChecker) []NamedChecker {
-	res := make([]NamedChecker, len(checkers))
-	for i, checker := range checkers {
-		res[i] = AsNamedChecker(checker)
-	}
-
-	return res
-}
-
-// AsNamedFindingChecker lifts a plain message check into the structured contract.
-// The findings it produces are unclassified, see FindingFromMessage for what that
-// costs.
-func AsNamedFindingChecker(checker NamedChecker) NamedFindingChecker {
-	return NamedFindingChecker{
-		Name: checker.Name,
-		Checker: func(ctx context.Context) ([]Finding, error) {
-			messages, err := checker.Checker(ctx)
-			if err != nil {
-				return nil, err
-			}
-			findings := make([]Finding, len(messages))
-			for i, message := range messages {
-				findings[i] = FindingFromMessage(checker.Name, message)
-			}
-
-			return findings, nil
-		},
-	}
-}
-
-// AsNamedFindingCheckers lifts a list of plain message checks. See AsNamedFindingChecker.
-func AsNamedFindingCheckers(checkers []NamedChecker) []NamedFindingChecker {
-	res := make([]NamedFindingChecker, len(checkers))
-	for i, checker := range checkers {
-		res[i] = AsNamedFindingChecker(checker)
-	}
-
-	return res
-}
-
-// ChecksService runs a list of checks and collects their messages.
+// ChecksService runs a list of checks and reports their findings as plain
+// messages, the form the on-demand Check API returns.
 type ChecksService struct {
-	checkers []NamedChecker
+	checkers []NamedFindingChecker
 }
 
 // NewChecksService returns a service that runs the passed checks in order.
-func NewChecksService(checkers []NamedChecker) *ChecksService {
+func NewChecksService(checkers []NamedFindingChecker) *ChecksService {
 	return &ChecksService{checkers: checkers}
 }
 
-// Check runs every checker and returns the concatenation of their messages.
+// Check runs every checker and returns the concatenation of their findings,
+// each rendered with Finding.String.
 // It stops at the first checker that fails, so a partial result is never
 // mistaken for a clean run.
+//
+// SeverityInfo findings are dropped. A plain message has no way to carry
+// severity, so every message returned here reads as a problem to callers of the
+// on-demand Check API - both production callers and the message-count
+// assertions integration tests make. Info is documented as "expected to resolve
+// on its own" (a ledger that has not caught up with a restarted node's own
+// committed history yet, for example), which must not turn into a false alarm
+// on every caller.
+//
+// This is not a blanket "Info never matters" policy: a check that wants a
+// specific inconclusive result to still reach the caller (see
+// compareTransactionStatus's Confirmed case) reports it above Info in the
+// first place, precisely so it survives this filter. The structured findings
+// table the background sweep feeds keeps every finding regardless, since
+// severity is representable there and losing any of it would hide real
+// degraded-observability signal from anyone looking at it directly.
 func (a *ChecksService) Check(ctx context.Context) ([]string, error) {
-	var errorMessages []string
+	var messages []string
 	for _, checker := range a.checkers {
-		errs, err := checker.Checker(ctx)
+		findings, err := checker.Checker(ctx)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed checking with checker [%s]", checker.Name)
 		}
-		errorMessages = append(errorMessages, errs...)
+		for _, finding := range findings {
+			if finding.Severity == SeverityInfo {
+				continue
+			}
+			messages = append(messages, finding.String())
+		}
 	}
 
-	return errorMessages, nil
+	return messages, nil
 }
 
 // FindingsService runs a list of checks and collects their findings.
@@ -541,8 +466,8 @@ func (a *DefaultCheckers) compareTransactionStatus(ctx context.Context, l *netwo
 		// a Confirmed record is the one case that always produced a message there
 		// (the node believes it holds spendable tokens it cannot verify the ledger
 		// ever accepted, which is worth a caller's attention even mid-uncertainty),
-		// so only that case is raised above Info to reach the legacy on-demand
-		// contract (see AsNamedChecker). Every other local status stays Info, since
+		// so only that case is raised above Info to reach the on-demand Check API
+		// (see ChecksService.Check). Every other local status stays Info, since
 		// the old code was silent for them too - most commonly hit right after a
 		// node restart, before a just-committed transaction's ledger status is
 		// queryable again, which is exactly the self-resolving case Info exists for.
