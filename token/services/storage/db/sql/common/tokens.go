@@ -29,6 +29,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 type tokenTables struct {
@@ -1724,27 +1725,18 @@ type noopCleanupLeadership struct{}
 
 func (noopCleanupLeadership) Close() error { return nil }
 
-func (db *TokenStore) GetSchema() string {
-	return fmt.Sprintf(`
-		-- Requests
-		CREATE TABLE IF NOT EXISTS %s (
-			tx_id TEXT NOT NULL PRIMARY KEY,
-			request BYTEA NOT NULL,
-			status INT NOT NULL,
-			status_message TEXT NOT NULL,
-			application_metadata JSONB NOT NULL,
-			public_metadata JSONB NOT NULL,
-			pp_hash BYTEA NOT NULL,
-			recovery_claimed_by TEXT,
-			recovery_claim_expires_at TIMESTAMP,
-			stored_at TIMESTAMP NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_status_%s ON %s ( status );
-		CREATE INDEX IF NOT EXISTS idx_recovery_claim_%s ON %s ( status, recovery_claim_expires_at, stored_at ) WHERE status = 1;
-		CREATE INDEX IF NOT EXISTS idx_recovery_expiry_%s ON %s ( recovery_claim_expires_at ) WHERE recovery_claim_expires_at IS NOT NULL;
+// tokenSchema returns the DDL of the token store: the Requests, Tokens, Ownership, PublicParams,
+// Certifications, TokenSKICleanups and TokenLocks tables. Requests and TokenLocks are shared
+// with the transaction store and the token lock store, which create them with the same
+// definitions, see requestsSchema and tokenLocksSchema.
+func (db *TokenStore) tokenSchema() schema {
+	t := db.table
+	requestsTables, requestsIndexes, requestsColumns := requestsSchema(t.Requests)
+	locksTables, locksIndexes, locksColumns := tokenLocksSchema(t.TokenLocks, t.Tokens)
 
-		-- Tokens
-		CREATE TABLE IF NOT EXISTS %s (
+	tables := append([]string{}, requestsTables...)
+	tables = append(tables,
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			amount NUMERIC(78, 0) NOT NULL,
@@ -1756,7 +1748,7 @@ func (db *TokenStore) GetSchema() string {
 			owner_identity BYTEA NOT NULL,
 			owner_wallet_id TEXT,
 			ledger BYTEA NOT NULL,
-		          ledger_type TEXT DEFAULT '',
+			ledger_type TEXT DEFAULT '',
 			ledger_metadata BYTEA NOT NULL,
 			stored_at TIMESTAMP NOT NULL,
 			is_deleted BOOL NOT NULL DEFAULT false,
@@ -1768,82 +1760,87 @@ func (db *TokenStore) GetSchema() string {
 			redeemed BOOL NOT NULL DEFAULT false,
 			spendable BOOL NOT NULL DEFAULT true,
 			PRIMARY KEY (tx_id, idx)
-		);
-		CREATE INDEX IF NOT EXISTS idx_spent_%s ON %s ( is_deleted, owner );
-		CREATE INDEX IF NOT EXISTS idx_ski_cleanup_%s ON %s ( is_deleted, spent_at );
-		CREATE INDEX IF NOT EXISTS idx_owner_wallet_id_%s ON %s ( owner_wallet_id );
-		CREATE INDEX IF NOT EXISTS idx_owner_wallet_part_%s ON %s ( owner_wallet_id, token_type ) WHERE is_deleted = false AND owner = true;
-		-- Covers buildSpendableTokensIteratorByQuery (#2395 phase 4b) end to end: its
-		-- equality predicates form the leading columns and its ORDER BY amount is the
-		-- trailing one, so the selector's spendable-tokens scan reads rows already in
-		-- amount order instead of sorting the whole wallet. Separate from
-		-- idx_owner_wallet_part rather than an extra column on it, because that index
-		-- already exists in deployed schemas and CREATE INDEX IF NOT EXISTS would not
-		-- replace it under the same name.
-		CREATE INDEX IF NOT EXISTS idx_spendable_amount_%s ON %s ( owner_wallet_id, token_type, amount ) WHERE is_deleted = false AND owner = true AND spendable = true;
-		CREATE INDEX IF NOT EXISTS idx_issued_%s ON %s ( redeemed, token_type ) WHERE issuer = true;
-
-		-- Ownership
-		CREATE TABLE IF NOT EXISTS %s (
+		)`, t.Tokens),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			wallet_id TEXT NOT NULL,
 			spent BOOLEAN NOT NULL DEFAULT false,
 			PRIMARY KEY (tx_id, idx, wallet_id),
 			FOREIGN KEY (tx_id, idx) REFERENCES %s
-		);
-		CREATE INDEX IF NOT EXISTS idx_wallet_id_%s ON %s ( wallet_id );
-		CREATE INDEX IF NOT EXISTS idx_wallet_unspent_%s ON %s ( wallet_id ) WHERE spent = false;
-
-		-- Public Parameters
-		CREATE TABLE IF NOT EXISTS %s (
+		)`, t.Ownership, t.Tokens),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			raw_hash BYTEA PRIMARY KEY,
 			raw BYTEA NOT NULL,
-			stored_at TIMESTAMP NOT NULL 
-		);
-		CREATE INDEX IF NOT EXISTS stored_at_%s ON %s ( stored_at );
-
-		-- Certifications
-		CREATE TABLE IF NOT EXISTS %s (
+			stored_at TIMESTAMP NOT NULL
+		)`, t.PublicParams),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			certification BYTEA NOT NULL,
 			stored_at TIMESTAMP NOT NULL,
 			PRIMARY KEY (tx_id, idx),
 			FOREIGN KEY (tx_id, idx) REFERENCES %s
-		);
-
-		-- Token SKI Cleanups
-		CREATE TABLE IF NOT EXISTS %s (
+		)`, t.Certifications, t.Tokens),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			cleaned_at TIMESTAMP NOT NULL,
 			cleaned_by TEXT NOT NULL,
 			PRIMARY KEY (tx_id, idx),
 			FOREIGN KEY (tx_id, idx) REFERENCES %s
-		);
-		CREATE INDEX IF NOT EXISTS idx_cleaned_at_%s ON %s ( cleaned_at );
-		`,
-		db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests, db.table.Requests,
-		db.table.Tokens,
-		db.table.Tokens, db.table.Tokens,
-		db.table.Tokens, db.table.Tokens,
-		db.table.Tokens, db.table.Tokens,
-		db.table.Tokens, db.table.Tokens,
-		db.table.Tokens, db.table.Tokens,
-		db.table.Tokens, db.table.Tokens,
-		db.table.Ownership, db.table.Tokens, db.table.Ownership, db.table.Ownership, db.table.Ownership, db.table.Ownership,
-		db.table.PublicParams, db.table.PublicParams, db.table.PublicParams,
-		db.table.Certifications, db.table.Tokens,
-		db.table.TokenSKICleanups, db.table.Tokens, db.table.TokenSKICleanups, db.table.TokenSKICleanups,
-	) +
-		// TokenLocks is created here too, idempotently and alongside
-		// TokenLockStore.GetSchema, because buildSpendableTokensIteratorByQuery's notLocked
-		// anti-join (#2395, mechanism 3) makes this table a hard dependency of the token
-		// store itself, not just of the locker. The definition is shared rather than
-		// repeated so the two emitters cannot drift apart - see tokenLocksSchema.
-		tokenLocksSchema(db.table.TokenLocks, db.table.Tokens)
+		)`, t.TokenSKICleanups, t.Tokens),
+	)
+	tables = append(tables, locksTables...)
+
+	indexes := append([]string{}, requestsIndexes...)
+	indexes = append(indexes,
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_spent_%s ON %s ( is_deleted, owner )", t.Tokens, t.Tokens),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_ski_cleanup_%s ON %s ( is_deleted, spent_at )", t.Tokens, t.Tokens),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_owner_wallet_id_%s ON %s ( owner_wallet_id )", t.Tokens, t.Tokens),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_owner_wallet_part_%s ON %s ( owner_wallet_id, token_type ) WHERE is_deleted = false AND owner = true", t.Tokens, t.Tokens),
+		// Covers buildSpendableTokensIteratorByQuery (#2395 phase 4b) end to end: its
+		// equality predicates form the leading columns and its ORDER BY amount is the
+		// trailing one, so the selector's spendable-tokens scan reads rows already in
+		// amount order instead of sorting the whole wallet. Separate from
+		// idx_owner_wallet_part rather than an extra column on it, because that index
+		// already exists in deployed schemas and CREATE INDEX IF NOT EXISTS would not
+		// replace it under the same name.
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_spendable_amount_%s ON %s ( owner_wallet_id, token_type, amount ) WHERE is_deleted = false AND owner = true AND spendable = true", t.Tokens, t.Tokens),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_issued_%s ON %s ( redeemed, token_type ) WHERE issuer = true", t.Tokens, t.Tokens),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_wallet_id_%s ON %s ( wallet_id )", t.Ownership, t.Ownership),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_wallet_unspent_%s ON %s ( wallet_id ) WHERE spent = false", t.Ownership, t.Ownership),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS stored_at_%s ON %s ( stored_at )", t.PublicParams, t.PublicParams),
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_cleaned_at_%s ON %s ( cleaned_at )", t.TokenSKICleanups, t.TokenSKICleanups),
+	)
+	indexes = append(indexes, locksIndexes...)
+
+	columns := append([]columnChange{}, requestsColumns...)
+	columns = append(columns,
+		addColumn(t.Tokens, "ledger_metadata", "BYTEA NOT NULL DEFAULT ''"),
+		addColumn(t.Tokens, "redeemed", "BOOL NOT NULL DEFAULT false"),
+		// Pre-existing rows keep spent = false. They stay correct, because the queries also filter
+		// on tokens.is_deleted; only the partial index does not skip them.
+		addColumn(t.Ownership, "spent", "BOOLEAN NOT NULL DEFAULT false"),
+	)
+	columns = append(columns, locksColumns...)
+
+	return schema{
+		tables:  tables,
+		columns: columns,
+		indexes: indexes,
+	}
 }
+
+// GetSchema returns the SQL script that creates the tables and the indexes of the store. It does
+// not add the columns that databases of older releases lack: Steps does.
+func (db *TokenStore) GetSchema() string { return db.tokenSchema().script() }
+
+// StoreName returns the name of the Tokens table. It identifies the store in the versions table.
+func (db *TokenStore) StoreName() string { return db.table.Tokens }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *TokenStore) Steps() []migrate.Step { return db.tokenSchema().steps() }
 
 func (db *TokenStore) Close() error {
 	_ = db.unspentTokensStmts.Close()

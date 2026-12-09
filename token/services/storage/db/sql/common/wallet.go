@@ -21,6 +21,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 type walletTables struct {
@@ -196,30 +197,41 @@ func (db *WalletStore) IdentityExists(ctx context.Context, identity token.Identi
 	return result != "", nil
 }
 
-func (db *WalletStore) GetSchema() string {
-	return fmt.Sprintf(`
-		-- Wallets
-		CREATE TABLE IF NOT EXISTS %s (
+// walletSchema returns the DDL of the wallet store: the Wallets table. It references the
+// IdentityConfigurations table, so the identity store must have been opened first.
+func (db *WalletStore) walletSchema() schema {
+	t := db.table
+
+	return schema{
+		tables: []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			identity_hash TEXT NOT NULL,
 			wallet_id TEXT NOT NULL,
 			meta BYTEA,
-            role_id INT NOT NULL,
+			role_id INT NOT NULL,
 			enrollment_id TEXT NOT NULL,
 			created_at TIMESTAMP,
 			conf_id TEXT NOT NULL,
 			PRIMARY KEY(identity_hash, wallet_id, role_id),
 			FOREIGN KEY(conf_id) REFERENCES %s(conf_id)
-		);
-		CREATE INDEX IF NOT EXISTS idx_identity_hash_and_role%s ON %s ( identity_hash, role_id );
-		CREATE INDEX IF NOT EXISTS idx_role_id_%s ON %s ( role_id );
-		CREATE INDEX IF NOT EXISTS idx_conf_id_%s ON %s ( conf_id )
-		`,
-		db.table.Wallets, db.table.IdentityConfigurations,
-		db.table.Wallets, db.table.Wallets,
-		db.table.Wallets, db.table.Wallets,
-		db.table.Wallets, db.table.Wallets,
-	)
+		)`, t.Wallets, t.IdentityConfigurations)},
+		columns: []columnChange{requireColumnChange(t.Wallets, "conf_id")},
+		indexes: []string{
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_identity_hash_and_role%s ON %s ( identity_hash, role_id )", t.Wallets, t.Wallets),
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_role_id_%s ON %s ( role_id )", t.Wallets, t.Wallets),
+			fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_conf_id_%s ON %s ( conf_id )", t.Wallets, t.Wallets),
+		},
+	}
 }
+
+// GetSchema returns the SQL script that creates the tables and the indexes of the store. It does
+// not check the columns that databases of older releases lack: Steps does.
+func (db *WalletStore) GetSchema() string { return db.walletSchema().script() }
+
+// StoreName returns the name of the Wallets table. It identifies the store in the versions table.
+func (db *WalletStore) StoreName() string { return db.table.Wallets }
+
+// Steps returns the schema steps of the store, see schema.steps.
+func (db *WalletStore) Steps() []migrate.Step { return db.walletSchema().steps() }
 
 func (db *WalletStore) Close() error {
 	return CloseRWDB(db.readDB, db.writeDB)

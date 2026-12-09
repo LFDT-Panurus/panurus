@@ -24,6 +24,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 type tokenLockTables struct {
@@ -294,8 +295,8 @@ func (s *scannableTime) Scan(src any) error {
 	}
 }
 
-// tokenLocksSchema is the single definition of the TokenLocks table, shared by
-// TokenLockStore.GetSchema and TokenStore.GetSchema. Both stores emit it, because both
+// tokenLocksSchema is the single definition of the TokenLocks table, shared by the steps of
+// TokenLockStore and TokenStore. Both stores emit it, because both
 // depend on the table: the locker owns it, and the token store's spendable-tokens query
 // anti-joins against it (#2395, mechanism 3). Every statement here is
 // CREATE ... IF NOT EXISTS, so whichever store initializes first creates the table and the
@@ -305,32 +306,44 @@ func (s *scannableTime) Scan(src any) error {
 //
 // "Whichever runs first wins" is only true if the two emitters exclude each other, which
 // IF NOT EXISTS does not provide on its own: PostgreSQL can still fail one of two concurrent
-// CREATE TABLE/INDEX IF NOT EXISTS on the same object. Backends that serialize schema
-// initialization must therefore cover this table from both stores - see
-// postgres.prefixSchemaWithLocks, which has the token store take the TokenLocks advisory lock
-// as well as its own.
-func tokenLocksSchema(tokenLocks, tokens string) string {
-	return fmt.Sprintf(`
-		-- TokenLocks
-		CREATE TABLE IF NOT EXISTS %s (
+// CREATE TABLE/INDEX IF NOT EXISTS on the same object. The steps run under the migration lock
+// of the table prefix, so the stores of one prefix never run steps at the same time. The
+// CreateSchema path, which does not take that lock, serializes with advisory locks instead, see
+// postgres.prefixSchemaWithLocks.
+func tokenLocksSchema(tokenLocks, tokens string) (tables, indexes []string, columns []columnChange) {
+	tables = []string{fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 			tx_id TEXT NOT NULL,
 			idx INT NOT NULL,
 			consumer_tx_id TEXT NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL,
 			PRIMARY KEY(tx_id, idx),
 			FOREIGN KEY (tx_id, idx) REFERENCES %s
-		);
-		CREATE INDEX IF NOT EXISTS idx_consumer_tx_id_%s ON %s ( consumer_tx_id );`,
-		tokenLocks,
-		tokens,
-		tokenLocks,
-		tokenLocks,
-	)
+		)`, tokenLocks, tokens)}
+	indexes = []string{
+		fmt.Sprintf("CREATE INDEX IF NOT EXISTS idx_consumer_tx_id_%s ON %s ( consumer_tx_id )", tokenLocks, tokenLocks),
+	}
+	columns = []columnChange{timestamptzColumn(tokenLocks, "created_at")}
+
+	return tables, indexes, columns
 }
 
-func (db *TokenLockStore) GetSchema() string {
-	return tokenLocksSchema(db.Table.TokenLocks, db.Table.Tokens)
+// tokenLocksSchema returns the DDL of the token lock store: the TokenLocks table and its index.
+func (db *TokenLockStore) tokenLocksSchema() schema {
+	tables, indexes, columns := tokenLocksSchema(db.Table.TokenLocks, db.Table.Tokens)
+
+	return schema{tables: tables, columns: columns, indexes: indexes}
 }
+
+// GetSchema returns the SQL script that creates the TokenLocks table and its index.
+func (db *TokenLockStore) GetSchema() string { return db.tokenLocksSchema().script() }
+
+// StoreName returns the name of the TokenLocks table. It identifies the store in the versions
+// table.
+func (db *TokenLockStore) StoreName() string { return db.Table.TokenLocks }
+
+// Steps returns the schema steps of the store, see schema.steps. The TokenLocks table references
+// the Tokens table, so the token store must have been opened first.
+func (db *TokenLockStore) Steps() []migrate.Step { return db.tokenLocksSchema().steps() }
 
 func (db *TokenLockStore) Close() error {
 	return CloseRWDB(db.ReadDB, db.WriteDB)

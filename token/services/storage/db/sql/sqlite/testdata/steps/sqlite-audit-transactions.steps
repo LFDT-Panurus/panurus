@@ -1,0 +1,3 @@
+1 13bc2ef6755d23118f60b6c6e04f7e607e2b7b2062a5b3e0708430d8d83cfa23 create tables
+2 f8a1a34299090df7578507ebae4c64b9d5bfcebd009c2992aa086cc6ad9d2759 add the columns that older schemas lack: add fsc_aud_requests.recovery_claimed_by TEXT, add fsc_aud_requests.recovery_claim_expires_at TIMESTAMP
+3 a0f0cb5efcb476cd15f3c412c736e7345f910ff37293740413dd22d79781bb9c create indexes

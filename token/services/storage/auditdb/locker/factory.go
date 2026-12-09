@@ -16,6 +16,7 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
 // WriteDBProvider is an optional interface that SQL-backed AuditTransactionStore
@@ -38,12 +39,22 @@ type QueryTimeoutProvider interface {
 	QueryTimeout() time.Duration
 }
 
-// The postgres audit store must keep satisfying WriteDBProvider, SkipCreateTableProvider and
-// QueryTimeoutProvider; both ends match dynamically.
+// MigrationProvider is an optional interface that SQL-backed AuditTransactionStore
+// implementations may satisfy to report how the schema of their persistence is migrated: the
+// table prefix that names the versions table, and the options of the migration. The locker
+// versions its lease table with them, so node migrate and the persistence agree on it.
+type MigrationProvider interface {
+	TablePrefix() string
+	MigrateOptions() []migrate.Option
+}
+
+// The postgres audit store must keep satisfying WriteDBProvider, SkipCreateTableProvider,
+// QueryTimeoutProvider and MigrationProvider; both ends match dynamically.
 var (
 	_ WriteDBProvider         = (*sqlpostgres.AuditTransactionStore)(nil)
 	_ SkipCreateTableProvider = (*sqlpostgres.AuditTransactionStore)(nil)
 	_ QueryTimeoutProvider    = (*sqlpostgres.AuditTransactionStore)(nil)
+	_ MigrationProvider       = (*sqlpostgres.AuditTransactionStore)(nil)
 )
 
 // NewFromConfig builds the appropriate Locker based on cfg.
@@ -65,6 +76,10 @@ func NewFromConfig(cfg Config, store any, replicaID id.ReplicaIDProvider) (Locke
 		}
 		if qtp, ok := store.(QueryTimeoutProvider); ok {
 			pgCfg.QueryTimeout = qtp.QueryTimeout()
+		}
+		if mp, ok := store.(MigrationProvider); ok {
+			pgCfg.TablePrefix = mp.TablePrefix()
+			pgCfg.MigrateOptions = mp.MigrateOptions()
 		}
 
 		return lockerpostgres.New(

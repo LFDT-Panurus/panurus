@@ -10,10 +10,13 @@ import (
 	"database/sql"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"github.com/stretchr/testify/require"
 )
 
@@ -75,17 +78,21 @@ func TestWrapAuditTransactionSkipCreateTableDefault(t *testing.T) {
 // as auditdb does in production.
 func TestGuardedStoreLockerSkipCreateTable(t *testing.T) {
 	cfg := locker.Config{Backend: locker.BackendPostgres}
+	versionsLookup := regexp.QuoteMeta("SELECT to_regclass($1) IS NOT NULL")
 
 	t.Run("skip", func(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 
+		// The versions table does not exist, so the steps of the lease table are pending. sqlmock
+		// fails any statement that is not expected, so no DDL may run against the store's database.
+		mock.ExpectQuery(versionsLookup).WithArgs("fsc_schema_versions").
+			WillReturnRows(sqlmock.NewRows([]string{"ok"}).AddRow(false))
+
 		store := &fakeSkipSQLAuditTxStore{db: db, skip: true}
-		l, err := locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
-		require.NoError(t, err)
-		require.NotNil(t, l)
-		// no DDL may run against the store's database
+		_, err = locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
+		require.ErrorIs(t, err, migrate.ErrPending)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -94,13 +101,45 @@ func TestGuardedStoreLockerSkipCreateTable(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 
-		mock.ExpectExec(regexp.QuoteMeta("CREATE TABLE IF NOT EXISTS fsc_eid_leases")).
-			WillReturnResult(sqlmock.NewResult(0, 0))
+		// Without skip the migration starts: it fails here on the first statement.
+		mock.ExpectQuery(versionsLookup).WillReturnError(errors.New("stop"))
 
 		store := &fakeSkipSQLAuditTxStore{db: db}
-		l, err := locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
-		require.NoError(t, err)
-		require.NotNil(t, l)
+		_, err = locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
+		require.ErrorContains(t, err, "failed to prepare the auditor eid lease table")
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
+}
+
+// fakePersistenceAuditTxStore is a SQL audit store that reports the persistence configuration the
+// locker needs.
+type fakePersistenceAuditTxStore struct {
+	fakeSQLAuditTxStore
+}
+
+func (f *fakePersistenceAuditTxStore) QueryTimeout() time.Duration { return 7 * time.Second }
+func (f *fakePersistenceAuditTxStore) TablePrefix() string         { return "pfx" }
+func (f *fakePersistenceAuditTxStore) MigrateOptions() []migrate.Option {
+	return []migrate.Option{migrate.WithNode("n1")}
+}
+
+// TestWrapAuditTransactionKeepsPersistenceConfig checks that the guard keeps the queryTimeout, the
+// table prefix and the migration options of the store visible to the locker.
+func TestWrapAuditTransactionKeepsPersistenceConfig(t *testing.T) {
+	wrapped := guard.WrapAuditTransaction(&fakePersistenceAuditTxStore{}, guard.DefaultPolicy())
+
+	qt, ok := wrapped.(locker.QueryTimeoutProvider)
+	require.True(t, ok, "guarded SQL audit store must expose QueryTimeout")
+	require.Equal(t, 7*time.Second, qt.QueryTimeout())
+
+	mp, ok := wrapped.(locker.MigrationProvider)
+	require.True(t, ok, "guarded SQL audit store must expose the migration configuration")
+	require.Equal(t, "pfx", mp.TablePrefix())
+	require.Len(t, mp.MigrateOptions(), 1)
+
+	// A store that reports none keeps the defaults: no deadline, the default prefix, no options.
+	plain := guard.WrapAuditTransaction(&fakeSQLAuditTxStore{}, guard.DefaultPolicy())
+	require.Zero(t, plain.(locker.QueryTimeoutProvider).QueryTimeout())
+	require.Empty(t, plain.(locker.MigrationProvider).TablePrefix())
+	require.Empty(t, plain.(locker.MigrationProvider).MigrateOptions())
 }

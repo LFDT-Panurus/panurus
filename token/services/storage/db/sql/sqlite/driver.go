@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package sqlite
 
 import (
+	"context"
 	"strings"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -15,6 +16,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
 
 	driver3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
@@ -25,6 +27,9 @@ var logger = logging.MustGetLogger()
 
 type configProvider interface {
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscSqlite.Config, error)
+	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
+	// the lock timeout and, with skipCreateTable, WithCheckOnly.
+	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
 }
 
 type Driver struct {
@@ -61,23 +66,23 @@ func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvi
 	limits := storageConfig.Limits
 
 	d := &Driver{
-		cp:               fscSqlite.NewConfigProvider(common.NewConfig(config)),
+		cp:               newConfigProvider(config),
 		tableNamesConfig: tableNamesConfig,
 	}
 
-	d.TokenLock = newProviderWithKeyMapper(dbProvider, NewTokenLockStore, tableNamesConfig, limits)
-	d.Identity = newIdentityStoreProvider(dbProvider, tableNamesConfig, limits)
+	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenLockStore, tableNamesConfig, limits)
+	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
 	d.Wallet = newWalletStoreProvider(d, dbProvider, tableNamesConfig, limits)
-	d.Token = newProviderWithKeyMapper(dbProvider, NewTokenStore, tableNamesConfig, limits)
-	d.AuditTx = newProviderWithKeyMapper(dbProvider, NewAuditTransactionStore, tableNamesConfig, limits)
-	d.OwnerTx = newProviderWithKeyMapper(dbProvider, NewTransactionStore, tableNamesConfig, limits)
-	d.Endorser = newProviderWithKeyMapper(dbProvider, NewEndorserStore, tableNamesConfig, limits)
-	d.KeyStore = newProviderWithKeyMapper(dbProvider, NewKeystoreStore, tableNamesConfig, limits)
+	d.Token = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenStore, tableNamesConfig, limits)
+	d.AuditTx = newProviderWithKeyMapper(d.cp, dbProvider, NewAuditTransactionStore, tableNamesConfig, limits)
+	d.OwnerTx = newProviderWithKeyMapper(d.cp, dbProvider, NewTransactionStore, tableNamesConfig, limits)
+	d.Endorser = newProviderWithKeyMapper(d.cp, dbProvider, NewEndorserStore, tableNamesConfig, limits)
+	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, tableNamesConfig, limits)
 
 	return d
 }
 
-func newIdentityStoreProvider(dbProvider fscSqlite.DbProvider, tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
+func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider, tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (*IdentityStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -103,10 +108,8 @@ func newIdentityStoreProvider(dbProvider fscSqlite.DbProvider, tableNamesConfig 
 			return nil, err
 		}
 		p.ApplyLimits(limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -136,10 +139,8 @@ func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, tableNam
 			return nil, err
 		}
 		p.ApplyLimits(limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return nil, err
-			}
+		if err := prepareSchema(d.cp, dbs, o, p); err != nil {
+			return nil, err
 		}
 
 		return p, nil
@@ -218,7 +219,13 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 	return d.Endorser.Get(*opts)
 }
 
-func newProviderWithKeyMapper[V common.DBObject](dbProvider fscSqlite.DbProvider, constructor common2.PersistenceConstructor[V], tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, V] {
+func newProviderWithKeyMapper[V common.DBObject](
+	cp configProvider,
+	dbProvider fscSqlite.DbProvider,
+	constructor common2.PersistenceConstructor[V],
+	tableNamesConfig common2.TableNamesConfig,
+	limits common2.Limits,
+) lazy.Provider[fscSqlite.Config, V] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (V, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -233,14 +240,52 @@ func newProviderWithKeyMapper[V common.DBObject](dbProvider fscSqlite.DbProvider
 			return utils.Zero[V](), err
 		}
 		common2.ApplyLimits(p, limits)
-		if !o.SkipCreateTable {
-			if err := p.CreateSchema(); err != nil {
-				return utils.Zero[V](), err
-			}
+		if err := prepareSchema(cp, dbs, o, p); err != nil {
+			return utils.Zero[V](), err
 		}
 
 		return p, nil
 	})
+}
+
+// newConfigProvider returns the configuration provider of the driver. The in-memory driver has no
+// configuration: its stores take the persistence options from the memory driver of FSC, and their
+// schema migration has no node id and no lock timeout to read.
+func newConfigProvider(config driver3.Config) configProvider {
+	cp := fscSqlite.NewConfigProvider(common.NewConfig(config))
+	if config == nil {
+		return withoutNodeConfig{cp}
+	}
+
+	return cp
+}
+
+// withoutNodeConfig is the configProvider of a driver that has no configuration: its migration
+// options are the defaults, and only skipCreateTable is honoured.
+type withoutNodeConfig struct {
+	*fscSqlite.ConfigProvider
+}
+
+// MigrateOptions returns no option, or only WithCheckOnly with skipCreateTable.
+func (withoutNodeConfig) MigrateOptions(skipCreateTable bool) ([]migrate.Option, error) {
+	if skipCreateTable {
+		return []migrate.Option{migrate.WithCheckOnly()}, nil
+	}
+
+	return nil, nil
+}
+
+// prepareSchema brings the schema of p up to date, see migrate.CreateSchema. With
+// o.SkipCreateTable it runs no DDL: it fails with migrate.ErrPending if p has steps pending, which
+// includes a store whose tables do not exist. The steps run on the write pool of the data source,
+// which has a single connection.
+func prepareSchema(cp configProvider, dbs *common.RWDB, o fscSqlite.Config, p common.DBObject) error {
+	opts, err := cp.MigrateOptions(o.SkipCreateTable)
+	if err != nil {
+		return err
+	}
+
+	return migrate.CreateSchema(context.Background(), dbs.WriteDB, migrate.SQLite, o.TablePrefix, p, opts...)
 }
 
 // openDB opens the data source of o. It returns a copy of the pools that carries the queryTimeout

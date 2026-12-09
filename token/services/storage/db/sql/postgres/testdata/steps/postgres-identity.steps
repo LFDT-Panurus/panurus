@@ -1,0 +1,4 @@
+1 b2ea1b45da6900471bf88009e8d26fa74f7b64236acc3f8dcad7140c230da2ca create tables
+2 dc6b2bd941fadfabc44e888619e0a8c1478600d5fd00299971bccf3e6f186030 add the columns that older schemas lack: require fsc_id_cfgs.conf_id
+3 69aafbe4c6cc855957106114bc759f3c376086fec58ed462181012a672418f8e create indexes
+4 37231ebab03b175de43212e7f9fd7cf329bd9e8b8352a7dfc537bd29edd54880 install the notification trigger

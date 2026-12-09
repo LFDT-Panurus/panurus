@@ -14,6 +14,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,16 +87,21 @@ func (s sqlAuditStore) SkipCreateTable() bool                { return s.skip }
 
 func TestNewFromConfig_PostgresHonoursStoreSkipCreateTable(t *testing.T) {
 	cfg := locker.Config{Backend: locker.BackendPostgres}
+	versionsLookup := regexp.QuoteMeta("SELECT to_regclass($1) IS NOT NULL")
 
 	t.Run("skip", func(t *testing.T) {
 		db, mock, err := sqlmock.New()
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 
+		// The versions table does not exist, so the steps of the lease table are pending. sqlmock
+		// fails any statement that is not expected, so no DDL may run against the store's database.
+		mock.ExpectQuery(versionsLookup).WithArgs("fsc_schema_versions").
+			WillReturnRows(sqlmock.NewRows([]string{"ok"}).AddRow(false))
+
 		l, err := locker.NewFromConfig(cfg, sqlAuditStore{db: db, skip: true}, stubReplicaID{id: "r1"})
-		require.NoError(t, err)
-		assert.NotNil(t, l)
-		// no DDL may run against the store's database
+		require.ErrorIs(t, err, migrate.ErrPending)
+		assert.Nil(t, l)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -103,12 +110,40 @@ func TestNewFromConfig_PostgresHonoursStoreSkipCreateTable(t *testing.T) {
 		require.NoError(t, err)
 		defer func() { _ = db.Close() }()
 
-		mock.ExpectExec(regexp.QuoteMeta("CREATE TABLE IF NOT EXISTS fsc_eid_leases")).
-			WillReturnResult(sqlmock.NewResult(0, 0))
+		// Without skip the migration starts: it fails here on the first statement.
+		mock.ExpectQuery(versionsLookup).WillReturnError(errors.New("stop"))
 
 		l, err := locker.NewFromConfig(cfg, sqlAuditStore{db: db}, stubReplicaID{id: "r1"})
-		require.NoError(t, err)
-		assert.NotNil(t, l)
+		require.ErrorContains(t, err, "failed to prepare the auditor eid lease table")
+		assert.Nil(t, l)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
+}
+
+// migratingAuditStore is a SQL audit store that reports the persistence configuration.
+type migratingAuditStore struct {
+	sqlAuditStore
+}
+
+func (migratingAuditStore) TablePrefix() string { return "pfx" }
+
+func (migratingAuditStore) MigrateOptions() []migrate.Option {
+	return []migrate.Option{migrate.WithNode("node1")}
+}
+
+// TestNewFromConfig_PostgresVersionsTheLeaseTableInThePersistencePrefix checks that the locker
+// takes the table prefix of the store, so that its lease table is versioned where node migrate
+// looks for it.
+func TestNewFromConfig_PostgresVersionsTheLeaseTableInThePersistencePrefix(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT to_regclass($1) IS NOT NULL")).WithArgs("pfx_schema_versions").
+		WillReturnRows(sqlmock.NewRows([]string{"ok"}).AddRow(false))
+
+	_, err = locker.NewFromConfig(locker.Config{Backend: locker.BackendPostgres},
+		migratingAuditStore{sqlAuditStore{db: db, skip: true}}, stubReplicaID{id: "r1"})
+	require.ErrorIs(t, err, migrate.ErrPending)
+	require.NoError(t, mock.ExpectationsWereMet())
 }
