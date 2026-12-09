@@ -10,8 +10,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/ratelimit"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 

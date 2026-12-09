@@ -21,14 +21,14 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
-	netsdk "github.com/LFDT-Panurus/panurus/token/sdk/network"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple/inmemory"
+	"github.com/LFDT-Panurus/panurus/token/internal/selector/testutils"
 	"github.com/LFDT-Panurus/panurus/token/sdk/tms"
 	ftsconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	selconfig "github.com/LFDT-Panurus/panurus/token/services/selector/config"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/simple"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/testutils"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/multiplexed"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
@@ -394,7 +394,7 @@ func newPgReplica(tb testing.TB, dsn string, cfg pgConfig) *pgReplica {
 	r := &pgReplica{tokens: tokens, lockMgr: lockMgr, metrics: newBenchMetricsProvider()}
 	switch cfg.driver {
 	case "simple":
-		svc := simple.NewService(netsdk.NewLockerProvider(ttxSSM, 2*time.Second, 5*time.Minute), fp, r.metrics)
+		svc := simple.NewService(inmemory.NewLockerProvider(ttxSSM, 2*time.Second, 5*time.Minute), fp, r.metrics)
 		r.mgr, err = svc.SelectorManager(mgmt)
 	default:
 		sc, cfgErr := selconfig.New(fp)

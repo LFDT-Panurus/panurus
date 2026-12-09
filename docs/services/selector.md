@@ -51,6 +51,12 @@ graph LR
 
 ## Key Components
 
+### Package layout
+The implementations, `sherdlock` and `simple`, and the rate limiter `ratelimit` live in
+`token/internal/selector` and are not part of the public API: they are picked and tuned through
+the configuration below (`token.selector.*`). `token/services/selector/config` and
+`token/services/selector/driver` stay public.
+
 ### Selector Manager
 The `SelectorManager` is the entry point for obtaining a `Selector` instance anchored to a specific transaction. It ensures that the selection process is consistent and tied to the lifecycle of a single token request.
 
@@ -60,8 +66,8 @@ Selection is a **greedy first-fit**: both drivers walk candidate tokens, locking
 is encountered, and stop as soon as the running sum covers the request. It is amount-aware
 only in how it orders and groups candidates (see below); it is not a smallest-fit or
 largest-fit strategy, and the number of inputs is not minimized. `Selector.selectInternal`
-(`token/services/selector/sherdlock/selector.go`) is the sherdlock implementation; `simple`'s
-equivalent is `selector.selectByID` (`token/services/selector/simple/selector.go`).
+(`token/internal/selector/sherdlock/selector.go`) is the sherdlock implementation; `simple`'s
+equivalent is `selector.selectByID` (`token/internal/selector/simple/selector.go`).
 
 ### A single `Select` call, step by step (sherdlock)
 
@@ -191,7 +197,7 @@ colliding (issue [#2395](https://github.com/LFDT-Panurus/panurus/issues/2395)).
    (served straight from the `idx_spendable_amount_<prefix>` index on
    `(owner_wallet_id, token_type, amount)`, so no separate sort step is needed), then shuffled
    only *within* runs of byte-equal amount (`bucketedIterator.NewPermutation()`,
-   `token/services/selector/sherdlock/fetcher.go`). A strict smallest-fit rule was deliberately
+   `token/internal/selector/sherdlock/fetcher.go`). A strict smallest-fit rule was deliberately
    avoided — it would just relocate all contention onto the single smallest token instead of
    spreading it. This shuffle only has something to randomize when several tokens share the
    same amount; on a wallet of mostly-distinct amounts every bucket has size 1, which is why
@@ -314,10 +320,10 @@ table that releases a lock when **either** of the following holds.
 > unset *or* explicitly-zero YAML value the same way: 0 is substituted with the default
 > (`leaseExpiry`: several minutes; `leaseCleanupTickPeriod`: about a minute), so writing
 > `leaseExpiry: 0` in configuration does **not** disable the sweep — it silently falls
-> back to the default instead. The sweep can only be disabled by an in-process caller
+> back to the default instead. The sweep can only be disabled by Panurus code
 > that constructs `sherdlock.NewManager` directly with `leaseExpiry`/
-> `leaseCleanupTickPeriod` of `0`, bypassing the `Config` getters; there is currently no
-> supported way to disable the sweep from YAML configuration, by design — locks held by
+> `leaseCleanupTickPeriod` of `0`, bypassing the `Config` getters (the package is internal,
+> so an application cannot); there is no supported way to disable the sweep, by design — locks held by
 > `Orphan` consumers, or by a consumer whose release-on-settlement call failed, would
 > otherwise never be released and those tokens would remain permanently unselectable.
 > If the sweep is disabled this way, `NewManager` logs a warning naming both values.
@@ -448,7 +454,7 @@ of turning it into a store error that the retry budget then burns through.
 
 ### In-Memory Locker Internals
 
-The `simple` driver keeps its locks in memory (`token/services/selector/simple/inmemory`)
+The `simple` driver keeps its locks in memory (`token/internal/selector/simple/inmemory`)
 instead of the `TokenLocks` table. Its state is sharded per owner (the wallet the tokens
 are selected for): every owner has its own `shard`, holding that owner's locked tokens
 behind its own mutex, and the shards themselves live in a registry map behind a second
@@ -480,7 +486,7 @@ same last-access time — and entries that were reclaimed or re-accessed meanwhi
 
 One in-flight `Select` under the `simple` driver needs **one** database connection at a time,
 not two. This is worth stating explicitly because it used not to hold: `selectByID`
-(`token/services/selector/simple/selector.go`) ran its concurrency re-check — a second query,
+(`token/internal/selector/simple/selector.go`) ran its concurrency re-check — a second query,
 confirming the tokens it just locked still exist — while the candidate cursor from
 `UnspentTokensIteratorBy` was still open. Each selection therefore held two connections for
 the duration of that re-check, and a pool smaller than the number of concurrent selectors
@@ -490,7 +496,7 @@ goroutine blocked waiting for a second one that only another goroutine could rel
 `selectByID` now closes the cursor before the re-check — the candidate scan is finished with
 it by then, and a retry opens a fresh one — so the pool only has to accommodate the number of
 concurrent selectors, with no doubling. `TestSimpleDriverBoundedPool`
-(`token/services/selector/simple/contention_test.go`) pins this by driving 16 concurrent
+(`token/internal/selector/simple/contention_test.go`) pins this by driving 16 concurrent
 selectors against a pool of 2; restoring the overlapping checkout makes it stall.
 
 The `sherdlock` driver was never exposed to this: its fetcher reads the candidate set fully
@@ -576,7 +582,7 @@ and is not affected.
 ### Fetcher strategies
 
 `fetcherStrategy` picks which of the three implemented fetchers the `sherdlock` driver uses
-(`token/services/selector/sherdlock/fetcher.go`). These are the only accepted values, and an
+(`token/internal/selector/sherdlock/fetcher.go`). These are the only accepted values, and an
 unrecognized one makes the node fail to start rather than falling back silently:
 
 | `fetcherStrategy` | Behaviour | Cache keys apply |

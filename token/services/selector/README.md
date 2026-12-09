@@ -1,6 +1,8 @@
 # Token Selector
 
-This package contains the token selector implementations.
+This directory holds the selector benchmarks, the public configuration (`config`) and the driver
+names (`driver`). The implementations live in `token/internal/selector` and are not part of the
+public API (#2740).
 The token selector is responsible to select tokens of a given type and for a given amount from a wallet.
 
 ## Available Implementations

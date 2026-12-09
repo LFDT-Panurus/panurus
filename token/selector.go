@@ -38,10 +38,11 @@ var (
 	// Both the simple and sherdlock selectors detect it via errors.Is and abort the
 	// selection immediately, returning the error to the caller instead of retrying.
 	// Panurus ships an opt-in per-wallet limiter that returns it, see
-	// token/services/selector/ratelimit and the token.selector.rateLimit* configuration
-	// keys; it is disabled by default. Applications that would rather reuse their own
-	// infrastructure (e.g. a Redis-backed limiter) can either supply a Limiter to that
-	// package or return this error from a custom Locker implementation.
+	// token/internal/selector/ratelimit and the token.selector.rateLimit* configuration
+	// keys; it is disabled by default and can only be enabled from configuration.
+	// Applications that would rather reuse their own infrastructure (e.g. a Redis-backed
+	// limiter) can return this error from a custom TokenLockStore, the lock store of the
+	// sherdlock selector; see docs/security/selector_resource_limits.md.
 	//lint:ignore ST1012 exported name is part of the public API
 	//nolint:staticcheck // ST1012: exported name is part of the public API
 	SelectorRateLimited = errors.New("selection rate limit exceeded")

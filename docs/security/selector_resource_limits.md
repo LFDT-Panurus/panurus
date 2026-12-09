@@ -8,19 +8,20 @@ wallet can drive a large number of selection/lock requests. To protect the lock 
 to enforce fairness between wallets, or to integrate with an existing quota system,
 Panurus offers two ways to throttle this:
 
-1. A **built-in per-wallet rate limiter**, activated purely from configuration or from
-   code. It is a token bucket per wallet, in process, and it is **disabled by default**.
+1. A **built-in per-wallet rate limiter**, activated from configuration. It is a token
+   bucket per wallet, in process, and it is **disabled by default**.
 2. A **fail-fast contract**, `token.SelectorRateLimited`, plus a **wallet-id-aware lock
    function**. Both selector drivers (simple and sherdlock) pass the wallet id the tokens
-   are being selected for into the `Locker`'s lock function, and abort the selection
-   immediately when a lock is denied with an error wrapping that sentinel. This is the
-   integration point for applications that would rather reuse the rate-limiting
-   infrastructure they already run (for example a Redis-backed limiter shared across
-   processes).
+   are being selected for into the lock function, and abort the selection immediately
+   when a lock is denied with an error wrapping that sentinel. For the sherdlock selector,
+   the lock store behind that function comes from the token lock storage driver, so a
+   custom `TokenLockStore` is the integration point for applications that would rather
+   reuse the rate-limiting infrastructure they already run (for example a Redis-backed
+   limiter shared across processes).
 
 ## The built-in limiter
 
-Package `token/services/selector/ratelimit`. One **selection request** — one
+Package `token/internal/selector/ratelimit`. One **selection request** — one
 `Selector.Select` call — costs one unit from the bucket of the wallet it selects for,
 regardless of how many tokens the request ends up locking or how many times the selector
 retries internally on contention. Deliberately *not* per token lock attempt: charging
@@ -66,53 +67,13 @@ token:
 
 Omitting all five keys, which is the default, leaves selection unmetered.
 
-### Enabling it from code
+### No code-level options
 
-Both selector services accept `ratelimit.Option` values, which take precedence over the
-configuration:
-
-```go
-import (
-    "github.com/LFDT-Panurus/panurus/token/services/selector/ratelimit"
-    "github.com/LFDT-Panurus/panurus/token/services/selector/sherdlock"
-)
-
-// The built-in limiter with its defaults (100 requests/s per wallet, burst 200).
-svc := sherdlock.NewService(fetcherProvider, lockStoreManager, configProvider, metricsProvider,
-    ratelimit.WithDefaultLimiter())
-
-// Explicit rate and burst.
-svc = sherdlock.NewService(fetcherProvider, lockStoreManager, configProvider, metricsProvider,
-    ratelimit.WithLimiter(ratelimit.New(ratelimit.Config{Rate: 20, Burst: 40})))
-
-// Explicitly off, whatever the configuration says.
-svc = sherdlock.NewService(fetcherProvider, lockStoreManager, configProvider, metricsProvider,
-    ratelimit.WithLimiter(nil))
-```
-
-`simple.NewService(lockerProvider, configProvider, metricsProvider, opts ...ratelimit.Option)`
-takes the same options.
-
-A limiter passed with `WithLimiter` belongs to the caller: the service never stops it.
-`BucketLimiter.Stop()` exists for callers that own a limiter and want its memory back.
-
-### Supplying your own limiter
-
-`WithLimiter` accepts any implementation of:
-
-```go
-// Limiter meters token selection requests per wallet.
-type Limiter interface {
-    // Allow returns nil when a selection request for walletID within scope may proceed,
-    // and an error wrapping token.SelectorRateLimited when it must be denied.
-    // scope is the TMS id. An empty walletID is never throttled.
-    Allow(ctx context.Context, scope string, walletID string) error
-}
-```
-
-This is the simplest way to plug in a shared, cluster-wide limiter (Redis, a quota table,
-a sidecar) while keeping the metering point — one unit per selection request — and the
-fail-fast behaviour that Panurus already implements.
+The selector implementations, the limiter included, live under `token/internal/selector`
+and are not part of the public API (#2740). The configuration above is the only way to
+turn the built-in limiter on, and a custom limiter cannot be plugged in from outside
+Panurus. For a cluster-wide budget, throttle in a custom `TokenLockStore`
+([below](#integrating-your-own-rate-limiting-in-the-lock-store)).
 
 ## The fail-fast contract
 
@@ -138,10 +99,11 @@ continues / retries as before.
 ## The lock function
 
 Both selector drivers route through a `Locker` whose lock function receives the
-wallet id, so a custom `Locker` can apply per-wallet policies of its own — per token
-lock rather than per selection request.
+wallet id, so a lock implementation can apply per-wallet policies of its own — per token
+lock rather than per selection request. The simple selector's `Locker` is internal; the
+sherdlock selector's lock store is a storage driver type and can be replaced.
 
-**Simple selector** — `token/services/selector/simple/selector.go`:
+**Simple selector** — `token/internal/selector/simple/selector.go`:
 
 ```go
 type Locker interface {
@@ -156,8 +118,7 @@ type Locker interface {
 ```
 
 **Sherdlock selector** — the lock store it drives is
-`token/services/storage/db/driver/token.go` `TokenLockStore` (also exposed as
-`sherdlock.Locker`):
+`token/services/storage/db/driver/token.go` `TokenLockStore`:
 
 ```go
 type TokenLockStore interface {
@@ -173,44 +134,41 @@ type TokenLockStore interface {
 The built-in in-memory locker and the SQL-backed `TokenLockStore` accept `walletID`
 but do not act on it — they apply no rate limiting or quota.
 
-### Integrating your own rate limiting in a Locker
+### Integrating your own rate limiting in the lock store
 
-Provide a `Locker` that wraps the SDK's default locker and enforces your policy before
-delegating. Below, a Redis-backed limiter throttles per wallet; the same shape works
-for an in-process limiter, a quota table, etc. Note that this is charged **per token lock
-attempt**, unlike the built-in limiter above.
+For the sherdlock selector, provide a `TokenLockStore` (through the token lock storage
+driver behind the `tokenlockdb.StoreServiceManager`) whose `Lock` enforces your policy
+before delegating to the SQL-backed store. Below, a Redis-backed limiter throttles per
+wallet; the same shape works for an in-process limiter, a quota table, etc. Note that this
+is charged **per token lock attempt**, unlike the built-in limiter above.
 
 ```go
 import (
     "context"
 
     "github.com/LFDT-Panurus/panurus/token"
-    "github.com/LFDT-Panurus/panurus/token/services/selector/simple"
+    "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+    "github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
     tokenapi "github.com/LFDT-Panurus/panurus/token/token"
     "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// rateLimitedLocker decorates the default simple.Locker with per-wallet throttling.
-type rateLimitedLocker struct {
-    simple.Locker            // embeds the SDK's default locker
-    limiter       RedisLimiter // your existing infrastructure
+// rateLimitedLockStore decorates the default lock store with per-wallet throttling.
+type rateLimitedLockStore struct {
+    driver.TokenLockStore              // embeds the default store
+    limiter               RedisLimiter // your existing infrastructure
 }
 
-func (l *rateLimitedLocker) Lock(ctx context.Context, owner string, id *tokenapi.ID, txID string, reclaim bool) (string, error) {
-    if !l.limiter.Allow(ctx, owner) {
-        return "", errors.Wrapf(token.SelectorRateLimited, "wallet %s throttled", owner)
+func (l *rateLimitedLockStore) Lock(ctx context.Context, id *tokenapi.ID, txID transaction.ID, walletID string) error {
+    if !l.limiter.Allow(ctx, walletID) {
+        return errors.Wrapf(token.SelectorRateLimited, "wallet %s throttled", walletID)
     }
 
-    return l.Locker.Lock(ctx, owner, id, txID, reclaim)
+    return l.TokenLockStore.Lock(ctx, id, txID, walletID)
 }
 ```
 
-Wire it in by providing a `simple.LockerProvider` whose `New` returns your decorator
-instead of the default `inmemory.NewLocker`.
-
-For the sherdlock selector, provide a `TokenLockStore` (via the
-`tokenlockdb.StoreServiceManager` used by `sherdlock.NewService`) whose `Lock` enforces the
-limit before delegating to the SQL-backed store.
+The simple selector's locker cannot be replaced from outside Panurus.
 
 ## Handling the error
 
