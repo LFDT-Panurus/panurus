@@ -17,7 +17,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-//go:generate counterfeiter -o mock/storage.go -fake-name Storage . Storage
+//go:generate counterfeiter -test -o fake_storage_test.go -fake-name Storage . Storage
 
 // DeletedToken represents a token that has been deleted and needs key cleanup
 type DeletedToken struct {
@@ -39,7 +39,7 @@ type Storage interface {
 	MarkTokenCleaned(ctx context.Context, txID string, index uint64, cleanedBy string) error
 }
 
-//go:generate counterfeiter -o mock/leadership.go -fake-name Leadership . Leadership
+//go:generate counterfeiter -test -o fake_leadership_test.go -fake-name Leadership . Leadership
 
 // Leadership represents an acquired advisory lock leadership session
 type Leadership interface {
@@ -47,7 +47,7 @@ type Leadership interface {
 	Close() error
 }
 
-//go:generate counterfeiter -o mock/identity_provider.go -fake-name IdentityProvider . SKIProvider
+//go:generate counterfeiter -test -o fake_identity_provider_test.go -fake-name IdentityProvider . SKIProvider
 
 // SKIProvider provides methods to derive SKIs from identities
 type SKIProvider interface {
@@ -55,7 +55,7 @@ type SKIProvider interface {
 	GetSKIsFromIdentity(ctx context.Context, identity []byte, identityType string) ([]string, error)
 }
 
-//go:generate counterfeiter -o mock/keystore.go -fake-name Keystore . Keystore
+//go:generate counterfeiter -test -o fake_keystore_test.go -fake-name Keystore . Keystore
 
 // Keystore provides key deletion operations
 type Keystore interface {
@@ -65,7 +65,7 @@ type Keystore interface {
 	Close() error
 }
 
-//go:generate counterfeiter -o mock/keystore_provider.go -fake-name KeystoreProvider . KeystoreProvider
+//go:generate counterfeiter -test -o fake_keystore_provider_test.go -fake-name KeystoreProvider . KeystoreProvider
 
 // KeystoreProvider provides access to keystores
 type KeystoreProvider interface {

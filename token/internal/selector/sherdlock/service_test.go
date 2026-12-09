@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/config"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokenlockdb"
@@ -25,8 +24,8 @@ import (
 )
 
 func TestServiceUnit(t *testing.T) {
-	mockFP := &mocks.FakeFetcherProvider{}
-	mockLSM := &mocks.FakeTokenLockStoreServiceManager{}
+	mockFP := &FakeFetcherProvider{}
+	mockLSM := &FakeTokenLockStoreServiceManager{}
 	mockCP := noLeaseCleanerConfig()
 	metricsProvider, _ := setupMetricsMocks()
 
@@ -55,7 +54,7 @@ func TestServiceUnit(t *testing.T) {
 		require.NoError(t, err)
 
 		mockLSM.StoreServiceByTMSIdReturns(nil, nil)
-		mockFP.GetFetcherReturns(&mocks.FakeTokenFetcher{}, nil)
+		mockFP.GetFetcherReturns(&FakeTokenFetcher{}, nil)
 
 		mgr, err := svc.SelectorManager(tms)
 		require.NoError(t, err)
@@ -67,8 +66,8 @@ func TestServiceUnit(t *testing.T) {
 // default configuration every manager the service builds starts a cleaner that ticks after a
 // minute and outlives the test, and these harnesses back the manager with no lock store, so a
 // tick in a later test (go test -shuffle=on can put one there) dereferences a nil store.
-func noLeaseCleanerConfig() *mocks.FakeConfigProvider {
-	cp := &mocks.FakeConfigProvider{}
+func noLeaseCleanerConfig() *FakeConfigProvider {
+	cp := &FakeConfigProvider{}
 	cp.UnmarshalKeyCalls(func(key string, val any) error {
 		if c, ok := val.(*config.Config); ok {
 			c.LeaseCleanupTickPeriod = -1
@@ -91,9 +90,9 @@ func (v *tokenMockVP) Vault(network, channel, namespace string) (driver.Vault, e
 // the current public parameters. After an update the TMS is rebuilt, but the service hands back
 // the manager it cached for the TMS id when the parameters had a lower precision.
 func TestServicePrecisionFollowsPublicParamsUpdate(t *testing.T) {
-	fetcherProvider := &mocks.FakeFetcherProvider{}
+	fetcherProvider := &FakeFetcherProvider{}
 	fetcherProvider.GetFetcherReturns(newFetcherOf("4294967296"), nil)
-	lockStoreManager := &mocks.FakeTokenLockStoreServiceManager{}
+	lockStoreManager := &FakeTokenLockStoreServiceManager{}
 	lockStoreManager.StoreServiceByTMSIdReturns(&tokenlockdb.StoreService{TokenLockStore: acceptingLockStore{}}, nil)
 	metricsProvider, _ := setupMetricsMocks()
 	svc := sherdlock.NewService(fetcherProvider, lockStoreManager, noLeaseCleanerConfig(), metricsProvider)

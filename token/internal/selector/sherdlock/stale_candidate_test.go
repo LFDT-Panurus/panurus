@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -28,9 +27,9 @@ import (
 // everything else. All three are needed together: the defect this guards against is not a
 // missing count but a *miscount*, a stale candidate booked as contention or as ill health, and
 // only checking that the other two stayed at zero can tell those apart.
-func staleCandidateMetricsProvider() (*mocks.FakeProvider, *countingCounter, *countingCounter, *countingCounter) {
+func staleCandidateMetricsProvider() (*FakeProvider, *countingCounter, *countingCounter, *countingCounter) {
 	stale, conflicts, storeErrors := &countingCounter{}, &countingCounter{}, &countingCounter{}
-	p := &mocks.FakeProvider{}
+	p := &FakeProvider{}
 	p.NewCounterStub = func(opts commonmetrics.CounterOpts) commonmetrics.Counter {
 		switch opts.Name {
 		case "stale_candidates_total":
@@ -378,7 +377,7 @@ func idSet(ids []*token2.ID) []token2.ID {
 // not catch it, because it supplies its own fetcher. Only the two caching strategies are
 // expected to satisfy it: Lazy reads through on every call and has nothing to invalidate.
 func TestRealFetchersImplementCacheInvalidator(t *testing.T) {
-	tokenDB := &mocks.FakeTokenDB{}
+	tokenDB := &FakeTokenDB{}
 	_, metrics := setupMetricsMocks()
 
 	assert.Implements(t, (*sherdlock.CacheInvalidator)(nil), sherdlock.NewCachedFetcher(tokenDB, 0, 0, 0),

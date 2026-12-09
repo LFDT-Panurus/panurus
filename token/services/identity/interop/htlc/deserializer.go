@@ -31,7 +31,7 @@ const (
 // identities (sender/recipient) and matching audit information to an
 // implementation that understands the underlying identity formats.
 //
-//go:generate counterfeiter -o mock/deserializer.go -fake-name Deserializer . Deserializer
+//go:generate counterfeiter -test -o fake_deserializer_test.go -fake-name Deserializer . Deserializer
 type Deserializer interface {
 	// DeserializeVerifier deserializes a verifier from the given raw identity bytes.
 	DeserializeVerifier(ctx context.Context, id driver.Identity) (driver.Verifier, error)

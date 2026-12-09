@@ -15,7 +15,6 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,7 +26,7 @@ func TestParse(t *testing.T) {
 		TMSProvider: nil,
 		Storage:     &tokens.DBStorage{},
 	}
-	md := &mock.FakeMetaData{}
+	md := &FakeMetaData{}
 
 	// simple transfer
 	input1 := &token.Input{
@@ -52,12 +51,12 @@ func TestParse(t *testing.T) {
 		LedgerOutput: []byte("bob,TOK,0x0"),
 		Quantity:     token2.NewQuantityFromUInt64(10),
 	}
-	qs := &mock.FakeQueryService{}
+	qs := &FakeQueryService{}
 	qs.IsMineReturns(true, nil)
 	is := token.NewInputStream(qs, []*token.Input{input1}, 64)
 	os := token.NewOutputStream([]*token.Output{output1}, 64)
 
-	auth := &mock.FakeAuthorization{}
+	auth := &FakeAuthorization{}
 	auth.IsMineStub = func(ctx context.Context, tok *token2.Token) (string, []string, bool) {
 		return "", []string{string(tok.Owner)}, true
 	}
@@ -166,7 +165,7 @@ func TestAppendValid_SkipsWhenNoRequestOrMetadata(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("nil request", func(t *testing.T) {
-		cache := &mock.FakeCache{}
+		cache := &FakeCache{}
 		ts := &tokens.Service{Storage: &tokens.DBStorage{}, RequestsCache: cache}
 
 		_, err := ts.AppendValid(ctx, nil, "tx1", nil)
@@ -177,7 +176,7 @@ func TestAppendValid_SkipsWhenNoRequestOrMetadata(t *testing.T) {
 	})
 
 	t.Run("nil metadata", func(t *testing.T) {
-		cache := &mock.FakeCache{}
+		cache := &FakeCache{}
 		ts := &tokens.Service{Storage: &tokens.DBStorage{}, RequestsCache: cache}
 
 		req := &token.Request{Anchor: "tx1", Metadata: nil}
@@ -194,9 +193,9 @@ func TestAppendValid_SkipsWhenNoRequestOrMetadata(t *testing.T) {
 func TestAppendValid_SkipsWhenTransactionExists(t *testing.T) {
 	ctx := context.Background()
 
-	mockDB := &mock.FakeTokenStore{}
+	mockDB := &FakeTokenStore{}
 	mockDB.TransactionExistsReturns(true, nil)
-	cache := &mock.FakeCache{}
+	cache := &FakeCache{}
 	storage := &tokens.DBStorage{TokenDB: &tokendb.StoreService{TokenStore: mockDB}}
 	ts := &tokens.Service{Storage: storage, RequestsCache: cache}
 
@@ -215,10 +214,10 @@ func TestAppendValid_SkipsWhenTransactionExists(t *testing.T) {
 func TestAppendValid_TransactionExistsError(t *testing.T) {
 	ctx := context.Background()
 
-	mockDB := &mock.FakeTokenStore{}
+	mockDB := &FakeTokenStore{}
 	mockDB.TransactionExistsReturns(false, assert.AnError)
 	storage := &tokens.DBStorage{TokenDB: &tokendb.StoreService{TokenStore: mockDB}}
-	ts := &tokens.Service{Storage: storage, RequestsCache: &mock.FakeCache{}}
+	ts := &tokens.Service{Storage: storage, RequestsCache: &FakeCache{}}
 
 	req := &token.Request{Anchor: "tx1", Metadata: &driver.TokenRequestMetadata{}}
 	_, err := ts.AppendValid(ctx, nil, "tx1", req)
@@ -254,16 +253,16 @@ func TestAppendValid_DoesNotRollBackBorrowedTransaction(t *testing.T) {
 
 	// The continued transaction fails on the first storage operation (the token
 	// lookup during delete), driving AppendValid into its error path.
-	mockTx := &mock.FakeTokenStoreTransaction{}
+	mockTx := &FakeTokenStoreTransaction{}
 	mockTx.GetTokenReturns(nil, nil, assert.AnError)
 
-	mockDB := &mock.FakeTokenStore{}
+	mockDB := &FakeTokenStore{}
 	mockDB.TransactionExistsReturns(false, nil)
 	mockDB.ContinueTokenDBTransactionReturns(mockTx, nil)
 
 	// Prime the cache so getActions returns a token to spend without needing a full
 	// TMS; deleting it exercises the failing GetToken above.
-	cache := &mock.FakeCache{}
+	cache := &FakeCache{}
 	cache.GetReturns(&tokens.CacheEntry{ToSpend: []*token2.ID{{TxId: "in", Index: 0}}}, true)
 
 	storage := &tokens.DBStorage{TokenDB: &tokendb.StoreService{TokenStore: mockDB}, TMSID: tmsID}
@@ -289,7 +288,7 @@ func TestAppendValid_DoesNotRollBackBorrowedTransaction(t *testing.T) {
 // TestGetCachedTokenRequest verifies that a cached request is returned together with its
 // serialized message on a hit, and that a miss yields two nil values.
 func TestGetCachedTokenRequest(t *testing.T) {
-	cache := &mock.FakeCache{}
+	cache := &FakeCache{}
 	ts := &tokens.Service{RequestsCache: cache}
 
 	// miss: nothing cached under this key
@@ -320,8 +319,8 @@ func TestSetSpendableFlag(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
 
 	t.Run("commits when the store succeeds", func(t *testing.T) {
-		mockTx := &mock.FakeTokenStoreTransaction{}
-		mockDB := &mock.FakeTokenStore{}
+		mockTx := &FakeTokenStoreTransaction{}
+		mockDB := &FakeTokenStore{}
 		mockDB.NewTokenDBTransactionReturns(mockTx, nil)
 		storage := &tokens.DBStorage{TokenDB: &tokendb.StoreService{TokenStore: mockDB}, TMSID: tmsID}
 		ts := &tokens.Service{Storage: storage}
@@ -338,9 +337,9 @@ func TestSetSpendableFlag(t *testing.T) {
 	})
 
 	t.Run("rolls back when the store fails", func(t *testing.T) {
-		mockTx := &mock.FakeTokenStoreTransaction{}
+		mockTx := &FakeTokenStoreTransaction{}
 		mockTx.SetSpendableReturns(assert.AnError)
-		mockDB := &mock.FakeTokenStore{}
+		mockDB := &FakeTokenStore{}
 		mockDB.NewTokenDBTransactionReturns(mockTx, nil)
 		storage := &tokens.DBStorage{TokenDB: &tokendb.StoreService{TokenStore: mockDB}, TMSID: tmsID}
 		ts := &tokens.Service{Storage: storage}
@@ -360,9 +359,9 @@ func TestParseRedeem(t *testing.T) {
 		TMSProvider: nil,
 		Storage:     &tokens.DBStorage{},
 	}
-	md := &mock.FakeMetaData{}
+	md := &FakeMetaData{}
 
-	qs := &mock.FakeQueryService{}
+	qs := &FakeQueryService{}
 	qs.IsMineReturns(false, nil)
 	is := token.NewInputStream(qs, []*token.Input{}, 64)
 
@@ -382,14 +381,14 @@ func TestParseRedeem(t *testing.T) {
 	os := token.NewOutputStream([]*token.Output{redeem}, 64)
 
 	// issuer is not mine: redeem is skipped
-	auth := &mock.FakeAuthorization{}
+	auth := &FakeAuthorization{}
 	auth.IssuedReturns(false)
 	_, store, err := ts.Parse(ctx, auth, "txr", md, is, os, false, 64, false)
 	require.NoError(t, err)
 	assert.Empty(t, store)
 
 	// issuer is mine: redeem is stored, flagged as redeemed and issuer, but not mine
-	auth = &mock.FakeAuthorization{}
+	auth = &FakeAuthorization{}
 	auth.IssuedReturns(true)
 	_, store, err = ts.Parse(ctx, auth, "txr", md, is, os, false, 64, false)
 	require.NoError(t, err)
@@ -408,9 +407,9 @@ func TestParseRedeem(t *testing.T) {
 // transaction owned by the caller, as the finality listener does.
 type appendValidContext struct {
 	service *tokens.Service
-	store   *mock.FakeTokenStore
-	tx      *mock.FakeTokenStoreTransaction
-	pub     *mock.FakePublisher
+	store   *FakeTokenStore
+	tx      *FakeTokenStoreTransaction
+	pub     *FakePublisher
 	request *token.Request
 	tmsID   token.TMSID
 }
@@ -419,16 +418,16 @@ func setupAppendValid(t *testing.T) *appendValidContext {
 	t.Helper()
 
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	store := &mock.FakeTokenStore{}
-	tx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	store := &FakeTokenStore{}
+	tx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	store.TransactionExistsReturns(false, nil)
 	store.ContinueTokenDBTransactionReturns(tx, nil)
 	// the token to spend is known locally and owned by wallet2
 	tx.GetTokenReturns(&token2.Token{Type: "TOK"}, []string{"wallet2"}, nil)
 
-	cache := &mock.FakeCache{}
+	cache := &FakeCache{}
 	cache.GetReturns(&tokens.CacheEntry{
 		ToAppend: []tokens.TokenToAppend{{
 			TxID:      "tx1",

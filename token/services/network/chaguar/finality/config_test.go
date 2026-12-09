@@ -11,13 +11,12 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/mock"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestServiceConfig_PollInterval(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(2 * time.Second)
 		cfg := finality.NewConfig(m)
 
@@ -26,7 +25,7 @@ func TestServiceConfig_PollInterval(t *testing.T) {
 	})
 
 	t.Run("returns default when not set", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		cfg := finality.NewConfig(m)
 
 		assert.Equal(t, finality.DefaultPollInterval, cfg.PollInterval())
@@ -35,7 +34,7 @@ func TestServiceConfig_PollInterval(t *testing.T) {
 
 func TestServiceConfig_PollBatchSize(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(500)
 		cfg := finality.NewConfig(m)
 
@@ -44,7 +43,7 @@ func TestServiceConfig_PollBatchSize(t *testing.T) {
 	})
 
 	t.Run("returns default when not set", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		cfg := finality.NewConfig(m)
 
 		assert.Equal(t, finality.DefaultPollBatchSize, cfg.PollBatchSize())
@@ -53,7 +52,7 @@ func TestServiceConfig_PollBatchSize(t *testing.T) {
 
 func TestServiceConfig_PendingTTL(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(time.Hour)
 		cfg := finality.NewConfig(m)
 
@@ -62,7 +61,7 @@ func TestServiceConfig_PendingTTL(t *testing.T) {
 	})
 
 	t.Run("returns default when not set", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		cfg := finality.NewConfig(m)
 
 		assert.Equal(t, finality.DefaultPendingTTL, cfg.PendingTTL())

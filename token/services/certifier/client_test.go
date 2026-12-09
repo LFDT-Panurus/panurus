@@ -10,16 +10,18 @@ import (
 	"context"
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/certifier/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+//go:generate counterfeiter -o fake_certification_client_test.go -fake-name FakeCertificationClient github.com/LFDT-Panurus/panurus/token/services/certifier/driver.CertificationClient
+//go:generate counterfeiter -o fake_certification_service_test.go -fake-name FakeCertificationService github.com/LFDT-Panurus/panurus/token/services/certifier/driver.CertificationService
+
 // Test calling IsCertified
 func TestCertificationClient_IsCertified(t *testing.T) {
-	mockClient := &mock.CertificationClient{}
+	mockClient := &FakeCertificationClient{}
 	mockClient.IsCertifiedReturns(true)
 
 	client := &CertificationClient{c: mockClient}
@@ -41,7 +43,7 @@ func TestCertificationClient_IsCertified(t *testing.T) {
 
 // Test negative response from Certifier
 func TestCertificationClient_IsCertified_False(t *testing.T) {
-	mockClient := &mock.CertificationClient{}
+	mockClient := &FakeCertificationClient{}
 	mockClient.IsCertifiedReturns(false)
 
 	client := &CertificationClient{c: mockClient}
@@ -59,7 +61,7 @@ func TestCertificationClient_IsCertified_False(t *testing.T) {
 
 // Test calling RequestCertification
 func TestCertificationClient_RequestCertification_Success(t *testing.T) {
-	mockClient := &mock.CertificationClient{}
+	mockClient := &FakeCertificationClient{}
 	mockClient.RequestCertificationReturns(nil)
 
 	client := &CertificationClient{c: mockClient}
@@ -82,7 +84,7 @@ func TestCertificationClient_RequestCertification_Success(t *testing.T) {
 // Test failing with a certifier that returns an error
 func TestCertificationClient_RequestCertification_Error(t *testing.T) {
 	expectedErr := errors.New("certification failed")
-	mockClient := &mock.CertificationClient{}
+	mockClient := &FakeCertificationClient{}
 	mockClient.RequestCertificationReturns(expectedErr)
 
 	client := &CertificationClient{c: mockClient}
@@ -101,7 +103,7 @@ func TestCertificationClient_RequestCertification_Error(t *testing.T) {
 
 // Test failing when RequestCertification is called with an empty id list
 func TestCertificationClient_RequestCertification_NoIDs(t *testing.T) {
-	mockClient := &mock.CertificationClient{}
+	mockClient := &FakeCertificationClient{}
 	mockClient.RequestCertificationReturns(nil)
 
 	client := &CertificationClient{c: mockClient}

@@ -34,12 +34,12 @@ import (
 
 var logger = logging.MustGetLogger()
 
-//go:generate counterfeiter -o mock/transaction.go -fake-name Transaction . Transaction
-//go:generate counterfeiter -o mock/network_provider.go -fake-name NetworkProvider . NetworkProvider
-//go:generate counterfeiter -o mock/check_service.go -fake-name CheckService . CheckService
-//go:generate counterfeiter -o mock/network_driver.go -fake-name Network github.com/LFDT-Panurus/panurus/token/services/network/driver.Network
-//go:generate counterfeiter -o mock/audit_transaction_store.go -fake-name AuditTransactionStore github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.AuditTransactionStore
-//go:generate counterfeiter -o mock/tst.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
+//go:generate counterfeiter -test -o fake_transaction_test.go -fake-name Transaction . Transaction
+//go:generate counterfeiter -test -o fake_network_provider_test.go -fake-name NetworkProvider . NetworkProvider
+//go:generate counterfeiter -test -o fake_check_service_test.go -fake-name CheckService . CheckService
+//go:generate counterfeiter -test -o fake_network_driver_test.go -fake-name Network github.com/LFDT-Panurus/panurus/token/services/network/driver.Network
+//go:generate counterfeiter -test -o fake_audit_transaction_store_test.go -fake-name AuditTransactionStore github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.AuditTransactionStore
+//go:generate counterfeiter -test -o fake_tst_test.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
 
 // TxStatus is the status of a transaction
 type TxStatus = auditdb.TxStatus

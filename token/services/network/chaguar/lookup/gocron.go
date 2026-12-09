@@ -25,17 +25,17 @@ var logger = logging.MustGetLogger()
 
 // QueryService models the Chaguar query service needed by the NSListenerManager
 //
-//go:generate counterfeiter -o mock/qs.go -fake-name QueryService . QueryService
+//go:generate counterfeiter -test -o fake_qs_test.go -fake-name QueryService . QueryService
 type QueryService = queryservice.QueryService
 
 // QueryServiceProvider is an alias for queryservice.Provider
 //
-//go:generate counterfeiter -o mock/qps.go -fake-name QueryServiceProvider . QueryServiceProvider
+//go:generate counterfeiter -test -o fake_qps_test.go -fake-name QueryServiceProvider . QueryServiceProvider
 type QueryServiceProvider = queryservice.Provider
 
 // Listener is an alias for lookup.Listener
 //
-//go:generate counterfeiter -o mock/ll.go -fake-name Listener . Listener
+//go:generate counterfeiter -test -o fake_ll_test.go -fake-name Listener . Listener
 type Listener = lookup.Listener
 
 // CronListenerManager is a lookup listener manager that uses gocron for task scheduling.

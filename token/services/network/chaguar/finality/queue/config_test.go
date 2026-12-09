@@ -10,19 +10,18 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue/mock"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestNewConfig(t *testing.T) {
-	m := &mock.Configuration{}
+	m := &Configuration{}
 	cfg := queue.NewConfig(m)
 	assert.NotNil(t, cfg)
 }
 
 func TestServiceConfig_Workers(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(20)
 		cfg := queue.NewConfig(m)
 
@@ -32,7 +31,7 @@ func TestServiceConfig_Workers(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(0)
 		cfg := queue.NewConfig(m)
 
@@ -40,7 +39,7 @@ func TestServiceConfig_Workers(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns negative", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(-5)
 		cfg := queue.NewConfig(m)
 
@@ -50,7 +49,7 @@ func TestServiceConfig_Workers(t *testing.T) {
 
 func TestServiceConfig_QueueSize(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(500)
 		cfg := queue.NewConfig(m)
 
@@ -60,7 +59,7 @@ func TestServiceConfig_QueueSize(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(0)
 		cfg := queue.NewConfig(m)
 
@@ -68,7 +67,7 @@ func TestServiceConfig_QueueSize(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns negative", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetIntReturns(-10)
 		cfg := queue.NewConfig(m)
 

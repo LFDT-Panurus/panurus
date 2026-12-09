@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
-	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive/mock"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
@@ -21,8 +20,8 @@ import (
 
 // TestNewCertificationService verifies construction of a new CertificationService.
 func TestNewCertificationService(t *testing.T) {
-	responderRegistry := &mock.ResponderRegistryMock{}
-	backend := &mock.BackendMock{}
+	responderRegistry := &ResponderRegistryMock{}
+	backend := &BackendMock{}
 	mp := &disabled.Provider{}
 
 	service := interactive.NewCertificationService(responderRegistry, mp, backend)
@@ -38,8 +37,8 @@ func TestNewCertificationService(t *testing.T) {
 // TestCertificationService_Start_Success verifies that Start succeeds when
 // RegisterResponder succeeds.
 func TestCertificationService_Start_Success(t *testing.T) {
-	responderRegistry := &mock.ResponderRegistryMock{}
-	backend := &mock.BackendMock{}
+	responderRegistry := &ResponderRegistryMock{}
+	backend := &BackendMock{}
 	mp := &disabled.Provider{}
 
 	service := interactive.NewCertificationService(responderRegistry, mp, backend)
@@ -53,10 +52,10 @@ func TestCertificationService_Start_Success(t *testing.T) {
 // errors returned by RegisterResponder.
 func TestCertificationService_Start_RegistrationError(t *testing.T) {
 	expectedErr := errors.New("registration failed")
-	responderRegistry := &mock.ResponderRegistryMock{}
+	responderRegistry := &ResponderRegistryMock{}
 	responderRegistry.RegisterResponderReturns(expectedErr)
 
-	backend := &mock.BackendMock{}
+	backend := &BackendMock{}
 	mp := &disabled.Provider{}
 
 	service := interactive.NewCertificationService(responderRegistry, mp, backend)
@@ -69,8 +68,8 @@ func TestCertificationService_Start_RegistrationError(t *testing.T) {
 // TestCertificationService_Start_OnlyOnce verifies that repeated Start calls only
 // register the responder once.
 func TestCertificationService_Start_OnlyOnce(t *testing.T) {
-	responderRegistry := &mock.ResponderRegistryMock{}
-	backend := &mock.BackendMock{}
+	responderRegistry := &ResponderRegistryMock{}
+	backend := &BackendMock{}
 	mp := &disabled.Provider{}
 
 	service := interactive.NewCertificationService(responderRegistry, mp, backend)
@@ -131,7 +130,7 @@ func TestBackendMock_LoadHelpers(t *testing.T) {
 	cr := &interactive.CertificationRequest{Channel: "ch", Namespace: "ns"}
 
 	// LoadReturns + Load + LoadCallCount + LoadArgsForCall + Invocations
-	backend := &mock.BackendMock{}
+	backend := &BackendMock{}
 	backend.LoadReturns([][]byte{[]byte("cert")}, nil)
 
 	result, err := backend.Load(nil, cr)
@@ -147,7 +146,7 @@ func TestBackendMock_LoadHelpers(t *testing.T) {
 	assert.Contains(t, inv, "Load")
 
 	// LoadCalls — installs a stub that takes over from the default return value.
-	backend2 := &mock.BackendMock{}
+	backend2 := &BackendMock{}
 	stubCalled := false
 	backend2.LoadCalls(func(_ view.Context, _ *interactive.CertificationRequest) ([][]byte, error) {
 		stubCalled = true
@@ -160,7 +159,7 @@ func TestBackendMock_LoadHelpers(t *testing.T) {
 	assert.Len(t, res, 1)
 
 	// LoadReturnsOnCall — first call succeeds, second returns an error.
-	backend3 := &mock.BackendMock{}
+	backend3 := &BackendMock{}
 	backend3.LoadReturnsOnCall(0, [][]byte{[]byte("first")}, nil)
 	backend3.LoadReturnsOnCall(1, nil, errors.New("second call error"))
 
@@ -180,7 +179,7 @@ func TestBackendMock_LoadHelpers(t *testing.T) {
 // TestResponderRegistryMock_HelperMethods exercises the counterfeiter helper
 // methods that are not covered by the Start tests.
 func TestResponderRegistryMock_HelperMethods(t *testing.T) {
-	m := &mock.ResponderRegistryMock{}
+	m := &ResponderRegistryMock{}
 
 	// RegisterResponderCalls — installs a stub.
 	stubCalled := false
@@ -203,7 +202,7 @@ func TestResponderRegistryMock_HelperMethods(t *testing.T) {
 	assert.Contains(t, inv, "RegisterResponder")
 
 	// RegisterResponderReturnsOnCall — first call returns a specific error.
-	mock2 := &mock.ResponderRegistryMock{}
+	mock2 := &ResponderRegistryMock{}
 	customErr := errors.New("per-call error")
 	mock2.RegisterResponderReturnsOnCall(0, customErr)
 

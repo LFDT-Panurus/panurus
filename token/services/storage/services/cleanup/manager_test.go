@@ -14,16 +14,15 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNewManager(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled:      true,
@@ -47,9 +46,9 @@ func TestNewManager(t *testing.T) {
 
 func TestManager_StartStop(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled:      true,
@@ -59,7 +58,7 @@ func TestManager_StartStop(t *testing.T) {
 		WorkerCount:  1,
 	}
 
-	mockLeadership := &mock.Leadership{}
+	mockLeadership := &Leadership{}
 	mockLeadership.CloseReturns(nil)
 	mockStorage.AcquireCleanupLeadershipReturns(mockLeadership, true, nil)
 	mockStorage.GetDeletedTokensPendingSKICleanupReturns([]cleanup.DeletedToken{}, nil)
@@ -94,10 +93,10 @@ func TestManager_StartStop(t *testing.T) {
 
 func TestManager_CleanupToken(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
-	mockKeystore := &mock.Keystore{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
+	mockKeystore := &Keystore{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled:      true,
@@ -116,9 +115,9 @@ func TestManager_CleanupToken(t *testing.T) {
 		DeletedAt:     time.Now().Add(-2 * time.Hour),
 	}
 
-	mockLeadership1 := &mock.Leadership{}
+	mockLeadership1 := &Leadership{}
 	mockLeadership1.CloseReturns(nil)
-	mockLeadership2 := &mock.Leadership{}
+	mockLeadership2 := &Leadership{}
 	mockLeadership2.CloseReturns(nil)
 
 	mockStorage.AcquireCleanupLeadershipReturnsOnCall(0, mockLeadership1, true, nil)
@@ -173,10 +172,10 @@ func TestManager_CleanupToken(t *testing.T) {
 
 func TestManager_CleanupToken_NoSKIs(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
-	mockKeystore := &mock.Keystore{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
+	mockKeystore := &Keystore{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled:      true,
@@ -194,9 +193,9 @@ func TestManager_CleanupToken_NoSKIs(t *testing.T) {
 		DeletedAt:     time.Now().Add(-2 * time.Hour),
 	}
 
-	mockLeadership1 := &mock.Leadership{}
+	mockLeadership1 := &Leadership{}
 	mockLeadership1.CloseReturns(nil)
-	mockLeadership2 := &mock.Leadership{}
+	mockLeadership2 := &Leadership{}
 	mockLeadership2.CloseReturns(nil)
 
 	mockStorage.AcquireCleanupLeadershipReturnsOnCall(0, mockLeadership1, true, nil)
@@ -232,10 +231,10 @@ func TestManager_CleanupToken_NoSKIs(t *testing.T) {
 
 func TestManager_CleanupToken_KeyDeletionFailure(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
-	mockKeystore := &mock.Keystore{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
+	mockKeystore := &Keystore{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled:      true,
@@ -253,9 +252,9 @@ func TestManager_CleanupToken_KeyDeletionFailure(t *testing.T) {
 		DeletedAt:     time.Now().Add(-2 * time.Hour),
 	}
 
-	mockLeadership1 := &mock.Leadership{}
+	mockLeadership1 := &Leadership{}
 	mockLeadership1.CloseReturns(nil)
-	mockLeadership2 := &mock.Leadership{}
+	mockLeadership2 := &Leadership{}
 	mockLeadership2.CloseReturns(nil)
 
 	mockStorage.AcquireCleanupLeadershipReturnsOnCall(0, mockLeadership1, true, nil)
@@ -292,10 +291,10 @@ func TestManager_CleanupToken_KeyDeletionFailure(t *testing.T) {
 
 func TestManager_CleanupToken_PartialFailure(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
-	mockKeystore := &mock.Keystore{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
+	mockKeystore := &Keystore{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled:      true,
@@ -313,9 +312,9 @@ func TestManager_CleanupToken_PartialFailure(t *testing.T) {
 		DeletedAt:     time.Now().Add(-2 * time.Hour),
 	}
 
-	mockLeadership1 := &mock.Leadership{}
+	mockLeadership1 := &Leadership{}
 	mockLeadership1.CloseReturns(nil)
-	mockLeadership2 := &mock.Leadership{}
+	mockLeadership2 := &Leadership{}
 	mockLeadership2.CloseReturns(nil)
 
 	mockStorage.AcquireCleanupLeadershipReturnsOnCall(0, mockLeadership1, true, nil)
@@ -365,9 +364,9 @@ func TestDefaultConfig(t *testing.T) {
 
 func TestManager_DisabledConfig(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockStorage := &mock.Storage{}
-	mockIdentityProvider := &mock.IdentityProvider{}
-	mockKeystoreProvider := &mock.KeystoreProvider{}
+	mockStorage := &Storage{}
+	mockIdentityProvider := &IdentityProvider{}
+	mockKeystoreProvider := &KeystoreProvider{}
 	tmsID := token.TMSID{Network: "test", Channel: "testchannel", Namespace: "testns"}
 	config := cleanup.Config{
 		Enabled: false,

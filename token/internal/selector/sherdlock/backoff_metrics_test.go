@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	metricsa "github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -23,14 +22,14 @@ import (
 )
 
 // backoffHistogram builds Metrics and returns the fake behind selection_backoff_duration_seconds.
-func backoffHistogram() (*mocks.FakeHistogram, *sherdlock.Metrics) {
-	counter := &mocks.FakeCounter{}
+func backoffHistogram() (*FakeHistogram, *sherdlock.Metrics) {
+	counter := &FakeCounter{}
 	counter.WithReturns(counter)
-	var backoff *mocks.FakeHistogram
-	p := &mocks.FakeProvider{}
+	var backoff *FakeHistogram
+	p := &FakeProvider{}
 	p.NewCounterReturns(counter)
 	p.NewHistogramCalls(func(o metricsa.HistogramOpts) metricsa.Histogram {
-		h := &mocks.FakeHistogram{}
+		h := &FakeHistogram{}
 		h.WithReturns(h)
 		if o.Name == "selection_backoff_duration_seconds" {
 			backoff = h
@@ -43,11 +42,11 @@ func backoffHistogram() (*mocks.FakeHistogram, *sherdlock.Metrics) {
 	return backoff, m
 }
 
-func lostRaceFetcherAndLocker(winOnCall int) (*mocks.FakeTokenFetcher, *mocks.FakeTokenLocker) {
+func lostRaceFetcherAndLocker(winOnCall int) (*FakeTokenFetcher, *FakeTokenLocker) {
 	tok := &token2.UnspentTokenInWallet{Id: token2.ID{TxId: "tx-hot"}, Type: "ABC", Quantity: "100"}
-	f := &mocks.FakeTokenFetcher{}
+	f := &FakeTokenFetcher{}
 	f.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
-	l := &mocks.FakeTokenLocker{}
+	l := &FakeTokenLocker{}
 	lost := errors.Wrapf(driver.ErrTokenAlreadyLocked, "already locked")
 	for i := range winOnCall {
 		l.TryLockReturnsOnCall(i, false, lost)

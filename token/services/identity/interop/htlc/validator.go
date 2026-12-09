@@ -32,7 +32,7 @@ const (
 // Tests can provide a fake implementation with the desired
 // metadata map to drive validation scenarios.
 //
-//go:generate counterfeiter -o mock/action.go -fake-name Action . Action
+//go:generate counterfeiter -test -o fake_action_test.go -fake-name Action . Action
 type Action interface {
 	GetMetadata() map[string][]byte
 }

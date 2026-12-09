@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/benchmark"
 	issue2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue/mock"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
@@ -62,7 +61,7 @@ func TestIssuer(t *testing.T) {
 	for _, pt := range proofTypes {
 		t.Run(pt.name, func(t *testing.T) {
 			pp := pt.setupFunc(t, 32, math.BLS12_381_BBS_GURVY)
-			issuer := issue2.NewIssuer("ABC", &mock.SigningIdentity{}, pp)
+			issuer := issue2.NewIssuer("ABC", &SigningIdentity{}, pp)
 			action, _, err := issuer.GenerateZKIssue([]uint64{10, 20}, [][]byte{[]byte("alice"), []byte("bob")})
 			require.NoError(t, err)
 
@@ -91,7 +90,7 @@ func TestIssuerRecordsHash(t *testing.T) {
 		pp := setup(t, 32, math.BN254)
 		pp.HashID = id
 
-		action, metas, err := issue2.NewIssuer("ABC", &mock.SigningIdentity{}, pp).
+		action, metas, err := issue2.NewIssuer("ABC", &SigningIdentity{}, pp).
 			GenerateZKIssue([]uint64{10, 20}, [][]byte{[]byte("alice"), []byte("bob")})
 		require.NoError(t, err)
 		for i, m := range metas {
@@ -131,7 +130,7 @@ func BenchmarkIssuer(b *testing.B) {
 			i := 0
 			for b.Loop() {
 				e := env.IssuerEnvs[i%len(env.IssuerEnvs)]
-				issuer := issue2.NewIssuer("ABC", &mock.SigningIdentity{}, e.pp)
+				issuer := issue2.NewIssuer("ABC", &SigningIdentity{}, e.pp)
 				action, _, err := issuer.GenerateZKIssue(
 					e.outputValues,
 					e.outputOwners,
@@ -222,7 +221,7 @@ func newIssuerProofVerificationEnv(tb testing.TB, pp *v1.PublicParams, numOutput
 		outputOwners[i] = []byte("alice_" + strconv.Itoa(i))
 	}
 
-	issuer := issue2.NewIssuer("ABC", &mock.SigningIdentity{}, pp)
+	issuer := issue2.NewIssuer("ABC", &SigningIdentity{}, pp)
 	action, _, err := issuer.GenerateZKIssue(
 		outputValues,
 		outputOwners,
@@ -337,7 +336,7 @@ func prepareInputsForZKIssue(pp *v1.PublicParams, numOutputs int) ([]*token.Meta
 
 func TestIssuerSignTokenActions(t *testing.T) {
 	pp := setup(t, 32, math.BLS12_381_BBS_GURVY)
-	signer := &mock.SigningIdentity{}
+	signer := &SigningIdentity{}
 	issuer := issue2.NewIssuer("ABC", signer, pp)
 
 	raw := []byte("hello")
@@ -358,7 +357,7 @@ func TestIssuerSignTokenActions(t *testing.T) {
 // TestIssuerGenerateZKIssueErrors tests error conditions for GenerateZKIssue.
 func TestIssuerGenerateZKIssueErrors(t *testing.T) {
 	pp := setup(t, 32, math.BLS12_381_BBS_GURVY)
-	issuer := issue2.NewIssuer("ABC", &mock.SigningIdentity{}, pp)
+	issuer := issue2.NewIssuer("ABC", &SigningIdentity{}, pp)
 
 	// PublicParams nil
 	issuer.PublicParams = nil

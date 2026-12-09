@@ -20,7 +20,7 @@ import (
 
 // Iterator represents a generic iterator with error return and Close method.
 //
-//go:generate counterfeiter -o mocks/iterator.go -fake-name FakeIterator . Iterator
+//go:generate counterfeiter -test -o fake_iterator_test.go -fake-name FakeIterator . Iterator
 type Iterator[k any] interface {
 	Next() (k, error)
 	Close()
@@ -28,7 +28,7 @@ type Iterator[k any] interface {
 
 // TokenLocker interface for token locking operations.
 //
-//go:generate counterfeiter -o mocks/token_locker.go -fake-name FakeTokenLocker . TokenLocker
+//go:generate counterfeiter -test -o fake_token_locker_test.go -fake-name FakeTokenLocker . TokenLocker
 type TokenLocker interface {
 	// TryLock attempts to lock the token for the selecting wallet (walletID).
 	// It returns whether the lock was acquired and, when it was not, the underlying
@@ -39,7 +39,7 @@ type TokenLocker interface {
 
 // TokenFetcher interface for fetching tokens.
 //
-//go:generate counterfeiter -o mocks/token_fetcher.go -fake-name FakeTokenFetcher . TokenFetcher
+//go:generate counterfeiter -test -o fake_token_fetcher_test.go -fake-name FakeTokenFetcher . TokenFetcher
 type TokenFetcher interface {
 	UnspentTokensIteratorBy(ctx context.Context, walletID string, currency token2.Type) (Iterator[*token2.UnspentTokenInWallet], error)
 	// HasEnoughSpendableTokens reports whether the wallet's total spendable balance of
@@ -50,14 +50,14 @@ type TokenFetcher interface {
 
 // FetcherProvider interface for providing fetcher instances.
 //
-//go:generate counterfeiter -o mocks/fetcher_provider.go -fake-name FakeFetcherProvider . FetcherProvider
+//go:generate counterfeiter -test -o fake_fetcher_provider_test.go -fake-name FakeFetcherProvider . FetcherProvider
 type FetcherProvider interface {
 	GetFetcher(tmsID token.TMSID) (TokenFetcher, error)
 }
 
 // TokenDB interface for database token operations.
 //
-//go:generate counterfeiter -o mocks/tokendb.go -fake-name FakeTokenDB . TokenDB
+//go:generate counterfeiter -test -o fake_tokendb_test.go -fake-name FakeTokenDB . TokenDB
 type TokenDB interface {
 	SpendableTokensIteratorBy(ctx context.Context, walletID string, typ token2.Type) (driver.SpendableTokensIterator, error)
 	// HasEnoughSpendableTokens reports whether the wallet's total spendable balance of typ
@@ -72,11 +72,12 @@ type TokenDB interface {
 
 // ConfigProvider interface for configuration provider.
 //
-//go:generate counterfeiter -o mocks/config_provider.go -fake-name FakeConfigProvider . ConfigProvider
+//go:generate counterfeiter -test -o fake_config_provider_test.go -fake-name FakeConfigProvider . ConfigProvider
 type ConfigProvider interface {
 	UnmarshalKey(key string, rawVal any) error
 }
 
+//go:generate counterfeiter -test -o fake_tms_test.go -fake-name FakeTMS . TMS
 type TMS interface {
 	ID() token.TMSID
 	PublicParameters() *token.PublicParameters
@@ -84,7 +85,7 @@ type TMS interface {
 
 // Locker interface for manager locking.
 //
-//go:generate counterfeiter -o mocks/locker.go -fake-name FakeLocker . Locker
+//go:generate counterfeiter -test -o fake_locker_test.go -fake-name FakeLocker . Locker
 type Locker interface {
 	// Lock locks a specific token for the consumer TX on behalf of walletID (the wallet
 	// the tokens are selected for). A Locker implementation may use walletID to apply
@@ -110,7 +111,7 @@ type Locker interface {
 // absent, it falls back to Locker.Lock unchanged. Every backend that satisfies BatchLocker
 // must also satisfy Locker's ordinary single-token behaviour, since callers may mix both.
 //
-//go:generate counterfeiter -o mocks/batch_locker.go -fake-name FakeBatchLocker . BatchLocker
+//go:generate counterfeiter -test -o fake_batch_locker_test.go -fake-name FakeBatchLocker . BatchLocker
 type BatchLocker interface {
 	// LockBatch attempts to lock every token in tokenIDs on behalf of consumerTxID and
 	// reports, per candidate, how the claim resolved: the tokens it won, and those it
@@ -159,7 +160,7 @@ func asBatchLocker(l Locker) (BatchLocker, bool) {
 // candidate tokens for its consumer transaction in a single call. See BatchLocker: this is
 // the txID-bound counterpart the selector actually type-asserts s.locker against.
 //
-//go:generate counterfeiter -o mocks/batch_token_locker.go -fake-name FakeBatchTokenLocker . BatchTokenLocker
+//go:generate counterfeiter -test -o fake_batch_token_locker_test.go -fake-name FakeBatchTokenLocker . BatchTokenLocker
 type BatchTokenLocker interface {
 	TokenLocker
 	// TryLockBatch attempts to lock every token in tokenIDs for the selecting wallet
@@ -176,26 +177,26 @@ type TokenSelectorUnlocker interface {
 
 // Metrics related interfaces
 
-//go:generate counterfeiter -o mocks/metrics_counter.go -fake-name FakeCounter github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics.Counter
+//go:generate counterfeiter -test -o fake_metrics_counter_test.go -fake-name FakeCounter github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics.Counter
 type Counter interface {
 	Add(float64)
 	With(labelValues ...string) Counter
 }
 
-//go:generate counterfeiter -o mocks/metrics_gauge.go -fake-name FakeGauge github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics.Gauge
+//go:generate counterfeiter -test -o fake_metrics_gauge_test.go -fake-name FakeGauge github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics.Gauge
 type Gauge interface {
 	Add(float64)
 	Set(float64)
 	With(labelValues ...string) Gauge
 }
 
-//go:generate counterfeiter -o mocks/metrics_histogram.go -fake-name FakeHistogram github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics.Histogram
+//go:generate counterfeiter -test -o fake_metrics_histogram_test.go -fake-name FakeHistogram github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics.Histogram
 type Histogram interface {
 	Observe(float64)
 	With(labelValues ...string) Histogram
 }
 
-//go:generate counterfeiter -o mocks/metrics_provider.go -fake-name FakeProvider github.com/LFDT-Panurus/panurus/token/core/common/metrics.Provider
+//go:generate counterfeiter -test -o fake_metrics_provider_test.go -fake-name FakeProvider github.com/LFDT-Panurus/panurus/token/core/common/metrics.Provider
 type Provider interface {
 	NewCounter(opts struct {
 		Namespace  string
@@ -216,9 +217,9 @@ type Provider interface {
 	}) Histogram
 }
 
-//go:generate counterfeiter -o mocks/spendable_tokens_iterator.go -fake-name FakeSpendableTokensIterator github.com/LFDT-Panurus/panurus/token/driver.SpendableTokensIterator
-//go:generate counterfeiter -o mocks/store_service_manager.go -fake-name FakeTokenDBStoreServiceManager github.com/LFDT-Panurus/panurus/token/services/storage/tokendb.StoreServiceManager
-//go:generate counterfeiter -o mocks/token_lock_store_service_manager.go -fake-name FakeTokenLockStoreServiceManager github.com/LFDT-Panurus/panurus/token/services/storage/tokenlockdb.StoreServiceManager
+//go:generate counterfeiter -test -o fake_spendable_tokens_iterator_test.go -fake-name FakeSpendableTokensIterator github.com/LFDT-Panurus/panurus/token/driver.SpendableTokensIterator
+//go:generate counterfeiter -test -o fake_store_service_manager_test.go -fake-name FakeTokenDBStoreServiceManager github.com/LFDT-Panurus/panurus/token/services/storage/tokendb.StoreServiceManager
+//go:generate counterfeiter -test -o fake_token_lock_store_service_manager_test.go -fake-name FakeTokenLockStoreServiceManager github.com/LFDT-Panurus/panurus/token/services/storage/tokenlockdb.StoreServiceManager
 
 type StoreServiceManager interface {
 	StoreServiceByTMSId(id struct {

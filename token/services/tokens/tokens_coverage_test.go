@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,9 +25,9 @@ import (
 func TestCacheRequest_ExtractActionsError(t *testing.T) {
 	ctx := context.Background()
 
-	tmsProv := &mock.FakeTMSProvider{}
+	tmsProv := &FakeTMSProvider{}
 	tmsProv.GetManagementServiceReturns(nil, assert.AnError)
-	cache := &mock.FakeCache{}
+	cache := &FakeCache{}
 	ts := &tokens.Service{TMSProvider: tmsProv, RequestsCache: cache}
 
 	err := ts.CacheRequest(ctx, &token.Request{Anchor: "tx1"})
@@ -43,7 +42,7 @@ func TestCacheRequest_ExtractActionsError(t *testing.T) {
 func TestPruneInvalidUnspentTokens_GetManagementServiceError(t *testing.T) {
 	ctx := context.Background()
 
-	tmsProv := &mock.FakeTMSProvider{}
+	tmsProv := &FakeTMSProvider{}
 	tmsProv.GetManagementServiceReturns(nil, assert.AnError)
 	ts := &tokens.Service{
 		TMSProvider: tmsProv,
@@ -63,9 +62,9 @@ func TestDBStorage_ContinueTransaction(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
 
 	t.Run("wraps the continued transaction on success", func(t *testing.T) {
-		pub := &mock.FakePublisher{}
-		mockTx := &mock.FakeTokenStoreTransaction{}
-		mockDB := &mock.FakeTokenStore{}
+		pub := &FakePublisher{}
+		mockTx := &FakeTokenStoreTransaction{}
+		mockDB := &FakeTokenStore{}
 		mockDB.ContinueTokenDBTransactionReturns(mockTx, nil)
 		storage := &tokens.DBStorage{Notifier: pub, TokenDB: &tokendb.StoreService{TokenStore: mockDB}, TMSID: tmsID}
 
@@ -79,7 +78,7 @@ func TestDBStorage_ContinueTransaction(t *testing.T) {
 	})
 
 	t.Run("propagates the store error", func(t *testing.T) {
-		mockDB := &mock.FakeTokenStore{}
+		mockDB := &FakeTokenStore{}
 		mockDB.ContinueTokenDBTransactionReturns(nil, assert.AnError)
 		storage := &tokens.DBStorage{TokenDB: &tokendb.StoreService{TokenStore: mockDB}, TMSID: tmsID}
 
@@ -96,7 +95,7 @@ func TestTransaction_Commit(t *testing.T) {
 
 	t.Run("delegates to the underlying transaction", func(t *testing.T) {
 		ctx := context.Background()
-		mockTx := &mock.FakeTokenStoreTransaction{}
+		mockTx := &FakeTokenStoreTransaction{}
 		tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 		require.NoError(t, err)
 
@@ -106,7 +105,7 @@ func TestTransaction_Commit(t *testing.T) {
 
 	t.Run("propagates a commit failure", func(t *testing.T) {
 		ctx := context.Background()
-		mockTx := &mock.FakeTokenStoreTransaction{}
+		mockTx := &FakeTokenStoreTransaction{}
 		mockTx.CommitReturns(assert.AnError)
 		tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 		require.NoError(t, err)
@@ -124,13 +123,13 @@ func TestParse_GraphHiding(t *testing.T) {
 	ts := &tokens.Service{Storage: &tokens.DBStorage{}}
 
 	spentIDs := []*token2.ID{{TxId: "s1", Index: 0}, {TxId: "s2", Index: 1}}
-	md := &mock.FakeMetaData{}
+	md := &FakeMetaData{}
 	md.SpentTokenIDReturns(spentIDs)
 
-	qs := &mock.FakeQueryService{}
+	qs := &FakeQueryService{}
 	is := token.NewInputStream(qs, []*token.Input{}, 64)
 	os := token.NewOutputStream([]*token.Output{}, 64)
-	auth := &mock.FakeAuthorization{}
+	auth := &FakeAuthorization{}
 
 	spend, store, err := ts.Parse(ctx, auth, "tx1", md, is, os, false, 64, true)
 	require.NoError(t, err)
@@ -145,9 +144,9 @@ func TestParse_GraphHiding(t *testing.T) {
 func TestParse_SkipsNilInputAndForeignOutput(t *testing.T) {
 	ctx := context.Background()
 	ts := &tokens.Service{Storage: &tokens.DBStorage{}}
-	md := &mock.FakeMetaData{}
+	md := &FakeMetaData{}
 
-	qs := &mock.FakeQueryService{}
+	qs := &FakeQueryService{}
 	is := token.NewInputStream(qs, []*token.Input{{Id: nil}}, 64)
 
 	foreign := &token.Output{
@@ -159,7 +158,7 @@ func TestParse_SkipsNilInputAndForeignOutput(t *testing.T) {
 	}
 	os := token.NewOutputStream([]*token.Output{foreign}, 64)
 
-	auth := &mock.FakeAuthorization{}
+	auth := &FakeAuthorization{}
 	auth.IsMineStub = func(context.Context, *token2.Token) (string, []string, bool) {
 		return "", nil, false
 	}
@@ -176,7 +175,7 @@ func TestParse_SkipsNilInputAndForeignOutput(t *testing.T) {
 func TestParse_OwnerTypeError(t *testing.T) {
 	ctx := context.Background()
 	ts := &tokens.Service{Storage: &tokens.DBStorage{}}
-	md := &mock.FakeMetaData{}
+	md := &FakeMetaData{}
 
 	owned := &token.Output{
 		Token:        token2.Token{Type: "TOK", Owner: []byte("alice")},
@@ -185,11 +184,11 @@ func TestParse_OwnerTypeError(t *testing.T) {
 		LedgerOutput: []byte("alice,TOK,0x0"),
 		Quantity:     token2.NewQuantityFromUInt64(10),
 	}
-	qs := &mock.FakeQueryService{}
+	qs := &FakeQueryService{}
 	is := token.NewInputStream(qs, []*token.Input{}, 64)
 	os := token.NewOutputStream([]*token.Output{owned}, 64)
 
-	auth := &mock.FakeAuthorization{}
+	auth := &FakeAuthorization{}
 	auth.IsMineStub = func(context.Context, *token2.Token) (string, []string, bool) {
 		return "wallet", []string{"alice"}, true
 	}
@@ -205,7 +204,7 @@ func TestParse_OwnerTypeError(t *testing.T) {
 func TestParse_PolicyOwnerType(t *testing.T) {
 	ctx := context.Background()
 	ts := &tokens.Service{Storage: &tokens.DBStorage{}}
-	md := &mock.FakeMetaData{}
+	md := &FakeMetaData{}
 
 	owned := &token.Output{
 		Token:        token2.Token{Type: "TOK", Owner: []byte("policy-owner")},
@@ -214,11 +213,11 @@ func TestParse_PolicyOwnerType(t *testing.T) {
 		LedgerOutput: []byte("policy-owner,TOK,0x0"),
 		Quantity:     token2.NewQuantityFromUInt64(10),
 	}
-	qs := &mock.FakeQueryService{}
+	qs := &FakeQueryService{}
 	is := token.NewInputStream(qs, []*token.Input{}, 64)
 	os := token.NewOutputStream([]*token.Output{owned}, 64)
 
-	auth := &mock.FakeAuthorization{}
+	auth := &FakeAuthorization{}
 	auth.IsMineStub = func(context.Context, *token2.Token) (string, []string, bool) {
 		return "wallet", nil, true
 	}

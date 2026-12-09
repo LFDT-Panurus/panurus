@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/require"
 )
@@ -82,7 +81,7 @@ func FuzzLongTermOwnerWalletRegisterRecipientNoPanic(f *testing.F) {
 			t.Skip()
 		}
 		w, err := role.NewLongTermOwnerWallet(t.Context(),
-			&mock.IdentityProvider{}, &mock.OwnerTokenVault{}, "w1",
+			&IdentityProvider{}, &OwnerTokenVault{}, "w1",
 			&mockIdentityInfo{id: string(owner)})
 		require.NoError(t, err)
 		require.NotPanics(t, func() {

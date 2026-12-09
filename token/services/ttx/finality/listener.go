@@ -41,7 +41,7 @@ const MaxRetry = 3
 // outcome.
 var ErrUnrecognizedStatus = errors.New("unrecognized transaction status")
 
-//go:generate counterfeiter -o mock/transaction_db.go -fake-name TransactionDB . transactionDB
+//go:generate counterfeiter -o fake_transaction_db_test.go -fake-name FakeTransactionDB . transactionDB
 type transactionDB interface {
 	NewTransaction() (dbdriver.TransactionStoreTransaction, error)
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
@@ -51,14 +51,14 @@ type transactionDB interface {
 
 // tokenRequestHasher defines the interface for processing token requests from raw bytes
 //
-//go:generate counterfeiter -o mock/token_request_hasher.go -fake-name TokenRequestHasher . tokenRequestHasher
+//go:generate counterfeiter -o fake_token_request_hasher_test.go -fake-name FakeTokenRequestHasher . tokenRequestHasher
 type tokenRequestHasher interface {
 	ProcessTokenRequest(ctx context.Context, tokenRequestRaw []byte) (tr *token.Request, msgToSign []byte, err error)
 }
 
 // tokensService defines the interface for token service operations needed by the listener
 //
-//go:generate counterfeiter -o mock/tokens_service.go -fake-name TokensService . tokensService
+//go:generate counterfeiter -o fake_tokens_service_test.go -fake-name FakeTokensService . tokensService
 type tokensService interface {
 	GetCachedTokenRequest(txID string) (*token.Request, []byte)
 	// AppendValid applies the token request to the passed transaction, which it does not
@@ -73,7 +73,7 @@ type tokensService interface {
 // linger until the lease-expiry sweep, during which its tokens stay invisible
 // to the anti-join and keep colliding. Satisfied by dep.TokenManagementService.
 //
-//go:generate counterfeiter -o mock/selector_manager_provider.go -fake-name SelectorManagerProvider . selectorManagerProvider
+//go:generate counterfeiter -o fake_selector_manager_provider_test.go -fake-name FakeSelectorManagerProvider . selectorManagerProvider
 type selectorManagerProvider interface {
 	SelectorManager() (token.SelectorManager, error)
 }

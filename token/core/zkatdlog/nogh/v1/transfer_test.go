@@ -20,7 +20,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	driver2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/driver"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/benchmark"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	v1token "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
@@ -207,7 +206,7 @@ func newTransferEnv(benchmarkCase *benchmark2.Case, configurations *benchmark.Se
 		return nil, err
 	}
 
-	tokenLoader := &mock.TokenLoader{}
+	tokenLoader := &TokenLoader{}
 	tokenLoader.LoadTokensReturns(loadedTokens, nil)
 
 	auditInfoProvider := &mock2.AuditInfoProvider{}
@@ -292,7 +291,7 @@ func newBenchmarkTransferEnv(n int, benchmarkCase *benchmark2.Case, configuratio
 func TestTransferService_RejectsWrongCurve(t *testing.T) {
 	pp, err := setup.Setup(32, nil, math.BN254)
 	require.NoError(t, err)
-	ppm := &mock.PublicParametersManager{}
+	ppm := &PublicParametersManager{}
 	ppm.PublicParamsReturns(pp)
 	service := &v1.TransferService{Logger: logger, PublicParametersManager: ppm}
 	curve := math.Curves[pp.Curve]

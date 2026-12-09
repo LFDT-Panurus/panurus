@@ -13,17 +13,16 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func setup(t *testing.T) (context.Context, *role.Role, *mock.LocalMembership) {
+func setup(t *testing.T) (context.Context, *role.Role, *LocalMembership) {
 	t.Helper()
 	ctx := t.Context()
 	logger := logging.MustGetLogger("role_test")
-	m := &mock.LocalMembership{}
+	m := &LocalMembership{}
 	// default values for network identity and identifiers
 	m.DefaultNetworkIdentityReturns(driver.Identity("defaultNet"))
 	m.GetDefaultIdentifierReturns("defaultID")

@@ -11,18 +11,17 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestServiceManager(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTMSProv := &mock.FakeTMSProvider{}
-	mockStoreServProv := &mock.FakeStoreServiceManager{}
+	mockTMSProv := &FakeTMSProvider{}
+	mockStoreServProv := &FakeStoreServiceManager{}
 
-	mockNetProv := &mock.FakeNetworkProvider{}
-	mockPub := &mock.FakePublisher{}
+	mockNetProv := &FakeNetworkProvider{}
+	mockPub := &FakePublisher{}
 
 	manager := tokens.NewServiceManager(mockTMSProv, mockStoreServProv, mockNetProv, mockPub)
 	require.NotNil(t, manager)
@@ -35,7 +34,7 @@ func TestServiceManager(t *testing.T) {
 	assert.Equal(t, mockNetProv, service.NetworkProvider)
 
 	// Test GetService helper
-	sp := &mock.FakeServiceProvider{}
+	sp := &FakeServiceProvider{}
 	sp.GetServiceReturns(manager, nil)
 
 	service2, err := tokens.GetService(sp, tmsID)
@@ -43,15 +42,15 @@ func TestServiceManager(t *testing.T) {
 	assert.Equal(t, service, service2)
 
 	// Test GetService error
-	spErr := &mock.FakeServiceProvider{}
+	spErr := &FakeServiceProvider{}
 	spErr.GetServiceReturns(nil, assert.AnError)
 
 	_, err = tokens.GetService(spErr, tmsID)
 	require.Error(t, err)
 
 	// Test GetService wrong service type
-	spWrongType := &mock.FakeServiceProvider{}
-	spWrongType.GetServiceReturns(&mock.FakeCache{}, nil)
+	spWrongType := &FakeServiceProvider{}
+	spWrongType.GetServiceReturns(&FakeCache{}, nil)
 
 	serviceWrong, err := tokens.GetService(spWrongType, tmsID)
 	assert.Nil(t, serviceWrong)

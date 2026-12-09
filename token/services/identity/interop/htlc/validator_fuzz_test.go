@@ -14,7 +14,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	ihtlc "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/stretchr/testify/require"
@@ -105,7 +104,7 @@ func FuzzMetadataClaimKeyCheckNoPanic(f *testing.F) {
 		image, err := script.HashInfo.Image(preimage)
 		require.NoError(t, err)
 
-		action := &mock.Action{}
+		action := &Action{}
 		action.GetMetadataReturns(map[string][]byte{htlc.ClaimKey(image): metadataValue})
 
 		require.NotPanics(t, func() {

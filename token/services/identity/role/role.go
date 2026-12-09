@@ -23,7 +23,7 @@ import (
 // membership/identity provider and a counterfeiter-generated fake exists under
 // `mock` for unit tests.
 //
-//go:generate counterfeiter -o mock/lm.go -fake-name LocalMembership . LocalMembership
+//go:generate counterfeiter -test -o fake_lm_test.go -fake-name LocalMembership . LocalMembership
 type LocalMembership interface {
 	DefaultNetworkIdentity() driver.Identity
 	IsMe(ctx context.Context, id driver.Identity) (bool, error)

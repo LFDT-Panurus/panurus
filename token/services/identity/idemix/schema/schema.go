@@ -13,9 +13,6 @@ import (
 )
 
 // How to create counterfeiters in case the corresponding code changes
-//go:generate counterfeiter -o ../mock/bccsp.go -fake-name BCCSP github.com/IBM/idemix/bccsp/types.BCCSP
-//go:generate counterfeiter -o ../mock/key.go -fake-name Key github.com/IBM/idemix/bccsp/types.Key
-//go:generate counterfeiter -o ../mock/schema_manager.go -fake-name SchemaManager . Manager
 
 // Manager handles the various credential schemas. A credential schema
 // contains information about the number of attributes, which attributes

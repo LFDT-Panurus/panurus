@@ -47,13 +47,13 @@ func (a *SetupAction) GetSetupParameters() ([]byte, error) {
 	return a.SetupParameters, nil
 }
 
-//go:generate counterfeiter -o mock/validator.go -fake-name Validator . Validator
+//go:generate counterfeiter -test -o fake_validator_test.go -fake-name Validator . Validator
 
 type Validator interface {
 	UnmarshallAndVerifyWithMetadata(ctx context.Context, ledger token.Ledger, anchor token.RequestAnchor, raw []byte) ([]any, map[string][]byte, error)
 }
 
-//go:generate counterfeiter -o mock/public_parameters_manager.go -fake-name PublicParametersManager . PublicParametersManager
+//go:generate counterfeiter -test -o fake_public_parameters_manager_test.go -fake-name PublicParametersManager . PublicParameters
 
 type PublicParameters interface {
 	GraphHiding() bool

@@ -14,7 +14,6 @@ import (
 
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -30,9 +29,9 @@ func TestListenerEvent_Process_Valid(t *testing.T) {
 	tokenRequestHash := []byte("hash123")
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
 	mockQS.GetStateReturns(&cdriver.VaultValue{Raw: tokenRequestHash}, nil)
@@ -72,9 +71,9 @@ func TestListenerEvent_Process_Invalid(t *testing.T) {
 	txID := "tx123"
 	statusMessage := "validation failed"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	event := &finality.ListenerEvent{
 		QueryService:  mockQS,
@@ -109,9 +108,9 @@ func TestListenerEvent_Process_Unknown_TxCheckSucceeds(t *testing.T) {
 	tokenRequestHash := []byte("hash123")
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	// TxCheck will query the transaction status
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
@@ -147,9 +146,9 @@ func TestListenerEvent_Process_Unknown_TxCheckFails(t *testing.T) {
 	ctx := t.Context()
 	txID := "tx123"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	// TxCheck will fail to query the transaction status
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_STATUS_UNSPECIFIED), errors.New("query failed"))
@@ -181,9 +180,9 @@ func TestListenerEvent_Process_Busy_TxCheckSucceeds(t *testing.T) {
 	tokenRequestHash := []byte("hash123")
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	// TxCheck will query the transaction status and find it committed
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
@@ -215,9 +214,9 @@ func TestListenerEvent_Process_RetriesOnTransientError(t *testing.T) {
 	tokenRequestHash := []byte("hash123")
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	var attempts int
 	// Fail twice, succeed on third attempt
@@ -256,9 +255,9 @@ func TestListenerEvent_Process_CallsOnErrorAfterAllRetriesExhausted(t *testing.T
 	txID := "tx123"
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
 	mockQS.GetStateReturns(nil, errors.New("persistent peer error"))
@@ -289,9 +288,9 @@ func TestListenerEvent_Process_CreateTokenRequestKeyError(t *testing.T) {
 	ctx := t.Context()
 	txID := "tx123"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockKT.CreateTokenRequestKeyReturns("", errors.New("key creation failed"))
 
@@ -322,9 +321,9 @@ func TestListenerEvent_Process_GetStateError(t *testing.T) {
 	txID := "tx123"
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
 	mockQS.GetStateReturns(nil, errors.New("state retrieval failed"))
@@ -367,9 +366,9 @@ func TestTxCheck_Process_Valid(t *testing.T) {
 	tokenRequestHash := []byte("hash123")
 	key := "token-request-key"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
@@ -406,9 +405,9 @@ func TestTxCheck_Process_Invalid(t *testing.T) {
 	ctx := t.Context()
 	txID := "tx123"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_ABORTED_SIGNATURE_INVALID), nil)
 
@@ -437,9 +436,9 @@ func TestTxCheck_Process_Unknown(t *testing.T) {
 	ctx := t.Context()
 	txID := "tx123"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_STATUS_UNSPECIFIED), nil)
 
@@ -463,9 +462,9 @@ func TestTxCheck_Process_GetTransactionStatusError(t *testing.T) {
 	ctx := t.Context()
 	txID := "tx123"
 
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(0, errors.New("status query failed"))
 
@@ -497,10 +496,10 @@ func TestNSFinalityListener_OnStatus(t *testing.T) {
 	txID := "tx123"
 	namespace := "token-namespace"
 
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	var enqueuedEvent queue.Event
 	mockQueue.EnqueueBlockingCalls(func(ctx context.Context, event queue.Event) error {
@@ -529,10 +528,10 @@ func TestNSFinalityListener_OnStatus_EnqueueError(t *testing.T) {
 	txID := "tx123"
 	namespace := "token-namespace"
 
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQueue.EnqueueBlockingReturns(errors.New("queue full"))
 
@@ -555,11 +554,11 @@ func TestNSListenerManager_AddFinalityListener(t *testing.T) {
 	txID := "tx123"
 	namespace := "token-namespace"
 
-	mockLM := &mock.ListenerManager{}
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockLM := &ListenerManager{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockQS.GetTransactionStatusesReturns(map[string]int32{
@@ -603,11 +602,11 @@ func TestNSListenerManager_EnqueueErrorRetriesNextSweep(t *testing.T) {
 	txID := "tx123"
 	namespace := "token-namespace"
 
-	mockLM := &mock.ListenerManager{}
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockLM := &ListenerManager{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockQS.GetTransactionStatusesReturns(map[string]int32{
@@ -637,12 +636,12 @@ func TestNSListenerManager_MultipleListenersSameTx(t *testing.T) {
 	txID := "tx123"
 	namespace := "token-namespace"
 
-	mockLM := &mock.ListenerManager{}
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	listener1 := &mock.Listener{}
-	listener2 := &mock.Listener{}
+	mockLM := &ListenerManager{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	listener1 := &Listener{}
+	listener2 := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockQS.GetTransactionStatusesReturns(map[string]int32{
@@ -683,12 +682,12 @@ func TestNSListenerManager_MultipleListenersSameTx(t *testing.T) {
 func TestNSListenerManager_FallbackSkipsFailingTx(t *testing.T) {
 	namespace := "token-namespace"
 
-	mockLM := &mock.ListenerManager{}
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	listenerA := &mock.Listener{}
-	listenerB := &mock.Listener{}
+	mockLM := &ListenerManager{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	listenerA := &Listener{}
+	listenerB := &Listener{}
 
 	// txA is not yet committed and errors on the per-tx query; txB is committed.
 	mockQS.GetTransactionStatusCalls(func(_ context.Context, txID string) (int32, error) {
@@ -735,15 +734,15 @@ func TestNSListenerManagerProvider_NewManager(t *testing.T) {
 	network := "test-network"
 	channel := "test-channel"
 
-	mockQSP := &mock.QueryServiceProvider{}
-	mockLMP := &mock.ListenerManagerProvider{}
-	mockLM := &mock.ListenerManager{}
-	mockQS := &mock.QueryService{}
+	mockQSP := &QueryServiceProvider{}
+	mockLMP := &ListenerManagerProvider{}
+	mockLM := &ListenerManager{}
+	mockQS := &QueryService{}
 
 	mockLMP.NewManagerReturns(mockLM, nil)
 	mockQSP.GetReturns(mockQS, nil)
 
-	mockQueue := &mock.Queue{}
+	mockQueue := &Queue{}
 	provider := finality.NewNotificationServiceBased(mockQSP, mockLMP, mockQueue, testPollerConfig{})
 	require.NotNil(t, provider)
 
@@ -766,12 +765,12 @@ func TestNSListenerManagerProvider_NewManager_ListenerManagerError(t *testing.T)
 	network := "test-network"
 	channel := "test-channel"
 
-	mockQSP := &mock.QueryServiceProvider{}
-	mockLMP := &mock.ListenerManagerProvider{}
+	mockQSP := &QueryServiceProvider{}
+	mockLMP := &ListenerManagerProvider{}
 
 	mockLMP.NewManagerReturns(nil, errors.New("listener manager creation failed"))
 
-	mockQueue := &mock.Queue{}
+	mockQueue := &Queue{}
 	provider := finality.NewNotificationServiceBased(mockQSP, mockLMP, mockQueue, testPollerConfig{})
 
 	manager, err := provider.NewManager(network, channel)
@@ -785,14 +784,14 @@ func TestNSListenerManagerProvider_NewManager_QueryServiceError(t *testing.T) {
 	network := "test-network"
 	channel := "test-channel"
 
-	mockQSP := &mock.QueryServiceProvider{}
-	mockLMP := &mock.ListenerManagerProvider{}
-	mockLM := &mock.ListenerManager{}
+	mockQSP := &QueryServiceProvider{}
+	mockLMP := &ListenerManagerProvider{}
+	mockLM := &ListenerManager{}
 
 	mockLMP.NewManagerReturns(mockLM, nil)
 	mockQSP.GetReturns(nil, errors.New("query service retrieval failed"))
 
-	mockQueue := &mock.Queue{}
+	mockQueue := &Queue{}
 	provider := finality.NewNotificationServiceBased(mockQSP, mockLMP, mockQueue, testPollerConfig{})
 
 	manager, err := provider.NewManager(network, channel)
@@ -804,15 +803,15 @@ func TestNSListenerManagerProvider_NewManager_QueryServiceError(t *testing.T) {
 
 // resolveThroughPoller registers a listener and returns the notification event
 // the shared poller enqueues once the tx resolves.
-func resolveThroughPoller(t *testing.T, mockListener *mock.Listener) queue.Event {
+func resolveThroughPoller(t *testing.T, mockListener *Listener) queue.Event {
 	t.Helper()
 	txID := "tx123"
 	namespace := "token-namespace"
 
-	mockLM := &mock.ListenerManager{}
-	mockQueue := &mock.Queue{}
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
+	mockLM := &ListenerManager{}
+	mockQueue := &Queue{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockQS.GetTransactionStatusesReturns(map[string]int32{
@@ -846,7 +845,7 @@ func resolveThroughPoller(t *testing.T, mockListener *mock.Listener) queue.Event
 
 func TestOnlyOnceListener_SingleCall(t *testing.T) {
 	ctx := t.Context()
-	mockListener := &mock.Listener{}
+	mockListener := &Listener{}
 
 	event := resolveThroughPoller(t, mockListener)
 
@@ -862,7 +861,7 @@ func TestOnlyOnceListener_SingleCall(t *testing.T) {
 func TestOnlyOnceListener_Concurrent(t *testing.T) {
 	ctx := t.Context()
 
-	mockListener := &mock.Listener{}
+	mockListener := &Listener{}
 	callCount := 0
 	var mu sync.Mutex
 
@@ -890,9 +889,9 @@ func TestOnlyOnceListener_Concurrent(t *testing.T) {
 }
 
 func TestChaguarFSCStatus_Committed(t *testing.T) {
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
@@ -915,9 +914,9 @@ func TestChaguarFSCStatus_Committed(t *testing.T) {
 }
 
 func TestChaguarFSCStatus_NotValidated(t *testing.T) {
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_STATUS_UNSPECIFIED), nil)
 
@@ -935,9 +934,9 @@ func TestChaguarFSCStatus_NotValidated(t *testing.T) {
 }
 
 func TestChaguarFSCStatus_Invalid(t *testing.T) {
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_ABORTED_SIGNATURE_INVALID), nil)
 
@@ -958,9 +957,9 @@ func TestChaguarFSCStatus_Invalid(t *testing.T) {
 }
 
 func TestChaguarFSCStatus_UnknownCode(t *testing.T) {
-	mockQS := &mock.QueryService{}
-	mockKT := &mock.KeyTranslator{}
-	mockListener := &mock.Listener{}
+	mockQS := &QueryService{}
+	mockKT := &KeyTranslator{}
+	mockListener := &Listener{}
 
 	mockQS.GetTransactionStatusReturns(999, nil)
 

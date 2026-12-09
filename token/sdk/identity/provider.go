@@ -17,7 +17,7 @@ import (
 // IdentityStoreServiceManager manages identity store services for different TMS instances.
 // This interface is used for dependency injection and mock generation.
 //
-//go:generate counterfeiter -o mock/identity_store_service_manager.go --fake-name IdentityStoreServiceManager . IdentityStoreServiceManager
+//go:generate counterfeiter -test -o fake_identity_store_service_manager_test.go --fake-name IdentityStoreServiceManager . IdentityStoreServiceManager
 type IdentityStoreServiceManager interface {
 	// StoreServiceByTMSId returns the identity store service for the given TMS ID.
 	StoreServiceByTMSId(tmsID token.TMSID) (*identitydb.StoreService, error)
@@ -26,7 +26,7 @@ type IdentityStoreServiceManager interface {
 // WalletStoreServiceManager manages wallet store services for different TMS instances.
 // This interface is used for dependency injection and mock generation.
 //
-//go:generate counterfeiter -o mock/wallet_store_service_manager.go --fake-name WalletStoreServiceManager . WalletStoreServiceManager
+//go:generate counterfeiter -test -o fake_wallet_store_service_manager_test.go --fake-name WalletStoreServiceManager . WalletStoreServiceManager
 type WalletStoreServiceManager interface {
 	// StoreServiceByTMSId returns the wallet store service for the given TMS ID.
 	StoreServiceByTMSId(tmsID token.TMSID) (*walletdb.StoreService, error)
@@ -35,7 +35,7 @@ type WalletStoreServiceManager interface {
 // KeystoreStoreServiceManager manages keystore services for different TMS instances.
 // This interface is used for dependency injection and mock generation.
 //
-//go:generate counterfeiter -o mock/keystore_store_service_manager.go --fake-name KeystoreStoreServiceManager . KeystoreStoreServiceManager
+//go:generate counterfeiter -test -o fake_keystore_store_service_manager_test.go --fake-name KeystoreStoreServiceManager . KeystoreStoreServiceManager
 type KeystoreStoreServiceManager interface {
 	// StoreServiceByTMSId returns the keystore service for the given TMS ID.
 	StoreServiceByTMSId(tmsID token.TMSID) (*keystoredb.StoreService, error)

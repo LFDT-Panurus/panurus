@@ -10,15 +10,14 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestManagerUnit(t *testing.T) {
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeLocker{}
 	_, metrics := setupMetricsMocks()
 
 	mgr := sherdlock.NewManager(mockFetcher, mockLocker, 64, 0, 0, 0, 0, metrics)

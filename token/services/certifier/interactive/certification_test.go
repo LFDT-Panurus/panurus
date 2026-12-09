@@ -14,7 +14,6 @@ import (
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
-	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -30,8 +29,8 @@ import (
 
 // makePopulatedQueryEngine returns a QueryEngineMock whose UnspentTokensIterator
 // returns a fresh iterator over the given items on every call.
-func makePopulatedQueryEngine(items []*token.UnspentToken) *mock.QueryEngineMock {
-	qe := &mock.QueryEngineMock{}
+func makePopulatedQueryEngine(items []*token.UnspentToken) *QueryEngineMock {
+	qe := &QueryEngineMock{}
 	qe.UnspentTokensIteratorStub = func(_ context.Context) (*token2.UnspentTokensIterator, error) {
 		iter := &drivermock.UnspentTokensIterator{}
 		for i, item := range items {
@@ -67,7 +66,7 @@ func (e *wrongMsgTypeEvent) Message() any  { return 42 }
 // TestNewCertificationClient_WithNotifier verifies that when a Subscriber is
 // provided the client registers itself for the expected topics.
 func TestNewCertificationClient_WithNotifier(t *testing.T) {
-	sub := &mock.SubscriberMock{}
+	sub := &SubscriberMock{}
 	storage := newFakeCertificationStorage()
 
 	cc := interactive.NewCertificationClient(
@@ -139,7 +138,7 @@ func TestRequestCertification_PartialAlreadyCertified(t *testing.T) {
 // exhausting maxAttempts.
 func TestRequestCertification_RetriesExhausted(t *testing.T) {
 	certErr := errors.New("certifier down")
-	vm := &mock.ViewManagerMock{}
+	vm := &ViewManagerMock{}
 	vm.InitiateViewReturns(nil, certErr)
 	storage := newFakeCertificationStorage()
 
@@ -171,7 +170,7 @@ func TestRequestCertification_RetriesExhausted(t *testing.T) {
 // context during a retry wait causes RequestCertification to return
 // context.DeadlineExceeded promptly instead of waiting for the full retry gap.
 func TestRequestCertification_ContextCancelled(t *testing.T) {
-	vm := &mock.ViewManagerMock{}
+	vm := &ViewManagerMock{}
 	vm.InitiateViewReturns(nil, errors.New("always fails"))
 	storage := newFakeCertificationStorage()
 
@@ -204,7 +203,7 @@ func TestRequestCertification_ContextCancelled(t *testing.T) {
 // TestRequestCertification_InvalidReturnType verifies the error path when the
 // ViewManager returns a type that cannot be cast to map[*token.ID][]byte.
 func TestRequestCertification_InvalidReturnType(t *testing.T) {
-	vm := &mock.ViewManagerMock{}
+	vm := &ViewManagerMock{}
 	vm.InitiateViewReturns("not-a-map", nil)
 	storage := newFakeCertificationStorage()
 
@@ -235,7 +234,7 @@ func TestRequestCertification_InvalidReturnType(t *testing.T) {
 func TestRequestCertification_StoreError(t *testing.T) {
 	vm := &fakeViewManager{}
 	storeErr := errors.New("storage is unavailable")
-	storage := &mock.CertificationStorageMock{}
+	storage := &CertificationStorageMock{}
 	storage.ExistsReturns(false)
 	storage.StoreReturns(storeErr)
 
@@ -452,7 +451,7 @@ func TestProcessBatch_EmptyBatch_TriggersVaultScan(t *testing.T) {
 // tokens channel for a future retry rather than silently dropped.
 func TestProcessBatch_CertificationFailure_PushesBackToBuffer(t *testing.T) {
 	certErr := errors.New("certification service unavailable")
-	vm := &mock.ViewManagerMock{}
+	vm := &ViewManagerMock{}
 	vm.InitiateViewReturns(nil, certErr)
 	storage := newFakeCertificationStorage()
 
@@ -491,7 +490,7 @@ func TestProcessBatch_CertificationFailure_PushesBackToBuffer(t *testing.T) {
 func TestNewDriver_Construction(t *testing.T) {
 	mp := &disabled.Provider{}
 
-	d := interactive.NewDriver(nil, nil, nil, &fakeViewManager{}, &mock.ResponderRegistryMock{}, mp)
+	d := interactive.NewDriver(nil, nil, nil, &fakeViewManager{}, &ResponderRegistryMock{}, mp)
 
 	assert.NotNil(t, d)
 	assert.NotNil(t, d.CertificationClients, "CertificationClients map should be initialised")
@@ -508,7 +507,7 @@ func TestNewDriver_Construction(t *testing.T) {
 // is propagated back to the caller.
 func TestScan_QueryEngineError(t *testing.T) {
 	queryErr := errors.New("vault iterator failure")
-	qe := &mock.QueryEngineMock{}
+	qe := &QueryEngineMock{}
 	qe.UnspentTokensIteratorReturns(nil, queryErr)
 
 	cc := interactive.NewCertificationClient(
@@ -534,7 +533,7 @@ func TestScan_QueryEngineError(t *testing.T) {
 // fails for uncertified vault tokens, Scan propagates the error.
 func TestScan_RequestCertificationError(t *testing.T) {
 	certErr := errors.New("certification service down")
-	vm := &mock.ViewManagerMock{}
+	vm := &ViewManagerMock{}
 	vm.InitiateViewReturns(nil, certErr)
 
 	unspent := []*token.UnspentToken{
@@ -568,7 +567,7 @@ func TestScan_RequestCertificationError(t *testing.T) {
 // triggered by an empty batch returns an error, processBatch logs and returns
 // without panicking.
 func TestProcessBatch_EmptyBatch_ScanError(t *testing.T) {
-	qe := &mock.QueryEngineMock{}
+	qe := &QueryEngineMock{}
 	qe.UnspentTokensIteratorReturns(nil, errors.New("vault error"))
 
 	cc := interactive.NewCertificationClient(
@@ -595,7 +594,7 @@ func TestProcessBatch_EmptyBatch_ScanError(t *testing.T) {
 // is dropped rather than causing a deadlock.
 func TestProcessBatch_FailureBufferFull_DropsTokens(t *testing.T) {
 	certErr := errors.New("certifier unavailable")
-	vm := &mock.ViewManagerMock{}
+	vm := &ViewManagerMock{}
 	vm.InitiateViewReturns(nil, certErr)
 
 	cc := interactive.NewCertificationClient(

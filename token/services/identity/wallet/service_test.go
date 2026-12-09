@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/wallet"
-	wmock "github.com/LFDT-Panurus/panurus/token/services/identity/wallet/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/require"
@@ -36,7 +35,7 @@ func TestNewServiceFields(t *testing.T) {
 
 func TestRegisterIdentityDelegation(t *testing.T) {
 	ctx := t.Context()
-	reg := &wmock.RoleRegistry{}
+	reg := &RoleRegistry{}
 	called := false
 	reg.RegisterIdentityCalls(func(context.Context, driver.IdentityConfiguration) error {
 		called = true
@@ -48,7 +47,7 @@ func TestRegisterIdentityDelegation(t *testing.T) {
 	require.True(t, called)
 
 	// test error propagation
-	errReg := &wmock.RoleRegistry{}
+	errReg := &RoleRegistry{}
 	errReg.RegisterIdentityReturns(errors.New("boom"))
 	s2 := wallet.NewService(logging.MustGetLogger(), &dmock.IdentityProvider{}, &dmock.Deserializer{}, map[idriver.IdentityRoleType]wallet.RoleRegistry{idriver.OwnerRole: errReg})
 	reqErr := s2.RegisterOwnerIdentity(ctx, driver.IdentityConfiguration{})
@@ -171,10 +170,10 @@ func TestRegisterRecipientIdentity_RollbackWhenRegisterRecipientDataFails(t *tes
 
 func TestWalletAndLookupFunctions(t *testing.T) {
 	ctx := t.Context()
-	ownerReg := &wmock.RoleRegistry{}
-	issuerReg := &wmock.RoleRegistry{}
-	auditorReg := &wmock.RoleRegistry{}
-	certifierReg := &wmock.RoleRegistry{}
+	ownerReg := &RoleRegistry{}
+	issuerReg := &RoleRegistry{}
+	auditorReg := &RoleRegistry{}
+	certifierReg := &RoleRegistry{}
 	s := wallet.NewService(
 		logging.MustGetLogger(),
 		&dmock.IdentityProvider{},
@@ -258,7 +257,7 @@ func TestWalletAccessorsMissingRegistry(t *testing.T) {
 
 func TestWalletAccessorsWrongWalletType(t *testing.T) {
 	ctx := t.Context()
-	ownerReg := &wmock.RoleRegistry{}
+	ownerReg := &RoleRegistry{}
 	// Return a wallet that implements driver.Wallet but not the expected role interface.
 	// A dmock.IssuerWallet does not satisfy driver.OwnerWallet.
 	notAnOwner := &dmock.IssuerWallet{}
@@ -287,7 +286,7 @@ func TestWalletAccessorsWrongWalletType(t *testing.T) {
 // accessor must instead detect the nil wallet and return a typed error. See #2068.
 func TestWalletAccessorsTypedNilWalletCorrectTypeNoPanic(t *testing.T) {
 	ctx := t.Context()
-	ownerReg := &wmock.RoleRegistry{}
+	ownerReg := &RoleRegistry{}
 	var nilOwner *dmock.OwnerWallet // typed-nil that *does* satisfy driver.OwnerWallet
 	ownerReg.WalletByIDReturns(nilOwner, nil)
 	s := wallet.NewService(
@@ -316,7 +315,7 @@ func TestWalletAccessorsTypedNilWalletCorrectTypeNoPanic(t *testing.T) {
 // the wallet (previously it called w.ID() and panicked on the nil receiver).
 func TestWalletAccessorsTypedNilWalletNoPanic(t *testing.T) {
 	ctx := t.Context()
-	ownerReg := &wmock.RoleRegistry{}
+	ownerReg := &RoleRegistry{}
 	var nilWallet *dmock.IssuerWallet // typed-nil driver.Wallet, not an OwnerWallet
 	ownerReg.WalletByIDReturns(nilWallet, nil)
 	s := wallet.NewService(
@@ -375,7 +374,7 @@ func TestWalletAccessorsRegistryGuard(t *testing.T) {
 			})
 		})
 		t.Run("typed-nil/"+tc.role, func(t *testing.T) {
-			var nilReg *wmock.RoleRegistry // non-nil interface wrapping a nil pointer
+			var nilReg *RoleRegistry // non-nil interface wrapping a nil pointer
 			s := wallet.NewService(logging.MustGetLogger(), &dmock.IdentityProvider{}, &dmock.Deserializer{},
 				map[idriver.IdentityRoleType]wallet.RoleRegistry{tc.key: nilReg})
 			require.NotPanics(t, func() {
@@ -388,9 +387,9 @@ func TestWalletAccessorsRegistryGuard(t *testing.T) {
 // TestDoneSkipsNilRegistry ensures Done tolerates a typed-nil registry entry rather than
 // panicking at shutdown when invoking Done() on it.
 func TestDoneSkipsNilRegistry(t *testing.T) {
-	liveReg := &wmock.RoleRegistry{}
+	liveReg := &RoleRegistry{}
 	liveReg.DoneReturns(nil)
-	var nilReg *wmock.RoleRegistry // non-nil interface wrapping a nil pointer
+	var nilReg *RoleRegistry // non-nil interface wrapping a nil pointer
 	s := wallet.NewService(logging.MustGetLogger(), &dmock.IdentityProvider{}, &dmock.Deserializer{},
 		map[idriver.IdentityRoleType]wallet.RoleRegistry{idriver.OwnerRole: liveReg, idriver.IssuerRole: nilReg})
 
@@ -414,8 +413,8 @@ func TestSpendIDsAndConvert(t *testing.T) {
 	require.Equal(t, []string{"[tx1:1]"}, res)
 
 	// Convert map
-	in := map[idriver.IdentityRoleType]*wmock.RoleRegistry{idriver.OwnerRole: {}}
-	out := wallet.Convert[*wmock.RoleRegistry](in)
+	in := map[idriver.IdentityRoleType]*RoleRegistry{idriver.OwnerRole: {}}
+	out := wallet.Convert[*RoleRegistry](in)
 	require.Len(t, out, 1)
 	_, ok := out[idriver.OwnerRole]
 	require.True(t, ok)

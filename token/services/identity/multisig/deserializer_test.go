@@ -13,7 +13,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,8 +22,8 @@ import (
 
 // Serialize a multi-id and deserialize a verifier from it
 func TestDeserializeVerifier_Success(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	mockVerifier := &mock.Verifier{}
+	verifierDES := &FakeVerifierDES{}
+	mockVerifier := &FakeVerifier{}
 	verifierDES.DeserializeVerifierReturns(mockVerifier, nil)
 
 	deserializer := NewTypedIdentityDeserializer(verifierDES, nil)
@@ -50,7 +49,7 @@ func TestDeserializeVerifier_Success(t *testing.T) {
 // This is the attacker path: directly asn1.Marshal a MultiIdentity{Identities: []}
 // and wrap it in a TypedIdentity{Type: Multisig}, bypassing the WrapIdentities guard.
 func TestDeserializeVerifier_EmptyIdentities(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, nil)
 
 	// Attacker serializes MultiIdentity{Identities: []} directly
@@ -69,7 +68,7 @@ func TestDeserializeVerifier_EmptyIdentities(t *testing.T) {
 
 // Create an invalid raw multi-id and fail to deserialize a verifier from it
 func TestDeserializeVerifier_InvalidMultisigIdentity(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, nil)
 	id := []byte("invalid")
 
@@ -83,7 +82,7 @@ func TestDeserializeVerifier_InvalidMultisigIdentity(t *testing.T) {
 
 // Serialize an invalid multi-id and fail to deserialize a verifier from it
 func TestDeserializeVerifier_InvalidIdentity(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	verifierDES.DeserializeVerifierReturns(nil, errors.New("invalid identity"))
 
 	deserializer := NewTypedIdentityDeserializer(verifierDES, nil)
@@ -101,9 +100,9 @@ func TestDeserializeVerifier_InvalidIdentity(t *testing.T) {
 
 // Test getting AuditInfo of multisig type from a raw id using (mock) deserialier and AuditInfoProviders
 func TestGetOwnerAuditInfo_Success(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
-	matcher := &mock.Matcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
+	matcher := &FakeMatcher{}
 	matcher.MatchReturns(nil)
 	auditInfoMatcher.GetAuditInfoMatcherReturns(matcher, nil)
 
@@ -111,7 +110,7 @@ func TestGetOwnerAuditInfo_Success(t *testing.T) {
 	id := []byte("valid_multisig_identity")
 	rawIdentity := []byte("valid_raw_identity")
 
-	provider := &mock.AuditInfoProvider{}
+	provider := &FakeAuditInfoProvider{}
 	expectedAuditInfo := []byte("valid_audit_info")
 	provider.GetAuditInfoReturns(expectedAuditInfo, nil)
 
@@ -128,13 +127,13 @@ func TestGetOwnerAuditInfo_Success(t *testing.T) {
 
 // Test failure to get AuditInfo from a valid raw id using an invalid id type
 func TestGetAuditInfo_InvalidType(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 	id := []byte("valid_multisig_identity")
 	rawIdentity := []byte("valid_raw_identity")
 
-	provider := &mock.AuditInfoProvider{}
+	provider := &FakeAuditInfoProvider{}
 
 	auditInfo, err := deserializer.GetAuditInfo(context.Background(), id, identity.Type(99), rawIdentity, provider)
 	require.Error(t, err)
@@ -148,8 +147,8 @@ func TestGetAuditInfo_InvalidType(t *testing.T) {
 
 // Test failure to deserialize a valid owner id into a AuditInfoMatcher using an invalid AuditInfo
 func TestGetOwnerMatcher_InvalidAuditInfo(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 	owner := []byte("valid_owner")
 	auditInfo := []byte("invalid")
@@ -179,7 +178,7 @@ func TestRecipients_Success(t *testing.T) {
 
 // Test failure to deseriale an invalid raw multi-id into a list of recipients
 func TestRecipients_InvalidRaw(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, nil)
 	id := []byte("valid_multisig_identity")
 	raw := []byte("invalid")
@@ -194,15 +193,15 @@ func TestRecipients_InvalidRaw(t *testing.T) {
 
 // Test deserializing a valid raw id into an already exisiting AuditInfo for the specified id
 func TestGetAuditInfo_AlreadyExists(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 
 	id := []byte("test_id")
 	rawIdentity := []byte("raw_identity")
 	existingAuditInfo := []byte("existing_audit_info")
 
-	provider := &mock.AuditInfoProvider{}
+	provider := &FakeAuditInfoProvider{}
 	// Configure to return existing audit info for test_id
 	provider.GetAuditInfoCalls(func(ctx context.Context, identity token.Identity) ([]byte, error) {
 		if string(identity) == "test_id" {
@@ -225,8 +224,8 @@ func TestGetAuditInfo_AlreadyExists(t *testing.T) {
 // Test deserializing a valid raw id into an a known raw AuditInfo (set for the mock)
 // and then deserializing the raw ai and testing that it is as expected
 func TestGetAuditInfo_BuildNew(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 
 	identities := []token.Identity{[]byte("valid_multisig_identity")}
@@ -236,7 +235,7 @@ func TestGetAuditInfo_BuildNew(t *testing.T) {
 
 	id := []byte("test_id")
 
-	provider := &mock.AuditInfoProvider{}
+	provider := &FakeAuditInfoProvider{}
 	// Configure to return nil for test_id (forcing build new) and valid for others
 	provider.GetAuditInfoCalls(func(ctx context.Context, identity token.Identity) ([]byte, error) {
 		if string(identity) == "test_id" {
@@ -265,14 +264,14 @@ func TestGetAuditInfo_BuildNew(t *testing.T) {
 
 // Test failure to deserialize an invalid raw id into AuditInfo
 func TestGetAuditInfo_InvalidRawIdentity(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 
 	id := []byte("test_id")
 	rawIdentity := []byte("invalid")
 
-	provider := &mock.AuditInfoProvider{}
+	provider := &FakeAuditInfoProvider{}
 
 	auditInfo, err := deserializer.GetAuditInfo(context.Background(), id, Multisig, rawIdentity, provider)
 	require.Error(t, err)
@@ -287,14 +286,14 @@ func TestGetAuditInfo_InvalidRawIdentity(t *testing.T) {
 // Test failure to deserialize a valid raw id into AuditInfo
 // when the (mock) AuditInfoProvider fails for some arbitrary reason
 func TestGetAuditInfo_ProviderError(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 
 	id := []byte("test_id")
 	rawIdentity := []byte("raw")
 
-	provider := &mock.AuditInfoProvider{}
+	provider := &FakeAuditInfoProvider{}
 	provider.GetAuditInfoReturns(nil, errors.New("provider error"))
 
 	auditInfo, err := deserializer.GetAuditInfo(context.Background(), id, Multisig, rawIdentity, provider)
@@ -311,9 +310,9 @@ func TestGetAuditInfo_ProviderError(t *testing.T) {
 // into an AuditInfoMatcher that matches with a specified AuditInfo
 // and test that the matcher has the expected features
 func TestGetAuditInfoMatcher_Success(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
-	matcher := &mock.Matcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
+	matcher := &FakeMatcher{}
 	matcher.MatchReturns(nil)
 	auditInfoMatcher.GetAuditInfoMatcherReturns(matcher, nil)
 
@@ -353,8 +352,8 @@ func TestGetAuditInfoMatcher_Success(t *testing.T) {
 
 // Test failure to extract an AuditInfoMatcher given an invalid raw owner id
 func TestGetAuditInfoMatcher_InvalidOwner(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 
 	owner := []byte("invalid")
@@ -373,8 +372,8 @@ func TestGetAuditInfoMatcher_InvalidOwner(t *testing.T) {
 // Serialize a multi-id of a multi-sig type with two specified ids and then
 // fail because instead of getting two matchers we set GetAuditInfoMatcher to match with just one
 func TestGetAuditInfoMatcher_CountMismatch(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)
 
 	identities := []token.Identity{[]byte("id1"), []byte("id2")}
@@ -409,8 +408,8 @@ func TestGetAuditInfoMatcher_CountMismatch(t *testing.T) {
 // Create a valid multi-id of type multi-sig and fail to deserialize a matcher from it
 // because (the mock) GetAuditInfoMatcher is set to fail
 func TestGetAuditInfoMatcher_MatcherError(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
-	auditInfoMatcher := &mock.AuditInfoMatcher{}
+	verifierDES := &FakeVerifierDES{}
+	auditInfoMatcher := &FakeAuditInfoMatcher{}
 	auditInfoMatcher.GetAuditInfoMatcherReturns(nil, errors.New("matcher error"))
 
 	deserializer := NewTypedIdentityDeserializer(verifierDES, auditInfoMatcher)

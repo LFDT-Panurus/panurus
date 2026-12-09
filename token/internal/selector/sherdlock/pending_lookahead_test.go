@@ -15,7 +15,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -71,8 +70,8 @@ func (f *generationalFetcher) generationOf(id token2.ID) int {
 	return f.origin[id]
 }
 
-func (f *generationalFetcher) tokenFetcher() *mocks.FakeTokenFetcher {
-	m := &mocks.FakeTokenFetcher{}
+func (f *generationalFetcher) tokenFetcher() *FakeTokenFetcher {
+	m := &FakeTokenFetcher{}
 	m.UnspentTokensIteratorByStub = func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
 		return &sliceIterator{items: f.nextGeneration()}, nil
 	}
@@ -161,8 +160,8 @@ func (s *scanTracker) current() *scanStats {
 	return s.generations[len(s.generations)-1]
 }
 
-func (s *scanTracker) fetcher() *mocks.FakeTokenFetcher {
-	m := &mocks.FakeTokenFetcher{}
+func (s *scanTracker) fetcher() *FakeTokenFetcher {
+	m := &FakeTokenFetcher{}
 	m.UnspentTokensIteratorByStub = func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -179,8 +178,8 @@ func (s *scanTracker) fetcher() *mocks.FakeTokenFetcher {
 
 // locker denies every lock as an ordinary lost race, so the blacklist fills up with the whole
 // wallet and the scan that follows the next refetch sees nothing but already-lost candidates.
-func (s *scanTracker) locker() *mocks.FakeTokenLocker {
-	m := &mocks.FakeTokenLocker{}
+func (s *scanTracker) locker() *FakeTokenLocker {
+	m := &FakeTokenLocker{}
 	m.TryLockStub = func(context.Context, *token2.ID, string) (bool, error) {
 		s.mu.Lock()
 		if stats := s.current(); stats != nil {

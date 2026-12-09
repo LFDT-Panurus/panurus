@@ -22,8 +22,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-//go:generate counterfeiter -o mock/check_service_provider.go -fake-name CheckServiceProvider . CheckServiceProvider
-//go:generate counterfeiter -o mock/tokens_service_manager.go -fake-name TokensServiceManager . TokensServiceManager
+//go:generate counterfeiter -test -o fake_check_service_provider_test.go -fake-name CheckServiceProvider . CheckServiceProvider
+//go:generate counterfeiter -test -o fake_tokens_service_manager_test.go -fake-name TokensServiceManager . TokensServiceManager
 
 // TokenManagementServiceProvider provides access to token management services.
 type TokenManagementServiceProvider interface {

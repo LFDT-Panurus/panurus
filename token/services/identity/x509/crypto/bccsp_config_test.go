@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger/fabric-lib-go/bccsp"
@@ -311,7 +310,7 @@ func TestGetPKCS11BCCSP_WithKeyStore(t *testing.T) {
 			},
 		}
 
-		ks := &mocks.KeyStore{}
+		ks := &FakeKeyStore{}
 		ks.ReadOnlyReturns(false)
 		ks.GetKeyReturns(nil, errors.New("not found"))
 		ks.StoreKeyReturns(nil)

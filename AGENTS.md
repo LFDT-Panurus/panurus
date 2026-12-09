@@ -123,6 +123,10 @@ make integration-tests-dlog-fabric TEST_FILTER="T1"
 
 ### Mocking Best Practices
 - Generate mocks with `counterfeiter` (`go generate ./...`)
+- A fake used only by one package's tests goes into a `fake_<name>_test.go` file of that
+  package (`counterfeiter -test -o fake_<name>_test.go` for `package x_test`, plain `-o` for
+  `package x`), not into a public `mock` package. Fakes that several packages share go under
+  `internal/mock/<original path>` ([details](docs/development/mock.md#where-a-fake-goes))
 - Use `disabled.Provider` for metrics to avoid nil panics
 - Use `noop.NewTracerProvider()` for tracing
 - Employ Context Struct + Setup Helper pattern (see `token/services/ttx` for example)

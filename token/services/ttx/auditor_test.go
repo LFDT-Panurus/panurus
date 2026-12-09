@@ -9,7 +9,6 @@ package ttx_test
 import (
 	"testing"
 
-	mock2 "github.com/LFDT-Panurus/panurus/internal/mock/token/services/ttx/dep/auditor/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
@@ -17,6 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+//go:generate counterfeiter -test -o fake_service_test.go -fake-name AuditService github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.Service
+//go:generate counterfeiter -test -o fake_store_service_test.go -fake-name AuditStoreService github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.StoreService
+//go:generate counterfeiter -test -o fake_service_provider_test.go -fake-name AuditServiceProvider github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.ServiceProvider
 
 func TestNewAuditorFromTMSID(t *testing.T) {
 	ctx := &mock.Context{}
@@ -34,7 +37,7 @@ func TestNewAuditorFromTMSID(t *testing.T) {
 	assert.Contains(t, err.Error(), "service provider error")
 
 	// register provider
-	auditServiceProvider := &mock2.AuditServiceProvider{}
+	auditServiceProvider := &AuditServiceProvider{}
 	auditServiceProvider.AuditorServiceReturns(nil, nil, errors.New("auditor service error"))
 	ctx.GetServiceReturns(auditServiceProvider, nil)
 	_, err = ttx.NewAuditorFromTMSID(ctx, tmsID)
@@ -42,8 +45,8 @@ func TestNewAuditorFromTMSID(t *testing.T) {
 	require.ErrorIs(t, err, ttx.ErrProvider)
 	assert.Contains(t, err.Error(), "auditor service error")
 
-	auditService := &mock2.AuditService{}
-	auditStoreService := &mock2.AuditStoreService{}
+	auditService := &AuditService{}
+	auditStoreService := &AuditStoreService{}
 	auditServiceProvider.AuditorServiceReturns(auditService, auditStoreService, nil)
 	auditor, err := ttx.NewAuditorFromTMSID(ctx, tmsID)
 	require.NoError(t, err)

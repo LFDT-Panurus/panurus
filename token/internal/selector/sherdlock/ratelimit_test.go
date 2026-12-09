@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
@@ -25,10 +24,10 @@ import (
 
 // newFetcherOf returns a fetcher that hands out a fresh iterator over a single token of the given
 // quantity on every call, so repeated selections all see the same funds.
-func newFetcherOf(quantity string) *mocks.FakeTokenFetcher {
-	fetcher := &mocks.FakeTokenFetcher{}
+func newFetcherOf(quantity string) *FakeTokenFetcher {
+	fetcher := &FakeTokenFetcher{}
 	fetcher.UnspentTokensIteratorByStub = func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-		it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		it.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 			Id:       token2.ID{TxId: "tx1", Index: 0},
 			Type:     "ABC",
@@ -48,7 +47,7 @@ func newFetcherOf(quantity string) *mocks.FakeTokenFetcher {
 func TestRateLimitedManager(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 	fetcher := newFetcherOf("100")
-	locker := &mocks.FakeLocker{}
+	locker := &FakeLocker{}
 	ctx := t.Context()
 
 	mgr := sherdlock.NewManager(fetcher, locker, 64, 0, 0, 0, 0, metrics)
@@ -118,13 +117,13 @@ func TestServiceRateLimiting(t *testing.T) {
 
 	t.Run("DenialsReachTheMetricsProvider", func(t *testing.T) {
 		// The service must hand its own metrics provider to the limiter it builds.
-		counter := &mocks.FakeCounter{}
+		counter := &FakeCounter{}
 		counter.WithReturns(counter)
-		gauge := &mocks.FakeGauge{}
+		gauge := &FakeGauge{}
 		gauge.WithReturns(gauge)
-		histogram := &mocks.FakeHistogram{}
+		histogram := &FakeHistogram{}
 		histogram.WithReturns(histogram)
-		provider := &mocks.FakeProvider{}
+		provider := &FakeProvider{}
 		provider.NewCounterReturns(counter)
 		provider.NewGaugeReturns(gauge)
 		provider.NewHistogramReturns(histogram)
@@ -186,12 +185,12 @@ func newServiceUnderTest(t *testing.T, opts ...ratelimit.Option) (*sherdlock.Sel
 }
 
 // newServiceUnderTestWithMetrics is newServiceUnderTest with a caller-supplied metrics provider.
-func newServiceUnderTestWithMetrics(t *testing.T, metricsProvider *mocks.FakeProvider, opts ...ratelimit.Option) (*sherdlock.SelectorService, *token.ManagementService) {
+func newServiceUnderTestWithMetrics(t *testing.T, metricsProvider *FakeProvider, opts ...ratelimit.Option) (*sherdlock.SelectorService, *token.ManagementService) {
 	t.Helper()
 
-	fetcherProvider := &mocks.FakeFetcherProvider{}
+	fetcherProvider := &FakeFetcherProvider{}
 	fetcherProvider.GetFetcherReturns(newFetcherOf("100"), nil)
-	lockStoreManager := &mocks.FakeTokenLockStoreServiceManager{}
+	lockStoreManager := &FakeTokenLockStoreServiceManager{}
 	lockStoreManager.StoreServiceByTMSIdReturns(nil, nil)
 	svc := sherdlock.NewService(fetcherProvider, lockStoreManager, noLeaseCleanerConfig(), metricsProvider, opts...)
 

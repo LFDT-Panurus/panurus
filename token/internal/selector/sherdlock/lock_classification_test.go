@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	commonmetrics "github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -82,10 +81,10 @@ func (h *recordingHistogram) Observations() []float64 {
 // "distinct_tokens_attempted", see metrics.go), and discards everything else, so a test can
 // assert on either metric without also having to attribute Adds/Observes against every other
 // counter/histogram the selector touches.
-func lockMetricsProvider() (*mocks.FakeProvider, *countingCounter, *recordingHistogram) {
+func lockMetricsProvider() (*FakeProvider, *countingCounter, *recordingHistogram) {
 	conflicts := &countingCounter{}
 	distinct := &recordingHistogram{}
-	p := &mocks.FakeProvider{}
+	p := &FakeProvider{}
 	p.NewCounterStub = func(opts commonmetrics.CounterOpts) commonmetrics.Counter {
 		if opts.Name == "lock_conflicts_total" {
 			return conflicts
@@ -106,7 +105,7 @@ func lockMetricsProvider() (*mocks.FakeProvider, *countingCounter, *recordingHis
 
 // lockConflictsProvider is lockMetricsProvider's LockConflicts-only convenience form, kept for
 // the tests below that only care about that one metric.
-func lockConflictsProvider() (*mocks.FakeProvider, *countingCounter) {
+func lockConflictsProvider() (*FakeProvider, *countingCounter) {
 	p, conflicts, _ := lockMetricsProvider()
 
 	return p, conflicts
@@ -118,10 +117,10 @@ func lockConflictsProvider() (*mocks.FakeProvider, *countingCounter) {
 // genuinely contended" (LockConflicts) from "the store itself is failing" (LockStoreErrors, see
 // metrics.go): a test asserting on the store-error path must check both, since a bug could
 // increment the wrong one instead of just failing to increment the right one.
-func lockConflictsAndStoreErrorsProvider() (*mocks.FakeProvider, *countingCounter, *countingCounter) {
+func lockConflictsAndStoreErrorsProvider() (*FakeProvider, *countingCounter, *countingCounter) {
 	conflicts := &countingCounter{}
 	storeErrors := &countingCounter{}
-	p := &mocks.FakeProvider{}
+	p := &FakeProvider{}
 	p.NewCounterStub = func(opts commonmetrics.CounterOpts) commonmetrics.Counter {
 		switch opts.Name {
 		case "lock_conflicts_total":
@@ -145,7 +144,7 @@ func lockConflictsAndStoreErrorsProvider() (*mocks.FakeProvider, *countingCounte
 // exhausted for good.
 func singleTokenIteratorStub(tok *token2.UnspentTokenInWallet) func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
 	return func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-		it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		it.NextReturnsOnCall(0, tok, nil)
 		it.NextReturnsOnCall(1, nil, nil)
 
@@ -163,10 +162,10 @@ func singleTokenIteratorStub(tok *token2.UnspentTokenInWallet) func(context.Cont
 func TestBatchLockRateLimit_HardAborts(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeBatchTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeBatchTokenLocker{}
 
-	mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+	mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 	mockIt.NextReturns(&token2.UnspentTokenInWallet{
 		Id:       token2.ID{TxId: "tx1", Index: 0},
 		Type:     "ABC",
@@ -204,11 +203,11 @@ func TestBatchLockGenericStoreError_RetriedNotBlacklisted(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
+	mockFetcher := &FakeTokenFetcher{}
 	mockFetcher.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
 	mockFetcher.HasEnoughSpendableTokensReturns(true, nil)
 
-	mockLocker := &mocks.FakeBatchTokenLocker{}
+	mockLocker := &FakeBatchTokenLocker{}
 	mockLocker.TryLockBatchReturnsOnCall(0, driver.BatchLockOutcome{}, errors.New("db unavailable"))
 	mockLocker.TryLockBatchReturnsOnCall(1, driver.BatchLockOutcome{Won: []*token2.ID{&tok.Id}}, nil)
 
@@ -268,7 +267,7 @@ func (l *recordingBatchLocker) windows() [][]token2.ID {
 // every call. Sized so that a request of 20 needs a two-token covering window and the cache
 // still holds four further candidates behind it — which is what makes "the failed window was
 // dropped from the rest of this scan" distinguishable from "it was re-offered".
-func sixSmallTokensFetcher() (*mocks.FakeTokenFetcher, []token2.ID) {
+func sixSmallTokensFetcher() (*FakeTokenFetcher, []token2.ID) {
 	tokens := make([]*token2.UnspentTokenInWallet, 0, 6)
 	ids := make([]token2.ID, 0, 6)
 	for i := range 6 {
@@ -281,7 +280,7 @@ func sixSmallTokensFetcher() (*mocks.FakeTokenFetcher, []token2.ID) {
 		ids = append(ids, tok.Id)
 	}
 
-	f := &mocks.FakeTokenFetcher{}
+	f := &FakeTokenFetcher{}
 	f.UnspentTokensIteratorByStub = func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
 		return &sliceIterator{items: tokens}, nil
 	}
@@ -384,14 +383,14 @@ func TestBatchLockLostRace_BlacklistsAndCountsConflict(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 	mockIt.NextReturnsOnCall(0, hot, nil)
 	mockIt.NextReturnsOnCall(1, cold, nil)
 	mockIt.NextReturnsOnCall(2, nil, nil)
 	mockFetcher.UnspentTokensIteratorByReturns(mockIt, nil)
 
-	mockLocker := &mocks.FakeBatchTokenLocker{}
+	mockLocker := &FakeBatchTokenLocker{}
 	// The window covering a 100 request starting from hot (50) grows to include cold (150 >=
 	// 100), so both are claimed in one TryLockBatch call; only cold is returned as won.
 	mockLocker.TryLockBatchReturns(driver.BatchLockOutcome{Won: []*token2.ID{&cold.Id}}, nil)
@@ -426,11 +425,11 @@ func TestBlacklistClearsWhenScanSeesOnlyBlacklistedCandidates(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
+	mockFetcher := &FakeTokenFetcher{}
 	mockFetcher.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
 	mockFetcher.HasEnoughSpendableTokensReturns(true, nil)
 
-	mockLocker := &mocks.FakeBatchTokenLocker{}
+	mockLocker := &FakeBatchTokenLocker{}
 	// First attempt: a genuine lost race (won set does not contain tok), which blacklists it.
 	// The next scan sees only that blacklisted candidate and nothing else, triggering the
 	// escape hatch; the following scan re-offers the (now un-blacklisted) token and this
@@ -465,11 +464,11 @@ func TestSingleLockLostRace_BlacklistsAndCountsConflict(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
+	mockFetcher := &FakeTokenFetcher{}
 	mockFetcher.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
 	mockFetcher.HasEnoughSpendableTokensReturns(true, nil)
 
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockLocker := &FakeTokenLocker{}
 	mockLocker.TryLockReturnsOnCall(0, false, errors.Wrapf(driver.ErrTokenAlreadyLocked, "already locked"))
 	mockLocker.TryLockReturnsOnCall(1, true, nil)
 
@@ -502,11 +501,11 @@ func TestSingleLockGenericStoreError_NotCountedAsConflict_Retried(t *testing.T) 
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
+	mockFetcher := &FakeTokenFetcher{}
 	mockFetcher.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
 	mockFetcher.HasEnoughSpendableTokensReturns(true, nil)
 
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockLocker := &FakeTokenLocker{}
 	mockLocker.TryLockReturnsOnCall(0, false, errors.New("db unavailable"))
 	mockLocker.TryLockReturnsOnCall(1, true, nil)
 
@@ -543,14 +542,14 @@ func TestDistinctTokensAttempted_ObservesAttemptedCount(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 	mockIt.NextReturnsOnCall(0, hot, nil)
 	mockIt.NextReturnsOnCall(1, cold, nil)
 	mockIt.NextReturnsOnCall(2, nil, nil)
 	mockFetcher.UnspentTokensIteratorByReturns(mockIt, nil)
 
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockLocker := &FakeTokenLocker{}
 	mockLocker.TryLockReturnsOnCall(0, false, errors.Wrapf(driver.ErrTokenAlreadyLocked, "already locked"))
 	mockLocker.TryLockReturnsOnCall(1, true, nil)
 
@@ -575,8 +574,8 @@ func TestDistinctTokensAttempted_NotObservedOnClosedSelector(t *testing.T) {
 	metricsProvider, _, distinct := lockMetricsProvider()
 	metrics := sherdlock.NewMetrics(metricsProvider)
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 
 	s := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, metrics)
 	require.NoError(t, s.Close())
@@ -595,8 +594,8 @@ func TestDistinctTokensAttempted_NotObservedOnInvalidQuantity(t *testing.T) {
 	metricsProvider, _, distinct := lockMetricsProvider()
 	metrics := sherdlock.NewMetrics(metricsProvider)
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 
 	s := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, metrics)
 	_, _, err := s.Select(t.Context(), &unitTestMockOwnerFilter{id: "alice"}, "not-a-number", "ABC")
@@ -609,10 +608,10 @@ func TestDistinctTokensAttempted_NotObservedOnInvalidQuantity(t *testing.T) {
 // StubbornSelector.Select must aggregate across its internal backoff retries:
 // DistinctTokensAttempted ("distinct_tokens_attempted") and ImmediateRetries
 // ("selection_immediate_retries", see metrics.go). Everything else is discarded.
-func retryMetricsProvider() (*mocks.FakeProvider, *recordingHistogram, *recordingHistogram) {
+func retryMetricsProvider() (*FakeProvider, *recordingHistogram, *recordingHistogram) {
 	distinct := &recordingHistogram{}
 	immediateRetries := &recordingHistogram{}
-	p := &mocks.FakeProvider{}
+	p := &FakeProvider{}
 	p.NewCounterStub = func(commonmetrics.CounterOpts) commonmetrics.Counter {
 		return &countingCounter{}
 	}
@@ -658,10 +657,10 @@ func TestStubbornSelector_AggregatesRetryMetricsAcrossBackoff(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
+	mockFetcher := &FakeTokenFetcher{}
 	mockFetcher.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
 
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockLocker := &FakeTokenLocker{}
 	lockedErr := errors.Wrapf(driver.ErrTokenAlreadyLocked, "already locked")
 	mockLocker.TryLockReturnsOnCall(0, false, lockedErr)
 	mockLocker.TryLockReturnsOnCall(1, false, lockedErr)
@@ -701,8 +700,8 @@ func TestStubbornSelector_DoesNotObserveDistinctTokensAttemptedOnInvalidQuantity
 	metricsProvider, distinct, immediateRetriesHist := retryMetricsProvider()
 	metrics := sherdlock.NewMetrics(metricsProvider)
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 
 	s := sherdlock.NewStubbornSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, time.Millisecond, 1, metrics)
 	_, _, err := s.Select(t.Context(), &unitTestMockOwnerFilter{id: "alice"}, "not-a-number", "ABC")
@@ -726,8 +725,8 @@ func TestStubbornSelector_DoesNotObserveDistinctTokensAttemptedOnClosedSelector(
 	metricsProvider, distinct, _ := retryMetricsProvider()
 	metrics := sherdlock.NewMetrics(metricsProvider)
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 
 	s := sherdlock.NewStubbornSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, time.Millisecond, 1, metrics)
 	require.NoError(t, s.Close())
@@ -757,11 +756,11 @@ func TestBatchLockPartialOutcome_TakesTheWonLocks(t *testing.T) {
 		Quantity: "100",
 	}
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
+	mockFetcher := &FakeTokenFetcher{}
 	mockFetcher.UnspentTokensIteratorByStub = singleTokenIteratorStub(tok)
 	mockFetcher.HasEnoughSpendableTokensReturns(true, nil)
 
-	mockLocker := &mocks.FakeBatchTokenLocker{}
+	mockLocker := &FakeBatchTokenLocker{}
 	// The claim committed and won tok, then the read back of the result set failed. Every
 	// subsequent attempt fails outright, so a selector that drops the partial outcome has
 	// no second chance to re-win the token.

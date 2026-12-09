@@ -9,7 +9,6 @@ package certifier
 import (
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/certifier/driver/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +16,7 @@ import (
 
 // Test calling Start() on a CertificationService
 func TestCertificationService_Start_Success(t *testing.T) {
-	mockService := &mock.CertificationService{}
+	mockService := &FakeCertificationService{}
 	mockService.StartReturns(nil)
 
 	service := &CertificationService{c: mockService}
@@ -32,7 +31,7 @@ func TestCertificationService_Start_Success(t *testing.T) {
 // Test failure when calling a failing Start() on a CertificationService
 func TestCertificationService_Start_Error(t *testing.T) {
 	expectedErr := errors.New("start failed")
-	mockService := &mock.CertificationService{}
+	mockService := &FakeCertificationService{}
 	mockService.StartReturns(expectedErr)
 
 	service := &CertificationService{c: mockService}

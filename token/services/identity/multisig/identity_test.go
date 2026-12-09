@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,9 +63,9 @@ func TestInfoMatcher_Match(t *testing.T) {
 	serialized, err := mi.Serialize()
 	require.NoError(t, err)
 
-	matcher1 := &mock.Matcher{}
+	matcher1 := &FakeMatcher{}
 	matcher1.MatchReturns(nil)
-	matcher2 := &mock.Matcher{}
+	matcher2 := &FakeMatcher{}
 	matcher2.MatchReturns(nil)
 
 	matchers := []driver.Matcher{matcher1, matcher2}
@@ -88,9 +87,9 @@ func TestInfoMatcher_Match_Invalid(t *testing.T) {
 	serialized, err := mi.Serialize()
 	require.NoError(t, err)
 
-	matcher1 := &mock.Matcher{}
+	matcher1 := &FakeMatcher{}
 	matcher1.MatchReturns(nil)
-	matcher2 := &mock.Matcher{}
+	matcher2 := &FakeMatcher{}
 	matcher2.MatchReturns(errors.New("mismatch"))
 
 	matchers := []driver.Matcher{matcher1, matcher2}
@@ -199,8 +198,8 @@ func TestUnwrap_Error(t *testing.T) {
 func TestInfoMatcher_Match_Error(t *testing.T) {
 	invalidSerialized := []byte("invalid")
 
-	matcher1 := &mock.Matcher{}
-	matcher2 := &mock.Matcher{}
+	matcher1 := &FakeMatcher{}
+	matcher2 := &FakeMatcher{}
 
 	matchers := []driver.Matcher{matcher1, matcher2}
 	infoMatcher := &InfoMatcher{AuditInfoMatcher: matchers}
@@ -324,8 +323,8 @@ func TestInfoMatcher_Match_CountMismatch(t *testing.T) {
 	require.NoError(t, err)
 
 	// Only 2 matchers for 3 identities
-	matcher1 := &mock.Matcher{}
-	matcher2 := &mock.Matcher{}
+	matcher1 := &FakeMatcher{}
+	matcher2 := &FakeMatcher{}
 
 	matchers := []driver.Matcher{matcher1, matcher2}
 	infoMatcher := &InfoMatcher{AuditInfoMatcher: matchers}

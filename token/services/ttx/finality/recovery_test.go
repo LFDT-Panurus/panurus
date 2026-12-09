@@ -6,8 +6,6 @@ SPDX-License-Identifier: Apache-2.0
 
 package finality_test
 
-//go:generate counterfeiter -test -o transaction_store_transaction_fake_test.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
-
 import (
 	"context"
 	"encoding/base64"
@@ -18,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/finality/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/require"
@@ -33,10 +30,10 @@ func TestTTXRecoveryHandler_Recover_ValidTransaction_CachedRequest(t *testing.T)
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
@@ -50,7 +47,7 @@ func TestTTXRecoveryHandler_Recover_ValidTransaction_CachedRequest(t *testing.T)
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil, // metrics provider is nil-safe
 	)
@@ -97,10 +94,10 @@ func TestTTXRecoveryHandler_Recover_ValidTransaction_LoadFromDB(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
@@ -114,7 +111,7 @@ func TestTTXRecoveryHandler_Recover_ValidTransaction_LoadFromDB(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -186,16 +183,16 @@ func TestTTXRecoveryHandler_Recover_ReleasesLocksOnConfirmed(t *testing.T) {
 	namespace := "testns"
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
 	sm := &fakeSelectorManager{}
-	smProvider := &mock2.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
 	handler := finality.NewTTXRecoveryHandler(
@@ -237,15 +234,15 @@ func TestTTXRecoveryHandler_Recover_ReleasesLocksOnDeleted(t *testing.T) {
 	namespace := "testns"
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
 	sm := &fakeSelectorManager{}
-	smProvider := &mock2.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
 	handler := finality.NewTTXRecoveryHandler(
@@ -279,15 +276,15 @@ func TestTTXRecoveryHandler_Recover_LockReleaseErrorDoesNotFailRecovery(t *testi
 	namespace := "testns"
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
 	sm := &fakeSelectorManager{unlockErr: errors.New("store unavailable")}
-	smProvider := &mock2.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
 	handler := finality.NewTTXRecoveryHandler(
@@ -325,10 +322,10 @@ func TestTTXRecoveryHandler_Recover_ShadowedForgery_StaysConfirmed(t *testing.T)
 	namespace := "testns"
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
@@ -341,7 +338,7 @@ func TestTTXRecoveryHandler_Recover_ShadowedForgery_StaysConfirmed(t *testing.T)
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -377,10 +374,10 @@ func TestTTXRecoveryHandler_Recover_InvalidTransaction(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -393,7 +390,7 @@ func TestTTXRecoveryHandler_Recover_InvalidTransaction(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -425,10 +422,10 @@ func TestTTXRecoveryHandler_Recover_BusyTransaction(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -441,7 +438,7 @@ func TestTTXRecoveryHandler_Recover_BusyTransaction(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -467,10 +464,10 @@ func TestTTXRecoveryHandler_Recover_NetworkError(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -483,7 +480,7 @@ func TestTTXRecoveryHandler_Recover_NetworkError(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -510,10 +507,10 @@ func TestTTXRecoveryHandler_Recover_HashMismatch(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -526,7 +523,7 @@ func TestTTXRecoveryHandler_Recover_HashMismatch(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -566,10 +563,10 @@ func TestTTXRecoveryHandler_Recover_GetTokenRequestError(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -582,7 +579,7 @@ func TestTTXRecoveryHandler_Recover_GetTokenRequestError(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -612,10 +609,10 @@ func TestTTXRecoveryHandler_Recover_AppendError(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
@@ -629,7 +626,7 @@ func TestTTXRecoveryHandler_Recover_AppendError(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)
@@ -670,10 +667,10 @@ func TestTTXRecoveryHandler_Recover_SetStatusError(t *testing.T) {
 	tmsID := token.TMSID{Network: "testnet", Channel: "testchannel", Namespace: "testns"}
 
 	// Create mocks
-	mockNetwork := &mock2.Network{}
-	mockHasher := &mock2.TokenRequestHasher{}
-	mockTTXDB := &mock2.TransactionDB{}
-	mockTokens := &mock2.TokensService{}
+	mockNetwork := &finality.FakeNetwork{}
+	mockHasher := &finality.FakeTokenRequestHasher{}
+	mockTTXDB := &finality.FakeTransactionDB{}
+	mockTokens := &finality.FakeTokensService{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -686,7 +683,7 @@ func TestTTXRecoveryHandler_Recover_SetStatusError(t *testing.T) {
 		tmsID,
 		mockTTXDB,
 		mockTokens,
-		&mock2.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		tracer,
 		nil,
 	)

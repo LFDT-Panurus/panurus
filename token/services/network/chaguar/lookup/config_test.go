@@ -11,19 +11,18 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup/mock"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestNewConfig(t *testing.T) {
-	m := &mock.Configuration{}
+	m := &Configuration{}
 	cfg := lookup.NewConfig(m)
 	assert.NotNil(t, cfg)
 }
 
 func TestServiceConfig_PermanentInterval(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		expected := 2 * time.Minute
 		m.GetDurationReturns(expected)
 		cfg := lookup.NewConfig(m)
@@ -34,7 +33,7 @@ func TestServiceConfig_PermanentInterval(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(0)
 		cfg := lookup.NewConfig(m)
 
@@ -42,7 +41,7 @@ func TestServiceConfig_PermanentInterval(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns negative", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(-1 * time.Second)
 		cfg := lookup.NewConfig(m)
 
@@ -52,7 +51,7 @@ func TestServiceConfig_PermanentInterval(t *testing.T) {
 
 func TestServiceConfig_OnceDeadline(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		expected := 10 * time.Minute
 		m.GetDurationReturns(expected)
 		cfg := lookup.NewConfig(m)
@@ -63,7 +62,7 @@ func TestServiceConfig_OnceDeadline(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(0)
 		cfg := lookup.NewConfig(m)
 
@@ -71,7 +70,7 @@ func TestServiceConfig_OnceDeadline(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns negative", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(-1 * time.Second)
 		cfg := lookup.NewConfig(m)
 
@@ -81,7 +80,7 @@ func TestServiceConfig_OnceDeadline(t *testing.T) {
 
 func TestServiceConfig_OnceInterval(t *testing.T) {
 	t.Run("returns value from configuration when > 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		expected := 5 * time.Second
 		m.GetDurationReturns(expected)
 		cfg := lookup.NewConfig(m)
@@ -92,7 +91,7 @@ func TestServiceConfig_OnceInterval(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns 0", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(0)
 		cfg := lookup.NewConfig(m)
 
@@ -100,7 +99,7 @@ func TestServiceConfig_OnceInterval(t *testing.T) {
 	})
 
 	t.Run("returns default when configuration returns negative", func(t *testing.T) {
-		m := &mock.Configuration{}
+		m := &Configuration{}
 		m.GetDurationReturns(-1 * time.Second)
 		cfg := lookup.NewConfig(m)
 
@@ -135,7 +134,7 @@ func TestServiceConfig_DeprecatedFabricxKeys(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name+": falls back to the deprecated key when unset", func(t *testing.T) {
-			m := &mock.Configuration{}
+			m := &Configuration{}
 			m.GetDurationStub = func(key string) time.Duration {
 				if key == tc.deprecated {
 					return 42 * time.Second
@@ -148,7 +147,7 @@ func TestServiceConfig_DeprecatedFabricxKeys(t *testing.T) {
 		})
 
 		t.Run(tc.name+": prefers the current key over the deprecated one", func(t *testing.T) {
-			m := &mock.Configuration{}
+			m := &Configuration{}
 			m.GetDurationStub = func(key string) time.Duration {
 				switch key {
 				case tc.current:

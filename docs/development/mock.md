@@ -1,26 +1,53 @@
 # Generation Mock Files
 
-We use `counterfeiter` to generate mocks. 
+We use `counterfeiter` to generate mocks.
 
-For example, `internal/mock` contains mock auto-generated files for the Driver API (`token/driver`).
-The generation directives can be found close to the interface that needs to be mocked, for example at `token/driver/transfer.go`:
-```
-//go:generate counterfeiter -o ../../internal/mock/ts.go -fake-name TransferService . TransferService
-```
-To regenerate all mock files, go to `token/driver` and run `go generate`.
-The same applies to other packages containing the `//go:generate` directive.
+The generation directives sit close to the interface that is mocked, or in the test file
+that uses the fake. To regenerate the fakes of a package, go to its directory and run
+`go generate`. The same applies to every package that has a `//go:generate` directive.
 
 The counterfeiter version is pinned in `tools/go.mod`; `make install-tools` installs it.
 Regenerate with that version so fakes don't drift.
 
-## Where Fakes Live
+## Where a Fake Goes
 
-Fakes are test-only code and should not be part of the public API:
+A fake is part of the module API only if it is in a non-test file. Put it in the smallest
+scope that its users need.
 
-- A fake used by one package only goes into a `_test.go` file of that package.
-- A fake shared by several packages or modules goes under the root
-  `internal/mock/<original path>`. Every module in this repository can import it,
-  because their module paths are under the repository root.
+### Fakes Used by One Package's Tests
+
+When only the tests of one package use a fake, generate it into a `_test.go` file of that
+package. Do not create a `mock` package for it.
+
+- Tests in `package x_test` (external): use `-test` (counterfeiter v6.13.0 or later). The fake
+  is generated into `x_test`, so only the external tests of `x` can use it.
+  ```
+  //go:generate counterfeiter -test -o fake_query_service_test.go -fake-name QueryService . QueryService
+  ```
+- Tests in `package x` (internal): use a plain `-o` with a `_test.go` name. Pick a fake name
+  that does not clash with a name in `x`. The `Fake` prefix is the usual choice.
+  ```
+  //go:generate counterfeiter -o fake_verifier_des_test.go -fake-name FakeVerifierDES . VerifierDES
+  ```
+- The interface is unexported and the tests are in `package x_test`: `-test` refuses
+  unexported targets. Generate the fake into `package x` with a plain `-o` and a `Fake`
+  name, and refer to it from the external tests as `x.FakeName`.
+  ```
+  //go:generate counterfeiter -o fake_vault_test.go -fake-name FakeVault . vault
+  ```
+- The interface is in another package: put the directive in the consumer package, for
+  example at the top of the test file that uses the fake, and give the full import path.
+  ```
+  //go:generate counterfeiter -test -o fake_service_test.go -fake-name AuditService github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.Service
+  ```
+
+Name the generated files `fake_<name>_test.go`.
+
+### Fakes Shared by Several Packages
+
+When the tests of more than one package or module use a fake, generate it under the root
+`internal/mock/<original path>`. Every module in this repository can import it, because
+their module paths are under the repository root, and it stays out of the public API.
 
 For example, `token/services/identity/idemixnym/km.go` generates both kinds:
 ```
@@ -31,15 +58,13 @@ The shared fake ends with `var _ idemixnym.IdentityStoreService = ...`, which im
 `idemixnym`. Tests in `package idemixnym` cannot import it without an import cycle,
 so they use the in-package `FakeIdentityStoreService` instead.
 
-### Test-only fakes in the external test package
+### Public `mock` Packages
 
-If the single consumer is the package's external test package, use `-test`
-(counterfeiter v6.13.0 or later) with an output path ending in `_test.go`:
-```
-//go:generate counterfeiter -test -o fake_ts_test.go -fake-name TransferService . TransferService
-```
-The fake is written as `package <pkg>_test`, so only the external tests of that
-package (files declaring `package <pkg>_test`) can use it.
+A fake in a non-test file of a `mock` package next to the interface is public. Every
+exported name in it is part of the module API, and each regeneration can change it.
+Do not add new ones unless the fakes are meant for users of the module. The Driver API
+fakes, for example, moved from `token/driver/mock` to `internal/mock` for this reason
+(see [Fakes of the Driver API for driver authors](#fakes-of-the-driver-api-for-driver-authors)).
 
 ## Argument copies
 

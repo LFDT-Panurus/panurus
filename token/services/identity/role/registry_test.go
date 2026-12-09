@@ -23,7 +23,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
 	mmock "github.com/LFDT-Panurus/panurus/token/services/identity/membership/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/stretchr/testify/assert"
@@ -31,10 +30,10 @@ import (
 )
 
 // helper to create a registry with fakes
-func newRegistryWithFakes() (*role.Registry, *imock.WalletStoreService, *imock.Role, *mock.WalletFactory) {
+func newRegistryWithFakes() (*role.Registry, *imock.WalletStoreService, *imock.Role, *WalletFactory) {
 	storage := &imock.WalletStoreService{}
 	r := &imock.Role{}
-	wf := &mock.WalletFactory{}
+	wf := &WalletFactory{}
 	reg := role.NewRegistry(logging.MustGetLogger("role_test"), r, storage, wf)
 	// ensure a non-nil logger to avoid panics in methods that log
 	return reg, storage, r, wf
@@ -692,7 +691,7 @@ func TestLookup_ByIdentityBytesResolvesViaSharedStores(t *testing.T) {
 	walletStore := &imock.WalletStoreService{}
 	walletStore.GetWalletIDReturns("alice", nil)
 
-	reg := role.NewRegistry(logging.MustGetLogger("role_test"), r, walletStore, &mock.WalletFactory{})
+	reg := role.NewRegistry(logging.MustGetLogger("role_test"), r, walletStore, &WalletFactory{})
 
 	// raw identity bytes, unknown to this process and not valid UTF-8
 	rawIdentity := []byte{0xff, 0xfe, 0x01, 0x02}

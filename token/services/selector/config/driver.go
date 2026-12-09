@@ -32,7 +32,7 @@ const (
 	defaultRateLimitBurstFactor = ratelimit.DefaultBurstFactor
 )
 
-//go:generate counterfeiter -o mock/config_service.go -fake-name ConfigService . configService
+//go:generate counterfeiter -o fake_config_service_test.go -fake-name ConfigService . configService
 type configService interface {
 	UnmarshalKey(key string, rawVal any) error
 }

@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger/fabric-lib-go/bccsp"
@@ -38,14 +37,14 @@ func TestNewSKIBasedSigner(t *testing.T) {
 		},
 		{
 			name:    "Empty SKI",
-			csp:     &mocks.BCCSP{},
+			csp:     &FakeBCCSP{},
 			ski:     []byte{},
 			pk:      &testPublicKey{},
 			wantErr: true,
 		},
 		{
 			name:    "Nil PK",
-			csp:     &mocks.BCCSP{},
+			csp:     &FakeBCCSP{},
 			ski:     []byte("test"),
 			pk:      nil,
 			wantErr: true,
@@ -66,7 +65,7 @@ func TestNewSKIBasedSigner(t *testing.T) {
 
 func TestSKIBasedSigner_Public(t *testing.T) {
 	pk := &testPublicKey{}
-	signer, err := NewSKIBasedSigner(&mocks.BCCSP{}, []byte("test"), pk)
+	signer, err := NewSKIBasedSigner(&FakeBCCSP{}, []byte("test"), pk)
 	require.NoError(t, err)
 
 	actualPk := signer.Public()
@@ -76,7 +75,7 @@ func TestSKIBasedSigner_Public(t *testing.T) {
 func TestSKIBasedSigner_Sign(t *testing.T) {
 	tests := []struct {
 		name    string
-		setup   func() (crypto.Signer, *mocks.BCCSP)
+		setup   func() (crypto.Signer, *FakeBCCSP)
 		digest  []byte
 		opts    crypto.SignerOpts
 		wantErr bool
@@ -84,11 +83,11 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 	}{
 		{
 			name: "Success",
-			setup: func() (crypto.Signer, *mocks.BCCSP) {
-				mockCsp := &mocks.BCCSP{}
+			setup: func() (crypto.Signer, *FakeBCCSP) {
+				mockCsp := &FakeBCCSP{}
 				signer, err := NewSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
 				require.NoError(t, err)
-				mockCsp.On("GetKey", mock.Anything).Return(&mocks.Key{}, nil)
+				mockCsp.On("GetKey", mock.Anything).Return(&FakeKey{}, nil)
 				mockCsp.On("Sign", mock.Anything, mock.Anything, mock.Anything).Return([]byte("signature"), nil)
 
 				return signer, mockCsp
@@ -99,8 +98,8 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 		},
 		{
 			name: "GetKey Failure",
-			setup: func() (crypto.Signer, *mocks.BCCSP) {
-				mockCsp := &mocks.BCCSP{}
+			setup: func() (crypto.Signer, *FakeBCCSP) {
+				mockCsp := &FakeBCCSP{}
 				signer, err := NewSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
 				require.NoError(t, err)
 				mockCsp.On("GetKey", mock.Anything).Return(nil, errors.New("get key failed"))
@@ -113,11 +112,11 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 		},
 		{
 			name: "Sign Failure",
-			setup: func() (crypto.Signer, *mocks.BCCSP) {
-				mockCsp := &mocks.BCCSP{}
+			setup: func() (crypto.Signer, *FakeBCCSP) {
+				mockCsp := &FakeBCCSP{}
 				signer, err := NewSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
 				require.NoError(t, err)
-				mockCsp.On("GetKey", mock.Anything).Return(&mocks.Key{}, nil)
+				mockCsp.On("GetKey", mock.Anything).Return(&FakeKey{}, nil)
 				mockCsp.On("Sign", mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("sign failed"))
 
 				return signer, mockCsp

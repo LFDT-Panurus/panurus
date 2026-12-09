@@ -10,7 +10,6 @@ import (
 	"os"
 
 	chaincode2 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -18,15 +17,15 @@ import (
 
 var _ = Describe("ccvalidator", func() {
 	var (
-		fakestub      *mock.ChaincodeStubInterface
+		fakestub      *ChaincodeStubInterface
 		chaincode     *chaincode2.TokenChaincode
-		fakeValidator *mock.Validator
-		fakePPM       *mock.PublicParametersManager
+		fakeValidator *Validator
+		fakePPM       *PublicParametersManager
 		ppFile        *os.File
 	)
 	BeforeEach(func() {
-		fakeValidator = &mock.Validator{}
-		fakePPM = &mock.PublicParametersManager{}
+		fakeValidator = &Validator{}
+		fakePPM = &PublicParametersManager{}
 		chaincode = &chaincode2.TokenChaincode{
 			TokenServicesFactory: func(i []byte) (chaincode2.PublicParameters, chaincode2.Validator, error) {
 				return fakePPM, fakeValidator, nil
@@ -43,7 +42,7 @@ var _ = Describe("ccvalidator", func() {
 		Expect(err).NotTo(HaveOccurred())
 		_, err = ppFile.WriteString(pp)
 		Expect(err).NotTo(HaveOccurred())
-		fakestub = &mock.ChaincodeStubInterface{}
+		fakestub = &ChaincodeStubInterface{}
 		fakestub.GetTxIDReturns("txid")
 		err = os.Setenv(chaincode2.PublicParamsPathVarEnv, ppFile.Name())
 		Expect(err).NotTo(HaveOccurred())

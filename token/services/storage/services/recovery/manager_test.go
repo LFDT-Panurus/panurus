@@ -19,7 +19,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,8 +50,8 @@ func (l *recordingLogger) errorMessages() []string {
 
 func TestNewManager(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                30 * time.Second,
@@ -76,8 +75,8 @@ func TestNewManager(t *testing.T) {
 
 func TestManager_StartStop(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                100 * time.Millisecond,
@@ -89,7 +88,7 @@ func TestManager_StartStop(t *testing.T) {
 		InstanceID:         "test-instance",
 	}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
@@ -124,10 +123,10 @@ func TestManager_StartStop(t *testing.T) {
 // distinct id per manager, not a value that can collide across replicas of the same
 // process (a heap pointer via %p, for instance).
 func TestManager_AutoInstanceIDIsUnique(t *testing.T) {
-	newStarted := func() (*mock2.Storage, func()) {
+	newStarted := func() (*Storage, func()) {
 		logger := logging.MustGetLogger()
-		mockDB := &mock2.Storage{}
-		mockHandler := &mock2.Handler{}
+		mockDB := &Storage{}
+		mockHandler := &Handler{}
 		config := recovery2.Config{
 			Enabled:       true,
 			TTL:           100 * time.Millisecond,
@@ -137,7 +136,7 @@ func TestManager_AutoInstanceIDIsUnique(t *testing.T) {
 			LeaseDuration: time.Second,
 		}
 
-		leadership := &mock2.Leadership{}
+		leadership := &Leadership{}
 		leadership.CloseReturns(nil)
 		mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 		mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
@@ -177,10 +176,10 @@ func TestManager_AutoInstanceIDIsUnique(t *testing.T) {
 func TestManager_ConfiguredInstanceIDIsSuffixed(t *testing.T) {
 	const sharedConfiguredID = "shared-configmap-value"
 
-	newStarted := func() (*mock2.Storage, func()) {
+	newStarted := func() (*Storage, func()) {
 		logger := logging.MustGetLogger()
-		mockDB := &mock2.Storage{}
-		mockHandler := &mock2.Handler{}
+		mockDB := &Storage{}
+		mockHandler := &Handler{}
 		config := recovery2.Config{
 			Enabled:       true,
 			TTL:           100 * time.Millisecond,
@@ -191,7 +190,7 @@ func TestManager_ConfiguredInstanceIDIsSuffixed(t *testing.T) {
 			InstanceID:    sharedConfiguredID,
 		}
 
-		leadership := &mock2.Leadership{}
+		leadership := &Leadership{}
 		leadership.CloseReturns(nil)
 		mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 		mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{}, nil)
@@ -226,8 +225,8 @@ func TestManager_ConfiguredInstanceIDIsSuffixed(t *testing.T) {
 // formats the lease with millisecond resolution) can render as an already-expired interval.
 func TestManager_Start_RejectsSubSecondLeaseDuration(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:       true,
 		TTL:           30 * time.Second,
@@ -247,8 +246,8 @@ func TestManager_Start_RejectsSubSecondLeaseDuration(t *testing.T) {
 
 func TestManager_RecoverTransaction(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                100 * time.Millisecond,
@@ -265,9 +264,9 @@ func TestManager_RecoverTransaction(t *testing.T) {
 		TxID: "tx123",
 	}
 
-	leadership1 := &mock2.Leadership{}
+	leadership1 := &Leadership{}
 	leadership1.CloseReturns(nil)
-	leadership2 := &mock2.Leadership{}
+	leadership2 := &Leadership{}
 	leadership2.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
@@ -303,8 +302,8 @@ func TestManager_RecoverTransaction(t *testing.T) {
 
 func TestManager_SkipAlreadyRecovered(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                50 * time.Millisecond,
@@ -321,11 +320,11 @@ func TestManager_SkipAlreadyRecovered(t *testing.T) {
 		TxID: "tx456",
 	}
 
-	leadershipA := &mock2.Leadership{}
+	leadershipA := &Leadership{}
 	leadershipA.CloseReturns(nil)
-	leadershipB := &mock2.Leadership{}
+	leadershipB := &Leadership{}
 	leadershipB.CloseReturns(nil)
-	leadershipC := &mock2.Leadership{}
+	leadershipC := &Leadership{}
 	leadershipC.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadershipA, true, nil)
@@ -364,8 +363,8 @@ func TestManager_SkipAlreadyRecovered(t *testing.T) {
 // distinguishable from txs the ledger actively rejected.
 func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:             true,
 		TTL:                 100 * time.Millisecond,
@@ -384,9 +383,9 @@ func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 		StoredAt: time.Now().Add(-time.Hour),
 	}
 
-	leadership1 := &mock2.Leadership{}
+	leadership1 := &Leadership{}
 	leadership1.CloseReturns(nil)
-	leadership2 := &mock2.Leadership{}
+	leadership2 := &Leadership{}
 	leadership2.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
@@ -420,8 +419,8 @@ func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 // recovery.Config.NotFoundGracePeriod.
 func TestManager_NoPromotionWhenGracePeriodDisabled(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:             true,
 		TTL:                 100 * time.Millisecond,
@@ -439,9 +438,9 @@ func TestManager_NoPromotionWhenGracePeriodDisabled(t *testing.T) {
 		StoredAt: time.Now().Add(-time.Hour),
 	}
 
-	leadership1 := &mock2.Leadership{}
+	leadership1 := &Leadership{}
 	leadership1.CloseReturns(nil)
-	leadership2 := &mock2.Leadership{}
+	leadership2 := &Leadership{}
 	leadership2.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
@@ -482,8 +481,8 @@ func TestManager_NoPromotionWhenGracePeriodDisabled(t *testing.T) {
 // pass with the ctx.Done()-guarded fan-out.
 func TestManager_StopDuringFanOutDoesNotDeadlock(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                10 * time.Millisecond,
@@ -505,7 +504,7 @@ func TestManager_StopDuringFanOutDoesNotDeadlock(t *testing.T) {
 		records[i] = &ttxdb.RecoveryClaim{TxID: "tx" + strconv.Itoa(i)}
 	}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	mockDB.ClaimPendingTransactionsReturns(records, nil)
@@ -566,8 +565,8 @@ func TestManager_StopDuringFanOutDoesNotDeadlock(t *testing.T) {
 // the NotFoundGracePeriod has elapsed.
 func TestManager_PromoteOrphanOnNoSuchTransactionID(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:             true,
 		TTL:                 100 * time.Millisecond,
@@ -586,9 +585,9 @@ func TestManager_PromoteOrphanOnNoSuchTransactionID(t *testing.T) {
 		StoredAt: time.Now().Add(-time.Hour),
 	}
 
-	leadership1 := &mock2.Leadership{}
+	leadership1 := &Leadership{}
 	leadership1.CloseReturns(nil)
-	leadership2 := &mock2.Leadership{}
+	leadership2 := &Leadership{}
 	leadership2.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
@@ -629,8 +628,8 @@ func TestManager_PromoteOrphanOnNoSuchTransactionID(t *testing.T) {
 // Ledger.GetTransactionByID takes no context at all).
 func TestManager_TransactionTimeoutBoundsHungRecover(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                10 * time.Millisecond,
@@ -644,9 +643,9 @@ func TestManager_TransactionTimeoutBoundsHungRecover(t *testing.T) {
 
 	txRecord := &ttxdb.RecoveryClaim{TxID: "txHung"}
 
-	leadership1 := &mock2.Leadership{}
+	leadership1 := &Leadership{}
 	leadership1.CloseReturns(nil)
-	leadership2 := &mock2.Leadership{}
+	leadership2 := &Leadership{}
 	leadership2.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
@@ -733,8 +732,8 @@ func TestManager_TransactionTimeoutBoundsHungRecover(t *testing.T) {
 // final assertion guards against.
 func TestManager_TransactionTimeoutBoundsRecoverIgnoringContext(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                10 * time.Millisecond,
@@ -748,7 +747,7 @@ func TestManager_TransactionTimeoutBoundsRecoverIgnoringContext(t *testing.T) {
 
 	txRecord := &ttxdb.RecoveryClaim{TxID: "txIgnoresCtx"}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
@@ -803,8 +802,8 @@ func TestManager_TransactionTimeoutBoundsRecoverIgnoringContext(t *testing.T) {
 // exactly once.
 func TestManager_SkipsReclaimedTransactionStillInFlight(t *testing.T) {
 	logger := logging.MustGetLogger()
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                5 * time.Millisecond,
@@ -818,7 +817,7 @@ func TestManager_SkipsReclaimedTransactionStillInFlight(t *testing.T) {
 
 	txRecord := &ttxdb.RecoveryClaim{TxID: "txStuck"}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	// Every sweep reclaims the same still-Pending row: it never resolves, so
@@ -887,8 +886,8 @@ func (l *sweepLogger) allMessages() []string {
 // made no progress at all.
 func TestManager_SweepSummary_MixedSkipAndSuccessIsNotReportedAsFullyWedged(t *testing.T) {
 	logger := &sweepLogger{Logger: logging.MustGetLogger()}
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:            true,
 		TTL:                5 * time.Millisecond,
@@ -903,7 +902,7 @@ func TestManager_SweepSummary_MixedSkipAndSuccessIsNotReportedAsFullyWedged(t *t
 	stuckRecord := &ttxdb.RecoveryClaim{TxID: "txStuck"}
 	okRecord := &ttxdb.RecoveryClaim{TxID: "txOK"}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{stuckRecord, okRecord}, nil)
@@ -958,8 +957,8 @@ func TestManager_SweepSummary_MixedSkipAndSuccessIsNotReportedAsFullyWedged(t *t
 // log would fire every scanInterval indefinitely, flooding alerting).
 func TestManager_StuckTransactionAlertThreshold_EscalatesAndBacksOff(t *testing.T) {
 	logger := &recordingLogger{Logger: logging.MustGetLogger()}
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:                        true,
 		TTL:                            5 * time.Millisecond,
@@ -974,7 +973,7 @@ func TestManager_StuckTransactionAlertThreshold_EscalatesAndBacksOff(t *testing.
 
 	txRecord := &ttxdb.RecoveryClaim{TxID: "txStuckAlert"}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{txRecord}, nil)
@@ -1013,8 +1012,8 @@ func TestManager_StuckTransactionAlertThreshold_EscalatesAndBacksOff(t *testing.
 // the documented opt-out.
 func TestManager_StuckTransactionAlertThreshold_ZeroDisablesEscalation(t *testing.T) {
 	logger := &recordingLogger{Logger: logging.MustGetLogger()}
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:                        true,
 		TTL:                            5 * time.Millisecond,
@@ -1029,7 +1028,7 @@ func TestManager_StuckTransactionAlertThreshold_ZeroDisablesEscalation(t *testin
 
 	txRecord := &ttxdb.RecoveryClaim{TxID: "txStuckNoAlert"}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	mockDB.ClaimPendingTransactionsReturns([]*ttxdb.RecoveryClaim{txRecord}, nil)
@@ -1093,8 +1092,8 @@ func (l *shutdownLogger) allMessages() []string {
 // call at all is enough to prove the bug is present.
 func TestManager_ShutdownDuringRecoveryIsNotCountedAsTimeout(t *testing.T) {
 	logger := &shutdownLogger{Logger: logging.MustGetLogger()}
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 	config := recovery2.Config{
 		Enabled:                        true,
 		TTL:                            10 * time.Millisecond,
@@ -1109,7 +1108,7 @@ func TestManager_ShutdownDuringRecoveryIsNotCountedAsTimeout(t *testing.T) {
 
 	txRecord := &ttxdb.RecoveryClaim{TxID: "txShutdown"}
 
-	leadership := &mock2.Leadership{}
+	leadership := &Leadership{}
 	leadership.CloseReturns(nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership, true, nil)
 	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{txRecord}, nil)
@@ -1166,8 +1165,8 @@ func TestManager_ShutdownDuringRecoveryIsNotCountedAsTimeout(t *testing.T) {
 // every single Start().
 func TestManager_DefaultConfigDoesNotSelfTriggerLeaseWarnings(t *testing.T) {
 	logger := &sweepLogger{Logger: logging.MustGetLogger()}
-	mockDB := &mock2.Storage{}
-	mockHandler := &mock2.Handler{}
+	mockDB := &Storage{}
+	mockHandler := &Handler{}
 
 	manager := recovery2.NewManager(logger, mockDB, mockHandler, recovery2.DefaultConfig())
 	require.NoError(t, manager.Start())

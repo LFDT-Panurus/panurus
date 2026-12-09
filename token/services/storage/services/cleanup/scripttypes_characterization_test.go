@@ -26,7 +26,6 @@ import (
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -125,13 +124,13 @@ func TestManager_MultisigTokenLeavesComponentKey(t *testing.T) {
 	require.NoError(t, ks.Put(compSKIs[0], "component-secret"))
 	keystore := &recordingKeystore{KeystoreStore: ks}
 
-	storage := &mock.Storage{}
-	storage.AcquireCleanupLeadershipReturns(&mock.Leadership{}, true, nil)
+	storage := &Storage{}
+	storage.AcquireCleanupLeadershipReturns(&Leadership{}, true, nil)
 	storage.GetDeletedTokensPendingSKICleanupReturnsOnCall(0, []cleanup.DeletedToken{{
 		TxID: "tx_ms", OwnerIdentity: inner, OwnerType: multisig.MultisigString, DeletedAt: time.Now(),
 	}}, nil)
 	storage.GetDeletedTokensPendingSKICleanupReturns(nil, nil)
-	ksProvider := &mock.KeystoreProvider{}
+	ksProvider := &KeystoreProvider{}
 	ksProvider.KeystoreReturns(keystore, nil)
 
 	m := cleanup.NewManager(logging.MustGetLogger(), storage, runtimeExtractor(), ksProvider,

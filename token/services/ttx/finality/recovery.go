@@ -22,7 +22,7 @@ import (
 
 // networkService defines the subset of function of the network service needed by the recovery handler.
 //
-//go:generate counterfeiter -o mock/network.go -fake-name Network . networkService
+//go:generate counterfeiter -o fake_network_test.go -fake-name FakeNetwork . networkService
 type networkService interface {
 	GetTransactionStatus(ctx context.Context, namespace, txID string) (status int, tokenRequestHash []byte, message string, err error)
 }
