@@ -26,6 +26,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgxlisten"
@@ -522,21 +523,18 @@ func (db *Notifier) UnsubscribeAll() error {
 	return nil
 }
 
-// GetSchema returns the SQL schema for creating the notification objects in the database.
-func (db *Notifier) GetSchema() string {
+// schemaStatements returns the statements that create the notification function and the
+// trigger of the table, in order. Both are idempotent: CREATE OR REPLACE.
+func (db *Notifier) schemaStatements() []string {
 	primaryKeys := make([]driver.ColumnKey, len(db.primaryKeys))
 	for i, key := range db.primaryKeys {
 		primaryKeys[i] = key.name
 	}
 	funcName := triggerFuncName(primaryKeys)
-	lock := createLockTag(funcName)
 
 	// We use unquoted identifiers for the trigger and table name to match how tables are created
 	// in the TokenStore. This allows Postgres to handle case-insensitivity consistently.
-
-	return fmt.Sprintf(`
-	SELECT pg_advisory_xact_lock(%d);
-	CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$
+	function := fmt.Sprintf(`CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$
 			DECLARE
 			row RECORD;
 			output TEXT;
@@ -549,31 +547,54 @@ func (db *Notifier) GetSchema() string {
 			ELSE
 				row = NEW;
 			END IF;
-			
+
 			-- Forming the Output as notification.
 			-- We use json_build_array for robust encoding of primary key values.
 			output = json_build_array(TG_OP, %s)::text;
-			
+
 			-- Calling the pg_notify with output as payload
 			PERFORM pg_notify('%s',output);
-			
+
 			-- Returning null because it is an after trigger.
 			RETURN NULL;
 			END;
-	$$ LANGUAGE plpgsql;
-	
-	CREATE OR REPLACE TRIGGER "trigger_%s"
-	AFTER %s ON %s
-	FOR EACH ROW EXECUTE PROCEDURE %s();
-	`,
-		lock,
+	$$ LANGUAGE plpgsql`,
 		funcName,
 		concatenateIDs(primaryKeys),
 		db.channelName,
+	)
+	trigger := fmt.Sprintf(`CREATE OR REPLACE TRIGGER "trigger_%s"
+	AFTER %s ON %s
+	FOR EACH ROW EXECUTE PROCEDURE %s()`,
 		db.table,
 		convertOperations(db.notifyOperations), db.table,
 		funcName,
 	)
+
+	return []string{function, trigger}
+}
+
+// schemaStep returns the migration step that installs the notification function and the trigger.
+// The table must exist, so it comes after the steps that create it. The function name does not
+// depend on the table prefix, so the step takes the function lock first: the migrate lock is per
+// prefix and would not serialize two prefixes that replace the same function.
+func (db *Notifier) schemaStep(version int) migrate.Step {
+	return migrate.Step{Version: version, Name: "install the notification trigger", SQL: append([]string{db.lockStatement()}, db.schemaStatements()...)}
+}
+
+// lockStatement returns the statement that takes the transaction-scoped lock of the notification function.
+func (db *Notifier) lockStatement() string {
+	primaryKeys := make([]driver.ColumnKey, len(db.primaryKeys))
+	for i, key := range db.primaryKeys {
+		primaryKeys[i] = key.name
+	}
+
+	return fmt.Sprintf("SELECT pg_advisory_xact_lock(%d)", createLockTag(triggerFuncName(primaryKeys)))
+}
+
+// GetSchema returns the SQL schema for creating the notification objects in the database.
+func (db *Notifier) GetSchema() string {
+	return fmt.Sprintf("\n\t%s;\n\t%s;\n\t", db.lockStatement(), strings.Join(db.schemaStatements(), ";\n\t"))
 }
 
 // skipSchemaManagement disables the lazy trigger installation; the deployment
