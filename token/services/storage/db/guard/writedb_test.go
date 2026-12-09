@@ -90,7 +90,7 @@ func TestGuardedStoreLockerSkipCreateTable(t *testing.T) {
 		mock.ExpectQuery(versionsLookup).WithArgs("fsc_schema_versions").
 			WillReturnRows(sqlmock.NewRows([]string{"ok"}).AddRow(false))
 
-		store := &fakeSkipSQLAuditTxStore{fakeSQLAuditTxStore: fakeSQLAuditTxStore{db: db}, skip: true}
+		store := &fakeSkipSQLAuditTxStore{db: db, skip: true}
 		_, err = locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
 		require.ErrorIs(t, err, migrate.ErrPending)
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -104,7 +104,7 @@ func TestGuardedStoreLockerSkipCreateTable(t *testing.T) {
 		// Without skip the migration starts: it fails here on the first statement.
 		mock.ExpectQuery(versionsLookup).WillReturnError(errors.New("stop"))
 
-		store := &fakeSkipSQLAuditTxStore{fakeSQLAuditTxStore: fakeSQLAuditTxStore{db: db}}
+		store := &fakeSkipSQLAuditTxStore{db: db}
 		_, err = locker.NewFromConfig(cfg, guard.WrapAuditTransaction(store, guard.DefaultPolicy()), stubReplicaID{})
 		require.ErrorContains(t, err, "failed to prepare the auditor eid lease table")
 		require.NoError(t, mock.ExpectationsWereMet())
