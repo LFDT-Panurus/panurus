@@ -24,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/deserializer"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
@@ -259,7 +258,7 @@ func TestCombinedSignerOfFirstInputCredential(t *testing.T) {
 		{u2, n1, false},
 		{u1, n2, false},
 	} {
-		store, ok := c.u.km.identityStoreService.(*mock.IdentityStoreService)
+		store, ok := c.u.km.identityStoreService.(*FakeIdentityStoreService)
 		require.True(t, ok)
 		store.GetSignerInfoReturns(c.input.auditInfo, nil)
 		_, err := c.u.km.DeserializeSigner(t.Context(), c.input.nymEID)

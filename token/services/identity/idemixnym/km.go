@@ -23,6 +23,10 @@ const (
 	IdentityTypeString = tdriver.IdemixNymIdentityTypeString
 )
 
+//go:generate counterfeiter -o ../../../../internal/mock/token/services/identity/idemixnym/mock/identity_store_service.go -fake-name IdentityStoreService . IdentityStoreService
+//go:generate counterfeiter -o identity_store_service_fake_test.go -fake-name FakeIdentityStoreService . IdentityStoreService
+
+// IdentityStoreService gives access to the signer info bound to an identity.
 type IdentityStoreService interface {
 	// GetSignerInfo returns the signer info bound to the given identity
 	GetSignerInfo(ctx context.Context, id []byte) ([]byte, error)

@@ -14,7 +14,6 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/stretchr/testify/require"
 )
@@ -85,7 +84,7 @@ func newSameOwnerUser(tb testing.TB, conf *crypto.Config, curveID math.CurveID) 
 	require.NoError(tb, err)
 
 	return &sameOwnerUser{
-		km:    NewKeyManager(backend, &mock.IdentityStoreService{}),
+		km:    NewKeyManager(backend, &FakeIdentityStoreService{}),
 		curve: curve,
 	}
 }

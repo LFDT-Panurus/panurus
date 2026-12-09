@@ -11,7 +11,6 @@ import (
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +31,7 @@ func testNewKeyManagerProvider(t *testing.T, configPath string, curveID math.Cur
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create key manager provider
 	kmp := NewKeyManagerProvider(

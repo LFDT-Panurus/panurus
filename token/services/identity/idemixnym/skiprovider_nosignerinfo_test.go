@@ -9,7 +9,6 @@ package idemixnym
 import (
 	"testing"
 
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,7 +16,7 @@ import (
 // Documents a gap: with no signer info stored (GetSignerInfo returns nil, nil), e.g. a counterparty
 // component, GetSKIsFromIdentity errors instead of returning no SKIs, so runtime cleanup fails and retries.
 func TestSKIProvider_NoSignerInfoErrors(t *testing.T) {
-	store := &mock.IdentityStoreService{}
+	store := &FakeIdentityStoreService{}
 	store.GetSignerInfoReturns(nil, nil)
 
 	skis, err := NewSKIProvider(store).GetSKIsFromIdentity(t.Context(), []byte("counterparty-nym"))
