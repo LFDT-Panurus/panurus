@@ -6,7 +6,7 @@ syntax = "proto3";
 
 package panurus.identity.x509.v1;
 
-option go_package = "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/protos-go/v1/config";
+option go_package = "github.com/LFDT-Panurus/panurus/token/internal/services/identity/x509/crypto/protos-go/v1/config";
 
 // Config collects all the configuration information for an x509 identity.
 message Config {

@@ -10,7 +10,7 @@ import (
 	"encoding/hex"
 	"testing"
 
-	fabpp "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/pp"
+	fabpp "github.com/LFDT-Panurus/panurus/token/internal/core/fabtoken/protos-go/v1/pp"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"

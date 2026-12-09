@@ -10,7 +10,7 @@ package panurus.token.fabtoken.v1;
 
 import "token/driver/protos/v1/common.proto";
 
-option go_package = "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/pp";
+option go_package = "github.com/LFDT-Panurus/panurus/token/internal/core/fabtoken/protos-go/v1/pp";
 
 // PublicParameters contains the public configuration for the fabtoken driver.
 // These parameters define the token system's capabilities, authorized entities,

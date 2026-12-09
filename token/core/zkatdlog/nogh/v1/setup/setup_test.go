@@ -15,7 +15,7 @@ import (
 
 	math3 "github.com/IBM/mathlib"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
-	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
+	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/internal/protos-go/utils"
 	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/driver"

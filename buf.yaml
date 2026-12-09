@@ -18,3 +18,11 @@ lint:
 breaking:
   use:
     - FILE
+  # One-time waiver for #2743: these files moved their go_package under internal/.
+  # The wire format and the registry paths are unchanged. Remove the waiver once
+  # the base ref of every PR has the new go_package.
+  ignore_only:
+    FILE_SAME_GO_PACKAGE:
+      - token/core/fabtoken/protos/v1/ftpp.proto
+      - token/services/identity/idemix/crypto/protos/idemix_config.proto
+      - token/services/identity/x509/crypto/protos/v1/x509_config.proto

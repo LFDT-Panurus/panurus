@@ -136,8 +136,8 @@ valid encodings are still correctly accepted.
 | `FuzzTokenDeserializeNoPanic` | `token/core/zkatdlog/nogh/v1/token` | Raw ledger-stored output bytes through `Token.Deserialize`. |
 | `FuzzMetadataDeserializeNoPanic` | `token/core/zkatdlog/nogh/v1/token` | Raw ledger-stored metadata bytes through `Metadata.Deserialize`. |
 | `FuzzToClearNoPanic` | `token/core/zkatdlog/nogh/v1/token` | An output and its metadata decoded together and opened with `Token.ToClear`. |
-| `FuzzFromG1Proto` | `token/core/zkatdlog/nogh/protos-go/utils` | Raw G1 bytes through `FromG1Proto`; any accepted element must be on the expected curve and not the point at infinity. |
-| `FuzzFromZrProto` | `token/core/zkatdlog/nogh/protos-go/utils` | Raw Zr bytes through `FromZrProto`; any accepted element must be on the expected curve. |
+| `FuzzFromG1Proto` | `token/core/zkatdlog/nogh/internal/protos-go/utils` | Raw G1 bytes through `FromG1Proto`; any accepted element must be on the expected curve and not the point at infinity. |
+| `FuzzFromZrProto` | `token/core/zkatdlog/nogh/internal/protos-go/utils` | Raw Zr bytes through `FromZrProto`; any accepted element must be on the expected curve. |
 | `FuzzPublicParamsDeserializeNoPanic` | `token/core/zkatdlog/nogh/v1/setup` | Raw ledger-stored public parameters through `NewPublicParamsFromBytes`, exercised by every validator/prover/verifier on startup and params update. |
 | `FuzzProofDeserializeNoPanic` | `token/core/zkatdlog/nogh/v1/crypto/upgrade` | Raw untrusted token-upgrade request bytes through `Proof.Deserialize`. |
 | `FuzzPublicParamsDeserializeNoPanic` | `token/core/fabtoken/v1/setup` | Raw ledger-stored FabToken public parameters, including x509 owner certificates, through `NewPublicParamsFromBytes` and `Validate`. |

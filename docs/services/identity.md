@@ -765,7 +765,7 @@ reproduce that traversal exactly to see every curve element the decode reaches, 
 ones that never appear in the decoded result (a duplicate key overwriting an earlier value,
 input after the first JSON value, a curve element following a type error). The same defect
 is contained the same way in `FromG1Proto`
-(`token/core/zkatdlog/nogh/protos-go/utils/proto.go`).
+(`token/core/zkatdlog/nogh/internal/protos-go/utils/proto.go`).
 
 Where curve IDs arrive as plain data rather than through a third-party unmarshaler, prefer an
 explicit bounds check instead — see `curveAt` in

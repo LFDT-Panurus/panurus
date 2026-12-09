@@ -17,7 +17,7 @@ import (
 	commonhashsuite "github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
-	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
+	utils2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/internal/protos-go/utils"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/hashsuite"

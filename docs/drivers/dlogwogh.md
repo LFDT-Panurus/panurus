@@ -1097,7 +1097,7 @@ The protocol uses a two-layer encoding strategy:
 - **Decoding**: the curve ID on the wire must equal the expected curve (`pp.Curve`).
 
 ```go
-// From protos-go/utils/proto.go
+// From internal/protos-go/utils/proto.go
 func FromZrProto(p *math.Zr, curve mathlib.CurveID) (*mathlib.Zr, error) {
     if p == nil {
         return nil, nil
@@ -1119,7 +1119,7 @@ func FromZrProto(p *math.Zr, curve mathlib.CurveID) (*mathlib.Zr, error) {
 - **Decoding**: same curve check as for $\mathbb{Z}_r$; the point at infinity is also rejected. An empty `Raw` decodes to `nil`.
 
 ```go
-// From protos-go/utils/proto.go
+// From internal/protos-go/utils/proto.go
 func FromG1Proto(p *math.G1, curve mathlib.CurveID) (*mathlib.G1, error) {
     if p == nil || len(p.Raw) == 0 {
         return nil, nil

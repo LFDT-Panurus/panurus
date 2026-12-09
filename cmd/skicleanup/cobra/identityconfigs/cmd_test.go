@@ -19,8 +19,8 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/internal/skistest"
+	idemixconfig "github.com/LFDT-Panurus/panurus/internal/token/services/identity/idemix/crypto/protos-go/config"
 	idemixcrypto "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"

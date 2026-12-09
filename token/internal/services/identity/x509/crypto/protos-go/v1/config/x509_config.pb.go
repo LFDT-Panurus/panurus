@@ -276,7 +276,7 @@ const file_token_services_identity_x509_crypto_protos_v1_x509_config_proto_rawDe
 	"\x0eprivate_signer\x18\x02 \x01(\v2!.panurus.identity.x509.v1.KeyInfoR\rprivateSigner\"S\n" +
 	"\aKeyInfo\x12%\n" +
 	"\x0ekey_identifier\x18\x01 \x01(\tR\rkeyIdentifier\x12!\n" +
-	"\fkey_material\x18\x02 \x01(\fR\vkeyMaterialBYZWgithub.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/protos-go/v1/configb\x06proto3"
+	"\fkey_material\x18\x02 \x01(\fR\vkeyMaterialBbZ`github.com/LFDT-Panurus/panurus/token/internal/services/identity/x509/crypto/protos-go/v1/configb\x06proto3"
 
 var (
 	file_token_services_identity_x509_crypto_protos_v1_x509_config_proto_rawDescOnce sync.Once

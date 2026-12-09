@@ -17,8 +17,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	idemixconfig "github.com/LFDT-Panurus/panurus/internal/token/services/identity/idemix/crypto/protos-go/config"
 	idemixcrypto "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"

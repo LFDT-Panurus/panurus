@@ -11,10 +11,10 @@ import (
 	"fmt"
 
 	bccsp "github.com/IBM/idemix/bccsp/types"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/identity/idemix/crypto/protos-go/config"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/schema"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

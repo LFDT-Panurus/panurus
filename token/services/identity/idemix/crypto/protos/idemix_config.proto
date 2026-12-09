@@ -6,7 +6,7 @@ syntax = "proto3";
 
 package panurus.identity.idemix.v1;
 
-option go_package = "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config";
+option go_package = "github.com/LFDT-Panurus/panurus/internal/token/services/identity/idemix/crypto/protos-go/config";
 
 // This struct represents an Idemix Identity
 // to be used to serialize it and deserialize it.

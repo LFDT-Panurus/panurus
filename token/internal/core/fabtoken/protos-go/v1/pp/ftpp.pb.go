@@ -216,7 +216,7 @@ const file_token_core_fabtoken_protos_v1_ftpp_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"S\n" +
 	"\x15X509OwnerCertificates\x12\x14\n" +
 	"\x05roots\x18\x01 \x03(\fR\x05roots\x12$\n" +
-	"\rintermediates\x18\x02 \x03(\fR\rintermediatesBEZCgithub.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/ppb\x06proto3"
+	"\rintermediates\x18\x02 \x03(\fR\rintermediatesBNZLgithub.com/LFDT-Panurus/panurus/token/internal/core/fabtoken/protos-go/v1/ppb\x06proto3"
 
 var (
 	file_token_core_fabtoken_protos_v1_ftpp_proto_rawDescOnce sync.Once

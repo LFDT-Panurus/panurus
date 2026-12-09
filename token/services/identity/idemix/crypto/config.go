@@ -13,8 +13,8 @@ import (
 
 	idemixmsp "github.com/IBM/idemix/msp"
 	idemixconfig "github.com/IBM/idemix/msp/config"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/identity/idemix/crypto/protos-go/config"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
