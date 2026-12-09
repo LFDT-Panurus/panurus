@@ -6,6 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 
 package finality_test
 
+//go:generate counterfeiter -test -o transaction_store_transaction_fake_test.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
+
 import (
 	"context"
 	"encoding/base64"
@@ -15,7 +17,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
-	drivermock "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/finality/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -36,7 +37,7 @@ func TestTTXRecoveryHandler_Recover_ValidTransaction_CachedRequest(t *testing.T)
 	mockHasher := &mock2.TokenRequestHasher{}
 	mockTTXDB := &mock2.TransactionDB{}
 	mockTokens := &mock2.TokensService{}
-	mockTx := &drivermock.TransactionStoreTransaction{}
+	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -100,7 +101,7 @@ func TestTTXRecoveryHandler_Recover_ValidTransaction_LoadFromDB(t *testing.T) {
 	mockHasher := &mock2.TokenRequestHasher{}
 	mockTTXDB := &mock2.TransactionDB{}
 	mockTokens := &mock2.TokensService{}
-	mockTx := &drivermock.TransactionStoreTransaction{}
+	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -189,7 +190,7 @@ func TestTTXRecoveryHandler_Recover_ReleasesLocksOnConfirmed(t *testing.T) {
 	mockHasher := &mock2.TokenRequestHasher{}
 	mockTTXDB := &mock2.TransactionDB{}
 	mockTokens := &mock2.TokensService{}
-	mockTx := &drivermock.TransactionStoreTransaction{}
+	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -328,7 +329,7 @@ func TestTTXRecoveryHandler_Recover_ShadowedForgery_StaysConfirmed(t *testing.T)
 	mockHasher := &mock2.TokenRequestHasher{}
 	mockTTXDB := &mock2.TransactionDB{}
 	mockTokens := &mock2.TokensService{}
-	mockTx := &drivermock.TransactionStoreTransaction{}
+	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 
@@ -615,7 +616,7 @@ func TestTTXRecoveryHandler_Recover_AppendError(t *testing.T) {
 	mockHasher := &mock2.TokenRequestHasher{}
 	mockTTXDB := &mock2.TransactionDB{}
 	mockTokens := &mock2.TokensService{}
-	mockTx := &drivermock.TransactionStoreTransaction{}
+	mockTx := &TransactionStoreTransaction{}
 	logger := logging.MustGetLogger()
 	tracer := noop.NewTracerProvider().Tracer("test")
 

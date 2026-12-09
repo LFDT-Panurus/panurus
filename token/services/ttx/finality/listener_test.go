@@ -19,7 +19,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
-	drivermock "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver/mock"
 	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality/mock"
@@ -246,7 +245,7 @@ func TestOnStatus_StatusSetToDeletedForInvalidTx(t *testing.T) {
 // NotifyStatus the finality waiters would only wake on the fallback polling.
 func TestCommit_NotifiesConfirmed(t *testing.T) {
 	db := &mock.TransactionDB{}
-	storeTx := &drivermock.TransactionStoreTransaction{}
+	storeTx := &TransactionStoreTransaction{}
 	db.NewTransactionReturns(storeTx, nil)
 
 	require.NoError(t, finality.Commit(t.Context(), logging.MustGetLogger(), &mock.TokensService{}, db, "tx1", nil))
@@ -266,7 +265,7 @@ func TestCommit_NotifiesConfirmed(t *testing.T) {
 // the store transaction fails to commit.
 func TestCommit_NoNotifyOnCommitFailure(t *testing.T) {
 	db := &mock.TransactionDB{}
-	storeTx := &drivermock.TransactionStoreTransaction{}
+	storeTx := &TransactionStoreTransaction{}
 	storeTx.CommitReturns(errors.New("commit failed"))
 	db.NewTransactionReturns(storeTx, nil)
 
@@ -279,7 +278,7 @@ func TestCommit_NoNotifyOnCommitFailure(t *testing.T) {
 // before that, the tokens they refer to may still be rolled back.
 func TestCommit_PublishesTokenEventsAfterCommit(t *testing.T) {
 	db := &mock.TransactionDB{}
-	storeTx := &drivermock.TransactionStoreTransaction{}
+	storeTx := &TransactionStoreTransaction{}
 	db.NewTransactionReturns(storeTx, nil)
 
 	var publishedAfter []string
@@ -308,17 +307,17 @@ func TestCommit_PublishesTokenEventsAfterCommit(t *testing.T) {
 func TestCommit_NoTokenEventsWhenTransactionIsNotCommitted(t *testing.T) {
 	tests := []struct {
 		name  string
-		setup func(storeTx *drivermock.TransactionStoreTransaction)
+		setup func(storeTx *TransactionStoreTransaction)
 	}{
 		{
 			name: "commit fails",
-			setup: func(storeTx *drivermock.TransactionStoreTransaction) {
+			setup: func(storeTx *TransactionStoreTransaction) {
 				storeTx.CommitReturns(errors.New("commit failed"))
 			},
 		},
 		{
 			name: "setting the status fails",
-			setup: func(storeTx *drivermock.TransactionStoreTransaction) {
+			setup: func(storeTx *TransactionStoreTransaction) {
 				storeTx.SetStatusReturns(errors.New("set status failed"))
 			},
 		},
@@ -327,7 +326,7 @@ func TestCommit_NoTokenEventsWhenTransactionIsNotCommitted(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			db := &mock.TransactionDB{}
-			storeTx := &drivermock.TransactionStoreTransaction{}
+			storeTx := &TransactionStoreTransaction{}
 			db.NewTransactionReturns(storeTx, nil)
 			test.setup(storeTx)
 
@@ -358,7 +357,7 @@ func TestOnStatus_ReleasesLocksAfterTerminalStatus(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			db := &mock.TransactionDB{}
-			storeTx := &drivermock.TransactionStoreTransaction{}
+			storeTx := &TransactionStoreTransaction{}
 			db.NewTransactionReturns(storeTx, nil)
 
 			tokens := &mock.TokensService{}
@@ -573,7 +572,7 @@ func TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted(t *testing.T) 
 
 	t.Run("the commit keeps failing", func(t *testing.T) {
 		db := &mock.TransactionDB{}
-		storeTx := &drivermock.TransactionStoreTransaction{}
+		storeTx := &TransactionStoreTransaction{}
 		storeTx.CommitReturns(errors.New("ttxdb unavailable"))
 		db.NewTransactionReturns(storeTx, nil)
 

@@ -51,8 +51,6 @@ type EndorserStore interface {
 	QueryValidationFailures(ctx context.Context, params QueryValidationFailureRecordsParams) (ValidationFailureRecordsIterator, error)
 }
 
-//go:generate counterfeiter -o mock/endorser_store_transaction.go -fake-name EndorserStoreTransaction . EndorserStoreTransaction
-
 // EndorserStoreTransaction represents an atomic database transaction for endorser operations
 type EndorserStoreTransaction interface {
 	Transaction
