@@ -21,7 +21,7 @@ var (
 	serviceProviderType = reflect.TypeFor[*ServiceProvider]()
 )
 
-//go:generate counterfeiter -o mock/service.go -fake-name AuditService . Service
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/ttx/dep/auditor/mock/service.go -fake-name AuditService . Service
 
 // Service models the auditor service
 type Service interface {
@@ -32,7 +32,7 @@ type Service interface {
 	Check(ctx context.Context) ([]string, error)
 }
 
-//go:generate counterfeiter -o mock/store_service.go -fake-name AuditStoreService . StoreService
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/ttx/dep/auditor/mock/store_service.go -fake-name AuditStoreService . StoreService
 
 // StoreService models the audit storage service
 type StoreService interface {
@@ -42,7 +42,7 @@ type StoreService interface {
 	SetStatus(ctx context.Context, id string, status driver.TxStatus, message string) error
 }
 
-//go:generate counterfeiter -o mock/service_provider.go -fake-name AuditServiceProvider . ServiceProvider
+//go:generate counterfeiter -o ../../../../../internal/mock/token/services/ttx/dep/auditor/mock/service_provider.go -fake-name AuditServiceProvider . ServiceProvider
 
 // ServiceProvider provides instances of ServiceProvider.
 type ServiceProvider interface {
