@@ -19,7 +19,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	fscerrors "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
 	"github.com/onsi/gomega"
 )
@@ -359,7 +358,7 @@ func TestGetStatusContextCancelled(t *testing.T, store transactionsStoreConstruc
 
 	_, _, err = store(db).GetStatus(ctx, "1234")
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
@@ -380,7 +379,7 @@ func TestAddTransactionEndorsementAckContextCancelled(t *testing.T, store transa
 
 	err = store(db).AddTransactionEndorsementAck(ctx, "txid", token2.Identity([]byte("endorser")), []byte("sigma"))
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
@@ -402,7 +401,7 @@ func TestSetStatusContextCancelled(t *testing.T, store transactionsStoreConstruc
 
 	err = store(db).SetStatus(ctx, "txid", driver.Confirmed, "message")
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
@@ -437,7 +436,7 @@ func TestAWAddTransactionContextCancelled(t *testing.T, store transactionsStoreC
 
 	err = aw.AddTransaction(ctx, input)
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
@@ -462,7 +461,7 @@ func TestAWAddTokenRequestContextCancelled(t *testing.T, store transactionsStore
 
 	err = aw.AddTokenRequest(ctx, "txid", []byte("tr"), nil, nil, []byte("pphash"))
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
@@ -495,6 +494,6 @@ func TestAWAddMovementContextCancelled(t *testing.T, store transactionsStoreCons
 
 	err = aw.AddMovement(ctx, input)
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
