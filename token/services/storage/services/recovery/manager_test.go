@@ -17,6 +17,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -358,8 +359,8 @@ func TestManager_SkipAlreadyRecovered(t *testing.T) {
 
 // TestManager_PromoteOrphanOnNotFoundPastGracePeriod verifies that when the
 // recovery handler returns a NotFound-shaped error and the row was stored more
-// than NotFoundGracePeriod ago, the manager promotes the tx to storage.Orphan
-// (not storage.Deleted) so it stops blocking the sweep queue while staying
+// than NotFoundGracePeriod ago, the manager promotes the tx to dbdriver.Orphan
+// (not dbdriver.Deleted) so it stops blocking the sweep queue while staying
 // distinguishable from txs the ledger actively rejected.
 func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 	logger := logging.MustGetLogger()
@@ -408,7 +409,7 @@ func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 
 	_, gotTxID, gotStatus, gotMsg := mockDB.SetStatusArgsForCall(0)
 	assert.Equal(t, "txOrphan", gotTxID)
-	assert.Equal(t, storage.Orphan, gotStatus, "orphan path must promote to storage.Orphan, not storage.Deleted")
+	assert.Equal(t, dbdriver.Orphan, gotStatus, "orphan path must promote to dbdriver.Orphan, not dbdriver.Deleted")
 	assert.Contains(t, gotMsg, "tx never reached ledger")
 }
 

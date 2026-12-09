@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"context"
 	"encoding/asn1"
 	"math"
@@ -22,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
@@ -315,7 +316,7 @@ func TestAddPartyToDistributionList_DoesNotMergeUnprovenHintEID(t *testing.T) {
 }
 
 type stubOrphanDB struct {
-	status ttxdb.TxStatus
+	status dbdriver.TxStatus
 	ready  chan chan db.TransactionStatusEvent
 }
 
@@ -325,31 +326,31 @@ func (s *stubOrphanDB) AddStatusListener(_ string, ch chan db.TransactionStatusE
 	}
 }
 func (s *stubOrphanDB) DeleteStatusListener(string, chan db.TransactionStatusEvent) {}
-func (s *stubOrphanDB) GetStatus(context.Context, string) (ttxdb.TxStatus, error) {
+func (s *stubOrphanDB) GetStatus(context.Context, string) (dbdriver.TxStatus, error) {
 	return s.status, nil
 }
-func (s *stubOrphanDB) GetStatuses(context.Context, []string) (map[string]ttxdb.TxStatus, error) {
+func (s *stubOrphanDB) GetStatuses(context.Context, []string) (map[string]dbdriver.TxStatus, error) {
 	return nil, nil
 }
-func (s *stubOrphanDB) ListenerTxIDs() []string                                      { return nil }
-func (s *stubOrphanDB) NotifyStatus(context.Context, string, ttxdb.TxStatus, string) {}
+func (s *stubOrphanDB) ListenerTxIDs() []string                                         { return nil }
+func (s *stubOrphanDB) NotifyStatus(context.Context, string, dbdriver.TxStatus, string) {}
 
 func TestDBFinality_OrphanIsTerminalAndPendingEventIgnored(t *testing.T) {
 	fv := &finalityView{pollingTimeout: time.Hour}
 
 	// Orphan on initial GetStatus returns ErrFinalityInvalidTransaction immediately.
-	err := fv.dbFinality(t.Context(), "tx-orphan", &stubOrphanDB{status: ttxdb.Orphan})
+	err := fv.dbFinality(t.Context(), "tx-orphan", &stubOrphanDB{status: dbdriver.Orphan})
 	require.ErrorIs(t, err, ErrFinalityInvalidTransaction)
 
 	// Non-terminal Pending event on dbChannel is ignored until Confirmed arrives.
-	sdb := &stubOrphanDB{status: ttxdb.Pending, ready: make(chan chan db.TransactionStatusEvent, 1)}
+	sdb := &stubOrphanDB{status: dbdriver.Pending, ready: make(chan chan db.TransactionStatusEvent, 1)}
 	done := make(chan error, 1)
 	go func() {
 		done <- fv.dbFinality(t.Context(), "tx-pending", sdb)
 	}()
 	ch := <-sdb.ready
-	ch <- db.TransactionStatusEvent{TxID: "tx-pending", ValidationCode: ttxdb.Pending}
-	ch <- db.TransactionStatusEvent{TxID: "tx-pending", ValidationCode: ttxdb.Confirmed}
+	ch <- db.TransactionStatusEvent{TxID: "tx-pending", ValidationCode: dbdriver.Pending}
+	ch <- db.TransactionStatusEvent{TxID: "tx-pending", ValidationCode: dbdriver.Confirmed}
 	require.NoError(t, <-done)
 }
 
@@ -379,12 +380,12 @@ type stubErrStatusDB struct {
 	err error
 }
 
-func (s *stubErrStatusDB) GetStatus(context.Context, string) (ttxdb.TxStatus, error) {
+func (s *stubErrStatusDB) GetStatus(context.Context, string) (dbdriver.TxStatus, error) {
 	return s.status, s.err
 }
 
 func TestCheckTransactionKnown_PropagatesSingleDBError(t *testing.T) {
-	okDB := &stubErrStatusDB{status: ttxdb.Pending}
+	okDB := &stubErrStatusDB{status: dbdriver.Pending}
 	errDB := &stubErrStatusDB{err: errors.New("audit db unavailable")}
 
 	_, _, err := checkTransactionKnown(t.Context(), "tx-1", okDB, errDB)

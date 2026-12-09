@@ -16,7 +16,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
@@ -37,8 +36,8 @@ const (
 type MockVault struct {
 }
 
-func (m *MockVault) GetStatus(ctx context.Context, txID string) (ttxdb.TxStatus, string, error) {
-	return ttxdb.Pending, "", nil
+func (m *MockVault) GetStatus(ctx context.Context, txID string) (driver.TxStatus, string, error) {
+	return driver.Pending, "", nil
 }
 
 type MockIterator struct {
@@ -223,8 +222,8 @@ func (q *MockQueryService) GetTokens(ctx context.Context, inputs ...*token2.ID) 
 	return ts, nil
 }
 
-func (q *MockQueryService) GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error) {
-	return token.Pending, "", nil
+func (q *MockQueryService) GetStatus(ctx context.Context, txID string) (driver.TxStatus, string, error) {
+	return driver.Pending, "", nil
 }
 
 type NoLock struct {

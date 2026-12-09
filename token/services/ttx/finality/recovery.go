@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package finality
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -99,7 +101,7 @@ func (h *TTXRecoveryHandler) Recover(ctx context.Context, txID string) error {
 func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) error {
 	h.logger.DebugfContext(ctx, "applying finality logic for tx [%s] with status [%d]", txID, status)
 
-	var txStatus storage.TxStatus
+	var txStatus dbdriver.TxStatus
 	hashMismatch := false
 	switch status {
 	case network.Valid:
@@ -110,7 +112,7 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 		}
 
 	case network.Invalid:
-		txStatus = storage.Deleted
+		txStatus = dbdriver.Deleted
 		h.logger.DebugfContext(ctx, "transaction [%s] is invalid", txID)
 
 	case network.Busy, network.Unknown:
@@ -127,7 +129,7 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 	}
 
 	// Update transaction status in database
-	if txStatus != storage.Confirmed {
+	if txStatus != dbdriver.Confirmed {
 		if err := h.transactionDB.SetStatus(ctx, txID, txStatus, message); err != nil {
 			h.logger.ErrorfContext(ctx, "failed to set status for [%s]: [%s]", txID, err)
 
@@ -136,7 +138,7 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 	}
 
 	// Update metrics
-	if txStatus == storage.Confirmed {
+	if txStatus == dbdriver.Confirmed {
 		h.metrics.ConfirmedTransactions.Add(1)
 	} else {
 		h.metrics.DeletedTransactions.Add(1)

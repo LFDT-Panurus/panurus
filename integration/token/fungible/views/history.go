@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
@@ -210,7 +212,7 @@ type ListAcceptedTransactions struct {
 	From            *time.Time
 	To              *time.Time
 	ActionTypes     []ttxdb.ActionType
-	Statuses        []ttxdb.TxStatus
+	Statuses        []dbdriver.TxStatus
 	TMSID           *token.TMSID
 	IDs             []string
 	SearchDirection ttxdb.SearchDirection

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -27,7 +29,7 @@ import (
 // Manager fields and methods.
 type stubStorage struct {
 	releaseFn   func(ctx context.Context, txID, owner, message string) error
-	setStatusFn func(ctx context.Context, txID string, status storage.TxStatus, message string) error
+	setStatusFn func(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error
 }
 
 func (s *stubStorage) AcquireRecoveryLeadership(context.Context) (Leadership, bool, error) {
@@ -46,7 +48,7 @@ func (s *stubStorage) ReleaseRecoveryClaim(ctx context.Context, txID, owner, mes
 	return nil
 }
 
-func (s *stubStorage) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (s *stubStorage) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	if s.setStatusFn != nil {
 		return s.setStatusFn(ctx, txID, status, message)
 	}
@@ -120,7 +122,7 @@ func TestFinishAbandonedRecovery_ClearsInFlightOnlyAfterReleaseCompletes(t *test
 func TestFinishAbandonedRecovery_SkipsOrphanPromotionAfterStop(t *testing.T) {
 	setStatusCalls := 0
 	store := &stubStorage{
-		setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+		setStatusFn: func(context.Context, string, dbdriver.TxStatus, string) error {
 			setStatusCalls++
 
 			return nil
@@ -224,11 +226,11 @@ func TestFinishAbandonedRecovery_BoundsCleanupWithTimeoutAndClearsInFlight(t *te
 
 type statusReaderStorage struct {
 	stubStorage
-	status storage.TxStatus
+	status dbdriver.TxStatus
 	getErr error
 }
 
-func (s *statusReaderStorage) GetStatus(context.Context, string) (storage.TxStatus, string, error) {
+func (s *statusReaderStorage) GetStatus(context.Context, string) (dbdriver.TxStatus, string, error) {
 	return s.status, "", s.getErr
 }
 
@@ -239,7 +241,7 @@ type conditionalStatusStorage struct {
 	err     error
 }
 
-func (s *conditionalStatusStorage) SetStatusIfPending(context.Context, string, storage.TxStatus, string) (bool, error) {
+func (s *conditionalStatusStorage) SetStatusIfPending(context.Context, string, dbdriver.TxStatus, string) (bool, error) {
 	s.called = true
 
 	return s.updated, s.err
@@ -249,12 +251,12 @@ func TestTryMarkOrphan_ChecksPendingStatus(t *testing.T) {
 	t.Run("skips SetStatus when StatusReader reports Confirmed", func(t *testing.T) {
 		setCalled := false
 		store := &statusReaderStorage{
-			setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+			setStatusFn: func(context.Context, string, dbdriver.TxStatus, string) error {
 				setCalled = true
 
 				return nil
 			},
-			status: storage.Confirmed,
+			status: dbdriver.Confirmed,
 		}
 		m := NewManager(logging.MustGetLogger(), store, nil, Config{NotFoundGracePeriod: time.Millisecond})
 		assert.False(t, m.tryMarkOrphan(context.Background(), "tx-confirmed", "orphan"))
@@ -264,12 +266,12 @@ func TestTryMarkOrphan_ChecksPendingStatus(t *testing.T) {
 	t.Run("marks Orphan when StatusReader reports Pending", func(t *testing.T) {
 		setCalled := false
 		store := &statusReaderStorage{
-			setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+			setStatusFn: func(context.Context, string, dbdriver.TxStatus, string) error {
 				setCalled = true
 
 				return nil
 			},
-			status: storage.Pending,
+			status: dbdriver.Pending,
 		}
 		m := NewManager(logging.MustGetLogger(), store, nil, Config{NotFoundGracePeriod: time.Millisecond})
 		assert.True(t, m.tryMarkOrphan(context.Background(), "tx-pending", "orphan"))
@@ -279,7 +281,7 @@ func TestTryMarkOrphan_ChecksPendingStatus(t *testing.T) {
 	t.Run("prefers ConditionalStatusStore when implemented", func(t *testing.T) {
 		setCalled := false
 		store := &conditionalStatusStorage{
-			setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+			setStatusFn: func(context.Context, string, dbdriver.TxStatus, string) error {
 				setCalled = true
 
 				return nil

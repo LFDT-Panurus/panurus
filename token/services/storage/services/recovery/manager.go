@@ -75,21 +75,21 @@ type Storage interface {
 	// permanently mark orphan transactions (NotFound past grace period) as Orphan
 	// so they exit the eligible scan range and stop blocking the queue head,
 	// while remaining distinguishable from txs the ledger actively rejected.
-	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
+	SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error
 }
 
 // conditionalStatusStore is an optional interface a Storage implementation may
 // provide (implemented by both ttxdb.StoreService and auditdb.StoreService) to
 // atomically transition a transaction's status only when it is still Pending.
 type conditionalStatusStore interface {
-	SetStatusIfPending(ctx context.Context, txID string, status storage.TxStatus, message string) (bool, error)
+	SetStatusIfPending(ctx context.Context, txID string, status dbdriver.TxStatus, message string) (bool, error)
 }
 
 // statusReader is an optional interface a Storage implementation may provide
 // so recovery can verify a transaction is still Pending before promoting it to
 // Orphan when conditionalStatusStore is not implemented.
 type statusReader interface {
-	GetStatus(ctx context.Context, txID string) (storage.TxStatus, string, error)
+	GetStatus(ctx context.Context, txID string) (dbdriver.TxStatus, string, error)
 }
 
 //go:generate counterfeiter -test -o fake_handler_test.go -fake-name Handler . Handler
@@ -1046,7 +1046,7 @@ func (m *Manager) releaseClaim(ctx context.Context, txID string, ownerID string,
 // overwritten with Orphan.
 func (m *Manager) tryMarkOrphan(ctx context.Context, txID string, orphanMsg string) bool {
 	if cs, ok := m.storage.(conditionalStatusStore); ok {
-		updated, setErr := cs.SetStatusIfPending(ctx, txID, storage.Orphan, orphanMsg)
+		updated, setErr := cs.SetStatusIfPending(ctx, txID, dbdriver.Orphan, orphanMsg)
 		if setErr != nil {
 			m.logger.Errorf("recovery: failed to mark tx [%s] Orphan: %v", txID, setErr)
 
@@ -1068,7 +1068,7 @@ func (m *Manager) tryMarkOrphan(ctx context.Context, txID string, orphanMsg stri
 
 			return false
 		}
-		if status != storage.Pending {
+		if status != dbdriver.Pending {
 			m.logger.Debugf("recovery: skipping Orphan promotion for tx [%s], current status is [%s]", txID, dbdriver.TxStatusMessage[status])
 
 			return false
@@ -1076,7 +1076,7 @@ func (m *Manager) tryMarkOrphan(ctx context.Context, txID string, orphanMsg stri
 	}
 
 	m.logger.Warnf("recovery: marking tx [%s] as Orphan: %s", txID, orphanMsg)
-	if setErr := m.storage.SetStatus(ctx, txID, storage.Orphan, orphanMsg); setErr != nil {
+	if setErr := m.storage.SetStatus(ctx, txID, dbdriver.Orphan, orphanMsg); setErr != nil {
 		m.logger.Errorf("recovery: failed to mark tx [%s] Orphan: %v", txID, setErr)
 
 		return false

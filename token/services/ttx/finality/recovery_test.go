@@ -11,6 +11,8 @@ import (
 	"encoding/base64"
 	"testing"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
@@ -411,7 +413,7 @@ func TestTTXRecoveryHandler_Recover_InvalidTransaction(t *testing.T) {
 	// Verify SetStatus was called with Deleted
 	_, actualTxID, actualStatus, _ := mockTTXDB.SetStatusArgsForCall(0)
 	require.Equal(t, txID, actualTxID)
-	require.Equal(t, storage.Deleted, actualStatus)
+	require.Equal(t, dbdriver.Deleted, actualStatus)
 }
 
 func TestTTXRecoveryHandler_Recover_BusyTransaction(t *testing.T) {
@@ -551,7 +553,7 @@ func TestTTXRecoveryHandler_Recover_HashMismatch(t *testing.T) {
 	// Verify SetStatus was called with Deleted due to hash mismatch
 	_, actualTxID, actualStatus, actualMessage := mockTTXDB.SetStatusArgsForCall(0)
 	require.Equal(t, txID, actualTxID)
-	require.Equal(t, storage.Deleted, actualStatus)
+	require.Equal(t, dbdriver.Deleted, actualStatus)
 	require.Contains(t, actualMessage, "token requests do not match")
 }
 

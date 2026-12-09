@@ -12,6 +12,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -175,12 +176,12 @@ func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvid
 //
 //go:generate counterfeiter -o mock/transaction_db.go -fake-name TransactionDB . TransactionDB
 type TransactionDB interface {
-	GetStatus(ctx context.Context, txID string) (token.TxStatus, error)
-	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
+	GetStatus(ctx context.Context, txID string) (tdriver.TxStatus, error)
+	GetStatuses(ctx context.Context, txIDs []string) (map[string]tdriver.TxStatus, error)
 	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	ListenerTxIDs() []string
-	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
+	NotifyStatus(ctx context.Context, txID string, status tdriver.TxStatus, message string)
 }
 
 // TransactionDBProvider is used to retrieve instances of TransactionDB.

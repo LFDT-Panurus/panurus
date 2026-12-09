@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"context"
 	"fmt"
 	"sync"
@@ -14,7 +16,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,7 +36,7 @@ func newFakeFinalityDB(stub func(txIDs []string) (map[string]TxStatus, error)) *
 }
 
 func (f *fakeFinalityDB) GetStatus(context.Context, string) (TxStatus, error) {
-	return ttxdb.Pending, nil
+	return dbdriver.Pending, nil
 }
 
 func (f *fakeFinalityDB) GetStatuses(_ context.Context, txIDs []string) (map[string]TxStatus, error) {
@@ -62,7 +63,7 @@ func (f *fakeFinalityDB) calls() [][]string {
 func confirmAll(txIDs []string) (map[string]TxStatus, error) {
 	out := make(map[string]TxStatus, len(txIDs))
 	for _, id := range txIDs {
-		out[id] = ttxdb.Confirmed
+		out[id] = dbdriver.Confirmed
 	}
 
 	return out, nil
@@ -85,7 +86,7 @@ func TestStatusPoller_SweepCoalescesWaiters(t *testing.T) {
 	for _, ch := range []chan common.StatusEvent{ch1, ch2} {
 		select {
 		case event := <-ch:
-			assert.Equal(t, ttxdb.Confirmed, event.ValidationCode)
+			assert.Equal(t, dbdriver.Confirmed, event.ValidationCode)
 		default:
 			t.Fatal("waiter not notified by the sweep")
 		}
@@ -155,7 +156,7 @@ func TestStatusPoller_UsesSmallestActiveWaiterInterval(t *testing.T) {
 
 	select {
 	case event := <-ch:
-		assert.Equal(t, ttxdb.Confirmed, event.ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, event.ValidationCode)
 	case <-time.After(2 * time.Second):
 		t.Fatal("waiter not woken: the poller is stuck on the first caller's interval")
 	}
@@ -258,7 +259,7 @@ func TestStatusPoller_StopsWhenIdleAndRestarts(t *testing.T) {
 
 	select {
 	case event := <-ch:
-		assert.Equal(t, ttxdb.Confirmed, event.ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, event.ValidationCode)
 	case <-time.After(2 * time.Second):
 		t.Fatal("poller did not restart after going idle")
 	}
@@ -295,7 +296,7 @@ func TestStatusPoller_SustainedRegistrationsDoNotStarveSweep(t *testing.T) {
 
 	select {
 	case event := <-ch:
-		assert.Equal(t, ttxdb.Confirmed, event.ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, event.ValidationCode)
 	case <-time.After(2 * time.Second):
 		t.Fatal("sweep starved: continuous registrations kept resetting the poller timer")
 	}
@@ -320,7 +321,7 @@ func TestStatusPoller_UnregisterIsIdempotent(t *testing.T) {
 
 	select {
 	case event := <-ch:
-		assert.Equal(t, ttxdb.Confirmed, event.ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, event.ValidationCode)
 	case <-time.After(2 * time.Second):
 		t.Fatal("waiter B lost its registration to a double unregister of waiter A")
 	}

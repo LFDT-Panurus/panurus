@@ -236,13 +236,13 @@ func TestSetStatusIfPending_AtomicAndNotification(t *testing.T) {
 		svc.AddStatusListener("tx-1", ch)
 		defer svc.DeleteStatusListener("tx-1", ch)
 
-		updated, err := svc.SetStatusIfPending(t.Context(), "tx-1", Confirmed, "ok")
+		updated, err := svc.SetStatusIfPending(t.Context(), "tx-1", dbdriver.Confirmed, "ok")
 		require.NoError(t, err)
 		assert.True(t, updated)
 
 		ev := <-ch
 		assert.Equal(t, "tx-1", ev.TxID)
-		assert.Equal(t, Confirmed, ev.ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, ev.ValidationCode)
 	})
 
 	t.Run("does not notify when updated is false", func(t *testing.T) {
@@ -254,7 +254,7 @@ func TestSetStatusIfPending_AtomicAndNotification(t *testing.T) {
 		svc.AddStatusListener("tx-2", ch)
 		defer svc.DeleteStatusListener("tx-2", ch)
 
-		updated, err := svc.SetStatusIfPending(t.Context(), "tx-2", Deleted, "already finalized")
+		updated, err := svc.SetStatusIfPending(t.Context(), "tx-2", dbdriver.Deleted, "already finalized")
 		require.NoError(t, err)
 		assert.False(t, updated)
 		assert.Empty(t, ch)

@@ -52,13 +52,13 @@ func TestTTXDBReviewFixes(t *testing.T) {
 		svc.AddStatusListener("tx-1", ch)
 		defer svc.DeleteStatusListener("tx-1", ch)
 
-		updated, err := svc.SetStatusIfPending(t.Context(), "tx-1", Confirmed, "ok")
+		updated, err := svc.SetStatusIfPending(t.Context(), "tx-1", dbdriver.Confirmed, "ok")
 		require.NoError(t, err)
 		assert.True(t, updated)
-		assert.Equal(t, Confirmed, (<-ch).ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, (<-ch).ValidationCode)
 
 		raw.updated = false
-		updated, err = svc.SetStatusIfPending(t.Context(), "tx-1", Orphan, "stale")
+		updated, err = svc.SetStatusIfPending(t.Context(), "tx-1", dbdriver.Orphan, "stale")
 		require.NoError(t, err)
 		assert.False(t, updated)
 		assert.Empty(t, ch)

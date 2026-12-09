@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
@@ -26,8 +25,8 @@ import (
 // notifyStatusVia adapts the flat NotifyStatus mock signature to a
 // StatusSupport's event-based Notify, so poller pushes reach the channels the
 // view registered on the same support.
-func notifyStatusVia(support *common.StatusSupport) func(context.Context, string, token.TxStatus, string) {
-	return func(ctx context.Context, txID string, status token.TxStatus, message string) {
+func notifyStatusVia(support *common.StatusSupport) func(context.Context, string, ttx.TxStatus, string) {
+	return func(ctx context.Context, txID string, status ttx.TxStatus, message string) {
 		support.Notify(common.StatusEvent{Ctx: ctx, TxID: txID, ValidationCode: status, ValidationMessage: message})
 	}
 }
@@ -94,8 +93,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "transaction unknown",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Unknown, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 			},
 			expectError:   true,
 			errorContains: "transaction [tx_id] is unknown for [network,channel,namespace]",
@@ -104,24 +103,24 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "transaction confirmed in transaction db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Confirmed, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Confirmed, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 			},
 			expectError: false,
 		},
 		{
 			name: "transaction confirmed in audit db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Confirmed, nil)
+				c.transactionDB.GetStatusReturns(ttx.Unknown, nil)
+				c.auditDB.GetStatusReturns(ttx.Confirmed, nil)
 			},
 			expectError: false,
 		},
 		{
 			name: "transaction deleted in transaction db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Deleted, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Deleted, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 			},
 			expectError:   true,
 			errorContains: "transaction [tx_id] is not valid",
@@ -130,8 +129,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "transaction deleted in audit db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Deleted, nil)
+				c.transactionDB.GetStatusReturns(ttx.Unknown, nil)
+				c.auditDB.GetStatusReturns(ttx.Deleted, nil)
 			},
 			expectError:   true,
 			errorContains: "transaction [tx_id] is not valid",
@@ -140,13 +139,13 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "wait for event confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Pending, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan db.TransactionStatusEvent) {
 					go func() {
 						ch <- db.TransactionStatusEvent{
 							TxID:           txID,
-							ValidationCode: ttxdb.Confirmed,
+							ValidationCode: ttx.Confirmed,
 							Ctx:            t.Context(),
 						}
 					}()
@@ -157,13 +156,13 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "wait for event invalid",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Pending, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan db.TransactionStatusEvent) {
 					go func() {
 						ch <- db.TransactionStatusEvent{
 							TxID:           txID,
-							ValidationCode: ttxdb.Deleted,
+							ValidationCode: ttx.Deleted,
 							Ctx:            t.Context(),
 						}
 					}()
@@ -176,8 +175,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "timeout waiting for event",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Pending, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 				// No event sent
 			},
 			expectError:   true,
@@ -213,10 +212,10 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "poller fallback confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
-				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
-					"tx_id": ttxdb.Confirmed,
+				c.transactionDB.GetStatusReturns(ttx.Pending, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
+				c.transactionDB.GetStatusesReturns(map[string]ttx.TxStatus{
+					"tx_id": ttx.Confirmed,
 				}, nil)
 			},
 			opts: []ttx.TxOption{
@@ -228,10 +227,10 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "poller fallback deleted",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
-				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
-					"tx_id": ttxdb.Deleted,
+				c.transactionDB.GetStatusReturns(ttx.Pending, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
+				c.transactionDB.GetStatusesReturns(map[string]ttx.TxStatus{
+					"tx_id": ttx.Deleted,
 				}, nil)
 			},
 			opts: []ttx.TxOption{
@@ -245,11 +244,11 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "poller fallback error then confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Pending, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 				c.transactionDB.GetStatusesReturnsOnCall(0, nil, errors.New("transient error"))
-				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
-					"tx_id": ttxdb.Confirmed,
+				c.transactionDB.GetStatusesReturns(map[string]ttx.TxStatus{
+					"tx_id": ttx.Confirmed,
 				}, nil)
 			},
 			opts: []ttx.TxOption{
@@ -261,11 +260,11 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "initial get status error then poller confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturnsOnCall(0, ttxdb.Pending, nil)                         // call check
-				c.transactionDB.GetStatusReturnsOnCall(1, ttxdb.Unknown, errors.New("initial error")) // dbFinality initial check
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
-				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
-					"tx_id": ttxdb.Confirmed,
+				c.transactionDB.GetStatusReturnsOnCall(0, ttx.Pending, nil)                         // call check
+				c.transactionDB.GetStatusReturnsOnCall(1, ttx.Unknown, errors.New("initial error")) // dbFinality initial check
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
+				c.transactionDB.GetStatusesReturns(map[string]ttx.TxStatus{
+					"tx_id": ttx.Confirmed,
 				}, nil)
 			},
 			opts: []ttx.TxOption{
@@ -309,8 +308,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "custom polling timeout",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Confirmed, nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Confirmed, nil)
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 			},
 			opts: []ttx.TxOption{
 				ttx.WithPollingTimeout(500 * time.Millisecond),
@@ -331,8 +330,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "status lookup error is surfaced rather than ErrTransactionUnknown",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, errors.New("db query failed"))
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.transactionDB.GetStatusReturns(ttx.Unknown, errors.New("db query failed"))
+				c.auditDB.GetStatusReturns(ttx.Unknown, nil)
 			},
 			expectError:   true,
 			errorContains: "db query failed",

@@ -13,11 +13,12 @@ import (
 	"sync"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"log/slog"
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -40,7 +41,7 @@ const (
 var ErrTimeout = errors.New("timeout occurred")
 
 type TXStatusProvider interface {
-	GetStatus(ctx context.Context, txID string) (ttxdb.TxStatus, string, error)
+	GetStatus(ctx context.Context, txID string) (dbdriver.TxStatus, string, error)
 }
 
 type lockEntry struct {
@@ -199,7 +200,7 @@ func (d *locker) lockInShard(ctx context.Context, s *shard, owner string, id *to
 			return alreadyLocked(e)
 		}
 		delete(s.locked, k)
-		logger.DebugfContext(ctx, "[%s] reclaimed from [%s], tx status [%s]", id, observed.txID, ttxdb.TxStatusMessage[observed.status])
+		logger.DebugfContext(ctx, "[%s] reclaimed from [%s], tx status [%s]", id, observed.txID, dbdriver.TxStatusMessage[observed.status])
 	}
 
 	logger.DebugfContext(ctx, "locking [%s] for [%s] by owner [%s]", id, txID, owner)
@@ -266,7 +267,7 @@ func (o holderObservation) unchanged(e *lockEntry, prevAccess time.Time) bool {
 // for, and its transaction was deleted. When it no longer matches, the token is reported
 // as locked and the caller retries.
 func (o holderObservation) reclaimable(e *lockEntry, prevAccess time.Time) bool {
-	return o.unchanged(e, prevAccess) && o.status == ttxdb.Deleted
+	return o.unchanged(e, prevAccess) && o.status == dbdriver.Deleted
 }
 
 // logReclaimFailed explains why e could not be reclaimed.
@@ -275,7 +276,7 @@ func (o holderObservation) logReclaimFailed(ctx context.Context, id *token2.ID, 
 	// describes o.txID, not e, and pairing the two sends a reader after the wrong
 	// transaction.
 	if o.unchanged(e, prevAccess) {
-		logger.DebugfContext(ctx, "[%s] already locked by [%s], reclaim failed, tx status [%s]", id, e, ttxdb.TxStatusMessage[o.status])
+		logger.DebugfContext(ctx, "[%s] already locked by [%s], reclaim failed, tx status [%s]", id, e, dbdriver.TxStatusMessage[o.status])
 	} else {
 		logger.DebugfContext(ctx, "[%s] already locked by [%s], reclaim failed, entry changed since the status of [%s] was read", id, e, o.txID)
 	}
@@ -491,21 +492,21 @@ func (d *locker) evictable(ctx context.Context, entry observedEntry) bool {
 		return true
 	}
 	switch status {
-	case ttxdb.Confirmed:
+	case dbdriver.Confirmed:
 		// remove only if elapsed enough time from last access, to avoid concurrency issue
 		if time.Since(entry.lastAccess) > d.validTxEvictionTimeout {
-			logger.DebugfContext(ctx, "token [%s] locked by [%s] in status [%s], time elapsed, remove", entry.id, entry.txID, ttxdb.TxStatusMessage[status])
+			logger.DebugfContext(ctx, "token [%s] locked by [%s] in status [%s], time elapsed, remove", entry.id, entry.txID, dbdriver.TxStatusMessage[status])
 
 			return true
 		}
 
 		return false
-	case ttxdb.Deleted:
-		logger.DebugfContext(ctx, "token [%s] locked by [%s] in status [%s], remove", entry.id, entry.txID, ttxdb.TxStatusMessage[status])
+	case dbdriver.Deleted:
+		logger.DebugfContext(ctx, "token [%s] locked by [%s] in status [%s], remove", entry.id, entry.txID, dbdriver.TxStatusMessage[status])
 
 		return true
 	default:
-		logger.DebugfContext(ctx, "token [%s] locked by [%s] in status [%s], skip", entry.id, entry.txID, ttxdb.TxStatusMessage[status])
+		logger.DebugfContext(ctx, "token [%s] locked by [%s] in status [%s], skip", entry.id, entry.txID, dbdriver.TxStatusMessage[status])
 
 		return false
 	}
