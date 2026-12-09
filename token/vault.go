@@ -17,22 +17,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/token"
 )
 
-// TxStatus is the status of a transaction
-type TxStatus = driver.TxStatus
-
-const (
-	// Unknown is the status of a transaction that is unknown
-	Unknown = driver.Unknown
-	// Pending is the status of a transaction that has been submitted to the ledger
-	Pending = driver.Pending
-	// Confirmed is the status of a transaction that has been confirmed by the ledger
-	Confirmed = driver.Confirmed
-	// Deleted is the status of a transaction that has been deleted due to a failure to commit
-	Deleted = driver.Deleted
-	// Orphan is the status of a transaction that never reached the ledger
-	Orphan = driver.Orphan
-)
-
 // QueryEngine models a token query engine
 type QueryEngine struct {
 	qe     driver.QueryEngine
@@ -149,7 +133,7 @@ func (q *QueryEngine) GetTokens(ctx context.Context, inputs ...*token.ID) ([]*to
 }
 
 // GetStatus returns the status of the passed transaction
-func (q *QueryEngine) GetStatus(ctx context.Context, txID string) (TxStatus, string, error) {
+func (q *QueryEngine) GetStatus(ctx context.Context, txID string) (driver.TxStatus, string, error) {
 	return q.qe.GetStatus(ctx, txID)
 }
 

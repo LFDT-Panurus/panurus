@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,7 +42,7 @@ func TestLockEntry(t *testing.T) {
 // the status returned for each txID and to inject hooks.
 type mockTXStatusProvider struct {
 	mu       sync.Mutex
-	statuses map[string]ttxdb.TxStatus
+	statuses map[string]dbdriver.TxStatus
 	// getStatusHook, if set, is called at the beginning of every GetStatus.
 	// Tests use it to synchronize with (or block) status lookups.
 	// Guarded by mu: it may be armed while a locker's scan goroutine is
@@ -50,7 +51,7 @@ type mockTXStatusProvider struct {
 }
 
 func newMockTXStatusProvider() *mockTXStatusProvider {
-	return &mockTXStatusProvider{statuses: make(map[string]ttxdb.TxStatus)}
+	return &mockTXStatusProvider{statuses: make(map[string]dbdriver.TxStatus)}
 }
 
 // setGetStatusHook installs hook, to be called at the beginning of every
@@ -61,24 +62,24 @@ func (m *mockTXStatusProvider) setGetStatusHook(hook func(txID string)) {
 	m.getStatusHook = hook
 }
 
-func (m *mockTXStatusProvider) setStatus(txID string, status ttxdb.TxStatus) {
+func (m *mockTXStatusProvider) setStatus(txID string, status dbdriver.TxStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.statuses[txID] = status
 }
 
-func (m *mockTXStatusProvider) status(txID string) ttxdb.TxStatus {
+func (m *mockTXStatusProvider) status(txID string) dbdriver.TxStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	status, ok := m.statuses[txID]
 	if !ok {
-		return ttxdb.Pending
+		return dbdriver.Pending
 	}
 
 	return status
 }
 
-func (m *mockTXStatusProvider) GetStatus(_ context.Context, txID string) (ttxdb.TxStatus, string, error) {
+func (m *mockTXStatusProvider) GetStatus(_ context.Context, txID string) (dbdriver.TxStatus, string, error) {
 	m.mu.Lock()
 	hook := m.getStatusHook
 	m.mu.Unlock()
@@ -112,7 +113,7 @@ func TestScannerDoesNotDeleteReclaimed(t *testing.T) {
 	txB := "tx-B"
 
 	// Lock the token for tx-A while it is still Pending.
-	mock.setStatus(txA, ttxdb.Pending)
+	mock.setStatus(txA, dbdriver.Pending)
 	d := NewLocker(mock, 20*time.Millisecond, time.Minute).(*locker)
 	t.Cleanup(func() { _ = d.Stop() })
 	_, err := d.Lock(context.Background(), "w1", tokenID, txA, false)
@@ -125,7 +126,7 @@ func TestScannerDoesNotDeleteReclaimed(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	mock.setGetStatusHook(func(txID string) {
-		if txID == txA && mock.status(txA) == ttxdb.Deleted {
+		if txID == txA && mock.status(txA) == dbdriver.Deleted {
 			first := false
 			once.Do(func() { first = true })
 			if !first {
@@ -144,7 +145,7 @@ func TestScannerDoesNotDeleteReclaimed(t *testing.T) {
 			}
 		}
 	})
-	mock.setStatus(txA, ttxdb.Deleted)
+	mock.setStatus(txA, dbdriver.Deleted)
 
 	// The scanner is now stuck between observing tx-A as removable and
 	// deleting it. Reclaim the token for tx-B in that window.
@@ -159,7 +160,7 @@ func TestScannerDoesNotDeleteReclaimed(t *testing.T) {
 		t.Fatal("scanner never observed tx-A as Deleted: the status hook did not fire within " +
 			scannerObserveTimeout.String())
 	}
-	mock.setStatus(txB, ttxdb.Pending)
+	mock.setStatus(txB, dbdriver.Pending)
 	_, err = d.Lock(context.Background(), "w1", tokenID, txB, true)
 	require.NoError(t, err)
 
@@ -183,7 +184,7 @@ func TestScannerDeletesStaleEntry(t *testing.T) {
 	tokenID := &token.ID{TxId: "tok2", Index: 0}
 	txA := "tx-A"
 
-	mock.setStatus(txA, ttxdb.Pending)
+	mock.setStatus(txA, dbdriver.Pending)
 	d := NewLocker(mock, 20*time.Millisecond, time.Minute).(*locker)
 	t.Cleanup(func() { _ = d.Stop() })
 
@@ -192,7 +193,7 @@ func TestScannerDeletesStaleEntry(t *testing.T) {
 	require.True(t, d.IsLocked(tokenID))
 
 	// Once the transaction is Deleted, the scanner must evict the lock.
-	mock.setStatus(txA, ttxdb.Deleted)
+	mock.setStatus(txA, dbdriver.Deleted)
 	require.Eventually(t, func() bool {
 		return !d.IsLocked(tokenID)
 	}, 2*time.Second, 20*time.Millisecond, "stale entry should have been removed by scanner")
@@ -208,7 +209,7 @@ func TestReclaimDoesNotHoldShardLockDuringStatusLookup(t *testing.T) {
 	tokenID := &token.ID{TxId: "tok1", Index: 0}
 	txA := "tx-A"
 
-	mock.setStatus(txA, ttxdb.Pending)
+	mock.setStatus(txA, dbdriver.Pending)
 	d := NewLocker(mock, time.Hour, time.Hour).(*locker)
 	t.Cleanup(func() { _ = d.Stop() })
 	_, err := d.Lock(context.Background(), "w1", tokenID, txA, false)

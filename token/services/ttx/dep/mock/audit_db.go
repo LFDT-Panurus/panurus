@@ -5,7 +5,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 )
@@ -23,34 +23,34 @@ type AuditDB struct {
 		arg1 string
 		arg2 chan db.TransactionStatusEvent
 	}
-	GetStatusStub        func(context.Context, string) (token.TxStatus, string, error)
+	GetStatusStub        func(context.Context, string) (driver.TxStatus, string, error)
 	getStatusMutex       sync.RWMutex
 	getStatusArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
 	}
 	getStatusReturns struct {
-		result1 token.TxStatus
+		result1 driver.TxStatus
 		result2 string
 		result3 error
 	}
 	getStatusReturnsOnCall map[int]struct {
-		result1 token.TxStatus
+		result1 driver.TxStatus
 		result2 string
 		result3 error
 	}
-	GetStatusesStub        func(context.Context, []string) (map[string]token.TxStatus, error)
+	GetStatusesStub        func(context.Context, []string) (map[string]driver.TxStatus, error)
 	getStatusesMutex       sync.RWMutex
 	getStatusesArgsForCall []struct {
 		arg1 context.Context
 		arg2 []string
 	}
 	getStatusesReturns struct {
-		result1 map[string]token.TxStatus
+		result1 map[string]driver.TxStatus
 		result2 error
 	}
 	getStatusesReturnsOnCall map[int]struct {
-		result1 map[string]token.TxStatus
+		result1 map[string]driver.TxStatus
 		result2 error
 	}
 	ListenerTxIDsStub        func() []string
@@ -63,12 +63,12 @@ type AuditDB struct {
 	listenerTxIDsReturnsOnCall map[int]struct {
 		result1 []string
 	}
-	NotifyStatusStub        func(context.Context, string, token.TxStatus, string)
+	NotifyStatusStub        func(context.Context, string, driver.TxStatus, string)
 	notifyStatusMutex       sync.RWMutex
 	notifyStatusArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
-		arg3 token.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}
 	invocations      map[string][][]interface{}
@@ -141,7 +141,7 @@ func (fake *AuditDB) DeleteStatusListenerArgsForCall(i int) (string, chan db.Tra
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) GetStatus(arg1 context.Context, arg2 string) (token.TxStatus, string, error) {
+func (fake *AuditDB) GetStatus(arg1 context.Context, arg2 string) (driver.TxStatus, string, error) {
 	fake.getStatusMutex.Lock()
 	ret, specificReturn := fake.getStatusReturnsOnCall[len(fake.getStatusArgsForCall)]
 	fake.getStatusArgsForCall = append(fake.getStatusArgsForCall, struct {
@@ -167,7 +167,7 @@ func (fake *AuditDB) GetStatusCallCount() int {
 	return len(fake.getStatusArgsForCall)
 }
 
-func (fake *AuditDB) GetStatusCalls(stub func(context.Context, string) (token.TxStatus, string, error)) {
+func (fake *AuditDB) GetStatusCalls(stub func(context.Context, string) (driver.TxStatus, string, error)) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = stub
@@ -180,36 +180,36 @@ func (fake *AuditDB) GetStatusArgsForCall(i int) (context.Context, string) {
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) GetStatusReturns(result1 token.TxStatus, result2 string, result3 error) {
+func (fake *AuditDB) GetStatusReturns(result1 driver.TxStatus, result2 string, result3 error) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = nil
 	fake.getStatusReturns = struct {
-		result1 token.TxStatus
+		result1 driver.TxStatus
 		result2 string
 		result3 error
 	}{result1, result2, result3}
 }
 
-func (fake *AuditDB) GetStatusReturnsOnCall(i int, result1 token.TxStatus, result2 string, result3 error) {
+func (fake *AuditDB) GetStatusReturnsOnCall(i int, result1 driver.TxStatus, result2 string, result3 error) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = nil
 	if fake.getStatusReturnsOnCall == nil {
 		fake.getStatusReturnsOnCall = make(map[int]struct {
-			result1 token.TxStatus
+			result1 driver.TxStatus
 			result2 string
 			result3 error
 		})
 	}
 	fake.getStatusReturnsOnCall[i] = struct {
-		result1 token.TxStatus
+		result1 driver.TxStatus
 		result2 string
 		result3 error
 	}{result1, result2, result3}
 }
 
-func (fake *AuditDB) GetStatuses(arg1 context.Context, arg2 []string) (map[string]token.TxStatus, error) {
+func (fake *AuditDB) GetStatuses(arg1 context.Context, arg2 []string) (map[string]driver.TxStatus, error) {
 	var arg2Copy []string
 	if arg2 != nil {
 		arg2Copy = make([]string, len(arg2))
@@ -240,7 +240,7 @@ func (fake *AuditDB) GetStatusesCallCount() int {
 	return len(fake.getStatusesArgsForCall)
 }
 
-func (fake *AuditDB) GetStatusesCalls(stub func(context.Context, []string) (map[string]token.TxStatus, error)) {
+func (fake *AuditDB) GetStatusesCalls(stub func(context.Context, []string) (map[string]driver.TxStatus, error)) {
 	fake.getStatusesMutex.Lock()
 	defer fake.getStatusesMutex.Unlock()
 	fake.GetStatusesStub = stub
@@ -253,28 +253,28 @@ func (fake *AuditDB) GetStatusesArgsForCall(i int) (context.Context, []string) {
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) GetStatusesReturns(result1 map[string]token.TxStatus, result2 error) {
+func (fake *AuditDB) GetStatusesReturns(result1 map[string]driver.TxStatus, result2 error) {
 	fake.getStatusesMutex.Lock()
 	defer fake.getStatusesMutex.Unlock()
 	fake.GetStatusesStub = nil
 	fake.getStatusesReturns = struct {
-		result1 map[string]token.TxStatus
+		result1 map[string]driver.TxStatus
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *AuditDB) GetStatusesReturnsOnCall(i int, result1 map[string]token.TxStatus, result2 error) {
+func (fake *AuditDB) GetStatusesReturnsOnCall(i int, result1 map[string]driver.TxStatus, result2 error) {
 	fake.getStatusesMutex.Lock()
 	defer fake.getStatusesMutex.Unlock()
 	fake.GetStatusesStub = nil
 	if fake.getStatusesReturnsOnCall == nil {
 		fake.getStatusesReturnsOnCall = make(map[int]struct {
-			result1 map[string]token.TxStatus
+			result1 map[string]driver.TxStatus
 			result2 error
 		})
 	}
 	fake.getStatusesReturnsOnCall[i] = struct {
-		result1 map[string]token.TxStatus
+		result1 map[string]driver.TxStatus
 		result2 error
 	}{result1, result2}
 }
@@ -332,12 +332,12 @@ func (fake *AuditDB) ListenerTxIDsReturnsOnCall(i int, result1 []string) {
 	}{result1}
 }
 
-func (fake *AuditDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 token.TxStatus, arg4 string) {
+func (fake *AuditDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 driver.TxStatus, arg4 string) {
 	fake.notifyStatusMutex.Lock()
 	fake.notifyStatusArgsForCall = append(fake.notifyStatusArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-		arg3 token.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}{arg1, arg2, arg3, arg4})
 	stub := fake.NotifyStatusStub
@@ -354,13 +354,13 @@ func (fake *AuditDB) NotifyStatusCallCount() int {
 	return len(fake.notifyStatusArgsForCall)
 }
 
-func (fake *AuditDB) NotifyStatusCalls(stub func(context.Context, string, token.TxStatus, string)) {
+func (fake *AuditDB) NotifyStatusCalls(stub func(context.Context, string, driver.TxStatus, string)) {
 	fake.notifyStatusMutex.Lock()
 	defer fake.notifyStatusMutex.Unlock()
 	fake.NotifyStatusStub = stub
 }
 
-func (fake *AuditDB) NotifyStatusArgsForCall(i int) (context.Context, string, token.TxStatus, string) {
+func (fake *AuditDB) NotifyStatusArgsForCall(i int) (context.Context, string, driver.TxStatus, string) {
 	fake.notifyStatusMutex.RLock()
 	defer fake.notifyStatusMutex.RUnlock()
 	argsForCall := fake.notifyStatusArgsForCall[i]

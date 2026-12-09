@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -45,8 +44,8 @@ var ErrUnrecognizedStatus = errors.New("unrecognized transaction status")
 type transactionDB interface {
 	NewTransaction() (dbdriver.TransactionStoreTransaction, error)
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
-	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
-	NotifyStatus(ctx context.Context, txID string, status storage.TxStatus, message string)
+	SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error
+	NotifyStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string)
 }
 
 // tokenRequestHasher defines the interface for processing token requests from raw bytes
@@ -217,8 +216,8 @@ func (t *Listener) OnStatus(ctx context.Context, txID string, status int, messag
 // handleValidStatus processes a network.Valid status change for txID: it loads (or reuses the
 // cached) token request, checks its hash against tokenRequestHash, and commits it. It returns
 // the resulting tx status (Confirmed, or Deleted on a hash mismatch) and status message.
-func (t *Listener) handleValidStatus(ctx context.Context, txID, message string, tokenRequestHash []byte) (storage.TxStatus, string, error) {
-	txStatus := storage.Confirmed
+func (t *Listener) handleValidStatus(ctx context.Context, txID, message string, tokenRequestHash []byte) (dbdriver.TxStatus, string, error) {
+	txStatus := dbdriver.Confirmed
 	t.logger.DebugfContext(ctx, "get token request for [%s]", txID)
 
 	tr, msgToSign := t.tokens.GetCachedTokenRequest(txID)
@@ -243,7 +242,7 @@ func (t *Listener) handleValidStatus(ctx context.Context, txID, message string, 
 		t.logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
 		t.metrics.HashMismatches.Add(1)
 
-		return storage.Deleted, err.Error(), nil
+		return dbdriver.Deleted, err.Error(), nil
 	}
 
 	if err := Commit(ctx, t.logger, t.tokens, t.ttxDB, txID, tr); err != nil {
@@ -257,7 +256,7 @@ func (t *Listener) handleValidStatus(ctx context.Context, txID, message string, 
 
 func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) error {
 	t.logger.DebugfContext(ctx, "tx status changed for tx [%s]: [%s]", txID, status)
-	var txStatus storage.TxStatus
+	var txStatus dbdriver.TxStatus
 	switch status {
 	case network.Valid:
 		var err error
@@ -266,7 +265,7 @@ func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, mes
 			return err
 		}
 	case network.Invalid:
-		txStatus = storage.Deleted
+		txStatus = dbdriver.Deleted
 	case network.Busy, network.Unknown:
 		// Not a terminal status: the transaction is still being committed and will be
 		// notified again (or picked up by the recovery scan) once it settles. Releasing
@@ -285,7 +284,7 @@ func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, mes
 	}
 
 	// update the status, if here, either txStatus is not Confirmed
-	if txStatus != storage.Confirmed {
+	if txStatus != dbdriver.Confirmed {
 		if err := t.ttxDB.SetStatus(ctx, txID, txStatus, message); err != nil {
 			t.logger.ErrorfContext(ctx, "<message> [%s]: [%s]", txID, err)
 
@@ -293,7 +292,7 @@ func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, mes
 		}
 	}
 
-	if txStatus == storage.Confirmed {
+	if txStatus == dbdriver.Confirmed {
 		t.metrics.ConfirmedTransactions.Add(1)
 	} else {
 		t.metrics.DeletedTransactions.Add(1)

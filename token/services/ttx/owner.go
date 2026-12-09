@@ -56,7 +56,7 @@ func (a *TxOwner) TransactionInfo(ctx context.Context, txID string) (*Transactio
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
-func (a *TxOwner) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (a *TxOwner) SetStatus(ctx context.Context, txID string, status TxStatus, message string) error {
 	return a.owner.SetStatus(ctx, txID, status, message)
 }
 

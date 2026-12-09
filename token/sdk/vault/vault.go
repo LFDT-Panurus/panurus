@@ -10,6 +10,8 @@ import (
 	"context"
 	"runtime/debug"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
@@ -70,13 +72,13 @@ func (q *QueryEngine) IsPending(ctx context.Context, id *token.ID) (bool, error)
 		return false, err
 	}
 
-	return vd == ttxdb.Pending, nil
+	return vd == dbdriver.Pending, nil
 }
 
 // GetStatus returns the transaction status, checking ttx database first, then audit database.
 func (q *QueryEngine) GetStatus(ctx context.Context, txID string) (driver.TxStatus, string, error) {
 	vd, msg, err := q.ttxdb.GetStatus(ctx, txID)
-	if err != nil || vd == ttxdb.Unknown {
+	if err != nil || vd == dbdriver.Unknown {
 		vd, msg, err = q.auditDB.GetStatus(ctx, txID)
 	}
 

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 )
@@ -58,12 +58,12 @@ type Storage struct {
 	releaseRecoveryClaimReturnsOnCall map[int]struct {
 		result1 error
 	}
-	SetStatusStub        func(context.Context, string, storage.TxStatus, string) error
+	SetStatusStub        func(context.Context, string, driver.TxStatus, string) error
 	setStatusMutex       sync.RWMutex
 	setStatusArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
-		arg3 storage.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}
 	setStatusReturns struct {
@@ -275,13 +275,13 @@ func (fake *Storage) ReleaseRecoveryClaimReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
-func (fake *Storage) SetStatus(arg1 context.Context, arg2 string, arg3 storage.TxStatus, arg4 string) error {
+func (fake *Storage) SetStatus(arg1 context.Context, arg2 string, arg3 driver.TxStatus, arg4 string) error {
 	fake.setStatusMutex.Lock()
 	ret, specificReturn := fake.setStatusReturnsOnCall[len(fake.setStatusArgsForCall)]
 	fake.setStatusArgsForCall = append(fake.setStatusArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-		arg3 storage.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}{arg1, arg2, arg3, arg4})
 	stub := fake.SetStatusStub
@@ -303,13 +303,13 @@ func (fake *Storage) SetStatusCallCount() int {
 	return len(fake.setStatusArgsForCall)
 }
 
-func (fake *Storage) SetStatusCalls(stub func(context.Context, string, storage.TxStatus, string) error) {
+func (fake *Storage) SetStatusCalls(stub func(context.Context, string, driver.TxStatus, string) error) {
 	fake.setStatusMutex.Lock()
 	defer fake.setStatusMutex.Unlock()
 	fake.SetStatusStub = stub
 }
 
-func (fake *Storage) SetStatusArgsForCall(i int) (context.Context, string, storage.TxStatus, string) {
+func (fake *Storage) SetStatusArgsForCall(i int) (context.Context, string, driver.TxStatus, string) {
 	fake.setStatusMutex.RLock()
 	defer fake.setStatusMutex.RUnlock()
 	argsForCall := fake.setStatusArgsForCall[i]

@@ -11,8 +11,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 )
 
 const (
@@ -175,7 +173,7 @@ func (p *statusPoller) sweep() {
 			continue
 		}
 		for txID, status := range statuses {
-			if status != ttxdb.Confirmed && status != ttxdb.Deleted {
+			if status != Confirmed && status != Deleted {
 				continue
 			}
 			p.db.NotifyStatus(ctx, txID, status, "")

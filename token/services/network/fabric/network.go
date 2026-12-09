@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -704,8 +706,8 @@ type selectorManagerProvider interface {
 type transactionDB interface {
 	NewTransaction() (storage.TransactionStoreTransaction, error)
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
-	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
-	NotifyStatus(ctx context.Context, txID string, status storage.TxStatus, message string)
+	SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error
+	NotifyStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string)
 	AcquireRecoveryLeadership(ctx context.Context) (recovery2.Leadership, bool, error)
 	ClaimPendingTransactions(ctx context.Context, olderThan time.Duration, leaseDuration time.Duration, limit int, owner string) ([]*ttxdb.RecoveryClaim, error)
 	ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, message string) error

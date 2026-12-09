@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	tplatform "github.com/LFDT-Panurus/panurus/integration/nwo/token"
 	gfabtokenv1 "github.com/LFDT-Panurus/panurus/integration/nwo/token/generators/crypto/fabtokenv1"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/generators/crypto/zkatdlognoghv1"
@@ -271,7 +273,7 @@ func checkFreshNetwork(network *integration.Infrastructure, auditor *token3.Node
 	gomega.Expect(txs).To(gomega.BeEmpty(), "TestAll must run on a fresh network (first spec of a ShareNetwork container), but auditor [%s] has already audited [%d] transaction records", auditor, len(txs))
 }
 
-func CheckAcceptedTransactions(network *integration.Infrastructure, id *token3.NodeReference, wallet string, expected []TransactionRecord, start *time.Time, end *time.Time, statuses []ttxdb.TxStatus, actionTypes ...ttxdb.ActionType) {
+func CheckAcceptedTransactions(network *integration.Infrastructure, id *token3.NodeReference, wallet string, expected []TransactionRecord, start *time.Time, end *time.Time, statuses []dbdriver.TxStatus, actionTypes ...ttxdb.ActionType) {
 	eIDBoxed, err := network.Client(id.ReplicaName()).CallView(context.Background(), "GetEnrollmentID", common.JSONMarshall(&views.GetEnrollmentID{
 		Wallet: wallet,
 	}))

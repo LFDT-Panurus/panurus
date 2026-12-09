@@ -15,10 +15,11 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality/mock"
@@ -86,7 +87,7 @@ func TestOnStatus_ContextCanceledDuringRetry(t *testing.T) {
 	var setCalls atomic.Int32
 	db := &mock.TransactionDB{}
 	db.SetStatusReturns(errors.New("db unavailable"))
-	db.SetStatusCalls(func(_ context.Context, _ string, _ storage.TxStatus, _ string) error {
+	db.SetStatusCalls(func(_ context.Context, _ string, _ dbdriver.TxStatus, _ string) error {
 		setCalls.Add(1)
 
 		return errors.New("db unavailable")
@@ -121,7 +122,7 @@ func TestOnStatus_ContextCanceledDuringRetry(t *testing.T) {
 func TestOnStatus_SucceedsAfterTransientError(t *testing.T) {
 	var setCalls atomic.Int32
 	db := &mock.TransactionDB{}
-	db.SetStatusCalls(func(_ context.Context, _ string, _ storage.TxStatus, _ string) error {
+	db.SetStatusCalls(func(_ context.Context, _ string, _ dbdriver.TxStatus, _ string) error {
 		n := setCalls.Add(1)
 		if n < 3 {
 			return errors.New("transient db error")
@@ -151,7 +152,7 @@ func TestOnStatus_SucceedsAfterTransientError(t *testing.T) {
 func TestOnStatus_CompletesImmediatelyOnSuccess(t *testing.T) {
 	var setCalls atomic.Int32
 	db := &mock.TransactionDB{}
-	db.SetStatusCalls(func(_ context.Context, _ string, _ storage.TxStatus, _ string) error {
+	db.SetStatusCalls(func(_ context.Context, _ string, _ dbdriver.TxStatus, _ string) error {
 		setCalls.Add(1)
 
 		return nil
@@ -170,7 +171,7 @@ func TestOnStatus_ConcurrentCallsAreIndependent(t *testing.T) {
 	statusSet := map[string]bool{}
 
 	db := &mock.TransactionDB{}
-	db.SetStatusCalls(func(_ context.Context, txID string, _ storage.TxStatus, _ string) error {
+	db.SetStatusCalls(func(_ context.Context, txID string, _ dbdriver.TxStatus, _ string) error {
 		mu.Lock()
 		statusSet[txID] = true
 		mu.Unlock()
@@ -224,9 +225,9 @@ func TestOnStatus_PreCanceledContextReturnsImmediately(t *testing.T) {
 // TestOnStatus_StatusSetToDeletedForInvalidTx verifies that for an Invalid network
 // status, the local DB is updated to Deleted.
 func TestOnStatus_StatusSetToDeletedForInvalidTx(t *testing.T) {
-	var capturedStatus storage.TxStatus
+	var capturedStatus dbdriver.TxStatus
 	db := &mock.TransactionDB{}
-	db.SetStatusCalls(func(_ context.Context, _ string, s storage.TxStatus, _ string) error {
+	db.SetStatusCalls(func(_ context.Context, _ string, s dbdriver.TxStatus, _ string) error {
 		capturedStatus = s
 
 		return nil
@@ -235,7 +236,7 @@ func TestOnStatus_StatusSetToDeletedForInvalidTx(t *testing.T) {
 
 	l.OnStatus(t.Context(), "tx1", network.Invalid, "rejected", nil)
 
-	require.Equal(t, storage.Deleted, capturedStatus,
+	require.Equal(t, dbdriver.Deleted, capturedStatus,
 		"an Invalid network status should map to Deleted in local storage")
 }
 
@@ -252,13 +253,13 @@ func TestCommit_NotifiesConfirmed(t *testing.T) {
 
 	require.Equal(t, 1, storeTx.SetStatusCallCount())
 	_, _, txStatus, _ := storeTx.SetStatusArgsForCall(0)
-	assert.Equal(t, storage.Confirmed, txStatus)
+	assert.Equal(t, dbdriver.Confirmed, txStatus)
 	require.Equal(t, 1, storeTx.CommitCallCount())
 
 	require.Equal(t, 1, db.NotifyStatusCallCount(), "commit must push the Confirmed event to waiters")
 	_, notifiedTxID, notifiedStatus, _ := db.NotifyStatusArgsForCall(0)
 	assert.Equal(t, "tx1", notifiedTxID)
-	assert.Equal(t, storage.Confirmed, notifiedStatus)
+	assert.Equal(t, dbdriver.Confirmed, notifiedStatus)
 }
 
 // TestCommit_NoNotifyOnCommitFailure verifies no status event is pushed when
@@ -286,7 +287,7 @@ func TestCommit_PublishesTokenEventsAfterCommit(t *testing.T) {
 	tokens.AppendValidReturns(func(context.Context) {
 		publishedAfter = append(publishedAfter, "publish")
 	}, nil)
-	db.NotifyStatusCalls(func(context.Context, string, storage.TxStatus, string) {
+	db.NotifyStatusCalls(func(context.Context, string, dbdriver.TxStatus, string) {
 		publishedAfter = append(publishedAfter, "notify-status")
 	})
 	storeTx.CommitCalls(func() error {
@@ -506,7 +507,7 @@ func TestOnStatus_DoesNotReleaseLocksOnNonTerminalStatus(t *testing.T) {
 func TestOnStatus_ReleasesLocksOnceOnRetryExhaustion(t *testing.T) {
 	var setCalls atomic.Int32
 	db := &mock.TransactionDB{}
-	db.SetStatusCalls(func(context.Context, string, storage.TxStatus, string) error {
+	db.SetStatusCalls(func(context.Context, string, dbdriver.TxStatus, string) error {
 		setCalls.Add(1)
 
 		return errors.New("ttxdb unavailable")
@@ -637,7 +638,7 @@ func TestOnStatus_DoesNotReleaseLocksOnCanceledContext(t *testing.T) {
 	t.Run("canceled during the retry backoff", func(t *testing.T) {
 		var setCalls atomic.Int32
 		db := &mock.TransactionDB{}
-		db.SetStatusCalls(func(context.Context, string, storage.TxStatus, string) error {
+		db.SetStatusCalls(func(context.Context, string, dbdriver.TxStatus, string) error {
 			setCalls.Add(1)
 
 			return errors.New("ttxdb unavailable")

@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
@@ -27,7 +28,7 @@ import (
 // Manager fields and methods.
 type stubStorage struct {
 	releaseFn   func(ctx context.Context, txID, owner, message string) error
-	setStatusFn func(ctx context.Context, txID string, status storage.TxStatus, message string) error
+	setStatusFn func(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error
 }
 
 func (s *stubStorage) AcquireRecoveryLeadership(context.Context) (Leadership, bool, error) {
@@ -46,7 +47,7 @@ func (s *stubStorage) ReleaseRecoveryClaim(ctx context.Context, txID, owner, mes
 	return nil
 }
 
-func (s *stubStorage) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (s *stubStorage) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	if s.setStatusFn != nil {
 		return s.setStatusFn(ctx, txID, status, message)
 	}
@@ -120,7 +121,7 @@ func TestFinishAbandonedRecovery_ClearsInFlightOnlyAfterReleaseCompletes(t *test
 func TestFinishAbandonedRecovery_SkipsOrphanPromotionAfterStop(t *testing.T) {
 	setStatusCalls := 0
 	store := &stubStorage{
-		setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+		setStatusFn: func(context.Context, string, dbdriver.TxStatus, string) error {
 			setStatusCalls++
 
 			return nil

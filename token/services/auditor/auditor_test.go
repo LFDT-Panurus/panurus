@@ -236,7 +236,7 @@ func TestService_Release_IncrementsCounter(t *testing.T) {
 
 func TestService_SetStatus_Success(t *testing.T) {
 	svc := newTestService(t, newTestStoreService(t, newFakeStore()), nil)
-	err := svc.SetStatus(context.Background(), "tx-set", auditdb.Confirmed, "ok")
+	err := svc.SetStatus(context.Background(), "tx-set", dbdriver.Confirmed, "ok")
 	assert.NoError(t, err)
 }
 
@@ -245,17 +245,17 @@ func TestService_SetStatus_Error(t *testing.T) {
 	fakeStore := newFakeStore()
 	fakeStore.SetStatusReturns(expectedErr)
 	svc := newTestService(t, newTestStoreService(t, fakeStore), nil)
-	err := svc.SetStatus(context.Background(), "tx-set", auditdb.Confirmed, "ok")
+	err := svc.SetStatus(context.Background(), "tx-set", dbdriver.Confirmed, "ok")
 	assert.ErrorIs(t, err, expectedErr)
 }
 
 func TestService_GetStatus_Success(t *testing.T) {
 	fakeStore := newFakeStore()
-	fakeStore.GetStatusReturns(auditdb.Confirmed, "done", nil)
+	fakeStore.GetStatusReturns(dbdriver.Confirmed, "done", nil)
 	svc := newTestService(t, newTestStoreService(t, fakeStore), nil)
 	status, msg, err := svc.GetStatus(context.Background(), "tx-get")
 	require.NoError(t, err)
-	assert.Equal(t, auditdb.Confirmed, status)
+	assert.Equal(t, dbdriver.Confirmed, status)
 	assert.Equal(t, "done", msg)
 }
 

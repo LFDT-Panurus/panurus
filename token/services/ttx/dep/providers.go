@@ -10,6 +10,8 @@ import (
 	"context"
 	"reflect"
 
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
@@ -161,12 +163,12 @@ func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvid
 //go:generate counterfeiter -o mock/transaction_db.go -fake-name TransactionDB . TransactionDB
 //nolint:iface // separate DI binding from AuditDB, see above
 type TransactionDB interface {
-	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
-	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
+	GetStatus(ctx context.Context, txID string) (tdriver.TxStatus, string, error)
+	GetStatuses(ctx context.Context, txIDs []string) (map[string]tdriver.TxStatus, error)
 	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	ListenerTxIDs() []string
-	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
+	NotifyStatus(ctx context.Context, txID string, status tdriver.TxStatus, message string)
 }
 
 // TransactionDBProvider is used to retrieves instances of TransactionDB
@@ -196,12 +198,12 @@ func GetTransactionDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionD
 //go:generate counterfeiter -o mock/audit_db.go -fake-name AuditDB . AuditDB
 //nolint:iface // See the note on TransactionDB: separate DI binding, resolved by type.
 type AuditDB interface {
-	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
-	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
+	GetStatus(ctx context.Context, txID string) (tdriver.TxStatus, string, error)
+	GetStatuses(ctx context.Context, txIDs []string) (map[string]tdriver.TxStatus, error)
 	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	ListenerTxIDs() []string
-	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
+	NotifyStatus(ctx context.Context, txID string, status tdriver.TxStatus, message string)
 }
 
 // AuditDBProvider is used to retrieves instances of AuditDB

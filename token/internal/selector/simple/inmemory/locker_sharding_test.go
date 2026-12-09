@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,7 +58,7 @@ func TestLockDifferentOwnersDoNotBlock(t *testing.T) {
 	tokenB := &token.ID{TxId: "tok-b", Index: 0}
 
 	// Owner alice locks tokenA for tx-a1.
-	mock.setStatus("tx-a1", ttxdb.Pending)
+	mock.setStatus("tx-a1", dbdriver.Pending)
 	_, err := d.Lock(context.Background(), "alice", tokenA, "tx-a1", false)
 	require.NoError(t, err)
 
@@ -100,8 +101,8 @@ func TestUnlockByTxIDAcrossOwners(t *testing.T) {
 	tokenB := &token.ID{TxId: "tok-b", Index: 0}
 	tokenC := &token.ID{TxId: "tok-c", Index: 0}
 
-	mock.setStatus("tx-1", ttxdb.Pending)
-	mock.setStatus("tx-2", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Pending)
+	mock.setStatus("tx-2", dbdriver.Pending)
 	_, err := d.Lock(context.Background(), "alice", tokenA, "tx-1", false)
 	require.NoError(t, err)
 	_, err = d.Lock(context.Background(), "bob", tokenB, "tx-1", false)
@@ -125,7 +126,7 @@ func TestUnlockIDsIsOwnerScoped(t *testing.T) {
 	tokenA := &token.ID{TxId: "tok-a", Index: 0}
 	tokenB := &token.ID{TxId: "tok-b", Index: 0}
 
-	mock.setStatus("tx-1", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Pending)
 	_, err := d.Lock(context.Background(), "alice", tokenA, "tx-1", false)
 	require.NoError(t, err)
 
@@ -145,7 +146,7 @@ func TestEmptyOwnerFallback(t *testing.T) {
 	tokenA := &token.ID{TxId: "tok-a", Index: 0}
 
 	// Lock, then a second lock for another tx must fail.
-	mock.setStatus("tx-1", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Pending)
 	_, err := d.Lock(context.Background(), "", tokenA, "tx-1", false)
 	require.NoError(t, err)
 	holder, err := d.Lock(context.Background(), "", tokenA, "tx-2", false)
@@ -154,8 +155,8 @@ func TestEmptyOwnerFallback(t *testing.T) {
 	assert.True(t, d.IsLocked(tokenA))
 
 	// Reclaim succeeds once the holding tx is Deleted.
-	mock.setStatus("tx-1", ttxdb.Deleted)
-	mock.setStatus("tx-2", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Deleted)
+	mock.setStatus("tx-2", dbdriver.Pending)
 	_, err = d.Lock(context.Background(), "", tokenA, "tx-2", true)
 	require.NoError(t, err)
 
@@ -175,8 +176,8 @@ func TestSameOwnerStillSerializes(t *testing.T) {
 	d := quietLocker(t, mock)
 
 	tokenA := &token.ID{TxId: "tok-a", Index: 0}
-	mock.setStatus("tx-1", ttxdb.Pending)
-	mock.setStatus("tx-2", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Pending)
+	mock.setStatus("tx-2", dbdriver.Pending)
 
 	errs := make(chan error, 2)
 	var wg sync.WaitGroup

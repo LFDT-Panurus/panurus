@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
@@ -20,7 +22,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
@@ -41,23 +42,7 @@ var logger = logging.MustGetLogger()
 //go:generate counterfeiter -o mock/audit_transaction_store.go -fake-name AuditTransactionStore github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.AuditTransactionStore
 //go:generate counterfeiter -o mock/tst.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
 
-// TxStatus is the status of a transaction
-type TxStatus = auditdb.TxStatus
-
-const (
-	// Pending is the status of a transaction that has been submitted to the ledger
-	Pending = auditdb.Pending
-	// Confirmed is the status of a transaction that has been confirmed by the ledger
-	Confirmed = auditdb.Confirmed
-	// Deleted is the status of a transaction that has been deleted due to a failure to commit
-	Deleted = auditdb.Deleted
-	// Orphan is the status of a transaction that never reached the ledger
-	Orphan = auditdb.Orphan
-)
-
 const txIdLabel tracing.LabelName = "tx_id"
-
-var TxStatusMessage = auditdb.TxStatusMessage
 
 // Transaction models a generic token transaction
 type Transaction interface {
@@ -460,13 +445,13 @@ func (a *Service) dropAuditRecord(anchor token.RequestAnchor) {
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
-func (a *Service) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (a *Service) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	return a.auditDB.SetStatus(ctx, txID, status, message)
 }
 
 // GetStatus return the status of the given transaction id.
 // It returns an error if no transaction with that id is found
-func (a *Service) GetStatus(ctx context.Context, txID string) (TxStatus, string, error) {
+func (a *Service) GetStatus(ctx context.Context, txID string) (dbdriver.TxStatus, string, error) {
 	return a.auditDB.GetStatus(ctx, txID)
 }
 

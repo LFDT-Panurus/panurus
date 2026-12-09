@@ -10,11 +10,12 @@ import (
 	"context"
 	"encoding/base64"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"go.opentelemetry.io/otel/trace"
@@ -90,8 +91,8 @@ func (h *TTXRecoveryHandler) Recover(ctx context.Context, txID string) error {
 // handleValidStatus processes a network.Valid status change for txID: it loads (or reuses the
 // cached) token request, checks its hash against tokenRequestHash, and commits it. It returns
 // the resulting tx status (Confirmed, or Deleted on a hash mismatch) and status message.
-func (h *TTXRecoveryHandler) handleValidStatus(ctx context.Context, txID, message string, tokenRequestHash []byte) (storage.TxStatus, string, error) {
-	txStatus := storage.Confirmed
+func (h *TTXRecoveryHandler) handleValidStatus(ctx context.Context, txID, message string, tokenRequestHash []byte) (dbdriver.TxStatus, string, error) {
+	txStatus := dbdriver.Confirmed
 	h.logger.DebugfContext(ctx, "transaction [%s] is valid, processing token request", txID)
 
 	// Get token request
@@ -120,7 +121,7 @@ func (h *TTXRecoveryHandler) handleValidStatus(ctx context.Context, txID, messag
 		h.logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
 		h.metrics.HashMismatches.Add(1)
 
-		return storage.Deleted, err.Error(), nil
+		return dbdriver.Deleted, err.Error(), nil
 	}
 
 	if err := Commit(ctx, h.logger, h.tokens, h.transactionDB, txID, tr); err != nil {
@@ -136,7 +137,7 @@ func (h *TTXRecoveryHandler) handleValidStatus(ctx context.Context, txID, messag
 func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) error {
 	h.logger.DebugfContext(ctx, "applying finality logic for tx [%s] with status [%d]", txID, status)
 
-	var txStatus storage.TxStatus
+	var txStatus dbdriver.TxStatus
 	switch status {
 	case network.Valid:
 		var err error
@@ -146,7 +147,7 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 		}
 
 	case network.Invalid:
-		txStatus = storage.Deleted
+		txStatus = dbdriver.Deleted
 		h.logger.DebugfContext(ctx, "transaction [%s] is invalid", txID)
 
 	default:
@@ -160,7 +161,7 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 	}
 
 	// Update transaction status in database
-	if txStatus != storage.Confirmed {
+	if txStatus != dbdriver.Confirmed {
 		if err := h.transactionDB.SetStatus(ctx, txID, txStatus, message); err != nil {
 			h.logger.ErrorfContext(ctx, "failed to set status for [%s]: [%s]", txID, err)
 
@@ -169,7 +170,7 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 	}
 
 	// Update metrics
-	if txStatus == storage.Confirmed {
+	if txStatus == dbdriver.Confirmed {
 		h.metrics.ConfirmedTransactions.Add(1)
 	} else {
 		h.metrics.DeletedTransactions.Add(1)

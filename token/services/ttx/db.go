@@ -11,7 +11,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
@@ -87,7 +86,7 @@ func (a *Service) Append(ctx context.Context, tx *Transaction) error {
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
-func (a *Service) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (a *Service) SetStatus(ctx context.Context, txID string, status TxStatus, message string) error {
 	return a.ttxStoreService.SetStatus(ctx, txID, status, message)
 }
 

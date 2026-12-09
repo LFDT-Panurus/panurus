@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/require"
@@ -37,8 +38,8 @@ func TestScannerPrunesEmptyShards(t *testing.T) {
 
 	tokenA := &token.ID{TxId: "tok-a", Index: 0}
 	tokenB := &token.ID{TxId: "tok-b", Index: 0}
-	mock.setStatus("tx-a", ttxdb.Pending)
-	mock.setStatus("tx-b", ttxdb.Pending)
+	mock.setStatus("tx-a", dbdriver.Pending)
+	mock.setStatus("tx-b", dbdriver.Pending)
 	_, err := d.Lock(context.Background(), "alice", tokenA, "tx-a", false)
 	require.NoError(t, err)
 	_, err = d.Lock(context.Background(), "bob", tokenB, "tx-b", false)
@@ -48,14 +49,14 @@ func TestScannerPrunesEmptyShards(t *testing.T) {
 
 	// tx-a is Deleted: the scanner evicts alice's entry and must then drop
 	// alice's now-empty shard, keeping bob's.
-	mock.setStatus("tx-a", ttxdb.Deleted)
+	mock.setStatus("tx-a", dbdriver.Deleted)
 	require.Eventually(t, func() bool {
 		return !d.hasShard("alice")
 	}, 2*time.Second, 20*time.Millisecond, "empty shard must be pruned by the scanner")
 	require.True(t, d.hasShard("bob"), "shard with live locks must not be pruned")
 
 	// The pruned owner keeps working: a fresh Lock creates a fresh shard.
-	mock.setStatus("tx-c", ttxdb.Pending)
+	mock.setStatus("tx-c", dbdriver.Pending)
 	_, err = d.Lock(context.Background(), "alice", tokenA, "tx-c", false)
 	require.NoError(t, err)
 	require.True(t, d.IsLocked(tokenA))
@@ -108,7 +109,7 @@ func TestLockSurvivesConcurrentShardPruning(t *testing.T) {
 	require.False(t, d.hasShard("alice"))
 
 	// Locking through the stale reference must be refused, not silently lost.
-	mock.setStatus("tx-1", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Pending)
 	_, err := d.lockInShard(context.Background(), stale, "alice", tokenA, "tx-1", false)
 	require.ErrorIs(t, err, errShardPruned)
 	require.Empty(t, stale.locked, "no entry may be written to a pruned shard")
@@ -135,7 +136,7 @@ func TestPruningEmptyShardKeepsNewerShard(t *testing.T) {
 	d.pruneEmptyShard("alice", stale)
 	stale.mu.Unlock()
 
-	mock.setStatus("tx-1", ttxdb.Pending)
+	mock.setStatus("tx-1", dbdriver.Pending)
 	_, err := d.Lock(context.Background(), "alice", tokenA, "tx-1", false)
 	require.NoError(t, err)
 
@@ -201,7 +202,7 @@ func lockCheckUnlock(d *locker, mock *mockTXStatusProvider, owner string, i int)
 	ctx := context.Background()
 	id := &token.ID{TxId: fmt.Sprintf("tok-%s-%d", owner, i), Index: 0}
 	txID := fmt.Sprintf("tx-%s-%d", owner, i)
-	mock.setStatus(txID, ttxdb.Pending)
+	mock.setStatus(txID, dbdriver.Pending)
 	if _, err := d.Lock(ctx, owner, id, txID, false); err != nil {
 		return errors.Errorf("lock failed: %v", err)
 	}
@@ -223,7 +224,7 @@ func lockCountUnlock(d *locker, mock *mockTXStatusProvider, owner string, i int)
 	ctx := context.Background()
 	id := &token.ID{TxId: fmt.Sprintf("tok-%s-%d", owner, i), Index: 0}
 	txID := fmt.Sprintf("tx-%s-%d", owner, i)
-	mock.setStatus(txID, ttxdb.Pending)
+	mock.setStatus(txID, dbdriver.Pending)
 	if _, err := d.Lock(ctx, owner, id, txID, false); err != nil {
 		return errors.Wrapf(err, "lock of [%s] failed", id)
 	}

@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +26,7 @@ func TestLocker_Stop(t *testing.T) {
 		txA := "tx-stop-A"
 
 		// Lock a token with Pending status so the scan loop stays busy.
-		mock.setStatus(txA, ttxdb.Pending)
+		mock.setStatus(txA, dbdriver.Pending)
 
 		d := NewLocker(mock, 20*time.Millisecond, time.Minute)
 
@@ -107,7 +108,7 @@ func TestLocker_StopDuringActiveScan(t *testing.T) {
 	for i := range numTokens {
 		id := &token.ID{TxId: "stop-scan-tx", Index: uint64(i)}
 		ids = append(ids, id)
-		mock.setStatus("stop-scan-tx", ttxdb.Pending)
+		mock.setStatus("stop-scan-tx", dbdriver.Pending)
 	}
 
 	d := NewLocker(mock, 20*time.Millisecond, time.Minute).(*locker)
@@ -146,7 +147,7 @@ func TestLocker_ConcurrentStopAndLock(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			id := &token.ID{TxId: "conc", Index: uint64(i)} //nolint:gosec // G115: i is in [0,5), no overflow
-			mock.setStatus("conc", ttxdb.Pending)
+			mock.setStatus("conc", dbdriver.Pending)
 			_, _ = d.Lock(context.Background(), "w1", id, "conc", false)
 		}(i)
 	}

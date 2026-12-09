@@ -15,5 +15,3 @@ const (
 	Busy                   // Transaction does not yet have a validity state
 	Unknown                // Transaction is unknown
 )
-
-type TxStatus = int
