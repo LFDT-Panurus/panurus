@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -255,7 +254,7 @@ func TestConcurrentPrefixesShareTriggerFunctions(t *testing.T) {
 	start := make(chan struct{})
 	for i := range prefixes {
 		go func() {
-			d := NewDriver(versionedCfg(pgConnStr, "conc"+strconv.Itoa(i), false))
+			d := NewDriver(versionedCfg(pgConnStr, "conc"+"abcdefgh"[i:i+1], false))
 			<-start
 			for _, o := range openers() {
 				if err := o.open(d); err != nil {
