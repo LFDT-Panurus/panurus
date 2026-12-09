@@ -59,6 +59,11 @@ The shared fake ends with `var _ idemixnym.IdentityStoreService = ...`, which im
 so they use the in-package `FakeIdentityStoreService` instead.
 
 ### Public `mock` Packages
+Do not generate new mocks into a public `mock` package: a fake in a public package is
+exported API. `make api-surface-check` fails on a new counterfeiter output in a public
+package; see [API Surface Checks](api-surface.md).
+
+### Test-only fakes in the external test package
 
 A fake in a non-test file of a `mock` package next to the interface is public. Every
 exported name in it is part of the module API, and each regeneration can change it.

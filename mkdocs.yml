@@ -153,6 +153,7 @@ nav:
       - Tools: development/tools.md
       - Versioning: development/versioning.md
       - API Compatibility Report: development/api-compatibility.md
+      - API Surface Checks: development/api-surface.md
       - "Releasing a Version: Step by Step": development/release-guide.md
       - Release Process: development/release-process.md
       - Verifying a Release: development/verifying-releases.md

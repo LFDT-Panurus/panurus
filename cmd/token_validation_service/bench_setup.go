@@ -15,8 +15,12 @@ import (
 	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
 )
 
+// NamedFactory registers a view factory under a name, for SetupNodeP2P. It is an alias, so that
+// callers outside this module, which cannot import internal/fscbench, can name it.
+type NamedFactory = fscbench.NamedFactory
+
 // SetupNodeP2P starts a node with the websocket transport and registers factories.
-func SetupNodeP2P(confPath string, factories ...fscbench.NamedFactory) (*fscnode.Node, error) {
+func SetupNodeP2P(confPath string, factories ...NamedFactory) (*fscnode.Node, error) {
 	n := fscnode.NewFromConfPath(confPath)
 
 	if err := n.InstallSDK(viewsdk.NewSDK(n)); err != nil {

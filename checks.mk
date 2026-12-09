@@ -57,7 +57,27 @@ pr-issue-check-test:
 # modules). Kept off the integration-test critical path — run in CI's parallel
 # 'lint' job alongside golangci-lint. govulncheck also needs network access to
 # fetch the vuln database, another reason to keep it off that critical path.
-checks-heavy: govet gofix staticcheck govulncheck
+checks-heavy: govet gofix staticcheck govulncheck api-surface-check
+
+# modules whose packages the API-surface checks load: every tracked module but tools, which only
+# pins tool versions. cmd/profiler is not in GO_MODULES, but its uses of root packages count.
+API_SURFACE_MODULES = $(filter-out tools,$(TIDY_GO_MODULES))
+API_SURFACE_TOOL := go run ./ci/scripts/internal/apisurface/cmd/apisurface
+
+.PHONY: api-surface-check
+# API-surface guardrails (issue #2738, docs/development/api-surface.md): no public signature names
+# an internal/ type, and the exported identifiers no other package names, and the counterfeiter
+# outputs in public packages, match the baselines in ci/apisurface. Type-checks every module, so
+# it is a heavy check.
+api-surface-check:
+	@echo "Checking the API surface..."
+	@$(API_SURFACE_TOOL) $(API_SURFACE_MODULES)
+
+.PHONY: api-surface-baseline
+# rewrite the baselines in ci/apisurface from the working tree. Commit the result and say in the
+# PR why the list grew, if it did.
+api-surface-baseline:
+	@$(API_SURFACE_TOOL) -update $(API_SURFACE_MODULES)
 
 .PHONY: checks-no-tidy
 # same as 'checks' but without tidy-check; for use after a workflow step that
