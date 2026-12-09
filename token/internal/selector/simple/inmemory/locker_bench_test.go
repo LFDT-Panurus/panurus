@@ -14,7 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/token"
 )
 
@@ -67,7 +68,7 @@ func BenchmarkLockerContentionWithSlowReclaim(b *testing.B) {
 
 			// Every worker's tokens are pre-locked by a Pending tx, so each
 			// Lock attempt takes the reclaim path and pays the status lookup.
-			mock.setStatus("tx-holder", ttxdb.Pending)
+			mock.setStatus("tx-holder", dbdriver.Pending)
 			ids := make([]*token.ID, workers)
 			ownersOf := make([]string, workers)
 			for w := range workers {

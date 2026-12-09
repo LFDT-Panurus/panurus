@@ -12,7 +12,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -130,10 +129,10 @@ func validateFinalityCallInputs(txID string, timeout time.Duration) error {
 // transaction DB and/or the audit DB.
 func checkTransactionKnown(ctx view.Context, txID string, transactionDB, auditDB finalityDB) (knownInTTXDB, knownInAuditDB bool) {
 	statusTTXDB, _, errTTXDB := transactionDB.GetStatus(ctx.Context(), txID)
-	knownInTTXDB = errTTXDB == nil && statusTTXDB != ttxdb.Unknown
+	knownInTTXDB = errTTXDB == nil && statusTTXDB != Unknown
 
 	statusAuditDB, _, errAuditDB := auditDB.GetStatus(ctx.Context(), txID)
-	knownInAuditDB = errAuditDB == nil && statusAuditDB != ttxdb.Unknown
+	knownInAuditDB = errAuditDB == nil && statusAuditDB != Unknown
 
 	return knownInTTXDB, knownInAuditDB
 }
@@ -219,10 +218,10 @@ func (f *finalityView) dbFinality(ctx context.Context, txID string, finalityDB f
 	logger.DebugfContext(ctx, "Get status")
 	status, _, err := finalityDB.GetStatus(ctx, txID)
 	if err == nil {
-		if status == ttxdb.Confirmed {
+		if status == Confirmed {
 			return nil
 		}
-		if status == ttxdb.Deleted {
+		if status == Deleted {
 			logger.ErrorfContext(ctx, "Deleted tx")
 
 			return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid", txID)
@@ -238,7 +237,7 @@ func (f *finalityView) dbFinality(ctx context.Context, txID string, finalityDB f
 	case event := <-dbChannel:
 		trace.SpanFromContext(ctx).AddLink(trace.LinkFromContext(event.Ctx))
 		logger.DebugfContext(ctx, "Got an answer to finality of [%s]: [%s]", txID, event)
-		if event.ValidationCode == ttxdb.Confirmed {
+		if event.ValidationCode == Confirmed {
 			return nil
 		}
 		logger.ErrorfContext(ctx, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])

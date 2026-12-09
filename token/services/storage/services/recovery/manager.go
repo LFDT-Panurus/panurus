@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/google/uuid"
@@ -76,7 +75,7 @@ type Storage interface {
 	// permanently mark orphan transactions (NotFound past grace period) as Orphan
 	// so they exit the eligible scan range and stop blocking the queue head,
 	// while remaining distinguishable from txs the ledger actively rejected.
-	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
+	SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error
 }
 
 //go:generate counterfeiter -o mock/handler.go -fake-name Handler . Handler
@@ -969,7 +968,7 @@ func (m *Manager) finishRecovery(ctx context.Context, txID string, storedAt time
 		if age > m.config.NotFoundGracePeriod {
 			orphanMsg := fmt.Sprintf("tx never reached ledger (NotFound after %v, grace=%v)", age.Truncate(time.Second), m.config.NotFoundGracePeriod)
 			m.logger.Warnf("recovery: marking tx [%s] as Orphan: %s", txID, orphanMsg)
-			if setErr := m.storage.SetStatus(ctx, txID, storage.Orphan, orphanMsg); setErr != nil {
+			if setErr := m.storage.SetStatus(ctx, txID, dbdriver.Orphan, orphanMsg); setErr != nil {
 				m.logger.Errorf("recovery: failed to mark tx [%s] Orphan: %v", txID, setErr)
 			} else {
 				markedOrphan = true

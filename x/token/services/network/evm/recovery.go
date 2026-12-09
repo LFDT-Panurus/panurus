@@ -15,7 +15,6 @@ import (
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper"
@@ -32,7 +31,7 @@ type recoveryStore interface {
 	recovery.Storage
 	NewTransaction() (dbdriver.TransactionStoreTransaction, error)
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
-	NotifyStatus(ctx context.Context, txID string, status storage.TxStatus, message string)
+	NotifyStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string)
 }
 
 // selectorManagerProvider is what releasing a recovered transaction's selection locks needs: a way

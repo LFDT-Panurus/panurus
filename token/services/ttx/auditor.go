@@ -13,7 +13,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	dauditor "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
@@ -102,7 +101,7 @@ func (a *Auditor) NewHoldingsFilter() *auditdb.HoldingsFilter {
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
-func (a *Auditor) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (a *Auditor) SetStatus(ctx context.Context, txID string, status TxStatus, message string) error {
 	return a.StoreService.SetStatus(ctx, txID, status, message)
 }
 

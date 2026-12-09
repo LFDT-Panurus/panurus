@@ -21,8 +21,10 @@ Chaguar support (§2.2), which upstream does not have at all.
 
 ## 1. Definitions
 
-A local transaction status, `storage.TxStatus` (aliased as `ttx.TxStatus`,
-[`token/services/ttx/status.go`](../../token/services/ttx/status.go)):
+A local transaction status, `ttx.TxStatus`
+([`token/services/ttx/status.go`](../../token/services/ttx/status.go)). It is an alias of the
+canonical `token/driver.TxStatus`, which the storage layer re-exports as
+`token/services/storage/db/driver.TxStatus`; no other package declares it:
 
 | Status | Meaning |
 |---|---|
@@ -33,7 +35,7 @@ A local transaction status, `storage.TxStatus` (aliased as `ttx.TxStatus`,
 | `Orphan` | The transaction never reached the ledger at all (e.g. a broadcast failure), discovered by the recovery sweep. |
 
 There is no dedicated status for the hash-mismatch case (a `Compromised` status, distinct from
-ordinary `Deleted`, has been discussed but is **not implemented** — `storage.TxStatus` defines only
+ordinary `Deleted`, has been discussed but is **not implemented** — `TxStatus` defines only
 the five values above). A mismatch is still distinguishable after the fact via the
 `finality_listener_hash_mismatch_total` metric (§4) and the log line emitted by `checkTokenRequest`,
 but not via the stored status itself.

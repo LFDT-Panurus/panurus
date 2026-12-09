@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -124,7 +125,7 @@ func assertNotOrphan(t *testing.T, db *mock2.Storage) {
 	t.Helper()
 	for i := range db.SetStatusCallCount() {
 		_, id, st, msg := db.SetStatusArgsForCall(i)
-		assert.NotEqual(t, storage.Orphan, st, "tx [%s] marked Orphan while the committer did not answer: %s", id, msg)
+		assert.NotEqual(t, dbdriver.Orphan, st, "tx [%s] marked Orphan while the committer did not answer: %s", id, msg)
 	}
 }
 
@@ -152,7 +153,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 		require.Equal(t, 1, db.SetStatusCallCount())
 		_, id, st, _ := db.SetStatusArgsForCall(0)
 		assert.Equal(t, "txGone", id)
-		assert.Equal(t, storage.Orphan, st)
+		assert.Equal(t, dbdriver.Orphan, st)
 	})
 }
 
@@ -204,6 +205,6 @@ func TestManager_ChaguarCommitterUnavailableEndToEnd(t *testing.T) {
 		require.Equal(t, 1, db.SetStatusCallCount())
 		_, id, st, _ := db.SetStatusArgsForCall(0)
 		assert.Equal(t, "txGone", id)
-		assert.Equal(t, storage.Orphan, st)
+		assert.Equal(t, dbdriver.Orphan, st)
 	})
 }

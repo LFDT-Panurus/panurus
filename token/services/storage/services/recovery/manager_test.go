@@ -16,8 +16,9 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
@@ -359,8 +360,8 @@ func TestManager_SkipAlreadyRecovered(t *testing.T) {
 
 // TestManager_PromoteOrphanOnNotFoundPastGracePeriod verifies that when the
 // recovery handler returns a NotFound-shaped error and the row was stored more
-// than NotFoundGracePeriod ago, the manager promotes the tx to storage.Orphan
-// (not storage.Deleted) so it stops blocking the sweep queue while staying
+// than NotFoundGracePeriod ago, the manager promotes the tx to dbdriver.Orphan
+// (not dbdriver.Deleted) so it stops blocking the sweep queue while staying
 // distinguishable from txs the ledger actively rejected.
 func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 	logger := logging.MustGetLogger()
@@ -410,7 +411,7 @@ func TestManager_PromoteOrphanOnNotFoundPastGracePeriod(t *testing.T) {
 
 	_, gotTxID, gotStatus, gotMsg := mockDB.SetStatusArgsForCall(0)
 	assert.Equal(t, "txOrphan", gotTxID)
-	assert.Equal(t, storage.Orphan, gotStatus, "orphan path must promote to storage.Orphan, not storage.Deleted")
+	assert.Equal(t, dbdriver.Orphan, gotStatus, "orphan path must promote to dbdriver.Orphan, not dbdriver.Deleted")
 	assert.Contains(t, gotMsg, "tx never reached ledger")
 }
 
@@ -562,7 +563,7 @@ func TestManager_StopDuringFanOutDoesNotDeadlock(t *testing.T) {
 // TestManager_PromoteOrphanOnNoSuchTransactionID verifies that the
 // "no such transaction ID" error message returned by the Chaguar ledger
 // (fabric-smart-client/platform/fabricx/core/ledger/ledger.go) is recognised
-// as a NotFound error, so the manager promotes the tx to storage.Orphan after
+// as a NotFound error, so the manager promotes the tx to dbdriver.Orphan after
 // the NotFoundGracePeriod has elapsed.
 func TestManager_PromoteOrphanOnNoSuchTransactionID(t *testing.T) {
 	logger := logging.MustGetLogger()
@@ -612,7 +613,7 @@ func TestManager_PromoteOrphanOnNoSuchTransactionID(t *testing.T) {
 
 	_, gotTxID, gotStatus, gotMsg := mockDB.SetStatusArgsForCall(0)
 	assert.Equal(t, "txNoSuchTx", gotTxID)
-	assert.Equal(t, storage.Orphan, gotStatus, "orphan path must promote to storage.Orphan, not storage.Deleted")
+	assert.Equal(t, dbdriver.Orphan, gotStatus, "orphan path must promote to dbdriver.Orphan, not dbdriver.Deleted")
 	assert.Contains(t, gotMsg, "tx never reached ledger")
 }
 

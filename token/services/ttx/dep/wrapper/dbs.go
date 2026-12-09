@@ -9,6 +9,8 @@ package wrapper
 import (
 	"context"
 
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
@@ -46,7 +48,7 @@ func newBatchingStatusDB(store statusStore) *batchingStatusDB {
 	return &batchingStatusDB{store: store, batcher: newStatusBatcher(store)}
 }
 
-func (b *batchingStatusDB) GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error) {
+func (b *batchingStatusDB) GetStatus(ctx context.Context, txID string) (tdriver.TxStatus, string, error) {
 	status, err := b.batcher.Get(ctx, txID)
 
 	return status, "", err
