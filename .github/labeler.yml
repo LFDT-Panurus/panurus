@@ -60,7 +60,7 @@ logging:
       - any-glob-to-any-file: ['token/services/logging/**']
 benchmark:
   - changed-files:
-      - any-glob-to-any-file: ['token/services/benchmark/**', 'cmd/benchmarking/**']
+      - any-glob-to-any-file: ['token/internal/benchmark/**', 'cmd/benchmarking/**']
 tools:
   - changed-files:
       - any-glob-to-any-file: ['cmd/**', 'tools/**']

@@ -17,11 +17,11 @@ import (
 	"sync"
 
 	math "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/benchmark"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/testutils"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/testutils"
-	sbenchmark "github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	sbenchmark "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )

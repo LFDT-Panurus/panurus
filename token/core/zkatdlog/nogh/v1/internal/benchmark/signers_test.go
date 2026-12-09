@@ -24,7 +24,7 @@ func saveSigners(t *testing.T, registerIssuer bool) (SetupParams, string, *Setup
 	t.Helper()
 
 	params := SetupParams{
-		IdemixTestdataPath: "../testdata",
+		IdemixTestdataPath: "../../testdata",
 		Bits:               []uint64{32},
 		CurveIDs:           []math.CurveID{math.BN254},
 		OwnerIdentityType:  idemixnym.IdentityType,
@@ -150,7 +150,7 @@ func TestUseLegacyGenerators(t *testing.T) {
 	for name, proofType := range map[string]rp.ProofType{"bulletproof": rp.RangeProofType, "csp": rp.CSPRangeProofType} {
 		t.Run(name, func(t *testing.T) {
 			cfgs, err := NewSetupConfigurationsWithParams(SetupParams{
-				IdemixTestdataPath: "../testdata",
+				IdemixTestdataPath: "../../testdata",
 				Bits:               []uint64{32},
 				CurveIDs:           []math.CurveID{math.BN254},
 				OwnerIdentityType:  idemixnym.IdentityType,

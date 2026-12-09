@@ -18,7 +18,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
-	benchmark2 "github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"

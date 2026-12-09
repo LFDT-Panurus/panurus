@@ -17,7 +17,7 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/bulletproof"
-	benchmark2 "github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
