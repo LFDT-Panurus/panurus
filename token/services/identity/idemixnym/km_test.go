@@ -15,7 +15,6 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -46,7 +45,7 @@ func testNewKeyManager(t *testing.T, configPath string, curveID math.CurveID) {
 	assert.NotNil(t, backendKM)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -79,7 +78,7 @@ func testKeyManagerIdentity(t *testing.T, configPath string, curveID math.CurveI
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -95,7 +94,7 @@ func testKeyManagerIdentity(t *testing.T, configPath string, curveID math.CurveI
 	assert.False(t, identityDescriptor.Ephemeral)
 
 	// check SKI
-	iss := &mock.IdentityStoreService{}
+	iss := &FakeIdentityStoreService{}
 	iss.GetSignerInfoReturns(identityDescriptor.AuditInfo, nil)
 	skiProvider := NewSKIProvider(iss)
 	idSKI, err := skiProvider.GetSKIsFromIdentity(t.Context(), identityDescriptor.Identity)
@@ -144,7 +143,7 @@ func testDeserializeVerifier(t *testing.T, configPath string, curveID math.Curve
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -189,7 +188,7 @@ func testDeserializeSigner(t *testing.T, configPath string, curveID math.CurveID
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -262,7 +261,7 @@ func testDeserializeSignerNoProbe(t *testing.T, configPath string, curveID math.
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -326,7 +325,7 @@ func testKeyManagerErrorPaths(t *testing.T, configPath string, curveID math.Curv
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -374,7 +373,7 @@ func testKeyManagerMethods(t *testing.T, configPath string, curveID math.CurveID
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)
@@ -414,7 +413,7 @@ func testKeyManagerIdentityWithAuditInfo(t *testing.T, configPath string, curveI
 	require.NoError(t, err)
 
 	// create mock identity store service
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 
 	// create idemixnym key manager
 	keyManager := NewKeyManager(backendKM, identityStoreService)

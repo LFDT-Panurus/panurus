@@ -14,7 +14,6 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/require"
@@ -31,7 +30,7 @@ func TestProvidedKeyManagerDeriveSigner(t *testing.T) {
 	require.NoError(t, err)
 	keyStore, err := crypto.NewKeyStore(curveID, kvs2.Keystore(backend))
 	require.NoError(t, err)
-	kmp := NewKeyManagerProvider(conf.Ipk, curveID, keyStore, false, &mock.IdentityStoreService{})
+	kmp := NewKeyManagerProvider(conf.Ipk, curveID, keyStore, false, &FakeIdentityStoreService{})
 
 	km, err := kmp.Get(t.Context(), &driver.IdentityConfiguration{ID: "alice", URL: dir})
 	require.NoError(t, err)

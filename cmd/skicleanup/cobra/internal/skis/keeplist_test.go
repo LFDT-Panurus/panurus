@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/internal/skistest"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
+	"github.com/LFDT-Panurus/panurus/internal/mock/token/services/identity/idemixnym/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

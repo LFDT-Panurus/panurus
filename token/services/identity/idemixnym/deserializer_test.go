@@ -16,7 +16,6 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -47,7 +46,7 @@ func testNewDeserializer(t *testing.T, configPath string, curveID math.CurveID) 
 	assert.NotNil(t, backendDeserializer)
 
 	// create idemixnym key manager to get proper nym identities
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	nymKM := NewKeyManager(backendKM, identityStoreService)
 	require.NotNil(t, nymKM)
 
@@ -127,7 +126,7 @@ func testDeserializerErrorPaths(t *testing.T, configPath string, curveID math.Cu
 	require.NoError(t, err)
 
 	// create idemixnym key manager and deserializer
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	nymKM := NewKeyManager(backendKM, identityStoreService)
 	require.NotNil(t, nymKM)
 	d := NewDeserializer(backendDeserializer)

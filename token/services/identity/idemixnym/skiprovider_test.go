@@ -16,7 +16,6 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -26,7 +25,7 @@ import (
 
 // TestNewSKIProvider tests the creation of a new SKI provider
 func TestNewSKIProvider(t *testing.T) {
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	provider := NewSKIProvider(identityStoreService)
 	require.NotNil(t, provider)
 	assert.Equal(t, identityStoreService, provider.identityStoreService)
@@ -55,7 +54,7 @@ func testSKIProviderGetSKIsFromIdentity(t *testing.T, configPath string, curveID
 	backendKM, err := idemix.NewKeyManager(config, types.EidNymRhNym, cryptoProvider)
 	require.NoError(t, err)
 
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	keyManager := NewKeyManager(backendKM, identityStoreService)
 	require.NotNil(t, keyManager)
 
@@ -102,7 +101,7 @@ func testSKIProviderGetSKIsFromIdentity(t *testing.T, configPath string, curveID
 
 	t.Run("IdentityStoreError", func(t *testing.T) {
 		// Create a new provider with a mock that returns an error
-		errorMock := &mock.IdentityStoreService{}
+		errorMock := &FakeIdentityStoreService{}
 		errorMock.GetSignerInfoReturns(nil, errors.New("identity store error"))
 		errorProvider := NewSKIProvider(errorMock)
 
@@ -114,7 +113,7 @@ func testSKIProviderGetSKIsFromIdentity(t *testing.T, configPath string, curveID
 
 	t.Run("InvalidSignerInfo", func(t *testing.T) {
 		// Create a new provider with a mock that returns invalid JSON
-		invalidMock := &mock.IdentityStoreService{}
+		invalidMock := &FakeIdentityStoreService{}
 		invalidMock.GetSignerInfoReturns([]byte("invalid json"), nil)
 		invalidProvider := NewSKIProvider(invalidMock)
 
@@ -144,7 +143,7 @@ func testSKIProviderGetSKIsFromIdentity(t *testing.T, configPath string, curveID
 		invalidSignerInfo, err := json.Marshal(invalidAuditInfo)
 		require.NoError(t, err)
 
-		invalidMock := &mock.IdentityStoreService{}
+		invalidMock := &FakeIdentityStoreService{}
 		invalidMock.GetSignerInfoReturns(invalidSignerInfo, nil)
 		invalidProvider := NewSKIProvider(invalidMock)
 
@@ -179,7 +178,7 @@ func testSKIProviderConsistency(t *testing.T, configPath string, curveID math.Cu
 	backendKM, err := idemix.NewKeyManager(config, types.EidNymRhNym, cryptoProvider)
 	require.NoError(t, err)
 
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	keyManager := NewKeyManager(backendKM, identityStoreService)
 
 	// Get an identity
@@ -232,7 +231,7 @@ func testSKIProviderMultipleIdentities(t *testing.T, configPath string, curveID 
 	backendKM, err := idemix.NewKeyManager(config, types.EidNymRhNym, cryptoProvider)
 	require.NoError(t, err)
 
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	keyManager := NewKeyManager(backendKM, identityStoreService)
 
 	// Get two different identities
@@ -294,7 +293,7 @@ func testSKIProviderDeterministic(t *testing.T, configPath string, curveID math.
 	backendKM, err := idemix.NewKeyManager(config, types.EidNymRhNym, cryptoProvider)
 	require.NoError(t, err)
 
-	identityStoreService := &mock.IdentityStoreService{}
+	identityStoreService := &FakeIdentityStoreService{}
 	keyManager := NewKeyManager(backendKM, identityStoreService)
 
 	// Get an identity
