@@ -16,9 +16,9 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/benchmark"
+	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	sbenchmark "github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	sbenchmark "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
@@ -34,7 +34,7 @@ func TestNewEnv(t *testing.T) {
 	// inputs/outputs of a test case, so generate the cases for a single (bits, curve) pair:
 	// crossing them with every pair again would build each environment len(bits)*len(curves) times.
 	testCases := sbenchmark.GenerateCases(bits[:1], curves[:1], []int{1, 2}, []int{1, 2}, []int{1})
-	configurations, err := benchmark.NewSetupConfigurations("./../testdata", bits, curves, idemixnym.IdentityType)
+	configurations, err := benchmark.NewSetupConfigurations("../../testdata", bits, curves, idemixnym.IdentityType)
 	if err != nil {
 		panic(err)
 	}
@@ -86,7 +86,7 @@ func TestNewEnvManyInputs(t *testing.T) {
 	bits, err := sbenchmark.Bits(32)
 	require.NoError(t, err)
 	curves := sbenchmark.Curves(math.BN254)
-	configurations, err := benchmark.NewSetupConfigurations("./../testdata", bits, curves, idemixnym.IdentityType)
+	configurations, err := benchmark.NewSetupConfigurations("../../testdata", bits, curves, idemixnym.IdentityType)
 	require.NoError(t, err)
 
 	for _, configuration := range configurations.Configurations {

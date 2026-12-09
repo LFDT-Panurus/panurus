@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	"github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"

@@ -190,12 +190,12 @@ tokendiag:
 .PHONY: traceinspector
 # install traceinspector tool
 traceinspector:
-	@go install ./token/services/benchmark/cmd/traceinspector
+	@go install ./token/internal/benchmark/cmd/traceinspector
 
 .PHONY: memcheck
 # install memcheck tool
 memcheck:
-	@go install ./token/services/benchmark/cmd/memcheck
+	@go install ./token/internal/benchmark/cmd/memcheck
 
 .PHONY: txgen
 # install idemixgen/txgen tool

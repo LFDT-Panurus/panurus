@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	"github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	tokentype "github.com/LFDT-Panurus/panurus/token/token"
 )
 

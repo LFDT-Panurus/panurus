@@ -14,7 +14,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	benchmark2 "github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/stretchr/testify/require"
 )
 

@@ -14,7 +14,7 @@ The Benchmark Service includes:
 
 ## Implementation Details
 
-The Benchmark Service is implemented in the `token/services/benchmark` package and provides a flexible framework for running performance tests. It uses Go's built-in benchmarking capabilities extended with additional features for blockchain-specific workloads.
+The Benchmark Service is implemented in the `token/internal/benchmark` package and provides a flexible framework for running performance tests. It uses Go's built-in benchmarking capabilities extended with additional features for blockchain-specific workloads.
 
 The service includes:
 - A `Runner` that executes benchmark scenarios

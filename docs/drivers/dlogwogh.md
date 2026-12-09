@@ -1850,7 +1850,7 @@ type Metrics struct {
 
 **Testing**:
 - **Unit Tests**: [`issue_test.go`](../../token/core/zkatdlog/nogh/v1/issue_test.go), [`transfer_test.go`](../../token/core/zkatdlog/nogh/v1/transfer_test.go)
-- **Benchmarks**: [`benchmark/`](../../token/core/zkatdlog/nogh/v1/benchmark)
+- **Benchmarks**: [`internal/benchmark/`](../../token/core/zkatdlog/nogh/v1/internal/benchmark)
 - **Integration Tests**: [`integration/token/fungible/dlog/`](../../integration/token/fungible/dlog), [`integration/token/nft/dlog/`](../../integration/token/nft/dlog)
 
 ---

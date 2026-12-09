@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	"github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 )
 
 func TestRunBenchmark(t *testing.T) {

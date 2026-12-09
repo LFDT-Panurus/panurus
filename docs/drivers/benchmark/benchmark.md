@@ -4,8 +4,8 @@
 
 - [Go Tools for Benchmarks](./tools.md)
 - Custom Analysis Tools:
-  - [`memcheck`](./../../../token/services/benchmark/cmd/memcheck/README.md): Go Pprof Memory Analyzer
-  - [`traceinspector`](./../../../token/services/benchmark/cmd/memcheck/README.md): Go Pprof Trace Analyzer
+  - [`memcheck`](./../../../token/internal/benchmark/cmd/memcheck/README.md): Go Pprof Memory Analyzer
+  - [`traceinspector`](./../../../token/internal/benchmark/cmd/traceinspector/README.md): Go Pprof Trace Analyzer
 
 ## Benchmarks
 

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/benchmark"
+	"github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	tokentype "github.com/LFDT-Panurus/panurus/token/token"
 )

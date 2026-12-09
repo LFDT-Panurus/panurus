@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	testing2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/testutils"
+	testing2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/testutils"
 	"github.com/stretchr/testify/require"
 )
 
