@@ -34,7 +34,7 @@ type IssueOptions struct {
 
 // IssueService defines the methods to manage the token issuance lifecycle.
 //
-//go:generate counterfeiter -o mock/issue_service.go -fake-name IssueService . IssueService
+//go:generate counterfeiter -o ../../internal/mock/issue_service.go -fake-name IssueService . IssueService
 type IssueService interface {
 	// Issue generates an IssuerAction for the issuance of tokens of the specified type.
 	// It takes the identity of the issuer, the token type, and a list of values and their respective owners.

@@ -58,7 +58,7 @@ type Iterator[V any] interface {
 	Close()
 }
 
-//go:generate counterfeiter -o mock/uti.go -fake-name UnspentTokensIterator . UnspentTokensIterator
+//go:generate counterfeiter -o ../../internal/mock/uti.go -fake-name UnspentTokensIterator . UnspentTokensIterator
 type UnspentTokensIterator = Iterator[*token.UnspentToken]
 
 type SpendableTokensIterator = Iterator[*token.UnspentTokenInWallet]
@@ -72,7 +72,7 @@ type IssuedTokensIterator = Iterator[*token.IssuedToken]
 // Vault defines the interface for accessing the token vault, which stores tokens and their certifications.
 // It provides a QueryEngine for querying the ledger and a CertificationStorage for managing certifications.
 //
-//go:generate counterfeiter -o mock/vault.go -fake-name Vault . Vault
+//go:generate counterfeiter -o ../../internal/mock/vault.go -fake-name Vault . Vault
 type Vault interface {
 	// QueryEngine returns an instance of the QueryEngine interface for querying the ledger.
 	QueryEngine() QueryEngine
@@ -82,7 +82,7 @@ type Vault interface {
 
 // CertificationStorage provides methods for storing and checking the existence of token certifications.
 //
-//go:generate counterfeiter -o mock/certification_storage.go -fake-name CertificationStorage . CertificationStorage
+//go:generate counterfeiter -o ../../internal/mock/certification_storage.go -fake-name CertificationStorage . CertificationStorage
 type CertificationStorage interface {
 	// Exists checks if a certification exists for the specified token ID.
 	Exists(ctx context.Context, id *token.ID) bool
@@ -93,7 +93,7 @@ type CertificationStorage interface {
 // QueryEngine provides a read-only interface for querying token-related data from the ledger.
 // It allows for checking transaction status, ownership, and retrieving unspent tokens.
 //
-//go:generate counterfeiter -o mock/qe.go -fake-name QueryEngine . QueryEngine
+//go:generate counterfeiter -o ../../internal/mock/qe.go -fake-name QueryEngine . QueryEngine
 type QueryEngine interface {
 	// IsPending checks if the transaction associated with the given token ID is still pending.
 	IsPending(ctx context.Context, id *token.ID) (bool, error)
@@ -157,7 +157,7 @@ type IssuerBalanceQuery struct {
 	To *time.Time
 }
 
-//go:generate counterfeiter -o mock/token_vault.go -fake-name TokenVault . TokenVault
+//go:generate counterfeiter -o ../../internal/mock/token_vault.go -fake-name TokenVault . TokenVault
 
 type TokenVault interface {
 	IsPending(ctx context.Context, id *token.ID) (bool, error)
@@ -169,7 +169,7 @@ type TokenVault interface {
 	Balance(ctx context.Context, id string, tokenType token.Type) (*big.Int, error)
 }
 
-//go:generate counterfeiter -o mock/ledger_token.go -fake-name LedgerToken . LedgerToken
+//go:generate counterfeiter -o ../../internal/mock/ledger_token.go -fake-name LedgerToken . LedgerToken
 
 // LedgerToken is a token as read back from the ledger.
 //
@@ -178,7 +178,7 @@ type LedgerToken interface {
 	GetOwner() []byte
 }
 
-//go:generate counterfeiter -o mock/token_certification_storage.go -fake-name TokenCertificationStorage . TokenCertificationStorage
+//go:generate counterfeiter -o ../../internal/mock/token_certification_storage.go -fake-name TokenCertificationStorage . TokenCertificationStorage
 
 type TokenCertificationStorage interface {
 	GetCertifications(ctx context.Context, ids []*token.ID) ([][]byte, error)

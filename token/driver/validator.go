@@ -23,13 +23,13 @@ type GetStateFnc = func(id token.ID) ([]byte, error)
 
 // Ledger models a read-only ledger
 //
-//go:generate counterfeiter -o mock/ledger.go -fake-name Ledger . Ledger
+//go:generate counterfeiter -o ../../internal/mock/ledger.go -fake-name Ledger . Ledger
 type Ledger interface {
 	// GetState returns the value for the given key
 	GetState(id token.ID) ([]byte, error)
 }
 
-//go:generate counterfeiter -o mock/signature_provider.go -fake-name SignatureProvider . SignatureProvider
+//go:generate counterfeiter -o ../../internal/mock/signature_provider.go -fake-name SignatureProvider . SignatureProvider
 
 type SignatureProvider interface {
 	// HasBeenSignedBy returns true and the verified signature if the provider contains a valid signature for the passed identity and verifier
@@ -43,7 +43,7 @@ type SignatureProvider interface {
 // authorization, and policy rules defined by the token driver. Ledger existence
 // and double-spend checks belong to the network's atomic commit layer.
 //
-//go:generate counterfeiter -o mock/validator.go -fake-name Validator . Validator
+//go:generate counterfeiter -o ../../internal/mock/validator.go -fake-name Validator . Validator
 type Validator interface {
 	// UnmarshalActions reconstructs the individual actions (issue, transfer, etc.)
 	// from their serialized representation in a token request.

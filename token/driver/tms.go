@@ -26,7 +26,7 @@ func (t TMSID) Equal(tmsid TMSID) bool {
 	return t.Network == tmsid.Network && t.Channel == tmsid.Channel && t.Namespace == tmsid.Namespace
 }
 
-//go:generate counterfeiter -o mock/tms.go -fake-name TokenManagerService . TokenManagerService
+//go:generate counterfeiter -o ../../internal/mock/tms.go -fake-name TokenManagerService . TokenManagerService
 
 // TokenManagerService is the core entry point of the Driver API. It provides access to a comprehensive
 // suite of services for token issuance, transfer, auditing, and management. Each driver implementation
@@ -102,7 +102,7 @@ func (o ServiceOptions) ParamAsString(key string) (string, error) {
 	return s, nil
 }
 
-//go:generate counterfeiter -o mock/token_manager_service_provider.go -fake-name TokenManagerServiceProvider . TokenManagerServiceProvider
+//go:generate counterfeiter -o ../../internal/mock/token_manager_service_provider.go -fake-name TokenManagerServiceProvider . TokenManagerServiceProvider
 
 type TokenManagerServiceProvider interface {
 	// GetTokenManagerService returns a TokenManagerService instance for the passed parameters

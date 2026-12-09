@@ -7,13 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package benchmark
 
 import (
+	"github.com/LFDT-Panurus/panurus/internal/mock"
 	tokcommon "github.com/LFDT-Panurus/panurus/token/core/common"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1"
 	zkcommon "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 	v1driver "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/driver"
 	issue_pkg "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

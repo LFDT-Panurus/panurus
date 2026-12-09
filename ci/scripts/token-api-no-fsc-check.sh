@@ -25,8 +25,8 @@ FSC='/fabric-smart-client'
 # packages the token API dropped together with FSC, matched as import-graph paths
 OTHER='^(go\.uber\.org/zap|github\.com/cockroachdb/errors|github\.com/IBM/mathlib|github\.com/LFDT-Panurus/panurus/token/(services|core))(/|$)'
 
-# the packages whose API must stay FSC-free. Their sub-directories (token/driver/mock,
-# the generated protos) are separate packages and out of scope.
+# the packages whose API must stay FSC-free. Their sub-directories (the generated protos)
+# are separate packages and out of scope.
 PKGS=(./token ./token/token ./token/driver)
 FILES=(token/*.go token/token/*.go token/driver/*.go)
 

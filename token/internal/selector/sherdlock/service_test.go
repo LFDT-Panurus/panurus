@@ -10,9 +10,9 @@ import (
 	"context"
 	"testing"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/config"

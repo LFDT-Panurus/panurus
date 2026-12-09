@@ -30,7 +30,7 @@ type (
 // Token upgrades allow for tokens of one version or format to be converted to another,
 // ensuring system continuity and consistency during transitions.
 //
-//go:generate counterfeiter -o mock/tokens_upgrade_service.go -fake-name TokensUpgradeService . TokensUpgradeService
+//go:generate counterfeiter -o ../../internal/mock/tokens_upgrade_service.go -fake-name TokensUpgradeService . TokensUpgradeService
 type TokensUpgradeService interface {
 	// NewUpgradeChallenge generates a new upgrade challenge that the issuer
 	// provides to the client to ensure the integrity of the upgrade process.
@@ -48,7 +48,7 @@ type TokensUpgradeService interface {
 // TokensService provides utilities for managing and interacting with tokens.
 // It includes functionality for de-obfuscating token outputs and extracting recipient information.
 //
-//go:generate counterfeiter -o mock/tokens_service.go -fake-name TokensService . TokensService
+//go:generate counterfeiter -o ../../internal/mock/tokens_service.go -fake-name TokensService . TokensService
 type TokensService interface {
 	// SupportedTokenFormats returns the list of token formats supported by the driver.
 	SupportedTokenFormats() []token.Format

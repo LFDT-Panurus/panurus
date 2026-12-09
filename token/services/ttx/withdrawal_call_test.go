@@ -12,9 +12,9 @@ import (
 	"reflect"
 	"testing"
 
+	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	driver_mock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	token_mock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"

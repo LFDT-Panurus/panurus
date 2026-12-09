@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	identitydrivermock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

@@ -12,7 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/token"
 )
 
-//go:generate counterfeiter -o mock/cc.go -fake-name CertificationClient . CertificationClient
+//go:generate counterfeiter -o ../../internal/mock/cc.go -fake-name CertificationClient . CertificationClient
 
 // CertificationClient provides methods to check token certification status and request new certifications.
 type CertificationClient interface {
@@ -22,7 +22,7 @@ type CertificationClient interface {
 	RequestCertification(ctx context.Context, ids ...*token.ID) error
 }
 
-//go:generate counterfeiter -o mock/cs.go -fake-name CertificationService . CertificationService
+//go:generate counterfeiter -o ../../internal/mock/cs.go -fake-name CertificationService . CertificationService
 
 // CertificationService handles the generation and verification of token certifications.
 // Certifications provide proofs of a token's validity and status, often used in
