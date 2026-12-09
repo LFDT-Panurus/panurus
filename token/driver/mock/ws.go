@@ -399,15 +399,20 @@ func (fake *WalletService) DoneReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *WalletService) GetAuditInfo(arg1 context.Context, arg2 driver.Identity) ([]byte, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getAuditInfoMutex.Lock()
 	ret, specificReturn := fake.getAuditInfoReturnsOnCall[len(fake.getAuditInfoArgsForCall)]
 	fake.getAuditInfoArgsForCall = append(fake.getAuditInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetAuditInfoStub
 	fakeReturns := fake.getAuditInfoReturns
-	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2Copy})
 	fake.getAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -464,6 +469,11 @@ func (fake *WalletService) GetAuditInfoReturnsOnCall(i int, result1 []byte, resu
 }
 
 func (fake *WalletService) GetEIDAndRH(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (string, string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -475,10 +485,10 @@ func (fake *WalletService) GetEIDAndRH(arg1 context.Context, arg2 driver.Identit
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetEIDAndRHStub
 	fakeReturns := fake.getEIDAndRHReturns
-	fake.recordInvocation("GetEIDAndRH", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetEIDAndRH", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getEIDAndRHMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -538,6 +548,11 @@ func (fake *WalletService) GetEIDAndRHReturnsOnCall(i int, result1 string, resul
 }
 
 func (fake *WalletService) GetEnrollmentID(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -549,10 +564,10 @@ func (fake *WalletService) GetEnrollmentID(arg1 context.Context, arg2 driver.Ide
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetEnrollmentIDStub
 	fakeReturns := fake.getEnrollmentIDReturns
-	fake.recordInvocation("GetEnrollmentID", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetEnrollmentID", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getEnrollmentIDMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -609,6 +624,11 @@ func (fake *WalletService) GetEnrollmentIDReturnsOnCall(i int, result1 string, r
 }
 
 func (fake *WalletService) GetRevocationHandle(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -620,10 +640,10 @@ func (fake *WalletService) GetRevocationHandle(arg1 context.Context, arg2 driver
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetRevocationHandleStub
 	fakeReturns := fake.getRevocationHandleReturns
-	fake.recordInvocation("GetRevocationHandle", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetRevocationHandle", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getRevocationHandleMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -1060,14 +1080,19 @@ func (fake *WalletService) RegisterRecipientIdentityReturnsOnCall(i int, result1
 }
 
 func (fake *WalletService) SpendIDs(arg1 ...*token.ID) ([]string, error) {
+	var arg1Copy []*token.ID
+	if arg1 != nil {
+		arg1Copy = make([]*token.ID, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.spendIDsMutex.Lock()
 	ret, specificReturn := fake.spendIDsReturnsOnCall[len(fake.spendIDsArgsForCall)]
 	fake.spendIDsArgsForCall = append(fake.spendIDsArgsForCall, struct {
 		arg1 []*token.ID
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.SpendIDsStub
 	fakeReturns := fake.spendIDsReturns
-	fake.recordInvocation("SpendIDs", []interface{}{arg1})
+	fake.recordInvocation("SpendIDs", []interface{}{arg1Copy})
 	fake.spendIDsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1...)
@@ -1124,15 +1149,20 @@ func (fake *WalletService) SpendIDsReturnsOnCall(i int, result1 []string, result
 }
 
 func (fake *WalletService) Wallet(arg1 context.Context, arg2 driver.Identity) driver.Wallet {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.walletMutex.Lock()
 	ret, specificReturn := fake.walletReturnsOnCall[len(fake.walletArgsForCall)]
 	fake.walletArgsForCall = append(fake.walletArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.WalletStub
 	fakeReturns := fake.walletReturns
-	fake.recordInvocation("Wallet", []interface{}{arg1, arg2})
+	fake.recordInvocation("Wallet", []interface{}{arg1, arg2Copy})
 	fake.walletMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

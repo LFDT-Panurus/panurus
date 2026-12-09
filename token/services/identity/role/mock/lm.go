@@ -237,15 +237,20 @@ func (fake *LocalMembership) GetDefaultIdentifierReturnsOnCall(i int, result1 st
 }
 
 func (fake *LocalMembership) GetIdentifier(arg1 context.Context, arg2 driver.Identity) (string, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getIdentifierMutex.Lock()
 	ret, specificReturn := fake.getIdentifierReturnsOnCall[len(fake.getIdentifierArgsForCall)]
 	fake.getIdentifierArgsForCall = append(fake.getIdentifierArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetIdentifierStub
 	fakeReturns := fake.getIdentifierReturns
-	fake.recordInvocation("GetIdentifier", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetIdentifier", []interface{}{arg1, arg2Copy})
 	fake.getIdentifierMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -429,15 +434,20 @@ func (fake *LocalMembership) IDsReturnsOnCall(i int, result1 []string, result2 e
 }
 
 func (fake *LocalMembership) IsMe(arg1 context.Context, arg2 driver.Identity) (bool, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.isMeMutex.Lock()
 	ret, specificReturn := fake.isMeReturnsOnCall[len(fake.isMeArgsForCall)]
 	fake.isMeArgsForCall = append(fake.isMeArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.IsMeStub
 	fakeReturns := fake.isMeReturns
-	fake.recordInvocation("IsMe", []interface{}{arg1, arg2})
+	fake.recordInvocation("IsMe", []interface{}{arg1, arg2Copy})
 	fake.isMeMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

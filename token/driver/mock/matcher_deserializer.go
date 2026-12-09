@@ -29,6 +29,11 @@ type MatcherDeserializer struct {
 }
 
 func (fake *MatcherDeserializer) GetAuditInfoMatcher(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (driver.Matcher, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -40,10 +45,10 @@ func (fake *MatcherDeserializer) GetAuditInfoMatcher(arg1 context.Context, arg2 
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetAuditInfoMatcherStub
 	fakeReturns := fake.getAuditInfoMatcherReturns
-	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getAuditInfoMatcherMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

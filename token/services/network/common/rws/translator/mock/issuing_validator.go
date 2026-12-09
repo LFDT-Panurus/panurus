@@ -26,15 +26,20 @@ type IssuingValidator struct {
 }
 
 func (fake *IssuingValidator) Validate(arg1 view.Identity, arg2 string) error {
+	var arg1Copy view.Identity
+	if arg1 != nil {
+		arg1Copy = make(view.Identity, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.validateMutex.Lock()
 	ret, specificReturn := fake.validateReturnsOnCall[len(fake.validateArgsForCall)]
 	fake.validateArgsForCall = append(fake.validateArgsForCall, struct {
 		arg1 view.Identity
 		arg2 string
-	}{arg1, arg2})
+	}{arg1Copy, arg2})
 	stub := fake.ValidateStub
 	fakeReturns := fake.validateReturns
-	fake.recordInvocation("Validate", []interface{}{arg1, arg2})
+	fake.recordInvocation("Validate", []interface{}{arg1Copy, arg2})
 	fake.validateMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

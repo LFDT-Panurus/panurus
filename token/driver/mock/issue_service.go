@@ -130,6 +130,11 @@ func (fake *IssueService) DeserializeIssueActionReturnsOnCall(i int, result1 dri
 }
 
 func (fake *IssueService) Issue(arg1 context.Context, arg2 driver.Identity, arg3 token.Type, arg4 []uint64, arg5 [][]byte, arg6 *driver.IssueOptions) (driver.IssueAction, *driver.IssueMetadata, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg4Copy []uint64
 	if arg4 != nil {
 		arg4Copy = make([]uint64, len(arg4))
@@ -149,10 +154,10 @@ func (fake *IssueService) Issue(arg1 context.Context, arg2 driver.Identity, arg3
 		arg4 []uint64
 		arg5 [][]byte
 		arg6 *driver.IssueOptions
-	}{arg1, arg2, arg3, arg4Copy, arg5Copy, arg6})
+	}{arg1, arg2Copy, arg3, arg4Copy, arg5Copy, arg6})
 	stub := fake.IssueStub
 	fakeReturns := fake.issueReturns
-	fake.recordInvocation("Issue", []interface{}{arg1, arg2, arg3, arg4Copy, arg5Copy, arg6})
+	fake.recordInvocation("Issue", []interface{}{arg1, arg2Copy, arg3, arg4Copy, arg5Copy, arg6})
 	fake.issueMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5, arg6)

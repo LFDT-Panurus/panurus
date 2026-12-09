@@ -116,4 +116,6 @@ func (fake *TokenDeserializer[T]) recordInvocation(key string, args []interface{
 	fake.invocations[key] = append(fake.invocations[key], args)
 }
 
-var _ driver.TokenDeserializer[any] = new(TokenDeserializer[any])
+func _[T any]() {
+	var _ driver.TokenDeserializer[T] = new(TokenDeserializer[T])
+}

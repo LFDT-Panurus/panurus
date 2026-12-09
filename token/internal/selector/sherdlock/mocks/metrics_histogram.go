@@ -61,14 +61,19 @@ func (fake *FakeHistogram) ObserveArgsForCall(i int) float64 {
 }
 
 func (fake *FakeHistogram) With(arg1 ...string) metrics.Histogram {
+	var arg1Copy []string
+	if arg1 != nil {
+		arg1Copy = make([]string, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.withMutex.Lock()
 	ret, specificReturn := fake.withReturnsOnCall[len(fake.withArgsForCall)]
 	fake.withArgsForCall = append(fake.withArgsForCall, struct {
 		arg1 []string
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.WithStub
 	fakeReturns := fake.withReturns
-	fake.recordInvocation("With", []interface{}{arg1})
+	fake.recordInvocation("With", []interface{}{arg1Copy})
 	fake.withMutex.Unlock()
 	if stub != nil {
 		return stub(arg1...)

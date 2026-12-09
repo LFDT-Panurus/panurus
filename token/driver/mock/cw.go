@@ -75,15 +75,20 @@ type CertifierWallet struct {
 }
 
 func (fake *CertifierWallet) Contains(arg1 context.Context, arg2 driver.Identity) bool {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.containsMutex.Lock()
 	ret, specificReturn := fake.containsReturnsOnCall[len(fake.containsArgsForCall)]
 	fake.containsArgsForCall = append(fake.containsArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.ContainsStub
 	fakeReturns := fake.containsReturns
-	fake.recordInvocation("Contains", []interface{}{arg1, arg2})
+	fake.recordInvocation("Contains", []interface{}{arg1, arg2Copy})
 	fake.containsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -255,15 +260,20 @@ func (fake *CertifierWallet) GetCertifierIdentityReturnsOnCall(i int, result1 dr
 }
 
 func (fake *CertifierWallet) GetSigner(arg1 context.Context, arg2 driver.Identity) (driver.Signer, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getSignerMutex.Lock()
 	ret, specificReturn := fake.getSignerReturnsOnCall[len(fake.getSignerArgsForCall)]
 	fake.getSignerArgsForCall = append(fake.getSignerArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetSignerStub
 	fakeReturns := fake.getSignerReturns
-	fake.recordInvocation("GetSigner", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetSigner", []interface{}{arg1, arg2Copy})
 	fake.getSignerMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

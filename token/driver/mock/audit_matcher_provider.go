@@ -57,16 +57,21 @@ type AuditMatcherProvider struct {
 }
 
 func (fake *AuditMatcherProvider) GetAuditInfo(arg1 context.Context, arg2 driver.Identity, arg3 driver.AuditInfoProvider) ([]byte, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getAuditInfoMutex.Lock()
 	ret, specificReturn := fake.getAuditInfoReturnsOnCall[len(fake.getAuditInfoArgsForCall)]
 	fake.getAuditInfoArgsForCall = append(fake.getAuditInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 driver.AuditInfoProvider
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3})
 	stub := fake.GetAuditInfoStub
 	fakeReturns := fake.getAuditInfoReturns
-	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("GetAuditInfo", []interface{}{arg1, arg2Copy, arg3})
 	fake.getAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -123,6 +128,11 @@ func (fake *AuditMatcherProvider) GetAuditInfoReturnsOnCall(i int, result1 []byt
 }
 
 func (fake *AuditMatcherProvider) GetAuditInfoMatcher(arg1 context.Context, arg2 driver.Identity, arg3 []byte) (driver.Matcher, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -134,10 +144,10 @@ func (fake *AuditMatcherProvider) GetAuditInfoMatcher(arg1 context.Context, arg2
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.GetAuditInfoMatcherStub
 	fakeReturns := fake.getAuditInfoMatcherReturns
-	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("GetAuditInfoMatcher", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.getAuditInfoMatcherMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -194,6 +204,11 @@ func (fake *AuditMatcherProvider) GetAuditInfoMatcherReturnsOnCall(i int, result
 }
 
 func (fake *AuditMatcherProvider) MatchIdentity(arg1 context.Context, arg2 driver.Identity, arg3 []byte) error {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -205,10 +220,10 @@ func (fake *AuditMatcherProvider) MatchIdentity(arg1 context.Context, arg2 drive
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.MatchIdentityStub
 	fakeReturns := fake.matchIdentityReturns
-	fake.recordInvocation("MatchIdentity", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("MatchIdentity", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.matchIdentityMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

@@ -170,15 +170,20 @@ func (fake *WalletStoreService) CloseReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *WalletStoreService) GetConfID(arg1 context.Context, arg2 token.Identity) (string, error) {
+	var arg2Copy token.Identity
+	if arg2 != nil {
+		arg2Copy = make(token.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getConfIDMutex.Lock()
 	ret, specificReturn := fake.getConfIDReturnsOnCall[len(fake.getConfIDArgsForCall)]
 	fake.getConfIDArgsForCall = append(fake.getConfIDArgsForCall, struct {
 		arg1 context.Context
 		arg2 token.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetConfIDStub
 	fakeReturns := fake.getConfIDReturns
-	fake.recordInvocation("GetConfID", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetConfID", []interface{}{arg1, arg2Copy})
 	fake.getConfIDMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -235,16 +240,21 @@ func (fake *WalletStoreService) GetConfIDReturnsOnCall(i int, result1 string, re
 }
 
 func (fake *WalletStoreService) GetWalletID(arg1 context.Context, arg2 token.Identity, arg3 int) (driver.WalletID, error) {
+	var arg2Copy token.Identity
+	if arg2 != nil {
+		arg2Copy = make(token.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getWalletIDMutex.Lock()
 	ret, specificReturn := fake.getWalletIDReturnsOnCall[len(fake.getWalletIDArgsForCall)]
 	fake.getWalletIDArgsForCall = append(fake.getWalletIDArgsForCall, struct {
 		arg1 context.Context
 		arg2 token.Identity
 		arg3 int
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3})
 	stub := fake.GetWalletIDStub
 	fakeReturns := fake.getWalletIDReturns
-	fake.recordInvocation("GetWalletID", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("GetWalletID", []interface{}{arg1, arg2Copy, arg3})
 	fake.getWalletIDMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -366,6 +376,11 @@ func (fake *WalletStoreService) GetWalletIDsReturnsOnCall(i int, result1 []drive
 }
 
 func (fake *WalletStoreService) IdentityExists(arg1 context.Context, arg2 token.Identity, arg3 driver.WalletID, arg4 int) (bool, error) {
+	var arg2Copy token.Identity
+	if arg2 != nil {
+		arg2Copy = make(token.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.identityExistsMutex.Lock()
 	ret, specificReturn := fake.identityExistsReturnsOnCall[len(fake.identityExistsArgsForCall)]
 	fake.identityExistsArgsForCall = append(fake.identityExistsArgsForCall, struct {
@@ -373,10 +388,10 @@ func (fake *WalletStoreService) IdentityExists(arg1 context.Context, arg2 token.
 		arg2 token.Identity
 		arg3 driver.WalletID
 		arg4 int
-	}{arg1, arg2, arg3, arg4})
+	}{arg1, arg2Copy, arg3, arg4})
 	stub := fake.IdentityExistsStub
 	fakeReturns := fake.identityExistsReturns
-	fake.recordInvocation("IdentityExists", []interface{}{arg1, arg2, arg3, arg4})
+	fake.recordInvocation("IdentityExists", []interface{}{arg1, arg2Copy, arg3, arg4})
 	fake.identityExistsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4)
@@ -433,6 +448,11 @@ func (fake *WalletStoreService) IdentityExistsReturnsOnCall(i int, result1 bool,
 }
 
 func (fake *WalletStoreService) LoadMeta(arg1 context.Context, arg2 token.Identity, arg3 driver.WalletID, arg4 int) ([]byte, error) {
+	var arg2Copy token.Identity
+	if arg2 != nil {
+		arg2Copy = make(token.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.loadMetaMutex.Lock()
 	ret, specificReturn := fake.loadMetaReturnsOnCall[len(fake.loadMetaArgsForCall)]
 	fake.loadMetaArgsForCall = append(fake.loadMetaArgsForCall, struct {
@@ -440,10 +460,10 @@ func (fake *WalletStoreService) LoadMeta(arg1 context.Context, arg2 token.Identi
 		arg2 token.Identity
 		arg3 driver.WalletID
 		arg4 int
-	}{arg1, arg2, arg3, arg4})
+	}{arg1, arg2Copy, arg3, arg4})
 	stub := fake.LoadMetaStub
 	fakeReturns := fake.loadMetaReturns
-	fake.recordInvocation("LoadMeta", []interface{}{arg1, arg2, arg3, arg4})
+	fake.recordInvocation("LoadMeta", []interface{}{arg1, arg2Copy, arg3, arg4})
 	fake.loadMetaMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4)
@@ -500,6 +520,11 @@ func (fake *WalletStoreService) LoadMetaReturnsOnCall(i int, result1 []byte, res
 }
 
 func (fake *WalletStoreService) StoreIdentity(arg1 context.Context, arg2 token.Identity, arg3 string, arg4 driver.WalletID, arg5 int, arg6 []byte, arg7 string) error {
+	var arg2Copy token.Identity
+	if arg2 != nil {
+		arg2Copy = make(token.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg6Copy []byte
 	if arg6 != nil {
 		arg6Copy = make([]byte, len(arg6))
@@ -515,10 +540,10 @@ func (fake *WalletStoreService) StoreIdentity(arg1 context.Context, arg2 token.I
 		arg5 int
 		arg6 []byte
 		arg7 string
-	}{arg1, arg2, arg3, arg4, arg5, arg6Copy, arg7})
+	}{arg1, arg2Copy, arg3, arg4, arg5, arg6Copy, arg7})
 	stub := fake.StoreIdentityStub
 	fakeReturns := fake.storeIdentityReturns
-	fake.recordInvocation("StoreIdentity", []interface{}{arg1, arg2, arg3, arg4, arg5, arg6Copy, arg7})
+	fake.recordInvocation("StoreIdentity", []interface{}{arg1, arg2Copy, arg3, arg4, arg5, arg6Copy, arg7})
 	fake.storeIdentityMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5, arg6, arg7)

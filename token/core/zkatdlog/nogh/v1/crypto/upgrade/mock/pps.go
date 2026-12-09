@@ -42,15 +42,20 @@ type PublicParamsStore struct {
 }
 
 func (fake *PublicParamsStore) PublicParamsByHash(arg1 context.Context, arg2 driver.PPHash) ([]byte, error) {
+	var arg2Copy driver.PPHash
+	if arg2 != nil {
+		arg2Copy = make(driver.PPHash, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.publicParamsByHashMutex.Lock()
 	ret, specificReturn := fake.publicParamsByHashReturnsOnCall[len(fake.publicParamsByHashArgsForCall)]
 	fake.publicParamsByHashArgsForCall = append(fake.publicParamsByHashArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.PPHash
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.PublicParamsByHashStub
 	fakeReturns := fake.publicParamsByHashReturns
-	fake.recordInvocation("PublicParamsByHash", []interface{}{arg1, arg2})
+	fake.recordInvocation("PublicParamsByHash", []interface{}{arg1, arg2Copy})
 	fake.publicParamsByHashMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)

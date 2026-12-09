@@ -116,4 +116,6 @@ func (fake *MetadataDeserializer[M]) recordInvocation(key string, args []interfa
 	fake.invocations[key] = append(fake.invocations[key], args)
 }
 
-var _ driver.MetadataDeserializer[any] = new(MetadataDeserializer[any])
+func _[M any]() {
+	var _ driver.MetadataDeserializer[M] = new(MetadataDeserializer[M])
+}

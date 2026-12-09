@@ -1182,6 +1182,11 @@ func (fake *FakeNetwork) RequestApproval(arg1 view.Context, arg2 *tokena.Managem
 		arg3Copy = make([]byte, len(arg3))
 		copy(arg3Copy, arg3)
 	}
+	var arg4Copy view.Identity
+	if arg4 != nil {
+		arg4Copy = make(view.Identity, len(arg4))
+		copy(arg4Copy, arg4)
+	}
 	fake.requestApprovalMutex.Lock()
 	ret, specificReturn := fake.requestApprovalReturnsOnCall[len(fake.requestApprovalArgsForCall)]
 	fake.requestApprovalArgsForCall = append(fake.requestApprovalArgsForCall, struct {
@@ -1191,10 +1196,10 @@ func (fake *FakeNetwork) RequestApproval(arg1 view.Context, arg2 *tokena.Managem
 		arg4 view.Identity
 		arg5 driver.TxID
 		arg6 driver.TransientMap
-	}{arg1, arg2, arg3Copy, arg4, arg5, arg6})
+	}{arg1, arg2, arg3Copy, arg4Copy, arg5, arg6})
 	stub := fake.RequestApprovalStub
 	fakeReturns := fake.requestApprovalReturns
-	fake.recordInvocation("RequestApproval", []interface{}{arg1, arg2, arg3Copy, arg4, arg5, arg6})
+	fake.recordInvocation("RequestApproval", []interface{}{arg1, arg2, arg3Copy, arg4Copy, arg5, arg6})
 	fake.requestApprovalMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5, arg6)
@@ -1256,6 +1261,11 @@ func (fake *FakeNetwork) SetupPublicParams(arg1 view.Context, arg2 tokena.TMSID,
 		arg3Copy = make([]byte, len(arg3))
 		copy(arg3Copy, arg3)
 	}
+	var arg4Copy view.Identity
+	if arg4 != nil {
+		arg4Copy = make(view.Identity, len(arg4))
+		copy(arg4Copy, arg4)
+	}
 	fake.setupPublicParamsMutex.Lock()
 	ret, specificReturn := fake.setupPublicParamsReturnsOnCall[len(fake.setupPublicParamsArgsForCall)]
 	fake.setupPublicParamsArgsForCall = append(fake.setupPublicParamsArgsForCall, struct {
@@ -1264,10 +1274,10 @@ func (fake *FakeNetwork) SetupPublicParams(arg1 view.Context, arg2 tokena.TMSID,
 		arg3 []byte
 		arg4 view.Identity
 		arg5 driver.TxID
-	}{arg1, arg2, arg3Copy, arg4, arg5})
+	}{arg1, arg2, arg3Copy, arg4Copy, arg5})
 	stub := fake.SetupPublicParamsStub
 	fakeReturns := fake.setupPublicParamsReturns
-	fake.recordInvocation("SetupPublicParams", []interface{}{arg1, arg2, arg3Copy, arg4, arg5})
+	fake.recordInvocation("SetupPublicParams", []interface{}{arg1, arg2, arg3Copy, arg4Copy, arg5})
 	fake.setupPublicParamsMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5)

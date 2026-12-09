@@ -108,8 +108,10 @@ go install github.com/onsi/ginkgo/v2/ginkgo
 Generates test doubles (fakes) from Go interfaces for unit tests.
 Reference: https://github.com/maxbrunsfeld/counterfeiter
 ```bash
-go install github.com/maxbrunsfeld/counterfeiter/v6
+cd tools && go install github.com/maxbrunsfeld/counterfeiter/v6
 ```
+Install from `tools/` so you get the version pinned in `tools/go.mod` (at least v6.13.0, which
+adds `-test`). See [Mock generation](mock.md).
 
 ## API Documentation
 

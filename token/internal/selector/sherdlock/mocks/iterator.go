@@ -130,4 +130,6 @@ func (fake *FakeIterator[k]) recordInvocation(key string, args []interface{}) {
 	fake.invocations[key] = append(fake.invocations[key], args)
 }
 
-var _ sherdlock.Iterator[any] = new(FakeIterator[any])
+func _[k any]() {
+	var _ sherdlock.Iterator[k] = new(FakeIterator[k])
+}

@@ -634,15 +634,20 @@ func (fake *FakeQueryEngine) GetTokenOutputsAndMetaReturnsOnCall(i int, result1 
 }
 
 func (fake *FakeQueryEngine) GetTokens(arg1 context.Context, arg2 ...*token.ID) ([]*token.Token, error) {
+	var arg2Copy []*token.ID
+	if arg2 != nil {
+		arg2Copy = make([]*token.ID, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getTokensMutex.Lock()
 	ret, specificReturn := fake.getTokensReturnsOnCall[len(fake.getTokensArgsForCall)]
 	fake.getTokensArgsForCall = append(fake.getTokensArgsForCall, struct {
 		arg1 context.Context
 		arg2 []*token.ID
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetTokensStub
 	fakeReturns := fake.getTokensReturns
-	fake.recordInvocation("GetTokens", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetTokens", []interface{}{arg1, arg2Copy})
 	fake.getTokensMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)
@@ -894,15 +899,20 @@ func (fake *FakeQueryEngine) IssuedBalanceReturnsOnCall(i int, result1 *big.Int,
 }
 
 func (fake *FakeQueryEngine) ListAuditTokens(arg1 context.Context, arg2 ...*token.ID) ([]*token.Token, error) {
+	var arg2Copy []*token.ID
+	if arg2 != nil {
+		arg2Copy = make([]*token.ID, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.listAuditTokensMutex.Lock()
 	ret, specificReturn := fake.listAuditTokensReturnsOnCall[len(fake.listAuditTokensArgsForCall)]
 	fake.listAuditTokensArgsForCall = append(fake.listAuditTokensArgsForCall, struct {
 		arg1 context.Context
 		arg2 []*token.ID
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.ListAuditTokensStub
 	fakeReturns := fake.listAuditTokensReturns
-	fake.recordInvocation("ListAuditTokens", []interface{}{arg1, arg2})
+	fake.recordInvocation("ListAuditTokens", []interface{}{arg1, arg2Copy})
 	fake.listAuditTokensMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)
@@ -1087,15 +1097,20 @@ func (fake *FakeQueryEngine) PublicParamsReturnsOnCall(i int, result1 []byte, re
 }
 
 func (fake *FakeQueryEngine) PublicParamsByHash(arg1 context.Context, arg2 driver.PPHash) ([]byte, error) {
+	var arg2Copy driver.PPHash
+	if arg2 != nil {
+		arg2Copy = make(driver.PPHash, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.publicParamsByHashMutex.Lock()
 	ret, specificReturn := fake.publicParamsByHashReturnsOnCall[len(fake.publicParamsByHashArgsForCall)]
 	fake.publicParamsByHashArgsForCall = append(fake.publicParamsByHashArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.PPHash
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.PublicParamsByHashStub
 	fakeReturns := fake.publicParamsByHashReturns
-	fake.recordInvocation("PublicParamsByHash", []interface{}{arg1, arg2})
+	fake.recordInvocation("PublicParamsByHash", []interface{}{arg1, arg2Copy})
 	fake.publicParamsByHashMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -1475,15 +1490,20 @@ func (fake *FakeQueryEngine) UnspentTokensIteratorByReturnsOnCall(i int, result1
 }
 
 func (fake *FakeQueryEngine) WhoDeletedTokens(arg1 context.Context, arg2 ...*token.ID) ([]string, []bool, error) {
+	var arg2Copy []*token.ID
+	if arg2 != nil {
+		arg2Copy = make([]*token.ID, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.whoDeletedTokensMutex.Lock()
 	ret, specificReturn := fake.whoDeletedTokensReturnsOnCall[len(fake.whoDeletedTokensArgsForCall)]
 	fake.whoDeletedTokensArgsForCall = append(fake.whoDeletedTokensArgsForCall, struct {
 		arg1 context.Context
 		arg2 []*token.ID
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.WhoDeletedTokensStub
 	fakeReturns := fake.whoDeletedTokensReturns
-	fake.recordInvocation("WhoDeletedTokens", []interface{}{arg1, arg2})
+	fake.recordInvocation("WhoDeletedTokens", []interface{}{arg1, arg2Copy})
 	fake.whoDeletedTokensMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)

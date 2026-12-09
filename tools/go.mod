@@ -8,7 +8,7 @@ require (
 	github.com/fzipp/gocyclo v0.6.0
 	github.com/google/addlicense v1.2.0
 	github.com/gordonklaus/ineffassign v0.2.0
-	github.com/maxbrunsfeld/counterfeiter/v6 v6.12.2
+	github.com/maxbrunsfeld/counterfeiter/v6 v6.13.0
 	github.com/onsi/ginkgo/v2 v2.32.0
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e
 	golang.org/x/perf v0.0.0-20260709024250-82a0b07e230d

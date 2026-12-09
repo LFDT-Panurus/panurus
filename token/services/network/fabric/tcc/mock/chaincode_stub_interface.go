@@ -1326,15 +1326,20 @@ func (fake *ChaincodeStubInterface) GetHistoryForKeyReturnsOnCall(i int, result1
 }
 
 func (fake *ChaincodeStubInterface) GetMultiplePrivateData(arg1 string, arg2 ...string) ([][]byte, error) {
+	var arg2Copy []string
+	if arg2 != nil {
+		arg2Copy = make([]string, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.getMultiplePrivateDataMutex.Lock()
 	ret, specificReturn := fake.getMultiplePrivateDataReturnsOnCall[len(fake.getMultiplePrivateDataArgsForCall)]
 	fake.getMultiplePrivateDataArgsForCall = append(fake.getMultiplePrivateDataArgsForCall, struct {
 		arg1 string
 		arg2 []string
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.GetMultiplePrivateDataStub
 	fakeReturns := fake.getMultiplePrivateDataReturns
-	fake.recordInvocation("GetMultiplePrivateData", []interface{}{arg1, arg2})
+	fake.recordInvocation("GetMultiplePrivateData", []interface{}{arg1, arg2Copy})
 	fake.getMultiplePrivateDataMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)
@@ -1391,14 +1396,19 @@ func (fake *ChaincodeStubInterface) GetMultiplePrivateDataReturnsOnCall(i int, r
 }
 
 func (fake *ChaincodeStubInterface) GetMultipleStates(arg1 ...string) ([][]byte, error) {
+	var arg1Copy []string
+	if arg1 != nil {
+		arg1Copy = make([]string, len(arg1))
+		copy(arg1Copy, arg1)
+	}
 	fake.getMultipleStatesMutex.Lock()
 	ret, specificReturn := fake.getMultipleStatesReturnsOnCall[len(fake.getMultipleStatesArgsForCall)]
 	fake.getMultipleStatesArgsForCall = append(fake.getMultipleStatesArgsForCall, struct {
 		arg1 []string
-	}{arg1})
+	}{arg1Copy})
 	stub := fake.GetMultipleStatesStub
 	fakeReturns := fake.getMultipleStatesReturns
-	fake.recordInvocation("GetMultipleStates", []interface{}{arg1})
+	fake.recordInvocation("GetMultipleStates", []interface{}{arg1Copy})
 	fake.getMultipleStatesMutex.Unlock()
 	if stub != nil {
 		return stub(arg1...)

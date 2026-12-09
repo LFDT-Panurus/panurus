@@ -55,16 +55,26 @@ type IdentityProvider struct {
 }
 
 func (fake *IdentityProvider) Bind(arg1 context.Context, arg2 driver.Identity, arg3 ...driver.Identity) error {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	var arg3Copy []driver.Identity
+	if arg3 != nil {
+		arg3Copy = make([]driver.Identity, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	fake.bindMutex.Lock()
 	ret, specificReturn := fake.bindReturnsOnCall[len(fake.bindArgsForCall)]
 	fake.bindArgsForCall = append(fake.bindArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
 		arg3 []driver.Identity
-	}{arg1, arg2, arg3})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.BindStub
 	fakeReturns := fake.bindReturns
-	fake.recordInvocation("Bind", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("Bind", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.bindMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3...)
@@ -118,15 +128,20 @@ func (fake *IdentityProvider) BindReturnsOnCall(i int, result1 error) {
 }
 
 func (fake *IdentityProvider) IsMe(arg1 context.Context, arg2 driver.Identity) (bool, error) {
+	var arg2Copy driver.Identity
+	if arg2 != nil {
+		arg2Copy = make(driver.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	fake.isMeMutex.Lock()
 	ret, specificReturn := fake.isMeReturnsOnCall[len(fake.isMeArgsForCall)]
 	fake.isMeArgsForCall = append(fake.isMeArgsForCall, struct {
 		arg1 context.Context
 		arg2 driver.Identity
-	}{arg1, arg2})
+	}{arg1, arg2Copy})
 	stub := fake.IsMeStub
 	fakeReturns := fake.isMeReturns
-	fake.recordInvocation("IsMe", []interface{}{arg1, arg2})
+	fake.recordInvocation("IsMe", []interface{}{arg1, arg2Copy})
 	fake.isMeMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2)
@@ -183,16 +198,21 @@ func (fake *IdentityProvider) IsMeReturnsOnCall(i int, result1 bool, result2 err
 }
 
 func (fake *IdentityProvider) RegisterIdentityDescriptor(arg1 context.Context, arg2 *driver.IdentityDescriptor, arg3 driver.Identity) error {
+	var arg3Copy driver.Identity
+	if arg3 != nil {
+		arg3Copy = make(driver.Identity, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	fake.registerIdentityDescriptorMutex.Lock()
 	ret, specificReturn := fake.registerIdentityDescriptorReturnsOnCall[len(fake.registerIdentityDescriptorArgsForCall)]
 	fake.registerIdentityDescriptorArgsForCall = append(fake.registerIdentityDescriptorArgsForCall, struct {
 		arg1 context.Context
 		arg2 *driver.IdentityDescriptor
 		arg3 driver.Identity
-	}{arg1, arg2, arg3})
+	}{arg1, arg2, arg3Copy})
 	stub := fake.RegisterIdentityDescriptorStub
 	fakeReturns := fake.registerIdentityDescriptorReturns
-	fake.recordInvocation("RegisterIdentityDescriptor", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("RegisterIdentityDescriptor", []interface{}{arg1, arg2, arg3Copy})
 	fake.registerIdentityDescriptorMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

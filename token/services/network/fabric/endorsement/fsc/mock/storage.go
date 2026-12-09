@@ -141,6 +141,11 @@ func (fake *Storage) AppendValidationRecord(arg1 context.Context, arg2 string, a
 		arg3Copy = make([]byte, len(arg3))
 		copy(arg3Copy, arg3)
 	}
+	var arg5Copy driver.PPHash
+	if arg5 != nil {
+		arg5Copy = make(driver.PPHash, len(arg5))
+		copy(arg5Copy, arg5)
+	}
 	fake.appendValidationRecordMutex.Lock()
 	ret, specificReturn := fake.appendValidationRecordReturnsOnCall[len(fake.appendValidationRecordArgsForCall)]
 	fake.appendValidationRecordArgsForCall = append(fake.appendValidationRecordArgsForCall, struct {
@@ -149,10 +154,10 @@ func (fake *Storage) AppendValidationRecord(arg1 context.Context, arg2 string, a
 		arg3 []byte
 		arg4 map[string][]byte
 		arg5 driver.PPHash
-	}{arg1, arg2, arg3Copy, arg4, arg5})
+	}{arg1, arg2, arg3Copy, arg4, arg5Copy})
 	stub := fake.AppendValidationRecordStub
 	fakeReturns := fake.appendValidationRecordReturns
-	fake.recordInvocation("AppendValidationRecord", []interface{}{arg1, arg2, arg3Copy, arg4, arg5})
+	fake.recordInvocation("AppendValidationRecord", []interface{}{arg1, arg2, arg3Copy, arg4, arg5Copy})
 	fake.appendValidationRecordMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5)
@@ -273,6 +278,11 @@ func (fake *Storage) RecordValidationFailure(arg1 context.Context, arg2 string, 
 		arg3Copy = make([]byte, len(arg3))
 		copy(arg3Copy, arg3)
 	}
+	var arg4Copy driver.PPHash
+	if arg4 != nil {
+		arg4Copy = make(driver.PPHash, len(arg4))
+		copy(arg4Copy, arg4)
+	}
 	fake.recordValidationFailureMutex.Lock()
 	ret, specificReturn := fake.recordValidationFailureReturnsOnCall[len(fake.recordValidationFailureArgsForCall)]
 	fake.recordValidationFailureArgsForCall = append(fake.recordValidationFailureArgsForCall, struct {
@@ -281,10 +291,10 @@ func (fake *Storage) RecordValidationFailure(arg1 context.Context, arg2 string, 
 		arg3 []byte
 		arg4 driver.PPHash
 		arg5 string
-	}{arg1, arg2, arg3Copy, arg4, arg5})
+	}{arg1, arg2, arg3Copy, arg4Copy, arg5})
 	stub := fake.RecordValidationFailureStub
 	fakeReturns := fake.recordValidationFailureReturns
-	fake.recordInvocation("RecordValidationFailure", []interface{}{arg1, arg2, arg3Copy, arg4, arg5})
+	fake.recordInvocation("RecordValidationFailure", []interface{}{arg1, arg2, arg3Copy, arg4Copy, arg5})
 	fake.recordValidationFailureMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4, arg5)

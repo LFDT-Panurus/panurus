@@ -30,6 +30,11 @@ type AuditInfoDeserializer struct {
 }
 
 func (fake *AuditInfoDeserializer) DeserializeAuditInfo(arg1 context.Context, arg2 drivera.Identity, arg3 []byte) (driver.AuditInfo, error) {
+	var arg2Copy drivera.Identity
+	if arg2 != nil {
+		arg2Copy = make(drivera.Identity, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -41,10 +46,10 @@ func (fake *AuditInfoDeserializer) DeserializeAuditInfo(arg1 context.Context, ar
 		arg1 context.Context
 		arg2 drivera.Identity
 		arg3 []byte
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.DeserializeAuditInfoStub
 	fakeReturns := fake.deserializeAuditInfoReturns
-	fake.recordInvocation("DeserializeAuditInfo", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("DeserializeAuditInfo", []interface{}{arg1, arg2Copy, arg3Copy})
 	fake.deserializeAuditInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)

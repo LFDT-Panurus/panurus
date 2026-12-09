@@ -59,6 +59,16 @@ type TokensUpgradeService struct {
 }
 
 func (fake *TokensUpgradeService) CheckUpgradeProof(arg1 context.Context, arg2 driver.TokensUpgradeChallenge, arg3 driver.TokensUpgradeProof, arg4 []token.LedgerToken) (bool, error) {
+	var arg2Copy driver.TokensUpgradeChallenge
+	if arg2 != nil {
+		arg2Copy = make(driver.TokensUpgradeChallenge, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	var arg3Copy driver.TokensUpgradeProof
+	if arg3 != nil {
+		arg3Copy = make(driver.TokensUpgradeProof, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	var arg4Copy []token.LedgerToken
 	if arg4 != nil {
 		arg4Copy = make([]token.LedgerToken, len(arg4))
@@ -71,10 +81,10 @@ func (fake *TokensUpgradeService) CheckUpgradeProof(arg1 context.Context, arg2 d
 		arg2 driver.TokensUpgradeChallenge
 		arg3 driver.TokensUpgradeProof
 		arg4 []token.LedgerToken
-	}{arg1, arg2, arg3, arg4Copy})
+	}{arg1, arg2Copy, arg3Copy, arg4Copy})
 	stub := fake.CheckUpgradeProofStub
 	fakeReturns := fake.checkUpgradeProofReturns
-	fake.recordInvocation("CheckUpgradeProof", []interface{}{arg1, arg2, arg3, arg4Copy})
+	fake.recordInvocation("CheckUpgradeProof", []interface{}{arg1, arg2Copy, arg3Copy, arg4Copy})
 	fake.checkUpgradeProofMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4)
@@ -131,10 +141,20 @@ func (fake *TokensUpgradeService) CheckUpgradeProofReturnsOnCall(i int, result1 
 }
 
 func (fake *TokensUpgradeService) GenUpgradeProof(arg1 context.Context, arg2 driver.TokensUpgradeChallenge, arg3 []token.LedgerToken, arg4 driver.TokensUpgradeWitness) (driver.TokensUpgradeProof, error) {
+	var arg2Copy driver.TokensUpgradeChallenge
+	if arg2 != nil {
+		arg2Copy = make(driver.TokensUpgradeChallenge, len(arg2))
+		copy(arg2Copy, arg2)
+	}
 	var arg3Copy []token.LedgerToken
 	if arg3 != nil {
 		arg3Copy = make([]token.LedgerToken, len(arg3))
 		copy(arg3Copy, arg3)
+	}
+	var arg4Copy driver.TokensUpgradeWitness
+	if arg4 != nil {
+		arg4Copy = make(driver.TokensUpgradeWitness, len(arg4))
+		copy(arg4Copy, arg4)
 	}
 	fake.genUpgradeProofMutex.Lock()
 	ret, specificReturn := fake.genUpgradeProofReturnsOnCall[len(fake.genUpgradeProofArgsForCall)]
@@ -143,10 +163,10 @@ func (fake *TokensUpgradeService) GenUpgradeProof(arg1 context.Context, arg2 dri
 		arg2 driver.TokensUpgradeChallenge
 		arg3 []token.LedgerToken
 		arg4 driver.TokensUpgradeWitness
-	}{arg1, arg2, arg3Copy, arg4})
+	}{arg1, arg2Copy, arg3Copy, arg4Copy})
 	stub := fake.GenUpgradeProofStub
 	fakeReturns := fake.genUpgradeProofReturns
-	fake.recordInvocation("GenUpgradeProof", []interface{}{arg1, arg2, arg3Copy, arg4})
+	fake.recordInvocation("GenUpgradeProof", []interface{}{arg1, arg2Copy, arg3Copy, arg4Copy})
 	fake.genUpgradeProofMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3, arg4)

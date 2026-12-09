@@ -8,7 +8,10 @@ The generation directives can be found close to the interface that needs to be m
 //go:generate counterfeiter -o mock/ts.go -fake-name TransferService . TransferService
 ```
 To regenerate all mock files, go to `token/driver` and run `go generate`.
-The same applies to other packages containing the `//go:generate` directive. 
+The same applies to other packages containing the `//go:generate` directive.
+
+The counterfeiter version is pinned in `tools/go.mod`; `make install-tools` installs it.
+Regenerate with that version so fakes don't drift.
 
 ## Where Fakes Live
 
@@ -27,3 +30,19 @@ For example, `token/services/identity/idemixnym/km.go` generates both kinds:
 The shared fake ends with `var _ idemixnym.IdentityStoreService = ...`, which imports
 `idemixnym`. Tests in `package idemixnym` cannot import it without an import cycle,
 so they use the in-package `FakeIdentityStoreService` instead.
+
+### Test-only fakes in the external test package
+
+If the single consumer is the package's external test package, use `-test`
+(counterfeiter v6.13.0 or later) with an output path ending in `_test.go`:
+```
+//go:generate counterfeiter -test -o fake_ts_test.go -fake-name TransferService . TransferService
+```
+The fake is written as `package <pkg>_test`, so only the external tests of that
+package (files declaring `package <pkg>_test`) can use it.
+
+## Argument copies
+
+Fakes record a copy of every slice argument, including named slice types such as
+`driver.Identity`. Mutating a slice after the call does not change what `XxxArgsForCall`
+returns, and the recorded slice is not the same backing array the caller passed.
