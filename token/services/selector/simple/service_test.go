@@ -12,6 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,3 +74,18 @@ func (v *mockVaultProvider) Vault(string, string, string) (driver.Vault, error) 
 type emptyConfigProvider struct{}
 
 func (c *emptyConfigProvider) UnmarshalKey(string, any) error { return nil }
+
+// TestServiceStopStopsTheLockers checks that Stop stops the locker of every manager the service
+// built, and that a second Stop is harmless.
+func TestServiceStopStopsTheLockers(t *testing.T) {
+	locker := &recordingLocker{lockFailAfter: 100}
+	svc := NewService(&fixedLockerProvider{locker: locker}, &emptyConfigProvider{}, &disabled.Provider{})
+	_, err := svc.SelectorManager(newTMSWithPrecision(t, 32))
+	require.NoError(t, err)
+	require.Zero(t, locker.stops.Load())
+
+	locker.stopErr = errors.New("stop_err")
+	require.ErrorContains(t, svc.Stop(), "stop_err")
+	require.NoError(t, svc.Stop())
+	require.Equal(t, int32(1), locker.stops.Load())
+}

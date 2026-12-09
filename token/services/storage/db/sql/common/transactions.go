@@ -603,11 +603,17 @@ func (db *TransactionStore) GetTransactionEndorsementAcks(ctx context.Context, t
 	return acks, nil
 }
 
+// Stop ends the background work of the store, which is the notifier listener on Postgres. It leaves
+// the connection pool open and is idempotent.
+func (db *TransactionStore) Stop() error {
+	return stopNotifier(db.notifier)
+}
+
 func (db *TransactionStore) Close() error {
 	_ = db.getStatusStmt.Close()
 	_ = db.getTokenRequestStmt.Close()
 
-	return CloseRWDB(db.readDB, db.writeDB)
+	return errors.Join(db.Stop(), CloseRWDB(db.readDB, db.writeDB))
 }
 
 func (db *TransactionStore) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {

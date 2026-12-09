@@ -41,3 +41,13 @@ func CloseFunc(closer func() error) {
 		logger.Errorf("failed closing connection: %s", err)
 	}
 }
+
+// stopNotifier closes notifier when it holds a resource, such as the dedicated LISTEN connection of
+// a Postgres notifier. The SQLite stores have no notifier, so it does nothing for them.
+func stopNotifier(notifier any) error {
+	if c, ok := notifier.(Closer); ok {
+		return c.Close()
+	}
+
+	return nil
+}

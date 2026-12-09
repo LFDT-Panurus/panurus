@@ -63,8 +63,8 @@ func TestStartRecoveryIsIdempotent(t *testing.T) {
 // TestStopAllToleratesNothingToStop covers the unwind path when a TMS fails part-way through
 // starting: whatever already started has to be stopped, and the set may be empty.
 func TestStopAllToleratesNothingToStop(t *testing.T) {
-	assert.NotPanics(t, func() { stopAll(nil) })
-	assert.NotPanics(t, func() { stopAll([]*recovery.Manager{}) })
+	assert.NotPanics(t, func() { assert.NoError(t, stopAll(nil)) })
+	assert.NotPanics(t, func() { assert.NoError(t, stopAll([]driver.Stopper{})) })
 }
 
 // TestRecoveryConfigFallsBackToDefaults pins the downgrade path. Recovery settings are optional, and
@@ -636,6 +636,6 @@ func (s *fakeRecoveryStore) GetTokenRequest(_ context.Context, _ string) ([]byte
 func newRecoveryDriver() *Driver {
 	return &Driver{
 		resolver:   fakeResolver{evm: map[string]bool{"evm-net|": true}},
-		recoveries: map[string][]*recovery.Manager{},
+		recoveries: map[string][]driver.Stopper{},
 	}
 }

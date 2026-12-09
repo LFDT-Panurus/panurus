@@ -856,8 +856,14 @@ func (db *IdentityStore) insertIdempotently(ctx context.Context, tx dbTransactio
 	return nil
 }
 
+// Stop ends the background work of the store, which is the notifier listener on Postgres. It leaves
+// the connection pool open and is idempotent.
+func (db *IdentityStore) Stop() error {
+	return stopNotifier(db.notifier)
+}
+
 func (db *IdentityStore) Close() error {
-	return CloseRWDB(db.readDB, db.writeDB)
+	return errors.Join(db.Stop(), CloseRWDB(db.readDB, db.writeDB))
 }
 
 func (db *IdentityStore) GetSchema() string {

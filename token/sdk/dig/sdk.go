@@ -341,19 +341,104 @@ func (p *SDK) Stop() error {
 		return p.SDK.Stop()
 	}
 
-	var stopErrs []error
-	if err := p.Container().Invoke(func(a *db.AuditorCheckServiceProvider, o *db.OwnerCheckServiceProvider) error {
-		return errors.Join(a.Stop(), o.Stop())
-	}); err != nil {
-		stopErrs = append(stopErrs, errors.WithMessagef(err, "failed stopping the drift checks sweeps"))
-	}
-	if err := p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Stop() }); err != nil {
-		stopErrs = append(stopErrs, errors.WithMessagef(err, "failed stopping the connection-pool metrics sampler"))
+	err := runStopSteps(stopStepTimeout, []stopStep{
+		{name: "the drift checks sweeps", run: func() error {
+			return p.Container().Invoke(func(a *db.AuditorCheckServiceProvider, o *db.OwnerCheckServiceProvider) error {
+				return errors.Join(a.Stop(), o.Stop())
+			})
+		}},
+		{name: "the networks", run: func() error {
+			return p.Container().Invoke(func(np *network.Provider) error { return np.Stop() })
+		}},
+		{name: "the token selectors", run: func() error {
+			return p.Container().Invoke(func(sp token.SelectorManagerProvider) error {
+				if s, ok := sp.(interface{ Stop() error }); ok {
+					return s.Stop()
+				}
+
+				return nil
+			})
+		}},
+		{name: "the certification clients", run: func() error {
+			return p.Container().Invoke(func(cp token.CertificationClientProvider) error {
+				if s, ok := cp.(interface{ Stop() error }); ok {
+					return s.Stop()
+				}
+
+				return nil
+			})
+		}},
+		{name: "the token management services", run: func() error {
+			// After the networks and the selectors, which use the services. Done stops the wallet
+			// identity caches, which otherwise run until the services are replaced.
+			return p.Container().Invoke(func(tp *ftscore.TMSProvider) error { return tp.Stop() })
+		}},
+		{name: "the stores", run: func() error {
+			// Last, because everything above uses the stores. Stop ends the notifier listeners and the
+			// auditor lease heartbeats. The connection pools stay open: FSC owns them.
+			return p.Container().Invoke(func(in struct {
+				dig.In
+				TTX      ttxdb.StoreServiceManager
+				Tokens   tokendb.StoreServiceManager
+				Audit    auditdb.StoreServiceManager
+				Identity identitydb.StoreServiceManager
+			},
+			) error {
+				var errs []error
+				for _, m := range []any{in.TTX, in.Tokens, in.Audit, in.Identity} {
+					if s, ok := m.(interface{ Stop() error }); ok {
+						errs = append(errs, s.Stop())
+					}
+				}
+
+				return errors.Join(errs...)
+			})
+		}},
+		{name: "the connection-pool metrics sampler", run: func() error {
+			return p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Stop() })
+		}},
+	})
+
+	return errors.Join(err, p.SDK.Stop())
+}
+
+// stopStepTimeout bounds each step of Stop. FSC bounds the whole teardown of the node with
+// fsc.shutdown.teardownTimeout (30s by default), so a step that hangs must not take it all.
+const stopStepTimeout = 5 * time.Second
+
+// stopStep is one part of Stop.
+type stopStep struct {
+	name string
+	run  func() error
+}
+
+// runStopSteps runs the steps in order. A step that returns an error, panics, or runs longer than
+// timeout is reported and does not prevent the next steps from running. A step that times out
+// keeps running in the background.
+func runStopSteps(timeout time.Duration, steps []stopStep) error {
+	var errs []error
+	for _, s := range steps {
+		done := make(chan error, 1)
+		go func() {
+			defer func() {
+				if r := recover(); r != nil {
+					done <- errors.Errorf("panic: %v", r)
+				}
+			}()
+			done <- s.run()
+		}()
+
+		select {
+		case err := <-done:
+			if err != nil {
+				errs = append(errs, errors.WithMessagef(err, "failed stopping %s", s.name))
+			}
+		case <-time.After(timeout):
+			errs = append(errs, errors.Errorf("failed stopping %s: timed out after %s", s.name, timeout))
+		}
 	}
 
-	stopErrs = append(stopErrs, p.SDK.Stop())
-
-	return errors.Join(stopErrs...)
+	return errors.Join(errs...)
 }
 
 // connectNetworks establishes connections to all configured networks.

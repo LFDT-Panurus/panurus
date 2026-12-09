@@ -1845,12 +1845,18 @@ func (db *TokenStore) GetSchema() string {
 		tokenLocksSchema(db.table.TokenLocks, db.table.Tokens)
 }
 
+// Stop ends the background work of the store, which is the notifier listener on Postgres. It leaves
+// the connection pool open and is idempotent.
+func (db *TokenStore) Stop() error {
+	return stopNotifier(db.notifier)
+}
+
 func (db *TokenStore) Close() error {
 	_ = db.unspentTokensStmts.Close()
 	_ = db.spendableTokensStmts.Close()
 	_ = db.balanceStmts.Close()
 
-	return CloseRWDB(db.readDB, db.writeDB)
+	return errors.Join(db.Stop(), CloseRWDB(db.readDB, db.writeDB))
 }
 
 func (db *TokenStore) NewTokenDBTransaction() (driver.TokenStoreTransaction, error) {

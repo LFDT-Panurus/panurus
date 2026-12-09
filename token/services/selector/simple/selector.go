@@ -35,6 +35,9 @@ type Locker interface {
 	UnlockIDs(ctx context.Context, owner string, ids ...*token2.ID) []*token2.ID
 	UnlockByTxID(ctx context.Context, txID string)
 	IsLocked(id *token2.ID) bool
+	// Stop ends the background work of the locker, such as the scan that evicts the locks of
+	// finished transactions. It is idempotent.
+	Stop() error
 }
 
 type selector struct {
