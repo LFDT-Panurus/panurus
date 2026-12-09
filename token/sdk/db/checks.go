@@ -62,7 +62,7 @@ func (s *sweeper) start(
 	storage checks.Storage,
 	tokenDB *tokens.Service,
 	tmsID token.TMSID,
-	custom []common.NamedChecker,
+	custom []common.NamedFindingChecker,
 	role string,
 	maxPageSize int,
 ) error {
@@ -100,9 +100,8 @@ func (s *sweeper) start(
 		common.WithTransactionWindow(config.TransactionWindow),
 		common.WithMaxPageSize(maxPageSize),
 	)
-	// custom checkers registered through dependency injection still return plain
-	// messages, so they are lifted rather than reimplemented
-	checkers = append(checkers, common.AsNamedFindingCheckers(custom)...)
+	// custom checkers registered through dependency injection
+	checkers = append(checkers, custom...)
 
 	manager := checks.NewManager(
 		logger,
@@ -165,7 +164,7 @@ func (s *sweeper) Stop() error {
 type AuditorCheckServiceProvider struct {
 	tmsProvider     common.TokenManagementServiceProvider
 	networkProvider common.NetworkProvider
-	checkers        []common.NamedChecker
+	checkers        []common.NamedFindingChecker
 	sweeper         *sweeper
 	// MaxPageSize is the storage layer's configured max read page size, passed to
 	// the default checkers so they page within the guard layer's cap. 0 means the
@@ -180,7 +179,7 @@ type AuditorCheckServiceProvider struct {
 func NewAuditorCheckServiceProvider(
 	tmsProvider common.TokenManagementServiceProvider,
 	networkProvider common.NetworkProvider,
-	checkers []common.NamedChecker,
+	checkers []common.NamedFindingChecker,
 	configuration checks.Configuration,
 	metricsProvider metrics.Provider,
 ) *AuditorCheckServiceProvider {
@@ -205,7 +204,7 @@ func (a *AuditorCheckServiceProvider) CheckService(id token.TMSID, adb *auditdb.
 		logger.Warnf("not running background drift checks for [%s][auditor]: %v", id, err)
 	}
 
-	defaultCheckers := common.AsNamedCheckers(common.NewDefaultFindingCheckers(a.tmsProvider, a.networkProvider, adb, tdb, id, common.WithMaxPageSize(a.MaxPageSize)))
+	defaultCheckers := common.NewDefaultFindingCheckers(a.tmsProvider, a.networkProvider, adb, tdb, id, common.WithMaxPageSize(a.MaxPageSize))
 
 	return common.NewChecksService(append(defaultCheckers, a.checkers...)), nil
 }
@@ -220,7 +219,7 @@ func (a *AuditorCheckServiceProvider) Stop() error {
 type OwnerCheckServiceProvider struct {
 	tmsProvider     common.TokenManagementServiceProvider
 	networkProvider common.NetworkProvider
-	checkers        []common.NamedChecker
+	checkers        []common.NamedFindingChecker
 	sweeper         *sweeper
 	// MaxPageSize is the storage layer's configured max read page size, passed to
 	// the default checkers so they page within the guard layer's cap. 0 means the
@@ -235,7 +234,7 @@ type OwnerCheckServiceProvider struct {
 func NewOwnerCheckServiceProvider(
 	tmsProvider common.TokenManagementServiceProvider,
 	networkProvider common.NetworkProvider,
-	checkers []common.NamedChecker,
+	checkers []common.NamedFindingChecker,
 	configuration checks.Configuration,
 	metricsProvider metrics.Provider,
 ) *OwnerCheckServiceProvider {
@@ -260,7 +259,7 @@ func (a *OwnerCheckServiceProvider) CheckService(id token.TMSID, txdb *ttxdb.Sto
 		logger.Warnf("not running background drift checks for [%s][owner]: %v", id, err)
 	}
 
-	defaultCheckers := common.AsNamedCheckers(common.NewDefaultFindingCheckers(a.tmsProvider, a.networkProvider, txdb, tdb, id, common.WithMaxPageSize(a.MaxPageSize)))
+	defaultCheckers := common.NewDefaultFindingCheckers(a.tmsProvider, a.networkProvider, txdb, tdb, id, common.WithMaxPageSize(a.MaxPageSize))
 
 	return common.NewChecksService(append(defaultCheckers, a.checkers...)), nil
 }

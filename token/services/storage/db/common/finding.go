@@ -83,8 +83,8 @@ const (
 	// CodeCheckFailed is reported when a checker could not complete, so its part
 	// of the sweep proved nothing. It is distinct from a clean sweep.
 	CodeCheckFailed = "check_failed"
-	// CodeUnclassified carries a message from a checker that predates structured
-	// findings. See FindingFromMessage.
+	// CodeUnclassified carries a plain message that has no code of its own. See
+	// FindingFromMessage.
 	CodeUnclassified = "unclassified"
 )
 
@@ -155,7 +155,7 @@ func (f Finding) Key() string {
 	return sb.String()
 }
 
-// String renders the finding as a single line, the form the legacy
+// String renders the finding as a single line, the form the on-demand
 // []string-returning Check API reports.
 func (f Finding) String() string {
 	var sb strings.Builder
@@ -169,13 +169,13 @@ func (f Finding) String() string {
 	return sb.String()
 }
 
-// FindingFromMessage lifts a message from a checker that still returns plain
-// strings into a Finding.
+// FindingFromMessage turns a plain message into an unclassified Finding, for a
+// check that has nothing better than a message to report.
 //
 // Such a finding has no code and no ids to key on, so its Key falls back to the
 // message itself. That is weaker than a structured key: a checker that embeds a
 // timestamp or a changing counter in its message will look like a new finding on
-// every sweep. Custom checkers that want to be aged should return Findings.
+// every sweep. Checks that want to be aged should set a Code and ids instead.
 func FindingFromMessage(checker string, message string) Finding {
 	return Finding{
 		Checker:  checker,

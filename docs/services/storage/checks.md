@@ -215,22 +215,9 @@ plain messages, now prefixed with the severity and code of the finding behind th
 
 ## Writing a custom check
 
-A custom check registered through dependency injection into the `ttxdb-checkers`
-or `auditdb-checkers` group still returns plain messages, and is lifted into a
-finding automatically:
-
-```go
-func myCheck(ctx context.Context) ([]string, error) {
-    // ...
-}
-
-common.NamedChecker{Name: "My Check", Checker: myCheck}
-```
-
-Such a finding has no code and no ids to key on, so its key falls back to the
-message. A message carrying a timestamp or a counter will therefore look like a
-new finding on every sweep. A check that wants to be aged properly should return
-findings instead:
+A custom check is a `common.NamedFindingChecker` registered through dependency
+injection into the `ttxdb-checkers` (owner) or `auditdb-checkers` (auditor) group.
+It runs both in the background sweep and in the on-demand `Check` call:
 
 ```go
 common.NamedFindingChecker{
@@ -247,6 +234,19 @@ common.NamedFindingChecker{
     },
 }
 ```
+
+A finding is aged by its key: checker, code, transaction id and token id. A
+check that has nothing better than a message to report can use
+`common.FindingFromMessage(name, message)`. Such a finding is unclassified, so its
+key falls back to the message, and a message carrying a timestamp or a counter
+will look like a new finding on every sweep.
+
+> **Migrating from `common.NamedChecker`**: the plain-message `common.Checker` and
+> `common.NamedChecker` types were removed, together with `common.AsNamedChecker`,
+> `common.AsNamedCheckers`, `common.AsNamedFindingChecker` and
+> `common.AsNamedFindingCheckers`. The group names did not change; provide
+> `common.NamedFindingChecker` to them instead. Wrapping each message with
+> `common.FindingFromMessage` reproduces what the old lifting did.
 
 Set `Complete` only when one run of the check really does see everything it could
 ever report on. It is what allows the sweep to close the check's findings when
