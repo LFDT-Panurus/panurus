@@ -25,7 +25,6 @@ type TokenTransactionStore interface {
 	TransactionEndorsementAckStore
 }
 
-//go:generate counterfeiter -o mock/tst.go -fake-name TransactionStoreTransaction . TransactionStoreTransaction
 type TransactionStoreTransaction interface {
 	Transaction
 
