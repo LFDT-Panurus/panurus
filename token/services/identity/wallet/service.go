@@ -34,7 +34,7 @@ type RoleRegistries map[idriver.IdentityRoleType]RoleRegistry
 // RoleRegistry models an external registry that holds wallets for a given role.
 // It is used by the wallet service to lookup and register identities and wallets.
 //
-//go:generate counterfeiter -o mock/registry.go -fake-name RoleRegistry . RoleRegistry
+//go:generate counterfeiter -test -o fake_registry_test.go -fake-name RoleRegistry . RoleRegistry
 type RoleRegistry interface {
 	WalletIDs(ctx context.Context) ([]string, error)
 	RegisterIdentity(ctx context.Context, config tdriver.IdentityConfiguration) error

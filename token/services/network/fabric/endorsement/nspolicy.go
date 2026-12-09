@@ -19,7 +19,7 @@ import (
 // DiscoveryProvider discovers, via Fabric service discovery, the MSP IDs of the peers
 // that must endorse to satisfy the endorsement policy of namespace on the given channel.
 //
-//go:generate counterfeiter -o mock/discovery_provider.go -fake-name DiscoveryProvider . DiscoveryProvider
+//go:generate counterfeiter -test -o fake_discovery_provider_test.go -fake-name DiscoveryProvider . DiscoveryProvider
 type DiscoveryProvider interface {
 	Discover(network, channel, namespace string) ([]string, error)
 }

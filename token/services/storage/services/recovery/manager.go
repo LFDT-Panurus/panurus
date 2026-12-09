@@ -65,7 +65,7 @@ var errSkippedInFlight = errors.New("recovery: transaction skipped, previous att
 // timeout or a failure.
 var errSkippedShutdown = errors.New("recovery: transaction skipped, attempt interrupted by shutdown")
 
-//go:generate counterfeiter -o mock/storage.go -fake-name Storage . Storage
+//go:generate counterfeiter -test -o fake_storage_test.go -fake-name Storage . Storage
 
 // Storage defines the interface for querying pending transactions and transaction details
 type Storage interface {
@@ -79,7 +79,7 @@ type Storage interface {
 	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
 }
 
-//go:generate counterfeiter -o mock/handler.go -fake-name Handler . Handler
+//go:generate counterfeiter -test -o fake_handler_test.go -fake-name Handler . Handler
 
 // Handler handles the recovery of a single transaction
 type Handler interface {
@@ -88,7 +88,7 @@ type Handler interface {
 	Recover(ctx context.Context, txID string) error
 }
 
-//go:generate counterfeiter -o mock/leadership.go -fake-name Leadership . Leadership
+//go:generate counterfeiter -test -o fake_leadership_test.go -fake-name Leadership . Leadership
 
 // Leadership represents an acquired advisory lock leadership session.
 type Leadership = dbdriver.RecoveryLeadership

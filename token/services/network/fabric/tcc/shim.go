@@ -10,7 +10,7 @@ import (
 	"github.com/hyperledger/fabric-chaincode-go/v2/shim"
 )
 
-//go:generate counterfeiter -o mock/chaincode_stub_interface.go -fake-name ChaincodeStubInterface . ChaincodeStubInterface
+//go:generate counterfeiter -test -o fake_chaincode_stub_interface_test.go -fake-name ChaincodeStubInterface . ChaincodeStubInterface
 
 // ChaincodeStubInterface is used by deployable chaincode apps to access and
 // modify their ledgers

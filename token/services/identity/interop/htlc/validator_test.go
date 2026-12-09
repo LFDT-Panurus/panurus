@@ -13,7 +13,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	ihtlc "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
@@ -91,7 +90,7 @@ func TestMetadataClaimKeyCheck(t *testing.T) {
 	image, err := script.HashInfo.Image(pre)
 	if err == nil {
 		key := htlc.ClaimKey(image)
-		act := &mock.Action{}
+		act := &Action{}
 		act.GetMetadataReturns(map[string][]byte{key: pre})
 		cs := &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: pre}
 		sig, _ := json.Marshal(cs)
@@ -101,7 +100,7 @@ func TestMetadataClaimKeyCheck(t *testing.T) {
 	}
 
 	// missing metadata
-	act := &mock.Action{}
+	act := &Action{}
 	act.GetMetadataReturns(map[string][]byte{})
 	cs := &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: []byte("pre")}
 	sig, _ := json.Marshal(cs)
@@ -135,7 +134,7 @@ func TestMetadataClaimKeyCheck_ImageErrorAndMismatch(t *testing.T) {
 	pre := []byte("pre")
 	cs := &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: pre}
 	sig, _ := json.Marshal(cs)
-	act := &mock.Action{}
+	act := &Action{}
 	act.GetMetadataReturns(map[string][]byte{})
 	_, err := ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim, sig)
 	require.Error(t, err)
@@ -156,20 +155,20 @@ func TestMetadataLockKeyCheck(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rawScript, script))
 
 	key := htlc.LockKey(script.HashInfo.Hash)
-	act := &mock.Action{}
+	act := &Action{}
 	act.GetMetadataReturns(map[string][]byte{key: htlc.LockValue(script.HashInfo.Hash)})
 	k, err := ihtlc.MetadataLockKeyCheck(act, script)
 	require.NoError(t, err)
 	require.Equal(t, key, k)
 
 	// missing
-	act = &mock.Action{}
+	act = &Action{}
 	act.GetMetadataReturns(map[string][]byte{})
 	_, err = ihtlc.MetadataLockKeyCheck(act, script)
 	require.Error(t, err)
 
 	// wrong value
-	act = &mock.Action{}
+	act = &Action{}
 	act.GetMetadataReturns(map[string][]byte{key: []byte("x")})
 	_, err = ihtlc.MetadataLockKeyCheck(act, script)
 	require.Error(t, err)

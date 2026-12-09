@@ -11,7 +11,6 @@ import (
 
 	"github.com/IBM/idemix/bccsp/types"
 	math "github.com/IBM/mathlib"
-	idemixmock "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/mock"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
@@ -269,9 +268,9 @@ func testSigningIdentitySign(t *testing.T, configPath string, curveID math.Curve
 // Test deserialization of Idemix id with successful/failing verification by mock bccsp
 func TestIdentity_Verify(t *testing.T) {
 	// Use mock BCCSP to test Verify function
-	mockBCCSP := &idemixmock.BCCSP{}
-	mockIPK := &idemixmock.Key{}
-	mockNymPK := &idemixmock.Key{}
+	mockBCCSP := &BCCSP{}
+	mockIPK := &Key{}
+	mockNymPK := &Key{}
 
 	deserializer := &Deserializer{
 		Name:            "test",
@@ -315,9 +314,9 @@ func TestIdentity_Verify(t *testing.T) {
 // Test serialization of Idemix id that fails due to bad Nym PK
 func TestIdentity_Serialize_ErrorPaths(t *testing.T) {
 	// Test error path when NymPublicKey.Bytes() fails
-	mockBCCSP := &idemixmock.BCCSP{}
-	mockIPK := &idemixmock.Key{}
-	mockNymPK := &idemixmock.Key{}
+	mockBCCSP := &BCCSP{}
+	mockIPK := &Key{}
+	mockNymPK := &Key{}
 
 	deserializer := &Deserializer{
 		Name:            "test",
@@ -344,13 +343,13 @@ func TestIdentity_Serialize_ErrorPaths(t *testing.T) {
 
 // Test various successful and failing identity proofs
 func TestIdentity_verifyProof(t *testing.T) {
-	mockBCCSP := &idemixmock.BCCSP{}
-	mockIPK := &idemixmock.Key{}
-	mockNymPK := &idemixmock.Key{}
+	mockBCCSP := &BCCSP{}
+	mockIPK := &Key{}
+	mockNymPK := &Key{}
 
 	// Test successful proof of id with desrializer NymEID (using mock bccsp)
 	t.Run("verifyProof with NymEID", func(t *testing.T) {
-		mockRevPK := &idemixmock.Key{}
+		mockRevPK := &Key{}
 		deserializer := &Deserializer{
 			Name:            "test",
 			Ipk:             []byte("test-ipk"),
@@ -380,7 +379,7 @@ func TestIdentity_verifyProof(t *testing.T) {
 
 	// Test successful proof of id without desrializer NymEID (using mock bccsp)
 	t.Run("verifyProof without NymEID", func(t *testing.T) {
-		mockRevPK := &idemixmock.Key{}
+		mockRevPK := &Key{}
 		deserializer := &Deserializer{
 			Name:            "test",
 			Ipk:             []byte("test-ipk"),
@@ -454,14 +453,14 @@ func TestSigningIdentity_Sign_ErrorPaths(t *testing.T) {
 	// Test signing that fails because the nym key can't be found (by mock bccsp)
 	t.Run("Sign fails at GetKey for nym key", func(t *testing.T) {
 		// Create fresh mocks for this test
-		mockCSP := &idemixmock.BCCSP{}
-		mockIPK := &idemixmock.Key{}
-		mockNymPK := &idemixmock.Key{}
+		mockCSP := &BCCSP{}
+		mockIPK := &Key{}
+		mockNymPK := &Key{}
 
 		deserializer := &Deserializer{
 			Name:            "test",
 			Ipk:             []byte("test-ipk"),
-			Csp:             &idemixmock.BCCSP{},
+			Csp:             &BCCSP{},
 			IssuerPublicKey: mockIPK,
 		}
 
@@ -489,15 +488,15 @@ func TestSigningIdentity_Sign_ErrorPaths(t *testing.T) {
 	// Test signing that fails because the user key can't be found (by mock bccsp)
 	t.Run("Sign fails at GetKey for user key", func(t *testing.T) {
 		// Create fresh mocks for this test
-		mockCSP := &idemixmock.BCCSP{}
-		mockIPK := &idemixmock.Key{}
-		mockNymPK := &idemixmock.Key{}
-		mockNymSK := &idemixmock.Key{}
+		mockCSP := &BCCSP{}
+		mockIPK := &Key{}
+		mockNymPK := &Key{}
+		mockNymSK := &Key{}
 
 		deserializer := &Deserializer{
 			Name:            "test",
 			Ipk:             []byte("test-ipk"),
-			Csp:             &idemixmock.BCCSP{},
+			Csp:             &BCCSP{},
 			IssuerPublicKey: mockIPK,
 		}
 
@@ -526,11 +525,11 @@ func TestSigningIdentity_Sign_ErrorPaths(t *testing.T) {
 	// Test signing that fails because the sign operation (by the mock bccsp) returns error
 	t.Run("Sign fails at CSP.Sign", func(t *testing.T) {
 		// Create fresh mocks for this test
-		mockBCCSP := &idemixmock.BCCSP{}
-		mockIPK := &idemixmock.Key{}
-		mockNymPK := &idemixmock.Key{}
-		mockNymSK := &idemixmock.Key{}
-		mockUserSK := &idemixmock.Key{}
+		mockBCCSP := &BCCSP{}
+		mockIPK := &Key{}
+		mockNymPK := &Key{}
+		mockNymSK := &Key{}
+		mockUserSK := &Key{}
 
 		deserializer := &Deserializer{
 			Name:            "test",
@@ -567,12 +566,12 @@ func TestSigningIdentity_Sign_ErrorPaths(t *testing.T) {
 	// Test a successful sign operation by a valid signing identity
 	t.Run("Sign succeeds", func(t *testing.T) {
 		// Create fresh mocks for this test
-		mockCSP := &idemixmock.BCCSP{}       // For GetKey calls
-		mockIdemixCSP := &idemixmock.BCCSP{} // For Sign call
-		mockIPK := &idemixmock.Key{}
-		mockNymPK := &idemixmock.Key{}
-		mockNymSK := &idemixmock.Key{}
-		mockUserSK := &idemixmock.Key{}
+		mockCSP := &BCCSP{}       // For GetKey calls
+		mockIdemixCSP := &BCCSP{} // For Sign call
+		mockIPK := &Key{}
+		mockNymPK := &Key{}
+		mockNymSK := &Key{}
+		mockUserSK := &Key{}
 
 		deserializer := &Deserializer{
 			Name:            "test",

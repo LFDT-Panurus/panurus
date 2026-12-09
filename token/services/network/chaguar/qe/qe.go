@@ -27,12 +27,12 @@ type (
 
 // QueryServiceProvider is an alias for queryservice.Provider
 //
-//go:generate counterfeiter -o mock/qsp.go -fake-name QueryServiceProvider . QueryServiceProvider
+//go:generate counterfeiter -test -o fake_qsp_test.go -fake-name QueryServiceProvider . QueryServiceProvider
 type QueryServiceProvider = queryservice.Provider
 
 // QueryService is an alias for queryservice.QueryService
 //
-//go:generate counterfeiter -o mock/qs.go -fake-name QueryService . QueryService
+//go:generate counterfeiter -test -o fake_qs_test.go -fake-name QueryService . QueryService
 type QueryService = queryservice.QueryService
 
 // QueryStatesExecutor models an executor for querying states.

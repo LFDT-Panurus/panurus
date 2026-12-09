@@ -11,6 +11,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 )
 
-//go:generate counterfeiter -o mock/ppm.go -fake-name PublicParametersManager . PublicParametersManager
+//go:generate counterfeiter -test -o fake_ppm_test.go -fake-name PublicParametersManager . PublicParametersManager
 
 type PublicParametersManager = common2.PublicParametersManager[*setup.PublicParams]

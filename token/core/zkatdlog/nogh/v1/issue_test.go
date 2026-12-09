@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -190,7 +189,7 @@ func setupTest(t *testing.T) *testSetup {
 	t.Helper()
 	pp, err := setup.Setup(32, nil, math.BN254)
 	require.NoError(t, err)
-	ppm := &mock.PublicParametersManager{}
+	ppm := &PublicParametersManager{}
 	ppm.PublicParamsReturns(pp)
 	service := &v1.IssueService{
 		Logger:                  logging.MustGetLogger(),

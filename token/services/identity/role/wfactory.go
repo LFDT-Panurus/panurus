@@ -18,7 +18,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-//go:generate counterfeiter -o mock/tv.go -fake-name TokenVault . TokenVault
+//go:generate counterfeiter -test -o fake_tv_test.go -fake-name TokenVault . TokenVault
 type TokenVault interface {
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token.Type) (driver.UnspentTokensIterator, error)
 	ListHistoryIssuedTokens(ctx context.Context) (driver.IssuedTokensIterator, error)
@@ -27,18 +27,18 @@ type TokenVault interface {
 	RedeemedBalance(ctx context.Context, opts driver.IssuerBalanceQuery) (*big.Int, error)
 }
 
-//go:generate counterfeiter -o mock/wc.go -fake-name WalletsConfiguration . WalletsConfiguration
+//go:generate counterfeiter -test -o fake_wc_test.go -fake-name WalletsConfiguration . WalletsConfiguration
 type WalletsConfiguration interface {
 	CacheSizeForOwnerID(id string) int
 }
 
-//go:generate counterfeiter -o mock/is.go -fake-name IdentitySupport . IdentitySupport
+//go:generate counterfeiter -test -o fake_is_test.go -fake-name IdentitySupport . IdentitySupport
 type IdentitySupport interface {
 	BindIdentity(ctx context.Context, identity driver.Identity, eID string, wID idriver.WalletID, meta any, confID string) error
 	ContainsIdentity(ctx context.Context, i driver.Identity, id string) bool
 }
 
-//go:generate counterfeiter -o mock/deserializer.go -fake-name Deserializer . Deserializer
+//go:generate counterfeiter -test -o fake_deserializer_test.go -fake-name Deserializer . Deserializer
 type Deserializer = driver.Deserializer
 
 // DefaultFactory creates wallets for the default role.

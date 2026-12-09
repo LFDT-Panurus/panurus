@@ -18,7 +18,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
@@ -28,8 +27,8 @@ import (
 
 func TestNewDBStorage(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockPub := &mock.FakePublisher{}
-	mockDB := &mock.FakeTokenStore{}
+	mockPub := &FakePublisher{}
+	mockDB := &FakeTokenStore{}
 
 	storage, err := tokens.NewDBStorage(mockPub, &tokendb.StoreService{TokenStore: mockDB}, tmsID)
 	require.NoError(t, err)
@@ -51,8 +50,8 @@ func TestNewDBStorage(t *testing.T) {
 func TestTransaction_AppendToken(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -76,8 +75,8 @@ func TestTransaction_AppendToken(t *testing.T) {
 func TestTransaction_Notify(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -99,8 +98,8 @@ func TestTransaction_Notify(t *testing.T) {
 func TestTransaction_AppendToken_Notify(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -134,8 +133,8 @@ func TestTransaction_AppendToken_Notify(t *testing.T) {
 func TestTransaction_AppendToken_UniqueKeyViolationDoesNotNotify(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -163,8 +162,8 @@ func TestTransaction_AppendToken_UniqueKeyViolationDoesNotNotify(t *testing.T) {
 func TestTransaction_AppendToken_NoEventBeforeCommit(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -192,8 +191,8 @@ func TestTransaction_AppendToken_NoEventBeforeCommit(t *testing.T) {
 func TestTransaction_Commit_PublishesRecordedEventsInOrder(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -231,8 +230,8 @@ func TestTransaction_Commit_PublishesRecordedEventsInOrder(t *testing.T) {
 func TestTransaction_Commit_Error_PublishesNothing(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -257,8 +256,8 @@ func TestTransaction_Commit_Error_PublishesNothing(t *testing.T) {
 func TestTransaction_FlushEvents_Idempotent(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -286,8 +285,8 @@ func TestTransaction_FlushEvents_Idempotent(t *testing.T) {
 func TestTransaction_AppendToken_NoNotify(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -315,7 +314,7 @@ func TestTransaction_AppendToken_NoNotify(t *testing.T) {
 func TestTransaction_Notify_NoPublisher(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
+	mockTx := &FakeTokenStoreTransaction{}
 
 	// nil publisher — should not panic
 	tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
@@ -329,7 +328,7 @@ func TestTransaction_Notify_NoPublisher(t *testing.T) {
 
 func TestTransaction_Rollback(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
+	mockTx := &FakeTokenStoreTransaction{}
 
 	tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -342,7 +341,7 @@ func TestTransaction_Rollback(t *testing.T) {
 func TestTransaction_DeleteToken_Error(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
+	mockTx := &FakeTokenStoreTransaction{}
 
 	tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -360,7 +359,7 @@ func TestTransaction_DeleteToken_Error(t *testing.T) {
 func TestTransaction_DeleteToken_DeleteErrorWhenTokenAbsent(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
+	mockTx := &FakeTokenStoreTransaction{}
 
 	tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -378,8 +377,8 @@ func TestTransaction_DeleteToken_DeleteErrorWhenTokenAbsent(t *testing.T) {
 func TestTransaction_DeleteToken_AbsentTokenIsNotAnError(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
-	pub := &mock.FakePublisher{}
+	mockTx := &FakeTokenStoreTransaction{}
+	pub := &FakePublisher{}
 
 	tx, err := tokens.NewTransaction(pub, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -396,7 +395,7 @@ func TestTransaction_DeleteToken_AbsentTokenIsNotAnError(t *testing.T) {
 func TestTransaction_SetSpendableBySupportedTokenTypes(t *testing.T) {
 	ctx := context.Background()
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockTx := &mock.FakeTokenStoreTransaction{}
+	mockTx := &FakeTokenStoreTransaction{}
 
 	tx, err := tokens.NewTransaction(nil, &tokendb.Transaction{TokenStoreTransaction: mockTx}, tmsID)
 	require.NoError(t, err)
@@ -430,7 +429,7 @@ func TestNewTokenProcessorEvent_NilMessage(t *testing.T) {
 
 func TestDBStorage_NewTransaction_Error(t *testing.T) {
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
-	mockDB := &mock.FakeTokenStore{}
+	mockDB := &FakeTokenStore{}
 	mockDB.NewTokenDBTransactionReturns(nil, assert.AnError)
 	storage, err := tokens.NewDBStorage(nil, &tokendb.StoreService{TokenStore: mockDB}, tmsID)
 	require.NoError(t, err)
@@ -459,7 +458,7 @@ func TestTransaction_AppendToken_SQLiteDuplicateDoesNotNotify(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.CreateSchema())
 
-	pub := &mock.FakePublisher{}
+	pub := &FakePublisher{}
 	storage, err := tokens.NewDBStorage(pub, &tokendb.StoreService{TokenStore: store}, tmsID)
 	require.NoError(t, err)
 

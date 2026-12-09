@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/integration/nwo/token/generators/crypto/zkatdlognoghv1/mock"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/topology"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/common"
@@ -20,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:generate counterfeiter -o mock/token_platform.go -fake-name TokenPlatform . tokenPlatform
+//go:generate counterfeiter -o fake_token_platform_test.go -fake-name TokenPlatform github.com/LFDT-Panurus/panurus/integration/nwo/token/generators.TokenPlatform
 
 func TestDLogFabricCryptoMaterialGenerator_Setup(t *testing.T) {
 	gomega.RegisterTestingT(t)
@@ -28,7 +27,7 @@ func TestDLogFabricCryptoMaterialGenerator_Setup(t *testing.T) {
 	buildServer.Serve()
 	defer buildServer.Shutdown(true)
 
-	tp := &mock.TokenPlatform{}
+	tp := &TokenPlatform{}
 	tp.TokenDirReturns("./testdata/token")
 	defer utils.IgnoreErrorWithOneArg(os.RemoveAll, "./testdata")
 	tp.GetBuilderReturns(buildServer.Client())

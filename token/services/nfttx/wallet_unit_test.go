@@ -15,7 +15,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	token_mock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
-	"github.com/LFDT-Panurus/panurus/token/services/nfttx/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
@@ -28,8 +27,8 @@ func (m *mockTMSProvider) GetManagementService(opts ...token.ServiceOption) (*to
 	return &token.ManagementService{}, nil
 }
 
-func getFakeCtx() *mock.Context {
-	fakeCtx := &mock.Context{}
+func getFakeCtx() *Context {
+	fakeCtx := &Context{}
 	fakeCtx.GetServiceCalls(func(v any) (any, error) {
 		if _, ok := v.(*token.ManagementServiceProvider); ok {
 			return &mockTMSProvider{}, nil
@@ -84,8 +83,8 @@ func (d *dummyTMSProviderSuccess) ConfigurationFor(network, channel, namespace s
 	return nil, errors.New("not implemented")
 }
 
-func getErrorCtx() *mock.Context {
-	fakeCtx := &mock.Context{}
+func getErrorCtx() *Context {
+	fakeCtx := &Context{}
 	p := token.NewManagementServiceProvider(nil, &dummyTMSProvider{}, &dummyNormalizer{}, nil, nil, nil)
 	fakeCtx.GetServiceCalls(func(v any) (any, error) {
 		if _, ok := v.(*token.ManagementServiceProvider); ok {
@@ -98,8 +97,8 @@ func getErrorCtx() *mock.Context {
 	return fakeCtx
 }
 
-func getSuccessCtx() *mock.Context {
-	fakeCtx := &mock.Context{}
+func getSuccessCtx() *Context {
+	fakeCtx := &Context{}
 	mockVP := &token_mock.VaultProvider{}
 	mockVP.VaultReturns(&driver_mock.Vault{}, nil)
 

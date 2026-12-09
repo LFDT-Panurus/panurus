@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/ratelimit"
-	"github.com/LFDT-Panurus/panurus/token/services/selector/config/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -446,7 +445,7 @@ func TestNew(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockSvc := &mock.ConfigService{}
+			mockSvc := &ConfigService{}
 			mockSvc.UnmarshalKeyStub = unmarshalFrom(tt.mockConfig, tt.unmarshalErr)
 
 			cfg, err := New(mockSvc)

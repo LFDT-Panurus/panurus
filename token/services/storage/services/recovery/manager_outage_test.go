@@ -17,7 +17,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -37,9 +36,9 @@ import (
 // runOneSweep runs one recovery sweep over a single Pending row stored an
 // hour ago, with a grace period far below that age, and returns the storage
 // mock so the caller can inspect SetStatus calls.
-func runOneSweep(t *testing.T, txID string, handler recovery2.Handler) *mock2.Storage {
+func runOneSweep(t *testing.T, txID string, handler recovery2.Handler) *Storage {
 	t.Helper()
-	mockDB := &mock2.Storage{}
+	mockDB := &Storage{}
 	config := recovery2.Config{
 		Enabled:             true,
 		TTL:                 100 * time.Millisecond,
@@ -51,8 +50,8 @@ func runOneSweep(t *testing.T, txID string, handler recovery2.Handler) *mock2.St
 		InstanceID:          "test-instance",
 		NotFoundGracePeriod: 10 * time.Millisecond,
 	}
-	leadership1 := &mock2.Leadership{}
-	leadership2 := &mock2.Leadership{}
+	leadership1 := &Leadership{}
+	leadership2 := &Leadership{}
 	mockDB.AcquireRecoveryLeadershipReturnsOnCall(0, leadership1, true, nil)
 	mockDB.AcquireRecoveryLeadershipReturns(leadership2, true, nil)
 	mockDB.ClaimPendingTransactionsReturnsOnCall(0, []*ttxdb.RecoveryClaim{{TxID: txID, StoredAt: time.Now().Add(-time.Hour)}}, nil)
@@ -120,7 +119,7 @@ func fsxLedgerErr(t *testing.T, txID string, rpcErr error) error {
 }
 
 // assertNotOrphan fails if any SetStatus call on db wrote Orphan.
-func assertNotOrphan(t *testing.T, db *mock2.Storage) {
+func assertNotOrphan(t *testing.T, db *Storage) {
 	t.Helper()
 	for i := range db.SetStatusCallCount() {
 		_, id, st, msg := db.SetStatusArgsForCall(i)
@@ -134,7 +133,7 @@ func assertNotOrphan(t *testing.T, db *mock2.Storage) {
 // the errors the FSC fabricx ledger produces for these committer answers.
 func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 	t.Run("unavailable must not promote", func(t *testing.T) {
-		h := &mock2.Handler{}
+		h := &Handler{}
 		ledgerErr := fsxLedgerErr(t, "txUnavail", status.Error(codes.Unavailable, "connection refused"))
 		require.False(t, errors.HasCause(ledgerErr, fsc_finality.TxNotFound), "Unavailable reported as TxNotFound: %v", ledgerErr)
 		h.RecoverReturns(ledgerErr)
@@ -144,7 +143,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 	})
 
 	t.Run("genuine not found promotes", func(t *testing.T) {
-		h := &mock2.Handler{}
+		h := &Handler{}
 		ledgerErr := fsxLedgerErr(t, "txGone", status.Error(codes.NotFound, "not found in index"))
 		require.True(t, errors.HasCause(ledgerErr, fsc_finality.TxNotFound), "NotFound not reported as TxNotFound: %v", ledgerErr)
 		h.RecoverReturns(ledgerErr)

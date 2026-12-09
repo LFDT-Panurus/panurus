@@ -17,7 +17,6 @@ import (
 	noghactions "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/actions"
 	ppproto "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/audit"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/audit/mock"
 	zkatdlog "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/driver"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
@@ -342,7 +341,7 @@ func TestAuditor_Errors(t *testing.T) {
 	// is correctly propagated.
 	t.Run("InspectIdentity MatchIdentity error", func(t *testing.T) {
 		_, _, auditor := setupAuditorTest(t)
-		fakeMatcher := &mock.InfoMatcher{}
+		fakeMatcher := &InfoMatcher{}
 		fakeMatcher.MatchIdentityReturns(errors.New("match failed"))
 		err := auditor.InspectIdentity(t.Context(), fakeMatcher, &audit.InspectableIdentity{
 			Identity:  []byte("id"),
@@ -835,9 +834,9 @@ func TestValidateTransferOutputs_RejectsNilValueMetadata(t *testing.T) {
 	require.ErrorIs(t, checkErr, token.ErrEmptyValue)
 }
 
-func setupAuditorTest(t *testing.T, issuers ...driver.Identity) (*mock.SigningIdentity, *v1.PublicParams, *audit.AuditorWrapper) {
+func setupAuditorTest(t *testing.T, issuers ...driver.Identity) (*SigningIdentity, *v1.PublicParams, *audit.AuditorWrapper) {
 	t.Helper()
-	fakeSigningIdentity := &mock.SigningIdentity{}
+	fakeSigningIdentity := &SigningIdentity{}
 	ipk, err := os.ReadFile("./testdata/bls12_381_bbs/idemix/msp/IssuerPublicKey")
 	require.NoError(t, err)
 	pp, err := v1.Setup(32, ipk, math.BLS12_381_BBS_GURVY)
@@ -913,7 +912,7 @@ func createTransferWithTwoRecipients(t *testing.T, pp *v1.PublicParams) (*transf
 	recipient2ID, recipient2AuditInfoRaw := getIdemixInfo(t, "./testdata/bls12_381_bbs/idemix")
 
 	inputs, tokenInfos := createInputs(t, pp, senderID)
-	fakeSigner := &mock.SigningIdentity{}
+	fakeSigner := &SigningIdentity{}
 	sender, err := transfer.NewSender([]driver.Signer{fakeSigner, fakeSigner}, inputs, []*token3.ID{{TxId: "0"}, {TxId: "1"}}, tokenInfos, pp)
 	require.NoError(t, err)
 	transferAction, meta, err := sender.GenerateZKTransfer(t.Context(), []uint64{40, 20}, [][]byte{recipient1ID, recipient2ID})
@@ -964,7 +963,7 @@ func createRedeemTransfer(t *testing.T, pp *v1.PublicParams, issuerID driver.Ide
 	id, auditInfoRaw := getIdemixInfo(t, "./testdata/bls12_381_bbs/idemix")
 	inputs, tokenInfos := createInputs(t, pp, id)
 
-	fakeSigner := &mock.SigningIdentity{}
+	fakeSigner := &SigningIdentity{}
 	sender, err := transfer.NewSender([]driver.Signer{fakeSigner, fakeSigner}, inputs, []*token3.ID{{TxId: "0"}, {TxId: "1"}}, tokenInfos, pp)
 	require.NoError(t, err)
 	transferAction, meta, err := sender.GenerateZKTransfer(t.Context(), []uint64{60}, [][]byte{nil})
@@ -1129,7 +1128,7 @@ func prepareTransfer(t *testing.T, pp *v1.PublicParams, id driver.Identity) (*tr
 	t.Helper()
 	inputs, tokenInfos := createInputs(t, pp, id)
 
-	fakeSigner := &mock.SigningIdentity{}
+	fakeSigner := &SigningIdentity{}
 
 	sender, err := transfer.NewSender([]driver.Signer{fakeSigner, fakeSigner}, inputs, []*token3.ID{{TxId: "0"}, {TxId: "1"}}, tokenInfos, pp)
 	require.NoError(t, err)
@@ -1144,7 +1143,7 @@ func createIssue(t *testing.T, pp *v1.PublicParams) (*issue.Action, *driver.Issu
 	id, auditInfoRaw := getIdemixInfo(t, "./testdata/bls12_381_bbs/idemix")
 
 	// Create a fake signer for the issuer
-	fakeSigner := &mock.SigningIdentity{}
+	fakeSigner := &SigningIdentity{}
 	fakeSigner.SerializeReturns(id, nil)
 
 	// Use the proper Issuer to generate an issue action with proofs

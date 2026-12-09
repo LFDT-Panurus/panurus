@@ -14,7 +14,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	ihtlc "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/stretchr/testify/assert"
@@ -74,7 +73,7 @@ func TestVerifyOwner_RejectsUnknownScriptFields(t *testing.T) {
 // the validator, which shares the strictness change.
 func TestMetadataClaimKeyCheck_RejectsUnknownClaimSignatureFields(t *testing.T) {
 	script := &htlc.Script{Sender: []byte("s"), Recipient: []byte("r"), HashInfo: htlc.HashInfo{Hash: []byte("h")}}
-	act := &mock.Action{}
+	act := &Action{}
 	act.GetMetadataReturns(map[string][]byte{})
 
 	_, err := ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim,
@@ -117,7 +116,7 @@ func TestMetadataClaimKeyCheck_PreimageComparison(t *testing.T) {
 		{"empty", []byte{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			act := &mock.Action{}
+			act := &Action{}
 			act.GetMetadataReturns(map[string][]byte{key: tc.value})
 			k, err := ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim, sig)
 			if tc.ok {

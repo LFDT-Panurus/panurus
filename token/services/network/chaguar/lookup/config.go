@@ -42,7 +42,7 @@ type ConfigGetter interface {
 
 // Configuration models the configuration for the lookup service.
 //
-//go:generate counterfeiter -o mock/configuration.go -fake-name Configuration . Configuration
+//go:generate counterfeiter -test -o fake_configuration_test.go -fake-name Configuration . Configuration
 type Configuration interface {
 	// GetDuration returns the duration for the given key.
 	GetDuration(key string) time.Duration

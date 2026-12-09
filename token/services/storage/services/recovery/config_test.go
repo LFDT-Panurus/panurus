@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/config/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery/mock"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,7 +93,7 @@ func TestLoadConfig_ClampsDefaultTransactionTimeoutBelowConfiguredLeaseDuration(
 
 	// The actual regression: Start() must succeed against the LoadConfig
 	// output for an operator who only set leaseDuration.
-	m := recovery2.NewManager(logging.MustGetLogger(), &mock2.Storage{}, &mock2.Handler{}, result)
+	m := recovery2.NewManager(logging.MustGetLogger(), &Storage{}, &Handler{}, result)
 	require.NoError(t, m.Start())
 	require.NoError(t, m.Stop())
 }
@@ -133,7 +132,7 @@ func TestLoadConfig_ClampFloorsAtMinTransactionTimeoutForSmallLeaseDuration(t *t
 
 	// The actual regression this guards against: Start() must still succeed,
 	// even though the clamped default now exceeds the configured leaseDuration.
-	m := recovery2.NewManager(logging.MustGetLogger(), &mock2.Storage{}, &mock2.Handler{}, result)
+	m := recovery2.NewManager(logging.MustGetLogger(), &Storage{}, &Handler{}, result)
 	require.NoError(t, m.Start())
 	require.NoError(t, m.Stop())
 }
@@ -256,7 +255,7 @@ func TestManager_StartValidatesConfig(t *testing.T) {
 			cfg := base()
 			tt.mutate(&cfg)
 
-			m := recovery2.NewManager(logging.MustGetLogger(), &mock2.Storage{}, &mock2.Handler{}, cfg)
+			m := recovery2.NewManager(logging.MustGetLogger(), &Storage{}, &Handler{}, cfg)
 			err := m.Start()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErrSubstr)
@@ -278,10 +277,10 @@ func TestManager_StartAcceptsZeroTransactionTimeoutAsUnbounded(t *testing.T) {
 		InstanceID:         "test-instance",
 	}
 
-	mockDB := &mock2.Storage{}
+	mockDB := &Storage{}
 	mockDB.AcquireRecoveryLeadershipReturns(nil, false, nil)
 
-	m := recovery2.NewManager(logging.MustGetLogger(), mockDB, &mock2.Handler{}, cfg)
+	m := recovery2.NewManager(logging.MustGetLogger(), mockDB, &Handler{}, cfg)
 	require.NoError(t, m.Start())
 	require.NoError(t, m.Stop())
 }
@@ -308,10 +307,10 @@ func TestManager_WarnsWhenTransactionTimeoutMayExceedLeaseDuringSweep(t *testing
 		InstanceID:         "test-instance",
 	}
 
-	mockDB := &mock2.Storage{}
+	mockDB := &Storage{}
 	mockDB.AcquireRecoveryLeadershipReturns(nil, false, nil)
 
-	m := recovery2.NewManager(logger, mockDB, &mock2.Handler{}, cfg)
+	m := recovery2.NewManager(logger, mockDB, &Handler{}, cfg)
 	require.NoError(t, m.Start())
 	require.NoError(t, m.Stop())
 
@@ -345,10 +344,10 @@ func TestManager_WarnsWhenScanIntervalMayExceedLeaseDuration(t *testing.T) {
 		InstanceID:         "test-instance",
 	}
 
-	mockDB := &mock2.Storage{}
+	mockDB := &Storage{}
 	mockDB.AcquireRecoveryLeadershipReturns(nil, false, nil)
 
-	m := recovery2.NewManager(logger, mockDB, &mock2.Handler{}, cfg)
+	m := recovery2.NewManager(logger, mockDB, &Handler{}, cfg)
 	require.NoError(t, m.Start())
 	require.NoError(t, m.Stop())
 

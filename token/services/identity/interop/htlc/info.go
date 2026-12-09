@@ -21,7 +21,7 @@ type Script = htlc.Script
 // blob (opaque to this package) or an error when such information is not
 // available.
 //
-//go:generate counterfeiter -o mock/aip.go -fake-name AuditInfoProvider . AuditInfoProvider
+//go:generate counterfeiter -test -o fake_aip_test.go -fake-name AuditInfoProvider . AuditInfoProvider
 type AuditInfoProvider interface {
 	GetAuditInfo(ctx context.Context, identity driver.Identity) ([]byte, error)
 }

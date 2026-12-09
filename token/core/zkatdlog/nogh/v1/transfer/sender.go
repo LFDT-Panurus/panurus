@@ -22,7 +22,7 @@ var logger = logging.MustGetLogger()
 
 // SigningIdentity signs TokenRequest
 //
-//go:generate counterfeiter -o mock/signing_identity.go -fake-name SigningIdentity . SigningIdentity
+//go:generate counterfeiter -test -o fake_signing_identity_test.go -fake-name SigningIdentity . SigningIdentity
 type SigningIdentity interface {
 	driver.SigningIdentity
 }

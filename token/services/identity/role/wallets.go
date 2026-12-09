@@ -27,7 +27,7 @@ import (
 
 // UnspentTokensIterator defines an iterator over unspent tokens
 //
-//go:generate counterfeiter -o mock/uti.go -fake-name UnspentTokensIterator . UnspentTokensIterator
+//go:generate counterfeiter -test -o fake_uti_test.go -fake-name UnspentTokensIterator . UnspentTokensIterator
 type UnspentTokensIterator = driver.UnspentTokensIterator
 
 // OwnerTokenVault provides the minimal token-vault operations needed by owner
@@ -36,7 +36,7 @@ type UnspentTokensIterator = driver.UnspentTokensIterator
 // expected to return an UnspentTokensIterator that can be consumed by the
 // wallet logic.
 //
-//go:generate counterfeiter -o mock/otv.go -fake-name OwnerTokenVault . OwnerTokenVault
+//go:generate counterfeiter -test -o fake_otv_test.go -fake-name OwnerTokenVault . OwnerTokenVault
 type OwnerTokenVault interface {
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token.Type) (UnspentTokensIterator, error)
 	Balance(ctx context.Context, id string, tokenType token.Type) (*big.Int, error)
@@ -47,12 +47,12 @@ type OwnerTokenVault interface {
 // info, registry operations, etc.). Using a type alias keeps the code shorter
 // while preserving the underlying interface contract.
 //
-//go:generate counterfeiter -o mock/ip.go -fake-name IdentityProvider . IdentityProvider
+//go:generate counterfeiter -test -o fake_ip_test.go -fake-name IdentityProvider . IdentityProvider
 type IdentityProvider = driver.IdentityProvider
 
 // Signer is an interface which wraps the Sign method.
 //
-//go:generate counterfeiter -o mock/signer.go -fake-name Signer . Signer
+//go:generate counterfeiter -test -o fake_signer_test.go -fake-name Signer . Signer
 type Signer = driver.Signer
 
 // Identity represents a generic identity.
@@ -118,7 +118,7 @@ func (w *AuditorWallet) GetSigner(ctx context.Context, identity Identity) (Signe
 // from the owner vault in that it exposes issued token history instead of
 // unspent token queries.
 //
-//go:generate counterfeiter -o mock/itv.go -fake-name IssuerTokenVault . IssuerTokenVault
+//go:generate counterfeiter -test -o fake_itv_test.go -fake-name IssuerTokenVault . IssuerTokenVault
 type IssuerTokenVault interface {
 	ListHistoryIssuedTokens(context.Context) (driver.IssuedTokensIterator, error)
 	// IssuedBalance returns the sum of the amounts of the tokens issued by this node, filtered by the passed options.

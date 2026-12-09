@@ -17,7 +17,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -30,11 +29,11 @@ func TestSelectorUnit(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 
 	t.Run("SelectSuccess", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, metrics)
 
-		mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		mockIt.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 			Id:       token2.ID{TxId: "tx1", Index: 0},
 			Type:     "ABC",
@@ -52,11 +51,11 @@ func TestSelectorUnit(t *testing.T) {
 	})
 
 	t.Run("InsufficientFunds", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, metrics)
 
-		mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		mockIt.NextReturns(nil, nil)
 		mockFetcher.UnspentTokensIteratorByReturns(mockIt, nil)
 
@@ -66,8 +65,8 @@ func TestSelectorUnit(t *testing.T) {
 	})
 
 	t.Run("ClosedError", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s2 := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 2, metrics)
 		err := s2.Close()
 		require.NoError(t, err)
@@ -78,8 +77,8 @@ func TestSelectorUnit(t *testing.T) {
 	})
 
 	t.Run("FetcherError", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, metrics)
 
 		mockFetcher.UnspentTokensIteratorByReturns(nil, errors.New("fetcher error"))
@@ -89,8 +88,8 @@ func TestSelectorUnit(t *testing.T) {
 	})
 
 	t.Run("ContextCanceled", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, metrics)
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -106,12 +105,12 @@ func TestStubbornSelectorUnit(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 
 	t.Run("SelectSuccessAfterImmediateRetries", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewStubbornSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, 100*time.Millisecond, 2, metrics)
 
 		mockFetcher.UnspentTokensIteratorByStub = func(ctx context.Context, walletID string, tokenType token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-			mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+			mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 			mockIt.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 				Id:       token2.ID{TxId: "tx1", Index: 0},
 				Type:     "ABC",
@@ -133,14 +132,14 @@ func TestStubbornSelectorUnit(t *testing.T) {
 	})
 
 	t.Run("ContextCanceled", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewStubbornSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, 100*time.Millisecond, 2, metrics)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
-		mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		mockIt.NextReturns(nil, nil)
 		mockFetcher.UnspentTokensIteratorByReturns(mockIt, nil)
 
@@ -153,15 +152,15 @@ func TestStubbornSelectorUnit(t *testing.T) {
 	// A caller that gives up mid-selection stops the loop there and gets ctx.Err(), not the
 	// locked-funds/insufficient-funds sentinel, even with no backoff wait to notice it in.
 	t.Run("ContextCanceledDuringSelection", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 		s := sherdlock.NewStubbornSelector(sherdlock.Logger(), mockFetcher, mockLocker, 64, 0, 5, metrics)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		mockFetcher.UnspentTokensIteratorByStub = func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-			it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+			it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 			it.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{Id: token2.ID{TxId: "tx1"}, Type: "ABC", Quantity: "100"}, nil)
 			it.NextReturnsOnCall(1, nil, nil)
 
@@ -183,11 +182,11 @@ func TestStubbornSelectorUnit(t *testing.T) {
 	})
 
 	t.Run("MaxRetriesExceeded", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 
 		mockFetcher.UnspentTokensIteratorByStub = func(ctx context.Context, walletID string, tokenType token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-			it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+			it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 			it.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 				Id:       token2.ID{TxId: "tx1", Index: 0},
 				Type:     "ABC",
@@ -213,10 +212,10 @@ func TestSelectorRateLimit(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 
 	t.Run("AbortsOnRateLimitedLock", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 
-		mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		mockIt.NextReturns(&token2.UnspentTokenInWallet{
 			Id:       token2.ID{TxId: "tx1", Index: 0},
 			Type:     "ABC",
@@ -240,12 +239,12 @@ func TestSelectorRateLimit(t *testing.T) {
 	// token.SelectorRateLimited, it releases everything via UnlockAll before
 	// returning. The abort path must not leak the tokens locked so far.
 	t.Run("ReleasesLocksOnRateLimitedAbort", func(t *testing.T) {
-		mockFetcher := &mocks.FakeTokenFetcher{}
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockFetcher := &FakeTokenFetcher{}
+		mockLocker := &FakeTokenLocker{}
 
 		// Three tokens of 30 each. The request for 70 forces the selector to lock
 		// the first two (60, still short) before it reaches the third.
-		mockIt := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		mockIt := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		mockIt.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 			Id:       token2.ID{TxId: "tx1", Index: 0},
 			Type:     "ABC",
@@ -457,15 +456,15 @@ func (l *recordingLocker) TryLock(_ context.Context, id *token2.ID, _ string) (b
 
 func (l *recordingLocker) UnlockAll(context.Context) error { return nil }
 
-func setupMetricsMocks() (*mocks.FakeProvider, *sherdlock.Metrics) {
-	mockCounter := &mocks.FakeCounter{}
+func setupMetricsMocks() (*FakeProvider, *sherdlock.Metrics) {
+	mockCounter := &FakeCounter{}
 	mockCounter.WithReturns(mockCounter)
-	mockHistogram := &mocks.FakeHistogram{}
+	mockHistogram := &FakeHistogram{}
 	mockHistogram.WithReturns(mockHistogram)
-	metricsProvider := &mocks.FakeProvider{}
+	metricsProvider := &FakeProvider{}
 	metricsProvider.NewCounterReturns(mockCounter)
 	metricsProvider.NewHistogramReturns(mockHistogram)
-	mockGauge := &mocks.FakeGauge{}
+	mockGauge := &FakeGauge{}
 	mockGauge.WithReturns(mockGauge)
 	metricsProvider.NewGaugeReturns(mockGauge)
 
@@ -475,14 +474,14 @@ func setupMetricsMocks() (*mocks.FakeProvider, *sherdlock.Metrics) {
 // setupNamedHistogramMocks builds a Metrics whose histograms are distinct fakes, keyed
 // by metric name, so a test can assert on one histogram without the others' observations
 // landing on the same fake.
-func setupNamedHistogramMocks() (map[string]*mocks.FakeHistogram, *sherdlock.Metrics) {
-	mockCounter := &mocks.FakeCounter{}
+func setupNamedHistogramMocks() (map[string]*FakeHistogram, *sherdlock.Metrics) {
+	mockCounter := &FakeCounter{}
 	mockCounter.WithReturns(mockCounter)
-	histograms := map[string]*mocks.FakeHistogram{}
-	metricsProvider := &mocks.FakeProvider{}
+	histograms := map[string]*FakeHistogram{}
+	metricsProvider := &FakeProvider{}
 	metricsProvider.NewCounterReturns(mockCounter)
 	metricsProvider.NewHistogramCalls(func(opts metricsa.HistogramOpts) metricsa.Histogram {
-		h := &mocks.FakeHistogram{}
+		h := &FakeHistogram{}
 		h.WithReturns(h)
 		histograms[opts.Name] = h
 
@@ -504,13 +503,13 @@ func TestDistinctTokensAttemptedObservedOncePerSelect(t *testing.T) {
 
 	histograms, metrics := setupNamedHistogramMocks()
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 	// Two tokens, both always held by someone else: selection can never complete, so
 	// the stubborn selector exhausts every backoff round and calls its inner selection
 	// retriesAfterBackoff+1 times.
 	mockFetcher.UnspentTokensIteratorByCalls(func(context.Context, string, token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-		it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		it.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 			Id: token2.ID{TxId: "tx1", Index: 0}, Type: "ABC", Quantity: "100",
 		}, nil)

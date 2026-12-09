@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,13 +26,13 @@ import (
 func TestSelectorClosesDisplacedIterators(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 
 	var mu sync.Mutex
-	var iterators []*mocks.FakeIterator[*token2.UnspentTokenInWallet]
+	var iterators []*FakeIterator[*token2.UnspentTokenInWallet]
 	mockFetcher.UnspentTokensIteratorByStub = func(_ context.Context, _ string, _ token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
-		it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		// One token, always locked by someone else, then exhausted: this drives a
 		// refresh of the cache on every pass through the loop.
 		it.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
@@ -76,13 +75,13 @@ func TestSelectorClosesDisplacedIterators(t *testing.T) {
 func TestSelectorCloseDuringRetryIsRaceFree(t *testing.T) {
 	_, metrics := setupMetricsMocks()
 
-	mockFetcher := &mocks.FakeTokenFetcher{}
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockFetcher := &FakeTokenFetcher{}
+	mockLocker := &FakeTokenLocker{}
 
 	var created atomic.Int64
 	mockFetcher.UnspentTokensIteratorByStub = func(_ context.Context, _ string, _ token2.Type) (sherdlock.Iterator[*token2.UnspentTokenInWallet], error) {
 		created.Add(1)
-		it := &mocks.FakeIterator[*token2.UnspentTokenInWallet]{}
+		it := &FakeIterator[*token2.UnspentTokenInWallet]{}
 		it.NextReturnsOnCall(0, &token2.UnspentTokenInWallet{
 			Id:       token2.ID{TxId: "tx1", Index: 0},
 			Type:     "ABC",

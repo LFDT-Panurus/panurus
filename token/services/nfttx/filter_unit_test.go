@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
-	"github.com/LFDT-Panurus/panurus/token/services/nfttx/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,7 +47,7 @@ func (f *testFilter) ContainsToken(token *token2.UnspentToken) bool {
 }
 
 func TestNewFilter(t *testing.T) {
-	fakeQS := &mock.QueryService{}
+	fakeQS := &QueryService{}
 	f := nfttx.NewFilter("my-wallet", fakeQS, 64)
 	assert.NotNil(t, f)
 }
@@ -62,7 +61,7 @@ func TestFilterNilFilter(t *testing.T) {
 }
 
 func TestFilterIteratorError(t *testing.T) {
-	fakeQS := &mock.QueryService{}
+	fakeQS := &QueryService{}
 	fakeQS.UnspentTokensIteratorByReturns(nil, errors.New("iterator error"))
 
 	f := nfttx.NewFilter("my-wallet", fakeQS, 64)
@@ -73,7 +72,7 @@ func TestFilterIteratorError(t *testing.T) {
 }
 
 func TestFilterNextError(t *testing.T) {
-	fakeQS := &mock.QueryService{}
+	fakeQS := &QueryService{}
 	fakeQS.UnspentTokensIteratorByReturns(&dummyIterator{err: errors.New("next error"), tokens: nil}, nil)
 
 	f := nfttx.NewFilter("my-wallet", fakeQS, 64)
@@ -92,7 +91,7 @@ func TestFilterBadQuantityTarget(t *testing.T) {
 }
 
 func TestFilterSuccess(t *testing.T) {
-	fakeQS := &mock.QueryService{}
+	fakeQS := &QueryService{}
 	tokens := []*token2.UnspentToken{
 		{Id: token2.ID{TxId: "tx1", Index: 0}, Quantity: "1"},
 		{Id: token2.ID{TxId: "tx2", Index: 0}, Quantity: "1"},
@@ -114,7 +113,7 @@ func TestFilterSuccess(t *testing.T) {
 }
 
 func TestFilterInsufficientTokens(t *testing.T) {
-	fakeQS := &mock.QueryService{}
+	fakeQS := &QueryService{}
 	tokens := []*token2.UnspentToken{
 		{Id: token2.ID{TxId: "tx1", Index: 0}, Quantity: "1"},
 	}

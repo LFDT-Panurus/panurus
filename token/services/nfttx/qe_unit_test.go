@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
-	"github.com/LFDT-Panurus/panurus/token/services/nfttx/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,8 +38,8 @@ func TestNewQueryExecutor(t *testing.T) {
 }
 
 func TestQueryExecutor_QueryByKey_FilterErrors(t *testing.T) {
-	fakeSelector := &mock.Selector{}
-	fakeVault := &mock.Vault{}
+	fakeSelector := &nfttx.FakeSelector{}
+	fakeVault := &nfttx.FakeVault{}
 
 	qe := nfttx.NewTestQueryExecutor(fakeSelector, fakeVault, 64)
 
@@ -55,8 +54,8 @@ func TestQueryExecutor_QueryByKey_FilterErrors(t *testing.T) {
 }
 
 func TestQueryExecutor_QueryByKey_VaultErrors(t *testing.T) {
-	fakeSelector := &mock.Selector{}
-	fakeVault := &mock.Vault{}
+	fakeSelector := &nfttx.FakeSelector{}
+	fakeVault := &nfttx.FakeVault{}
 
 	qe := nfttx.NewTestQueryExecutor(fakeSelector, fakeVault, 64)
 
@@ -68,8 +67,8 @@ func TestQueryExecutor_QueryByKey_VaultErrors(t *testing.T) {
 }
 
 func TestQueryExecutor_QueryByKey_Success(t *testing.T) {
-	fakeSelector := &mock.Selector{}
-	fakeVault := &mock.Vault{}
+	fakeSelector := &nfttx.FakeSelector{}
+	fakeVault := &nfttx.FakeVault{}
 
 	qe := nfttx.NewTestQueryExecutor(fakeSelector, fakeVault, 64)
 
@@ -108,8 +107,8 @@ func TestQueryExecutor_QueryByKey_Success(t *testing.T) {
 }
 
 func TestQueryExecutor_QueryByKey_ReportsCorruptStateAfterSkipping(t *testing.T) {
-	fakeSelector := &mock.Selector{}
-	fakeVault := &mock.Vault{}
+	fakeSelector := &nfttx.FakeSelector{}
+	fakeVault := &nfttx.FakeVault{}
 
 	qe := nfttx.NewTestQueryExecutor(fakeSelector, fakeVault, 64)
 	fakeSelector.FilterReturns([]*token2.ID{{TxId: "tx1", Index: 0}}, nil)
@@ -126,8 +125,8 @@ func TestQueryExecutor_QueryByKey_ReportsCorruptStateAfterSkipping(t *testing.T)
 }
 
 func TestQueryExecutor_QueryByKey_BadQuantity(t *testing.T) {
-	fakeSelector := &mock.Selector{}
-	fakeVault := &mock.Vault{}
+	fakeSelector := &nfttx.FakeSelector{}
+	fakeVault := &nfttx.FakeVault{}
 
 	qe := nfttx.NewTestQueryExecutor(fakeSelector, fakeVault, 64)
 

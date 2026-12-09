@@ -39,7 +39,7 @@ const (
 
 // ConfigService models the configuration service needed by the NSListenerManager
 //
-//go:generate counterfeiter -o mock/cs.go -fake-name ConfigService . ConfigService
+//go:generate counterfeiter -test -o fake_cs_test.go -fake-name ConfigService . ConfigService
 type ConfigService interface {
 	// UnmarshalKey unmarshals the configuration value for the given key into rawVal
 	UnmarshalKey(key string, rawVal any) error
@@ -47,7 +47,7 @@ type ConfigService interface {
 
 // QueryService models the Chaguar query service needed by the NSListenerManager
 //
-//go:generate counterfeiter -o mock/qs.go -fake-name QueryService . QueryService
+//go:generate counterfeiter -test -o fake_qs_test.go -fake-name QueryService . QueryService
 type QueryService interface {
 	// GetState returns the value for the given namespace and key
 	GetState(ctx context.Context, ns cdriver.Namespace, key cdriver.PKey) (*cdriver.VaultValue, error)
@@ -62,12 +62,12 @@ type QueryService interface {
 
 // Listener is an alias for ndriver.FinalityListener
 //
-//go:generate counterfeiter -o mock/fl.go -fake-name Listener . Listener
+//go:generate counterfeiter -test -o fake_fl_test.go -fake-name Listener . Listener
 type Listener = ndriver.FinalityListener
 
 // Queue models an event processor
 //
-//go:generate counterfeiter -o mock/queue.go -fake-name Queue . Queue
+//go:generate counterfeiter -test -o fake_queue_test.go -fake-name Queue . Queue
 type Queue interface {
 	// EnqueueBlocking adds an event to the queue and blocks until it is accepted or the context is canceled
 	EnqueueBlocking(ctx context.Context, event queue.Event) error
@@ -77,22 +77,22 @@ type Queue interface {
 
 // KeyTranslator is an alias for translator.KeyTranslator
 //
-//go:generate counterfeiter -o mock/kt.go -fake-name KeyTranslator . KeyTranslator
+//go:generate counterfeiter -test -o fake_kt_test.go -fake-name KeyTranslator . KeyTranslator
 type KeyTranslator = translator.KeyTranslator
 
 // QueryServiceProvider is an alias for queryservice.Provider
 //
-//go:generate counterfeiter -o mock/qps.go -fake-name QueryServiceProvider . QueryServiceProvider
+//go:generate counterfeiter -test -o fake_qps_test.go -fake-name QueryServiceProvider . QueryServiceProvider
 type QueryServiceProvider = queryservice.Provider
 
 // ListenerManager is an alias for fscfinality.ListenerManager
 //
-//go:generate counterfeiter -o mock/lm.go -fake-name ListenerManager . ListenerManager
+//go:generate counterfeiter -test -o fake_lm_test.go -fake-name ListenerManager . ListenerManager
 type ListenerManager = fscfinality.ListenerManager
 
 // ListenerManagerProvider gives access to instances of ListenerManager
 //
-//go:generate counterfeiter -o mock/fp.go -fake-name ListenerManagerProvider . ListenerManagerProvider
+//go:generate counterfeiter -test -o fake_fp_test.go -fake-name ListenerManagerProvider . ListenerManagerProvider
 type ListenerManagerProvider interface {
 	NewManager(network, channel string) (ListenerManager, error)
 }

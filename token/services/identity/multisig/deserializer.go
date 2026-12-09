@@ -16,16 +16,12 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-//go:generate counterfeiter -o mock/audit_info_provider.go -fake-name AuditInfoProvider github.com/LFDT-Panurus/panurus/token/driver.AuditInfoProvider
-//go:generate counterfeiter -o mock/verifier.go -fake-name Verifier github.com/LFDT-Panurus/panurus/token/driver.Verifier
-//go:generate counterfeiter -o mock/matcher.go -fake-name Matcher github.com/LFDT-Panurus/panurus/token/driver.Matcher
-//go:generate counterfeiter -o mock/audit_info_matcher.go -fake-name AuditInfoMatcher . AuditInfoMatcher
-//go:generate sed -i "/var _ multisig\\.AuditInfoMatcher = new(AuditInfoMatcher)/d" mock/audit_info_matcher.go
-//go:generate sed -i "/\"github.com\\/LFDT-Panurus\\/panurus\\/token\\/services\\/identity\\/multisig\"/d" mock/audit_info_matcher.go
+//go:generate counterfeiter -o fake_audit_info_provider_test.go -fake-name FakeAuditInfoProvider github.com/LFDT-Panurus/panurus/token/driver.AuditInfoProvider
+//go:generate counterfeiter -o fake_verifier_test.go -fake-name FakeVerifier github.com/LFDT-Panurus/panurus/token/driver.Verifier
+//go:generate counterfeiter -o fake_matcher_test.go -fake-name FakeMatcher github.com/LFDT-Panurus/panurus/token/driver.Matcher
+//go:generate counterfeiter -o fake_audit_info_matcher_test.go -fake-name FakeAuditInfoMatcher . AuditInfoMatcher
 
-//go:generate counterfeiter -o mock/verifier_des.go -fake-name VerifierDES . VerifierDES
-//go:generate sed -i "/var _ multisig\\.VerifierDES = new(VerifierDES)/d" mock/verifier_des.go
-//go:generate sed -i "/\"github.com\\/LFDT-Panurus\\/panurus\\/token\\/services\\/identity\\/multisig\"/d" mock/verifier_des.go
+//go:generate counterfeiter -o fake_verifier_des_test.go -fake-name FakeVerifierDES . VerifierDES
 
 type VerifierDES interface {
 	DeserializeVerifier(ctx context.Context, id driver.Identity) (driver.Verifier, error)

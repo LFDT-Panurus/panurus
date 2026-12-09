@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -148,7 +147,7 @@ func (l *storeLocker) UnlockAll(context.Context) error { return nil }
 // the rest, so a test can assert that the forced refresh was actually what drove the recovery.
 func invalidationMetrics() (*sherdlock.Metrics, *countingCounter) {
 	invalidations := &countingCounter{}
-	p := &mocks.FakeProvider{}
+	p := &FakeProvider{}
 	p.NewCounterStub = func(opts commonmetrics.CounterOpts) commonmetrics.Counter {
 		if opts.Name == "cache_invalidations_total" {
 			return invalidations

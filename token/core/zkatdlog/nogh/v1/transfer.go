@@ -71,7 +71,7 @@ func (p *PreparedTransferInputs) Metadata() []*token.Metadata {
 
 // TokenLoader loads tokens by their IDs.
 //
-//go:generate counterfeiter -o mock/token_loader.go -fake-name TokenLoader . TokenLoader
+//go:generate counterfeiter -test -o fake_token_loader_test.go -fake-name TokenLoader . TokenLoader
 type TokenLoader interface {
 	LoadTokens(ctx context.Context, ids []*token2.ID) ([]LoadedToken, error)
 }

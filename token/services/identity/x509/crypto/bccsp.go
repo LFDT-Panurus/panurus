@@ -16,8 +16,9 @@ import (
 	"github.com/hyperledger/fabric-lib-go/bccsp/sw"
 )
 
+//go:generate counterfeiter -o fake_key_store_test.go -fake-name FakeKeyStore github.com/hyperledger/fabric-lib-go/bccsp.KeyStore
+
 type (
-	//go:generate counterfeiter -o mocks/key_store.go -fake-name KeyStore github.com/hyperledger/fabric-lib-go/bccsp.KeyStore
 	KeyStore = bccsp.KeyStore
 )
 

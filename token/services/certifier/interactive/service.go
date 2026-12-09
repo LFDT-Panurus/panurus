@@ -19,12 +19,12 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-//go:generate counterfeiter -o mock/backend.go -fake-name BackendMock . Backend
+//go:generate counterfeiter -test -o fake_backend_test.go -fake-name BackendMock . Backend
 type Backend interface {
 	Load(context view.Context, cr *CertificationRequest) ([][]byte, error)
 }
 
-//go:generate counterfeiter -o mock/responder_registry.go -fake-name ResponderRegistryMock . ResponderRegistry
+//go:generate counterfeiter -test -o fake_responder_registry_test.go -fake-name ResponderRegistryMock . ResponderRegistry
 type ResponderRegistry interface {
 	RegisterResponder(responder view.View, initiatedBy any) error
 }

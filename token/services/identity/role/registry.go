@@ -19,7 +19,7 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-//go:generate counterfeiter -o mock/wf.go -fake-name WalletFactory . WalletFactory
+//go:generate counterfeiter -test -o fake_wf_test.go -fake-name WalletFactory . WalletFactory
 type WalletFactory interface {
 	NewWallet(ctx context.Context, id idriver.WalletID, role idriver.IdentityRoleType, is IdentitySupport, info idriver.IdentityInfo) (driver.Wallet, error)
 }

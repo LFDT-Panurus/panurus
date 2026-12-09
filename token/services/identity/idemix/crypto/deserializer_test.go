@@ -12,7 +12,6 @@ import (
 
 	"github.com/IBM/idemix/bccsp/types"
 	math "github.com/IBM/mathlib"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/mock"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
@@ -66,8 +65,8 @@ func testDeserializerDeserialize(t *testing.T, configPath string, curveID math.C
 	// Test deserialization of IdemixIdentity with/out an EID
 	t.Run("Valid deserialization with mocked BCCSP", func(t *testing.T) {
 		// Create Counterfeiter mocks
-		mockBCCSP := &mock.BCCSP{}
-		mockKey := &mock.Key{}
+		mockBCCSP := &BCCSP{}
+		mockKey := &Key{}
 
 		// Setup mock behaviors
 		mockKey.BytesReturns([]byte("mock-key-bytes"), nil)
@@ -116,7 +115,7 @@ func testDeserializerDeserialize(t *testing.T, configPath string, curveID math.C
 	// Test deserialization of IdemixIdentity with failure due to failure to import key (by mock)
 	t.Run("KeyImport fails", func(t *testing.T) {
 		// Create Counterfeiter mock that fails on KeyImport
-		mockBCCSP := &mock.BCCSP{}
+		mockBCCSP := &BCCSP{}
 		mockBCCSP.KeyImportReturns(nil, errors.New("key import failed"))
 
 		mockDeserializer := &Deserializer{
@@ -141,8 +140,8 @@ func testDeserializerDeserialize(t *testing.T, configPath string, curveID math.C
 	// Test deserialization of IdemixIdentity with failure due to failing identity verification (by mock bccsp)
 	t.Run("Validate fails", func(t *testing.T) {
 		// Create Counterfeiter mocks - KeyImport succeeds but Verify fails
-		mockBCCSP := &mock.BCCSP{}
-		mockKey := &mock.Key{}
+		mockBCCSP := &BCCSP{}
+		mockKey := &Key{}
 
 		mockKey.BytesReturns([]byte("mock-key-bytes"), nil)
 		mockKey.SKIReturns([]byte("mock-ski"))

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/testutils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
@@ -39,7 +38,7 @@ func TestSizeOrderedSelection_SmallestFit(t *testing.T) {
 	qs.WarmupCache(walletID, tokenType)
 
 	_, metrics := setupMetricsMocks()
-	mockLocker := &mocks.FakeTokenLocker{}
+	mockLocker := &FakeTokenLocker{}
 	mockLocker.TryLockReturns(true, nil)
 
 	s := sherdlock.NewSelector(sherdlock.Logger(), sherdlock.NewLazyFetcher(qs), mockLocker, testutils.TokenQuantityPrecision, metrics)
@@ -83,7 +82,7 @@ func TestSizeOrderedSelection_SameAmountBucketShuffle(t *testing.T) {
 
 	picked := make(map[string]int)
 	for range numTrials {
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockLocker := &FakeTokenLocker{}
 		mockLocker.TryLockReturns(true, nil)
 		s := sherdlock.NewSelector(sherdlock.Logger(), sherdlock.NewLazyFetcher(qs), mockLocker, testutils.TokenQuantityPrecision, metrics)
 
@@ -132,7 +131,7 @@ func TestSizeOrderedSelection_SufficiencyWindowShuffle(t *testing.T) {
 
 	picked := make(map[string]int)
 	for range numTrials {
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockLocker := &FakeTokenLocker{}
 		mockLocker.TryLockReturns(true, nil)
 		s := sherdlock.NewSelector(sherdlock.Logger(), sherdlock.NewLazyFetcher(qs), mockLocker, testutils.TokenQuantityPrecision, metrics)
 
@@ -181,7 +180,7 @@ func TestSizeOrderedSelection_SufficiencyWindowWhenEveryTokenDwarfsTheRequest(t 
 
 	picked := make(map[string]int)
 	for range numTrials {
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockLocker := &FakeTokenLocker{}
 		mockLocker.TryLockReturns(true, nil)
 		s := sherdlock.NewSelector(sherdlock.Logger(), sherdlock.NewLazyFetcher(qs), mockLocker, testutils.TokenQuantityPrecision, metrics)
 
@@ -231,7 +230,7 @@ func TestSizeOrderedSelection_SufficiencyRatioBoundary(t *testing.T) {
 
 	picked := make(map[string]int)
 	for range numTrials {
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockLocker := &FakeTokenLocker{}
 		mockLocker.TryLockReturns(true, nil)
 		s := sherdlock.NewSelector(sherdlock.Logger(), sherdlock.NewLazyFetcher(qs), mockLocker, testutils.TokenQuantityPrecision, metrics)
 
@@ -273,7 +272,7 @@ func TestSizeOrderedSelection_ConfiguredSufficiencyWindowOfOneIsDeterministic(t 
 
 	picked := make(map[string]int)
 	for range numTrials {
-		mockLocker := &mocks.FakeTokenLocker{}
+		mockLocker := &FakeTokenLocker{}
 		mockLocker.TryLockReturns(true, nil)
 		s := sherdlock.NewSelector(sherdlock.Logger(), sherdlock.NewLazyFetcher(qs), mockLocker, testutils.TokenQuantityPrecision, metrics, sherdlock.WithSufficiencyWindow(1))
 

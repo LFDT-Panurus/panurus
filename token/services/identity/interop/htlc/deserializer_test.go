@@ -16,7 +16,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	identityDriverMock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
-	desmock "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc/mock"
 	interop "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
@@ -60,7 +59,7 @@ func TestGetScriptSenderAndRecipient(t *testing.T) {
 }
 
 func TestTypedIdentityDeserializer_DeserializeVerifier_Errors(t *testing.T) {
-	fake := &desmock.Deserializer{}
+	fake := &Deserializer{}
 	d := htlc.NewTypedIdentityDeserializer(fake)
 	ctx := t.Context()
 
@@ -80,7 +79,7 @@ func TestTypedIdentityDeserializer_DeserializeVerifier_Errors(t *testing.T) {
 }
 
 func TestTypedIdentityDeserializer_Recipients(t *testing.T) {
-	fake := &desmock.Deserializer{}
+	fake := &Deserializer{}
 	d := htlc.NewTypedIdentityDeserializer(fake)
 
 	// wrong type
@@ -100,7 +99,7 @@ func TestTypedIdentityDeserializer_Recipients(t *testing.T) {
 }
 
 func TestTypedIdentityDeserializer_GetAuditInfo(t *testing.T) {
-	fake := &desmock.Deserializer{}
+	fake := &Deserializer{}
 	d := htlc.NewTypedIdentityDeserializer(fake)
 	ctx := t.Context()
 
@@ -166,7 +165,7 @@ func TestAuditDeserializer(t *testing.T) {
 
 func TestAuditInfoMatcher_Match(t *testing.T) {
 	ctx := t.Context()
-	fake := &desmock.Deserializer{}
+	fake := &Deserializer{}
 	m := &htlc.AuditInfoMatcher{AuditInfo: []byte("invalid"), Deserializer: fake}
 	// invalid audit info
 	require.Error(t, m.Match(ctx, []byte("id")))
@@ -185,14 +184,14 @@ func TestAuditInfoMatcher_Match(t *testing.T) {
 	require.Error(t, m.Match(ctx, raw))
 
 	// match recipient error
-	fake = &desmock.Deserializer{}
+	fake = &Deserializer{}
 	m.Deserializer = fake
 	fake.MatchIdentityReturnsOnCall(0, nil)
 	fake.MatchIdentityReturnsOnCall(1, errors.New("nope"))
 	require.Error(t, m.Match(ctx, raw))
 
 	// success
-	fake = &desmock.Deserializer{}
+	fake = &Deserializer{}
 	m.Deserializer = fake
 	fake.MatchIdentityReturnsOnCall(0, nil)
 	fake.MatchIdentityReturnsOnCall(1, nil)

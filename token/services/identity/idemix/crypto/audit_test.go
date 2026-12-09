@@ -11,13 +11,16 @@ import (
 	"testing"
 
 	idemix "github.com/IBM/idemix/bccsp/types"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/schema"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 )
+
+//go:generate counterfeiter -o fake_bccsp_test.go -fake-name BCCSP github.com/IBM/idemix/bccsp/types.BCCSP
+//go:generate counterfeiter -o fake_key_test.go -fake-name Key github.com/IBM/idemix/bccsp/types.Key
+//go:generate counterfeiter -o fake_schema_manager_test.go -fake-name SchemaManager github.com/LFDT-Panurus/panurus/token/services/identity/idemix/schema.Manager
 
 // TestAuditInfo_Serialization verifies AuditInfo serialization and deserialization.
 func TestAuditInfo_Serialization(t *testing.T) {
@@ -226,13 +229,13 @@ func TestAuditInfo_Match(t *testing.T) {
 	t.Run("SchemaManager errors", func(t *testing.T) {
 		tests := []struct {
 			name           string
-			setupMock      func(*mock.SchemaManager, *mock.BCCSP)
+			setupMock      func(*SchemaManager, *BCCSP)
 			setupAuditInfo func(*AuditInfo)
 			expectedError  string
 		}{
 			{
 				name: "EidNymAuditOpts error",
-				setupMock: func(sm *mock.SchemaManager, _ *mock.BCCSP) {
+				setupMock: func(sm *SchemaManager, _ *BCCSP) {
 					// force sm.EidNymAuditOpts(..) called by Match to return this error pair
 					sm.EidNymAuditOptsReturns(nil, errors.New("schema error"))
 				},
@@ -241,7 +244,7 @@ func TestAuditInfo_Match(t *testing.T) {
 			},
 			{
 				name: "RhNymAuditOpts error",
-				setupMock: func(sm *mock.SchemaManager, csp *mock.BCCSP) {
+				setupMock: func(sm *SchemaManager, csp *BCCSP) {
 					// force sm.EidNymAuditOpts(..) called by Match to return this pair
 					sm.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
 					// force sm.RhNymAuditOpts(..) called by Match to return this error pair
@@ -259,13 +262,13 @@ func TestAuditInfo_Match(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				mockCsp := &mock.BCCSP{}
-				mockSchemaManager := &mock.SchemaManager{}
+				mockCsp := &BCCSP{}
+				mockSchemaManager := &SchemaManager{}
 				tt.setupMock(mockSchemaManager, mockCsp)
 
 				auditInfo := createAuditInfo()
 				auditInfo.Csp = mockCsp
-				auditInfo.IssuerPublicKey = &mock.Key{}
+				auditInfo.IssuerPublicKey = &Key{}
 				auditInfo.SchemaManager = mockSchemaManager
 				tt.setupAuditInfo(auditInfo)
 
@@ -285,7 +288,7 @@ func TestAuditInfo_Match(t *testing.T) {
 	// API contract rather than a reachable attack, so Match still panics
 	// here - this documents the contract, it does not indicate a live gap.
 	t.Run("EidNymAuditData is nil - panics when the deserialize-time validation is bypassed", func(t *testing.T) {
-		mockSchemaManager := &mock.SchemaManager{}
+		mockSchemaManager := &SchemaManager{}
 		// force sm.EidNymAuditOpts(..) called by Match to return this valid pair
 		mockSchemaManager.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
 
@@ -301,13 +304,13 @@ func TestAuditInfo_Match(t *testing.T) {
 	t.Run("BCCSP Verify errors and failures", func(t *testing.T) {
 		tests := []struct {
 			name           string
-			setupMock      func(*mock.BCCSP, *mock.SchemaManager)
+			setupMock      func(*BCCSP, *SchemaManager)
 			setupAuditInfo func(*AuditInfo)
 			expectedError  string
 		}{
 			{
 				name: "EID verify error",
-				setupMock: func(csp *mock.BCCSP, sm *mock.SchemaManager) {
+				setupMock: func(csp *BCCSP, sm *SchemaManager) {
 					// force sm.EidNymAuditOpts(..) called by Match to return this valid pair
 					sm.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
 					// force csp.Verify called by Match to verify false with this err
@@ -320,7 +323,7 @@ func TestAuditInfo_Match(t *testing.T) {
 			},
 			{
 				name: "EID verify returns false",
-				setupMock: func(csp *mock.BCCSP, sm *mock.SchemaManager) {
+				setupMock: func(csp *BCCSP, sm *SchemaManager) {
 					// force sm.EidNymAuditOpts(..) called by Match to return this valid pair
 					sm.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
 					// force csp.Verify called by Match to verify false with err=nil
@@ -333,7 +336,7 @@ func TestAuditInfo_Match(t *testing.T) {
 			},
 			{
 				name: "RH verify error",
-				setupMock: func(csp *mock.BCCSP, sm *mock.SchemaManager) {
+				setupMock: func(csp *BCCSP, sm *SchemaManager) {
 					// force sm.EidNymAuditOpts(..) called by Match to return this valid pair
 					sm.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
 					// force sm.RhNymAuditOpts(..) called by Match to return this error pair
@@ -349,7 +352,7 @@ func TestAuditInfo_Match(t *testing.T) {
 			},
 			{
 				name: "RH verify returns false",
-				setupMock: func(csp *mock.BCCSP, sm *mock.SchemaManager) {
+				setupMock: func(csp *BCCSP, sm *SchemaManager) {
 					sm.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
 					sm.RhNymAuditOptsReturns(&idemix.RhNymAuditOpts{RhIndex: 3, RevocationHandle: "revocation-handle"}, nil)
 					csp.VerifyReturnsOnCall(0, true, nil)  // Audit EID verify result
@@ -365,13 +368,13 @@ func TestAuditInfo_Match(t *testing.T) {
 
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				mockCsp := &mock.BCCSP{}
-				mockSchemaManager := &mock.SchemaManager{}
+				mockCsp := &BCCSP{}
+				mockSchemaManager := &SchemaManager{}
 				tt.setupMock(mockCsp, mockSchemaManager)
 
 				auditInfo := createAuditInfo()
 				auditInfo.Csp = mockCsp
-				auditInfo.IssuerPublicKey = &mock.Key{}
+				auditInfo.IssuerPublicKey = &Key{}
 				auditInfo.SchemaManager = mockSchemaManager
 				tt.setupAuditInfo(auditInfo)
 
@@ -383,8 +386,8 @@ func TestAuditInfo_Match(t *testing.T) {
 	})
 
 	t.Run("Successful match", func(t *testing.T) {
-		mockCsp := &mock.BCCSP{}
-		mockSchemaManager := &mock.SchemaManager{}
+		mockCsp := &BCCSP{}
+		mockSchemaManager := &SchemaManager{}
 
 		// help Match to pass: setup valid EidNymAuditOpts & RhNymAuditOpts and force Verify to accept
 		mockSchemaManager.EidNymAuditOptsReturns(&idemix.EidNymAuditOpts{EidIndex: 2, EnrollmentID: "enrollment-id"}, nil)
@@ -393,7 +396,7 @@ func TestAuditInfo_Match(t *testing.T) {
 
 		auditInfo := createAuditInfo()
 		auditInfo.Csp = mockCsp
-		auditInfo.IssuerPublicKey = &mock.Key{}
+		auditInfo.IssuerPublicKey = &Key{}
 		auditInfo.SchemaManager = mockSchemaManager
 		auditInfo.EidNymAuditData = &idemix.AttrNymAuditData{}
 		auditInfo.RhNymAuditData = &idemix.AttrNymAuditData{}

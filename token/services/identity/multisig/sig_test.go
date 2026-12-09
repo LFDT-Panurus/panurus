@@ -11,7 +11,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -94,9 +93,9 @@ func TestVerifier_Verify_Success(t *testing.T) {
 	sig1 := []byte("signature1")
 	sig2 := []byte("signature2")
 
-	verifier1 := &mock.Verifier{}
+	verifier1 := &FakeVerifier{}
 	verifier1.VerifyReturns(nil)
-	verifier2 := &mock.Verifier{}
+	verifier2 := &FakeVerifier{}
 	verifier2.VerifyReturns(nil)
 
 	verifier := &Verifier{
@@ -125,9 +124,9 @@ func TestVerifier_Verify_InvalidSignature(t *testing.T) {
 	sig1 := []byte("signature1")
 	sig2 := []byte("wrong_signature")
 
-	verifier1 := &mock.Verifier{}
+	verifier1 := &FakeVerifier{}
 	verifier1.VerifyReturns(nil)
-	verifier2 := &mock.Verifier{}
+	verifier2 := &FakeVerifier{}
 	verifier2.VerifyReturns(assert.AnError)
 
 	verifier := &Verifier{
@@ -152,7 +151,7 @@ func TestVerifier_Verify_InvalidSignature(t *testing.T) {
 
 // Test failure to verify a message with an invalid multi-signature
 func TestVerifier_Verify_InvalidMultisigBytes(t *testing.T) {
-	verifier1 := &mock.Verifier{}
+	verifier1 := &FakeVerifier{}
 
 	verifier := &Verifier{
 		Verifiers: []driver.Verifier{verifier1},
@@ -194,7 +193,7 @@ func TestVerifier_Verify_DuplicateMemberSingleSignerBypass(t *testing.T) {
 
 	mid := &MultiIdentity{Identities: []token.Identity{alice, alice, alice}}
 
-	verifierForAlice := &mock.Verifier{}
+	verifierForAlice := &FakeVerifier{}
 	verifierForAlice.VerifyReturns(nil) // any of the 3 slots verifies with Alice's one real key
 
 	verifier := &Verifier{
@@ -216,8 +215,8 @@ func TestVerifier_Verify_DuplicateMemberSingleSignerBypass(t *testing.T) {
 func TestVerifier_Verify_SignatureCountMismatch(t *testing.T) {
 	msg := []byte("test message")
 
-	verifier1 := &mock.Verifier{}
-	verifier2 := &mock.Verifier{}
+	verifier1 := &FakeVerifier{}
+	verifier2 := &FakeVerifier{}
 
 	verifier := &Verifier{
 		Verifiers: []driver.Verifier{verifier1, verifier2},

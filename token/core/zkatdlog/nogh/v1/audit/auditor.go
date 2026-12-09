@@ -33,12 +33,12 @@ const (
 
 // SigningIdentity is an alias for driver.SigningIdentity
 //
-//go:generate counterfeiter -o mock/signing_identity.go -fake-name SigningIdentity . SigningIdentity
+//go:generate counterfeiter -test -o fake_signing_identity_test.go -fake-name SigningIdentity . SigningIdentity
 type SigningIdentity = driver.SigningIdentity
 
 // InfoMatcher deserialize audit information
 //
-//go:generate counterfeiter -o mock/info_matcher.go -fake-name InfoMatcher . InfoMatcher
+//go:generate counterfeiter -test -o fake_info_matcher_test.go -fake-name InfoMatcher . InfoMatcher
 type InfoMatcher interface {
 	MatchIdentity(ctx context.Context, id driver.Identity, ai []byte) error
 	Recipients(raw driver.Identity) ([]driver.Identity, error)

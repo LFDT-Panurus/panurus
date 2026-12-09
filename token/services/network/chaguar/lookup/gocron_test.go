@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup/mock"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +28,7 @@ func (c *testConfig) OnceInterval() time.Duration      { return c.onceInterval }
 
 // TestCronListenerManager tests the registration and execution of lookup listeners using gocron.
 func TestCronListenerManager(t *testing.T) {
-	qs := &mock.QueryService{}
+	qs := &QueryService{}
 	config := &testConfig{
 		permanentInterval: 100 * time.Millisecond,
 		onceDeadline:      1 * time.Second,
@@ -47,7 +46,7 @@ func TestCronListenerManager(t *testing.T) {
 	t.Run("PermanentFound", func(t *testing.T) {
 		// Given a permanent lookup listener, when a key is found, then the listener is notified.
 		// When the value changes, then the listener is notified again.
-		l := &mock.Listener{}
+		l := &Listener{}
 		qs.GetStateReturns(&driver2.VaultValue{Raw: []byte("v1")}, nil)
 
 		err := mgr.AddPermanentLookupListener("ns", "key-perm", l)
@@ -73,7 +72,7 @@ func TestCronListenerManager(t *testing.T) {
 
 	t.Run("OnceFound", func(t *testing.T) {
 		// Given a lookup listener, when a key is found, then the listener is notified and the job is stopped.
-		l := &mock.Listener{}
+		l := &Listener{}
 		qs.GetStateReturns(&driver2.VaultValue{Raw: []byte("once")}, nil)
 
 		err := mgr.AddLookupListener("ns", "key-once", l)
@@ -90,7 +89,7 @@ func TestCronListenerManager(t *testing.T) {
 
 	t.Run("OnceDeadline", func(t *testing.T) {
 		// Given a lookup listener, when a key is not found and the deadline is reached, then the listener is notified with an error and the job is stopped.
-		l := &mock.Listener{}
+		l := &Listener{}
 		qs.GetStateReturns(nil, nil)
 
 		config.onceDeadline = 100 * time.Millisecond
@@ -111,8 +110,8 @@ func TestCronListenerManager(t *testing.T) {
 
 // TestCronNSListenerManagerProvider tests the creation of a CronListenerManager.
 func TestCronNSListenerManagerProvider(t *testing.T) {
-	qs := &mock.QueryService{}
-	qsp := &mock.QueryServiceProvider{}
+	qs := &QueryService{}
+	qsp := &QueryServiceProvider{}
 	qsp.GetReturns(qs, nil)
 
 	p := lookup.NewCronNSListenerManagerProvider(qsp, &testConfig{})

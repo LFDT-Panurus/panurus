@@ -19,7 +19,6 @@ import (
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
@@ -363,13 +362,13 @@ type senderEnv struct {
 	sender              *transfer.Sender
 	outvalues           []uint64
 	owners              [][]byte
-	fakeSigningIdentity *mock.SigningIdentity
+	fakeSigningIdentity *SigningIdentity
 	transferRaw         []byte
 }
 
 func newSenderEnvWithProofType(pp *v1.PublicParams, numInputs int, numOutputs int, proofType rp.ProofType) (*senderEnv, error) {
 	var (
-		fakeSigningIdentity *mock.SigningIdentity
+		fakeSigningIdentity *SigningIdentity
 		signers             []driver.Signer
 
 		sender *transfer.Sender
@@ -390,7 +389,7 @@ func newSenderEnvWithProofType(pp *v1.PublicParams, numInputs int, numOutputs in
 		}
 	}
 	signers = make([]driver.Signer, numInputs)
-	fakeSigningIdentity = &mock.SigningIdentity{}
+	fakeSigningIdentity = &SigningIdentity{}
 	invalues = make([]*math.Zr, numInputs)
 	c := math.Curves[pp.Curve]
 	inBF = make([]*math.Zr, numInputs)

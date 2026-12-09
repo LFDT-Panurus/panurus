@@ -21,7 +21,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,13 +28,15 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 )
 
+//go:generate counterfeiter -test -o fake_tst_test.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
+
 func noopTracer() trace.Tracer {
 	return noop.NewTracerProvider().Tracer("")
 }
 
 // newTestListener builds a Listener wired with the given ttxDB mock.
 // tokens.Service is nil because the test cases below never reach the token-append path.
-func newTestListener(t *testing.T, db *mock.TransactionDB) *finality.Listener {
+func newTestListener(t *testing.T, db *finality.FakeTransactionDB) *finality.Listener {
 	t.Helper()
 
 	return finality.NewListener(
@@ -45,7 +46,7 @@ func newTestListener(t *testing.T, db *mock.TransactionDB) *finality.Listener {
 		finality.NewTokenRequestHasher(&depmock.TokenManagementServiceProvider{}, token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}),
 		db,
 		nil,
-		&mock.SelectorManagerProvider{},
+		&finality.FakeSelectorManagerProvider{},
 		noopTracer(),
 		nil,
 	)
@@ -56,9 +57,9 @@ func newTestListener(t *testing.T, db *mock.TransactionDB) *finality.Listener {
 // selector-manager provider, so lock-release assertions can observe the Unlock calls.
 func newTestListenerWithSelectorManager(
 	t *testing.T,
-	db *mock.TransactionDB,
-	tokens *mock.TokensService,
-	smProvider *mock.SelectorManagerProvider,
+	db *finality.FakeTransactionDB,
+	tokens *finality.FakeTokensService,
+	smProvider *finality.FakeSelectorManagerProvider,
 ) *finality.Listener {
 	t.Helper()
 
@@ -84,7 +85,7 @@ func newTestListenerWithSelectorManager(
 // retry loop and OnStatus returns promptly.
 func TestOnStatus_ContextCanceledDuringRetry(t *testing.T) {
 	var setCalls atomic.Int32
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusReturns(errors.New("db unavailable"))
 	db.SetStatusCalls(func(_ context.Context, _ string, _ storage.TxStatus, _ string) error {
 		setCalls.Add(1)
@@ -120,7 +121,7 @@ func TestOnStatus_ContextCanceledDuringRetry(t *testing.T) {
 // and completes successfully once the transient error resolves.
 func TestOnStatus_SucceedsAfterTransientError(t *testing.T) {
 	var setCalls atomic.Int32
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusCalls(func(_ context.Context, _ string, _ storage.TxStatus, _ string) error {
 		n := setCalls.Add(1)
 		if n < 3 {
@@ -150,7 +151,7 @@ func TestOnStatus_SucceedsAfterTransientError(t *testing.T) {
 // when SetStatus succeeds on the first try, OnStatus returns without any retries.
 func TestOnStatus_CompletesImmediatelyOnSuccess(t *testing.T) {
 	var setCalls atomic.Int32
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusCalls(func(_ context.Context, _ string, _ storage.TxStatus, _ string) error {
 		setCalls.Add(1)
 
@@ -169,7 +170,7 @@ func TestOnStatus_ConcurrentCallsAreIndependent(t *testing.T) {
 	var mu sync.Mutex
 	statusSet := map[string]bool{}
 
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusCalls(func(_ context.Context, txID string, _ storage.TxStatus, _ string) error {
 		mu.Lock()
 		statusSet[txID] = true
@@ -205,7 +206,7 @@ func TestOnStatus_ConcurrentCallsAreIndependent(t *testing.T) {
 // TestOnStatus_PreCanceledContextReturnsImmediately verifies that a pre-canceled context
 // causes OnStatus to return before the first retry sleep, not after it.
 func TestOnStatus_PreCanceledContextReturnsImmediately(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusReturns(errors.New("always fails"))
 	l := newTestListener(t, db)
 
@@ -225,7 +226,7 @@ func TestOnStatus_PreCanceledContextReturnsImmediately(t *testing.T) {
 // status, the local DB is updated to Deleted.
 func TestOnStatus_StatusSetToDeletedForInvalidTx(t *testing.T) {
 	var capturedStatus storage.TxStatus
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusCalls(func(_ context.Context, _ string, s storage.TxStatus, _ string) error {
 		capturedStatus = s
 
@@ -244,11 +245,11 @@ func TestOnStatus_StatusSetToDeletedForInvalidTx(t *testing.T) {
 // transactional SetStatus bypasses the store service, so without an explicit
 // NotifyStatus the finality waiters would only wake on the fallback polling.
 func TestCommit_NotifiesConfirmed(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	storeTx := &TransactionStoreTransaction{}
 	db.NewTransactionReturns(storeTx, nil)
 
-	require.NoError(t, finality.Commit(t.Context(), logging.MustGetLogger(), &mock.TokensService{}, db, "tx1", nil))
+	require.NoError(t, finality.Commit(t.Context(), logging.MustGetLogger(), &finality.FakeTokensService{}, db, "tx1", nil))
 
 	require.Equal(t, 1, storeTx.SetStatusCallCount())
 	_, _, txStatus, _ := storeTx.SetStatusArgsForCall(0)
@@ -264,12 +265,12 @@ func TestCommit_NotifiesConfirmed(t *testing.T) {
 // TestCommit_NoNotifyOnCommitFailure verifies no status event is pushed when
 // the store transaction fails to commit.
 func TestCommit_NoNotifyOnCommitFailure(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	storeTx := &TransactionStoreTransaction{}
 	storeTx.CommitReturns(errors.New("commit failed"))
 	db.NewTransactionReturns(storeTx, nil)
 
-	require.Error(t, finality.Commit(t.Context(), logging.MustGetLogger(), &mock.TokensService{}, db, "tx1", nil))
+	require.Error(t, finality.Commit(t.Context(), logging.MustGetLogger(), &finality.FakeTokensService{}, db, "tx1", nil))
 	assert.Equal(t, 0, db.NotifyStatusCallCount(), "a failed commit must not wake waiters")
 }
 
@@ -277,12 +278,12 @@ func TestCommit_NoNotifyOnCommitFailure(t *testing.T) {
 // AppendValid are published by Commit, and only once the store transaction is committed:
 // before that, the tokens they refer to may still be rolled back.
 func TestCommit_PublishesTokenEventsAfterCommit(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	storeTx := &TransactionStoreTransaction{}
 	db.NewTransactionReturns(storeTx, nil)
 
 	var publishedAfter []string
-	tokens := &mock.TokensService{}
+	tokens := &finality.FakeTokensService{}
 	tokens.AppendValidReturns(func(context.Context) {
 		publishedAfter = append(publishedAfter, "publish")
 	}, nil)
@@ -325,13 +326,13 @@ func TestCommit_NoTokenEventsWhenTransactionIsNotCommitted(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			db := &mock.TransactionDB{}
+			db := &finality.FakeTransactionDB{}
 			storeTx := &TransactionStoreTransaction{}
 			db.NewTransactionReturns(storeTx, nil)
 			test.setup(storeTx)
 
 			published := 0
-			tokens := &mock.TokensService{}
+			tokens := &finality.FakeTokensService{}
 			tokens.AppendValidReturns(func(context.Context) { published++ }, nil)
 
 			require.Error(t, finality.Commit(t.Context(), logging.MustGetLogger(), tokens, db, "tx1", nil))
@@ -356,11 +357,11 @@ func TestOnStatus_ReleasesLocksAfterTerminalStatus(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			db := &mock.TransactionDB{}
+			db := &finality.FakeTransactionDB{}
 			storeTx := &TransactionStoreTransaction{}
 			db.NewTransactionReturns(storeTx, nil)
 
-			tokens := &mock.TokensService{}
+			tokens := &finality.FakeTokensService{}
 			msgToSign := []byte("message")
 			expectedHashString := utils.Hashable(msgToSign).String()
 			tokenRequestHash, err := base64.StdEncoding.DecodeString(expectedHashString)
@@ -369,7 +370,7 @@ func TestOnStatus_ReleasesLocksAfterTerminalStatus(t *testing.T) {
 			tokens.AppendValidReturns(nil, nil)
 
 			sm := &fakeSelectorManager{}
-			smProvider := &mock.SelectorManagerProvider{}
+			smProvider := &finality.FakeSelectorManagerProvider{}
 			smProvider.SelectorManagerReturns(sm, nil)
 
 			l := finality.NewListener(
@@ -402,10 +403,10 @@ func TestOnStatus_ReleasesLocksAfterTerminalStatus(t *testing.T) {
 // status whose persistence keeps failing, which does release
 // (TestOnStatus_ReleasesLocksOnceOnRetryExhaustion).
 func TestOnStatus_DoesNotReleaseLocksOnUnrecognizedStatus(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 
 	sm := &fakeSelectorManager{}
-	smProvider := &mock.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
 	l := finality.NewListener(
@@ -437,14 +438,14 @@ func TestOnStatus_DoesNotReleaseLocksOnUnrecognizedStatus(t *testing.T) {
 // one second, so a retrying OnStatus could not return this quickly.
 func TestOnStatus_DoesNotRetryUnrecognizedStatus(t *testing.T) {
 	var smCalls atomic.Int32
-	smProvider := &mock.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerCalls(func() (token.SelectorManager, error) {
 		smCalls.Add(1)
 
 		return &fakeSelectorManager{}, nil
 	})
 
-	l := newTestListenerWithSelectorManager(t, &mock.TransactionDB{}, nil, smProvider)
+	l := newTestListenerWithSelectorManager(t, &finality.FakeTransactionDB{}, nil, smProvider)
 
 	start := time.Now()
 	l.OnStatus(t.Context(), "tx-unrecognized-once", 9999, "", nil)
@@ -474,10 +475,10 @@ func TestOnStatus_DoesNotReleaseLocksOnNonTerminalStatus(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			db := &mock.TransactionDB{}
+			db := &finality.FakeTransactionDB{}
 
 			sm := &fakeSelectorManager{}
-			smProvider := &mock.SelectorManagerProvider{}
+			smProvider := &finality.FakeSelectorManagerProvider{}
 			smProvider.SelectorManagerReturns(sm, nil)
 
 			l := newTestListenerWithSelectorManager(t, db, nil, smProvider)
@@ -505,7 +506,7 @@ func TestOnStatus_DoesNotReleaseLocksOnNonTerminalStatus(t *testing.T) {
 // TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted.
 func TestOnStatus_ReleasesLocksOnceOnRetryExhaustion(t *testing.T) {
 	var setCalls atomic.Int32
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusCalls(func(context.Context, string, storage.TxStatus, string) error {
 		setCalls.Add(1)
 
@@ -513,7 +514,7 @@ func TestOnStatus_ReleasesLocksOnceOnRetryExhaustion(t *testing.T) {
 	})
 
 	sm := &fakeSelectorManager{}
-	smProvider := &mock.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
 	l := newTestListenerWithSelectorManager(t, db, nil, smProvider)
@@ -543,7 +544,7 @@ func TestOnStatus_ReleasesLocksOnceOnRetryExhaustion(t *testing.T) {
 func TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted(t *testing.T) {
 	t.Run("the token request cannot be read back", func(t *testing.T) {
 		var reads atomic.Int32
-		db := &mock.TransactionDB{}
+		db := &finality.FakeTransactionDB{}
 		db.GetTokenRequestCalls(func(context.Context, string) ([]byte, error) {
 			reads.Add(1)
 
@@ -551,11 +552,11 @@ func TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted(t *testing.T) 
 		})
 
 		sm := &fakeSelectorManager{}
-		smProvider := &mock.SelectorManagerProvider{}
+		smProvider := &finality.FakeSelectorManagerProvider{}
 		smProvider.SelectorManagerReturns(sm, nil)
 
 		// GetCachedTokenRequest misses, so the listener falls back to the store and fails there.
-		tokens := &mock.TokensService{}
+		tokens := &finality.FakeTokensService{}
 		tokens.GetCachedTokenRequestReturns(nil, nil)
 
 		l := newTestListenerWithSelectorManager(t, db, tokens, smProvider)
@@ -571,7 +572,7 @@ func TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted(t *testing.T) 
 	})
 
 	t.Run("the commit keeps failing", func(t *testing.T) {
-		db := &mock.TransactionDB{}
+		db := &finality.FakeTransactionDB{}
 		storeTx := &TransactionStoreTransaction{}
 		storeTx.CommitReturns(errors.New("ttxdb unavailable"))
 		db.NewTransactionReturns(storeTx, nil)
@@ -580,12 +581,12 @@ func TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted(t *testing.T) 
 		tokenRequestHash, err := base64.StdEncoding.DecodeString(utils.Hashable(msgToSign).String())
 		require.NoError(t, err)
 
-		tokens := &mock.TokensService{}
+		tokens := &finality.FakeTokensService{}
 		tokens.GetCachedTokenRequestReturns(&token.Request{}, msgToSign)
 		tokens.AppendValidReturns(nil, nil)
 
 		sm := &fakeSelectorManager{}
-		smProvider := &mock.SelectorManagerProvider{}
+		smProvider := &finality.FakeSelectorManagerProvider{}
 		smProvider.SelectorManagerReturns(sm, nil)
 
 		l := newTestListenerWithSelectorManager(t, db, tokens, smProvider)
@@ -615,11 +616,11 @@ func TestOnStatus_DoesNotReleaseLocksWhenValidTxCannotBePersisted(t *testing.T) 
 // held and the recovery and lease-expiry sweeps reclaim them.
 func TestOnStatus_DoesNotReleaseLocksOnCanceledContext(t *testing.T) {
 	t.Run("canceled before the first attempt", func(t *testing.T) {
-		db := &mock.TransactionDB{}
+		db := &finality.FakeTransactionDB{}
 		db.SetStatusReturns(errors.New("ttxdb unavailable"))
 
 		sm := &fakeSelectorManager{}
-		smProvider := &mock.SelectorManagerProvider{}
+		smProvider := &finality.FakeSelectorManagerProvider{}
 		smProvider.SelectorManagerReturns(sm, nil)
 
 		l := newTestListenerWithSelectorManager(t, db, nil, smProvider)
@@ -636,7 +637,7 @@ func TestOnStatus_DoesNotReleaseLocksOnCanceledContext(t *testing.T) {
 
 	t.Run("canceled during the retry backoff", func(t *testing.T) {
 		var setCalls atomic.Int32
-		db := &mock.TransactionDB{}
+		db := &finality.FakeTransactionDB{}
 		db.SetStatusCalls(func(context.Context, string, storage.TxStatus, string) error {
 			setCalls.Add(1)
 
@@ -644,7 +645,7 @@ func TestOnStatus_DoesNotReleaseLocksOnCanceledContext(t *testing.T) {
 		})
 
 		sm := &fakeSelectorManager{}
-		smProvider := &mock.SelectorManagerProvider{}
+		smProvider := &finality.FakeSelectorManagerProvider{}
 		smProvider.SelectorManagerReturns(sm, nil)
 
 		l := newTestListenerWithSelectorManager(t, db, nil, smProvider)
@@ -684,11 +685,11 @@ func TestOnStatus_DoesNotReleaseLocksOnCanceledContext(t *testing.T) {
 // and the locks must be released. Sniffing the error for context sentinels instead would
 // silently reclassify it and reopen the #2395 mechanism-4 window on this path.
 func TestOnStatus_ReleasesLocksWhenStoreErrorWrapsContextCanceled(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	db.SetStatusReturns(errors.Join(errors.New("query timed out"), context.Canceled))
 
 	sm := &fakeSelectorManager{}
-	smProvider := &mock.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
 	l := newTestListenerWithSelectorManager(t, db, nil, smProvider)
@@ -708,7 +709,7 @@ func TestOnStatus_ReleasesLocksWhenStoreErrorWrapsContextCanceled(t *testing.T) 
 // does not have. (That it also does not release the transaction's selection locks is
 // TestOnError_DoesNotReleaseLocks below.)
 func TestOnError(t *testing.T) {
-	db := &mock.TransactionDB{}
+	db := &finality.FakeTransactionDB{}
 	listener := newTestListener(t, db)
 
 	require.NotPanics(t, func() {
@@ -731,10 +732,10 @@ func TestOnError(t *testing.T) {
 // the backstops that do not need to know the verdict.
 func TestOnError_DoesNotReleaseLocks(t *testing.T) {
 	sm := &fakeSelectorManager{}
-	smProvider := &mock.SelectorManagerProvider{}
+	smProvider := &finality.FakeSelectorManagerProvider{}
 	smProvider.SelectorManagerReturns(sm, nil)
 
-	l := newTestListenerWithSelectorManager(t, &mock.TransactionDB{}, nil, smProvider)
+	l := newTestListenerWithSelectorManager(t, &finality.FakeTransactionDB{}, nil, smProvider)
 
 	require.NotPanics(t, func() {
 		l.OnError(t.Context(), "tx-undeliverable", errors.New("finality: could not reach the chain before the timeout"))

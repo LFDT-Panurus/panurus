@@ -12,7 +12,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/sdk/identity"
-	"github.com/LFDT-Panurus/panurus/token/sdk/identity/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/identitydb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/keystoredb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/walletdb"
@@ -23,9 +22,9 @@ import (
 // TestNewDBStorageProvider verifies that NewDBStorageProvider correctly initializes
 // a DBStorageProvider with the provided store service managers.
 func TestNewDBStorageProvider(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	provider := identity.NewDBStorageProvider(identityMgr, walletMgr, keystoreMgr)
 
@@ -35,9 +34,9 @@ func TestNewDBStorageProvider(t *testing.T) {
 // TestDBStorageProvider_WalletStore_Success verifies that WalletStore successfully
 // retrieves a wallet store service for a given TMS ID.
 func TestDBStorageProvider_WalletStore_Success(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID := token.TMSID{
 		Network:   "test-network",
@@ -60,9 +59,9 @@ func TestDBStorageProvider_WalletStore_Success(t *testing.T) {
 // TestDBStorageProvider_WalletStore_Error verifies that WalletStore properly
 // propagates errors from the underlying wallet store service manager.
 func TestDBStorageProvider_WalletStore_Error(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID := token.TMSID{
 		Network:   "test-network",
@@ -85,9 +84,9 @@ func TestDBStorageProvider_WalletStore_Error(t *testing.T) {
 // TestDBStorageProvider_IdentityStore_Success verifies that IdentityStore successfully
 // retrieves an identity store service for a given TMS ID.
 func TestDBStorageProvider_IdentityStore_Success(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID := token.TMSID{
 		Network:   "test-network",
@@ -110,9 +109,9 @@ func TestDBStorageProvider_IdentityStore_Success(t *testing.T) {
 // TestDBStorageProvider_IdentityStore_Error verifies that IdentityStore properly
 // propagates errors from the underlying identity store service manager.
 func TestDBStorageProvider_IdentityStore_Error(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID := token.TMSID{
 		Network:   "test-network",
@@ -135,9 +134,9 @@ func TestDBStorageProvider_IdentityStore_Error(t *testing.T) {
 // TestDBStorageProvider_Keystore_Success verifies that Keystore successfully
 // retrieves a keystore service for a given TMS ID.
 func TestDBStorageProvider_Keystore_Success(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID := token.TMSID{
 		Network:   "test-network",
@@ -160,9 +159,9 @@ func TestDBStorageProvider_Keystore_Success(t *testing.T) {
 // TestDBStorageProvider_Keystore_Error verifies that Keystore properly
 // propagates errors from the underlying keystore service manager.
 func TestDBStorageProvider_Keystore_Error(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID := token.TMSID{
 		Network:   "test-network",
@@ -185,9 +184,9 @@ func TestDBStorageProvider_Keystore_Error(t *testing.T) {
 // TestDBStorageProvider_MultipleOperations verifies that the provider can handle
 // multiple operations across different TMS IDs and store types.
 func TestDBStorageProvider_MultipleOperations(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	tmsID1 := token.TMSID{
 		Network:   "network1",
@@ -242,9 +241,9 @@ func TestDBStorageProvider_MultipleOperations(t *testing.T) {
 // TestDBStorageProvider_WithEmptyTMSID verifies that the provider can handle
 // requests with an empty TMS ID (edge case).
 func TestDBStorageProvider_WithEmptyTMSID(t *testing.T) {
-	identityMgr := &mock.IdentityStoreServiceManager{}
-	walletMgr := &mock.WalletStoreServiceManager{}
-	keystoreMgr := &mock.KeystoreStoreServiceManager{}
+	identityMgr := &IdentityStoreServiceManager{}
+	walletMgr := &WalletStoreServiceManager{}
+	keystoreMgr := &KeystoreStoreServiceManager{}
 
 	emptyTMSID := token.TMSID{}
 

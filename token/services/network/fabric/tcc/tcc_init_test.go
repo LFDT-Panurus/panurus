@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +30,7 @@ func writePublicParamsFile(t *testing.T) {
 func TestGetValidatorRetriesAfterFailedInitialization(t *testing.T) {
 	writePublicParamsFile(t)
 
-	validator := &mock.Validator{}
+	validator := &Validator{}
 	calls := 0
 	cc := &tcc.TokenChaincode{
 		TokenServicesFactory: func([]byte) (tcc.PublicParameters, tcc.Validator, error) {
@@ -40,7 +39,7 @@ func TestGetValidatorRetriesAfterFailedInitialization(t *testing.T) {
 				return nil, nil, errors.New("transient failure")
 			}
 
-			return &mock.PublicParametersManager{}, validator, nil
+			return &PublicParametersManager{}, validator, nil
 		},
 	}
 
@@ -84,8 +83,8 @@ func TestGetValidatorKeepsReportingPersistentFailure(t *testing.T) {
 func TestGetValidatorInitializesOnlyOnceOnSuccess(t *testing.T) {
 	writePublicParamsFile(t)
 
-	validator := &mock.Validator{}
-	ppm := &mock.PublicParametersManager{}
+	validator := &Validator{}
+	ppm := &PublicParametersManager{}
 	calls := 0
 	cc := &tcc.TokenChaincode{
 		TokenServicesFactory: func([]byte) (tcc.PublicParameters, tcc.Validator, error) {
@@ -123,7 +122,7 @@ func TestInvokeReportsInitializationErrorOnEveryCall(t *testing.T) {
 		tcc.InvokeFunction: {[]byte(tcc.InvokeFunction)},
 	} {
 		for i := range 2 {
-			stub := &mock.ChaincodeStubInterface{}
+			stub := &ChaincodeStubInterface{}
 			stub.GetTxIDReturns("txid")
 			stub.GetArgsReturns(args)
 			stub.GetTransientReturns(map[string][]byte{"token_request": []byte("token request")}, nil)
@@ -145,11 +144,11 @@ func TestAreTokensSpentFailsGracefullyOnNilPublicParameters(t *testing.T) {
 
 	cc := &tcc.TokenChaincode{
 		TokenServicesFactory: func([]byte) (tcc.PublicParameters, tcc.Validator, error) {
-			return nil, &mock.Validator{}, nil // "successful" init, nil PublicParameters
+			return nil, &Validator{}, nil // "successful" init, nil PublicParameters
 		},
 	}
 
-	stub := &mock.ChaincodeStubInterface{}
+	stub := &ChaincodeStubInterface{}
 	stub.GetTxIDReturns("txid")
 
 	require.NotPanics(t, func() {
@@ -164,13 +163,13 @@ func TestAreTokensSpentFailsGracefullyOnNilPublicParameters(t *testing.T) {
 func TestGetValidatorConcurrentInitialization(t *testing.T) {
 	writePublicParamsFile(t)
 
-	validator := &mock.Validator{}
+	validator := &Validator{}
 	var calls atomic.Int32
 	cc := &tcc.TokenChaincode{
 		TokenServicesFactory: func([]byte) (tcc.PublicParameters, tcc.Validator, error) {
 			calls.Add(1)
 
-			return &mock.PublicParametersManager{}, validator, nil
+			return &PublicParametersManager{}, validator, nil
 		},
 	}
 

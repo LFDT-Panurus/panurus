@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -38,7 +37,7 @@ func outputKey(t *testing.T, txID string, index uint64) driver.PKey {
 
 // newExecutor wires an Executor to the given mock query service, mirroring
 // how NewExecutor and NewExecutorProvider construct one in production.
-func newExecutor(qsp *mock.QueryServiceProvider) *qe.Executor {
+func newExecutor(qsp *QueryServiceProvider) *qe.Executor {
 	return qe.NewExecutor(testNetwork, testChannel, qsp)
 }
 
@@ -47,8 +46,8 @@ func TestQueryTokens_AllPresent(t *testing.T) {
 	k1 := outputKey(t, "tx1", 0)
 	k2 := outputKey(t, "tx2", 1)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {
@@ -68,8 +67,8 @@ func TestQueryTokens_SomeMissing_NoError(t *testing.T) {
 	k1 := outputKey(t, "tx1", 0)
 	k3 := outputKey(t, "tx3", 2)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx2's key is absent entirely from the result map; tx3's key is present
 	// but with an empty Raw value. Both must be treated as "missing", not errors.
@@ -89,8 +88,8 @@ func TestQueryTokens_SomeMissing_NoError(t *testing.T) {
 func TestQueryTokens_AllMissing_NoError(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}, {TxId: "tx2", Index: 1}}
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {},
@@ -103,7 +102,7 @@ func TestQueryTokens_AllMissing_NoError(t *testing.T) {
 }
 
 func TestQueryTokens_EmptyIDs(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 
 	e := newExecutor(qsp)
 	res, err := e.QueryTokens(t.Context(), testNamespace, nil)
@@ -116,8 +115,8 @@ func TestQueryTokens_NilIDSkipped(t *testing.T) {
 	ids := []*token.ID{nil, {TxId: "tx1", Index: 0}}
 	k1 := outputKey(t, "tx1", 0)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {k1: {Raw: []byte("token1")}},
@@ -132,7 +131,7 @@ func TestQueryTokens_NilIDSkipped(t *testing.T) {
 func TestQueryTokens_ProviderError(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 	qsp.GetReturns(nil, errors.New("boom"))
 
 	e := newExecutor(qsp)
@@ -146,8 +145,8 @@ func TestQueryTokens_ProviderError(t *testing.T) {
 func TestQueryTokens_GetStatesError(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(nil, errors.New("rpc failed"))
 
@@ -160,8 +159,8 @@ func TestQueryTokens_GetStatesError(t *testing.T) {
 }
 
 func TestQueryStates_AllPresent(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {
@@ -177,8 +176,8 @@ func TestQueryStates_AllPresent(t *testing.T) {
 }
 
 func TestQueryStates_SomeMissing_NoError(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {
@@ -194,8 +193,8 @@ func TestQueryStates_SomeMissing_NoError(t *testing.T) {
 }
 
 func TestQueryStates_AllMissing_NoError(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {},
@@ -208,7 +207,7 @@ func TestQueryStates_AllMissing_NoError(t *testing.T) {
 }
 
 func TestQueryStates_EmptyKeys(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 
 	e := newExecutor(qsp)
 	res, err := e.QueryStates(t.Context(), testNamespace, nil)
@@ -218,7 +217,7 @@ func TestQueryStates_EmptyKeys(t *testing.T) {
 }
 
 func TestQueryStates_ProviderError(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 	qsp.GetReturns(nil, errors.New("boom"))
 
 	e := newExecutor(qsp)
@@ -230,8 +229,8 @@ func TestQueryStates_ProviderError(t *testing.T) {
 }
 
 func TestQueryStates_GetStatesError(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(nil, errors.New("rpc failed"))
 
@@ -244,8 +243,8 @@ func TestQueryStates_GetStatesError(t *testing.T) {
 }
 
 func TestQueryState_KeyPresent(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {"k1": {Raw: []byte("v1")}},
@@ -262,8 +261,8 @@ func TestQueryState_KeyPresent(t *testing.T) {
 // with no token-request-hash state (see chaguar/ledger.go GetTransactionStatus)
 // would incorrectly fail. Now it must return (nil, nil).
 func TestQueryState_KeyMissing_NoError(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
 		testNamespace: {},
@@ -276,7 +275,7 @@ func TestQueryState_KeyMissing_NoError(t *testing.T) {
 }
 
 func TestQueryState_UnderlyingError(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 	qsp.GetReturns(nil, errors.New("boom"))
 
 	e := newExecutor(qsp)
@@ -290,8 +289,8 @@ func TestQuerySpentTokens_MixedPresence(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}, {TxId: "tx2", Index: 1}}
 	k1 := outputKey(t, "tx1", 0)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx1 is present (unspent) -> false; tx2 is missing (spent) -> true.
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
@@ -314,8 +313,8 @@ func TestQuerySpentTokens_MissingKeyFromResponseMap(t *testing.T) {
 	k1 := outputKey(t, "tx1", 0)
 	k3 := outputKey(t, "tx3", 2)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx2's key is entirely absent from the response map; the response map
 	// itself is also smaller than the number of requested keys.
@@ -333,7 +332,7 @@ func TestQuerySpentTokens_MissingKeyFromResponseMap(t *testing.T) {
 }
 
 func TestQuerySpentTokens_EmptyIDs(t *testing.T) {
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 
 	e := newExecutor(qsp)
 	res, err := e.QuerySpentTokens(t.Context(), testNamespace, nil, nil)
@@ -354,8 +353,8 @@ func TestQuerySpentTokens_NilIDPreservesAlignment(t *testing.T) {
 	k1 := outputKey(t, "tx1", 0)
 	k2 := outputKey(t, "tx2", 1)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx1 is present (unspent) -> false; tx2 is missing (spent) -> true.
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
@@ -381,7 +380,7 @@ func TestQuerySpentTokens_NilIDPreservesAlignment(t *testing.T) {
 func TestQuerySpentTokens_AllNilIDs(t *testing.T) {
 	ids := []*token.ID{nil, nil}
 
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 
 	e := newExecutor(qsp)
 	res, err := e.QuerySpentTokens(t.Context(), testNamespace, ids, nil)
@@ -399,8 +398,8 @@ func TestQuerySpentTokens_InteriorNilPreservesAlignment(t *testing.T) {
 	k1 := outputKey(t, "tx1", 0)
 	k2 := outputKey(t, "tx2", 1)
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx1 missing (spent) -> true; tx2 present (unspent) -> false.
 	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
@@ -421,7 +420,7 @@ func TestQuerySpentTokens_InteriorNilPreservesAlignment(t *testing.T) {
 func TestQuerySpentTokens_ProviderError(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 
-	qsp := &mock.QueryServiceProvider{}
+	qsp := &QueryServiceProvider{}
 	qsp.GetReturns(nil, errors.New("boom"))
 
 	e := newExecutor(qsp)
@@ -435,8 +434,8 @@ func TestQuerySpentTokens_ProviderError(t *testing.T) {
 func TestQuerySpentTokens_GetStatesError(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 
-	qsp := &mock.QueryServiceProvider{}
-	qs := &mock.QueryService{}
+	qsp := &QueryServiceProvider{}
+	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	qs.GetStatesReturns(nil, errors.New("rpc failed"))
 

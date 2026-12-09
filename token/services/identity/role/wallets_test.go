@@ -20,7 +20,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/wallet"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -33,7 +32,7 @@ import (
 
 func TestAuditorWallet(t *testing.T) {
 	t.Run("Creation and Basics", func(t *testing.T) {
-		signer := &mock.Signer{}
+		signer := &Signer{}
 		id := driver.Identity("auditorIdentity")
 		w := role.NewAuditorWallet("w1", id, signer)
 
@@ -65,7 +64,7 @@ func TestAuditorWallet(t *testing.T) {
 
 func TestCertifierWallet(t *testing.T) {
 	t.Run("Creation and Basics", func(t *testing.T) {
-		signer := &mock.Signer{}
+		signer := &Signer{}
 		id := driver.Identity("certifierIdentity")
 		w := role.NewCertifierWallet("w1", id, signer)
 
@@ -96,9 +95,9 @@ func TestCertifierWallet(t *testing.T) {
 }
 
 func TestIssuerWallet(t *testing.T) {
-	setup := func() (*role.IssuerWallet, *mock.IssuerTokenVault, *mock.Signer) {
-		tv := &mock.IssuerTokenVault{}
-		signer := &mock.Signer{}
+	setup := func() (*role.IssuerWallet, *IssuerTokenVault, *Signer) {
+		tv := &IssuerTokenVault{}
+		signer := &Signer{}
 		logger := logging.MustGetLogger("test")
 		id := driver.Identity("issuerIdentity")
 		w := role.NewIssuerWallet(logger, tv, "w1", id, signer)
@@ -205,10 +204,10 @@ func TestIssuerWallet(t *testing.T) {
 }
 
 func TestLongTermOwnerWallet(t *testing.T) {
-	setup := func(t *testing.T) (*role.LongTermOwnerWallet, *mock.IdentityProvider, *mock.OwnerTokenVault) {
+	setup := func(t *testing.T) (*role.LongTermOwnerWallet, *IdentityProvider, *OwnerTokenVault) {
 		t.Helper()
-		ip := &mock.IdentityProvider{}
-		tv := &mock.OwnerTokenVault{}
+		ip := &IdentityProvider{}
+		tv := &OwnerTokenVault{}
 		info := &mockIdentityInfo{id: "ownerIdentity"}
 
 		w, err := role.NewLongTermOwnerWallet(t.Context(), ip, tv, "w1", info)
@@ -243,7 +242,7 @@ func TestLongTermOwnerWallet(t *testing.T) {
 		w, _, tv := setup(t)
 
 		// Setup mock iterator
-		it := &mock.UnspentTokensIterator{}
+		it := &UnspentTokensIterator{}
 		// We can't easily fake the Next calls logic with simple Returns unless we use Callbacks or careful Returns.
 		// For simplicity, let's use ReturnsOnCall if counterfeiter supports simpler behavior, or stub it.
 		// Counterfeiter Stub allows full function replacement.
@@ -286,7 +285,7 @@ func TestLongTermOwnerWallet(t *testing.T) {
 
 	t.Run("GetSigner", func(t *testing.T) {
 		w, ip, _ := setup(t)
-		signer := &mock.Signer{}
+		signer := &Signer{}
 		ip.GetSignerReturns(signer, nil)
 
 		s, err := w.GetSigner(t.Context(), driver.Identity("ownerIdentity"))
@@ -526,13 +525,13 @@ func TestLongTermOwnerWallet(t *testing.T) {
 }
 
 func TestAnonymousOwnerWallet(t *testing.T) {
-	setup := func(t *testing.T) (*role.AnonymousOwnerWallet, *mock.IdentityProvider, *mock.OwnerTokenVault, *mock.IdentitySupport, *mock.Deserializer) {
+	setup := func(t *testing.T) (*role.AnonymousOwnerWallet, *IdentityProvider, *OwnerTokenVault, *IdentitySupport, *Deserializer) {
 		t.Helper()
-		ip := &mock.IdentityProvider{}
-		tv := &mock.OwnerTokenVault{}
+		ip := &IdentityProvider{}
+		tv := &OwnerTokenVault{}
 		info := &mockIdentityInfo{id: "ownerIdentity"}
-		is := &mock.IdentitySupport{}
-		des := &mock.Deserializer{}
+		is := &IdentitySupport{}
+		des := &Deserializer{}
 		logger := logging.MustGetLogger("test")
 
 		// Create wallet
@@ -622,7 +621,7 @@ func TestAnonymousOwnerWallet(t *testing.T) {
 
 	t.Run("GetSigner", func(t *testing.T) {
 		w, ip, _, reg, _ := setup(t)
-		signer := &mock.Signer{}
+		signer := &Signer{}
 		ip.GetSignerReturns(signer, nil)
 
 		reg.ContainsIdentityReturns(true)

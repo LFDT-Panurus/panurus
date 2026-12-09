@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/role/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 	"github.com/stretchr/testify/assert"
@@ -22,13 +21,13 @@ import (
 )
 
 func TestDefaultFactory(t *testing.T) {
-	setup := func(t *testing.T) (*role.DefaultFactory, *mock.IdentityProvider, *mock.TokenVault, *mock.WalletsConfiguration, *mock.Deserializer, *mock.IdentitySupport) {
+	setup := func(t *testing.T) (*role.DefaultFactory, *IdentityProvider, *TokenVault, *WalletsConfiguration, *Deserializer, *IdentitySupport) {
 		t.Helper()
-		ip := &mock.IdentityProvider{}
-		tv := &mock.TokenVault{}
-		wc := &mock.WalletsConfiguration{}
-		des := &mock.Deserializer{}
-		is := &mock.IdentitySupport{}
+		ip := &IdentityProvider{}
+		tv := &TokenVault{}
+		wc := &WalletsConfiguration{}
+		des := &Deserializer{}
+		is := &IdentitySupport{}
 		logger := logging.MustGetLogger("test")
 
 		f := role.NewDefaultFactory(logger, ip, tv, wc, des, &disabled.Provider{})
@@ -68,7 +67,7 @@ func TestDefaultFactory(t *testing.T) {
 		id := "issuer-wallet"
 		info := &mockIdentityInfo{id: "issuer-id", anonymous: false}
 
-		signer := &mock.Signer{}
+		signer := &Signer{}
 		ip.GetSignerReturns(signer, nil)
 
 		w, err := f.NewWallet(t.Context(), id, idriver.IssuerRole, reg, info)
@@ -101,7 +100,7 @@ func TestDefaultFactory(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to get issuer signer")
 
 		// Case 3: BindIdentity fails
-		ip.GetSignerReturns(&mock.Signer{}, nil)
+		ip.GetSignerReturns(&Signer{}, nil)
 		reg.BindIdentityReturns(errors.New("bind error"))
 		_, err = f.NewWallet(t.Context(), id, idriver.IssuerRole, reg, info)
 		require.Error(t, err)
@@ -113,7 +112,7 @@ func TestDefaultFactory(t *testing.T) {
 		id := "auditor-wallet"
 		info := &mockIdentityInfo{id: "auditor-id"}
 
-		signer := &mock.Signer{}
+		signer := &Signer{}
 		ip.GetSignerReturns(signer, nil)
 
 		w, err := f.NewWallet(t.Context(), id, idriver.AuditorRole, reg, info)
@@ -143,7 +142,7 @@ func TestDefaultFactory(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to get auditor signer")
 
 		// Case 3: BindIdentity fails
-		ip.GetSignerReturns(&mock.Signer{}, nil)
+		ip.GetSignerReturns(&Signer{}, nil)
 		reg.BindIdentityReturns(errors.New("bind error"))
 		_, err = f.NewWallet(t.Context(), id, idriver.AuditorRole, reg, info)
 		require.Error(t, err)

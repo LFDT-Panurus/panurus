@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,17 +36,17 @@ func publicParamsFile(tb testing.TB) string {
 // newChaincode returns a TokenChaincode with the given query limits and a fake ledger stub that
 // answers every read. graphHiding selects which branch of AreTokensSpent runs: with it on, every
 // caller-supplied id is pushed through the key translator before the read.
-func newChaincode(limits tcc.QueryLimits, graphHiding bool) (*tcc.TokenChaincode, *mock.ChaincodeStubInterface) {
-	ppm := &mock.PublicParametersManager{}
+func newChaincode(limits tcc.QueryLimits, graphHiding bool) (*tcc.TokenChaincode, *ChaincodeStubInterface) {
+	ppm := &PublicParametersManager{}
 	ppm.GraphHidingReturns(graphHiding)
 
 	cc := &tcc.TokenChaincode{
 		QueryLimits: limits,
 		TokenServicesFactory: func([]byte) (tcc.PublicParameters, tcc.Validator, error) {
-			return ppm, &mock.Validator{}, nil
+			return ppm, &Validator{}, nil
 		},
 	}
-	stub := &mock.ChaincodeStubInterface{}
+	stub := &ChaincodeStubInterface{}
 	stub.GetTxIDReturns("txid")
 	stub.GetStateReturns([]byte("value"), nil)
 
@@ -56,7 +55,7 @@ func newChaincode(limits tcc.QueryLimits, graphHiding bool) (*tcc.TokenChaincode
 
 // newTestChaincode returns a TokenChaincode with the given query limits, a fake ledger stub, and
 // the public parameters wired through a temporary file.
-func newTestChaincode(t *testing.T, limits tcc.QueryLimits) (*tcc.TokenChaincode, *mock.ChaincodeStubInterface) {
+func newTestChaincode(t *testing.T, limits tcc.QueryLimits) (*tcc.TokenChaincode, *ChaincodeStubInterface) {
 	t.Helper()
 	t.Setenv(tcc.PublicParamsPathVarEnv, publicParamsFile(t))
 
@@ -95,7 +94,7 @@ func mustMarshal(t *testing.T, v any) []byte {
 // produces a request asking for n elements.
 type queryFunc struct {
 	name    string
-	invoke  func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) int32
+	invoke  func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) int32
 	payload func(t *testing.T, n int) []byte
 }
 
@@ -103,7 +102,7 @@ func queryFuncs() []queryFunc {
 	return []queryFunc{
 		{
 			name: "queryStates",
-			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) int32 {
+			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) int32 {
 				return cc.QueryStates(raw, stub).Status
 			},
 			payload: func(t *testing.T, n int) []byte {
@@ -114,7 +113,7 @@ func queryFuncs() []queryFunc {
 		},
 		{
 			name: "queryTokens",
-			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) int32 {
+			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) int32 {
 				return cc.QueryTokens(raw, stub).Status
 			},
 			payload: func(t *testing.T, n int) []byte {
@@ -125,7 +124,7 @@ func queryFuncs() []queryFunc {
 		},
 		{
 			name: "areTokensSpent",
-			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) int32 {
+			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) int32 {
 				return cc.AreTokensSpent(raw, stub).Status
 			},
 			payload: func(t *testing.T, n int) []byte {

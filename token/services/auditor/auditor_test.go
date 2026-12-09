@@ -21,7 +21,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	tokenmock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
-	auditmock "github.com/LFDT-Panurus/panurus/token/services/auditor/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
@@ -118,9 +117,9 @@ func newTestStoreService(t *testing.T, store dbdriver.AuditTransactionStore) *au
 }
 
 // newFakeStore returns a counterfeiter AuditTransactionStore with default no-op behaviour.
-func newFakeStore() *auditmock.AuditTransactionStore {
-	fakeStore := &auditmock.AuditTransactionStore{}
-	fakeTransactionStoreTransaction := &auditmock.TransactionStoreTransaction{}
+func newFakeStore() *AuditTransactionStore {
+	fakeStore := &AuditTransactionStore{}
+	fakeTransactionStoreTransaction := &TransactionStoreTransaction{}
 	fakeStore.NewTransactionStoreTransactionReturns(fakeTransactionStoreTransaction, nil)
 	fakeStore.QueryTokenRequestsStub = func(_ context.Context, _ dbdriver.QueryTokenRequestsParams) (dbdriver.TokenRequestIterator, error) {
 		return &stubTokenRequestIterator{count: 1}, nil
@@ -170,7 +169,7 @@ func newTestService(t *testing.T, auditDB *auditdb.StoreService, checkService au
 
 // newStubNetwork creates a *network.Network backed by a no-op counterfeiter Network fake.
 func newStubNetwork() *network.Network {
-	return network.NewNetwork(&auditmock.Network{}, nil)
+	return network.NewNetwork(&Network{}, nil)
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +177,7 @@ func newStubNetwork() *network.Network {
 // ---------------------------------------------------------------------------
 
 func TestService_Check_ReturnsIssues(t *testing.T) {
-	cs := &auditmock.CheckService{}
+	cs := &CheckService{}
 	cs.CheckReturns([]string{"tx-aaa", "tx-bbb"}, nil)
 	svc := newTestService(t, newTestStoreService(t, newFakeStore()), cs)
 	got, err := svc.Check(context.Background())
@@ -188,7 +187,7 @@ func TestService_Check_ReturnsIssues(t *testing.T) {
 
 func TestService_Check_ReturnsError(t *testing.T) {
 	expectedErr := errors.New("check failed")
-	cs := &auditmock.CheckService{}
+	cs := &CheckService{}
 	cs.CheckReturns(nil, expectedErr)
 	svc := newTestService(t, newTestStoreService(t, newFakeStore()), cs)
 	_, err := svc.Check(context.Background())
@@ -196,7 +195,7 @@ func TestService_Check_ReturnsError(t *testing.T) {
 }
 
 func TestService_Check_EmptyIssues(t *testing.T) {
-	cs := &auditmock.CheckService{}
+	cs := &CheckService{}
 	cs.CheckReturns([]string{}, nil)
 	svc := newTestService(t, newTestStoreService(t, newFakeStore()), cs)
 	got, err := svc.Check(context.Background())
@@ -226,7 +225,7 @@ func TestGetByTMSID_GetServiceError_ReturnsNil(t *testing.T) {
 
 func TestService_Release_IncrementsCounter(t *testing.T) {
 	svc := newTestService(t, newTestStoreService(t, newFakeStore()), nil)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-release")
 	tx.RequestReturns(&token.Request{Anchor: "tx-release"})
 	assert.NotPanics(t, func() {
@@ -367,7 +366,7 @@ func TestService_Audit_AuditRecordError(t *testing.T) {
 		newTestStoreService(t, newFakeStore()),
 		nil, tmsProv, nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-err")
 	tx.RequestReturns(token.NewRequest(badTMS, token.RequestAnchor("tx-err")))
 
@@ -378,7 +377,7 @@ func TestService_Audit_AuditRecordError(t *testing.T) {
 
 func TestService_Audit_Success(t *testing.T) {
 	svc := newTestService(t, newTestStoreService(t, newFakeStore()), nil)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-audit-ok")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-audit-ok")))
 
@@ -393,7 +392,7 @@ func TestService_Audit_DBCleanSuccess(t *testing.T) {
 	fakeStore.GetStatusReturns(0, "", errors.New("db status err"))
 
 	svc := newTestService(t, newTestStoreService(t, fakeStore), nil)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-aud-err")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-aud-err")))
 
@@ -408,7 +407,7 @@ func TestService_Audit_NotUnknown(t *testing.T) {
 	fakeStore.GetStatusReturns(dbdriver.Pending, "", nil)
 
 	svc := newTestService(t, newTestStoreService(t, fakeStore), nil)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-aud-not-unknown")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-aud-not-unknown")))
 
@@ -430,7 +429,7 @@ func TestService_Audit_TMSProviderError(t *testing.T) {
 		newTestStoreService(t, newFakeStore()),
 		nil, tmsProv, nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-aud-tms-err")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-aud-tms-err")))
 
@@ -452,7 +451,7 @@ func TestService_Append_Error_TMSProvider(t *testing.T) {
 		newTestStoreService(t, newFakeStore()),
 		nil, tmsProv, nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-app")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-app")))
 
@@ -462,7 +461,7 @@ func TestService_Append_Error_TMSProvider(t *testing.T) {
 }
 
 func TestService_Append_GetNetworkError(t *testing.T) {
-	netProvider := &auditmock.NetworkProvider{}
+	netProvider := &NetworkProvider{}
 	netProvider.GetNetworkReturns(nil, errors.New("network unavailable"))
 
 	svc := auditor.NewService(
@@ -470,7 +469,7 @@ func TestService_Append_GetNetworkError(t *testing.T) {
 		newTestStoreService(t, newFakeStore()),
 		nil, newTestTMSProvider(t), nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-net-err")
 	tx.NetworkReturns("testnet")
 	tx.ChannelReturns("testch")
@@ -483,7 +482,7 @@ func TestService_Append_GetNetworkError(t *testing.T) {
 }
 
 func TestService_Append_Success(t *testing.T) {
-	netProvider := &auditmock.NetworkProvider{}
+	netProvider := &NetworkProvider{}
 	netProvider.GetNetworkReturns(newStubNetwork(), nil)
 
 	svc := auditor.NewService(
@@ -491,7 +490,7 @@ func TestService_Append_Success(t *testing.T) {
 		newTestStoreService(t, newFakeStore()),
 		nil, newTestTMSProvider(t), nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-app-success")
 	tx.NetworkReturns("testnet")
 	tx.ChannelReturns("testch")
@@ -510,8 +509,8 @@ func TestService_Append_Success(t *testing.T) {
 // selector manager - no warning logged per finalized transaction. See #2395 mechanism 4, whose
 // release belongs to the spending node alone.
 func TestService_Append_FinalityListenerDoesNotReleaseSelectionLocks(t *testing.T) {
-	fakeNet := &auditmock.Network{}
-	netProvider := &auditmock.NetworkProvider{}
+	fakeNet := &Network{}
+	netProvider := &NetworkProvider{}
 	netProvider.GetNetworkReturns(network.NewNetwork(fakeNet, nil), nil)
 
 	tmsProv := newTestTMSProvider(t)
@@ -520,7 +519,7 @@ func TestService_Append_FinalityListenerDoesNotReleaseSelectionLocks(t *testing.
 		newTestStoreService(t, newFakeStore()),
 		nil, tmsProv, noop.NewTracerProvider().Tracer(""), nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-auditor-no-release")
 	tx.NetworkReturns("testnet")
 	tx.ChannelReturns("testch")
@@ -541,10 +540,10 @@ func TestService_Append_FinalityListenerDoesNotReleaseSelectionLocks(t *testing.
 }
 
 func TestService_Append_AddFinalityListenerError(t *testing.T) {
-	fakeNet := &auditmock.Network{}
+	fakeNet := &Network{}
 	fakeNet.AddFinalityListenerReturns(errors.New("listener fail"))
 
-	netProvider := &auditmock.NetworkProvider{}
+	netProvider := &NetworkProvider{}
 	netProvider.GetNetworkReturns(network.NewNetwork(fakeNet, nil), nil)
 
 	svc := auditor.NewService(
@@ -552,7 +551,7 @@ func TestService_Append_AddFinalityListenerError(t *testing.T) {
 		newTestStoreService(t, newFakeStore()),
 		nil, newTestTMSProvider(t), nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-listener-err")
 	tx.NetworkReturns("testnet")
 	tx.ChannelReturns("testch")
@@ -567,13 +566,13 @@ func TestService_Append_AddFinalityListenerError(t *testing.T) {
 func TestService_Append_AuditError(t *testing.T) {
 	fakeStore := newFakeStore()
 	fakeStore.NewTransactionStoreTransactionStub = func() (dbdriver.TransactionStoreTransaction, error) {
-		fakeAW := &auditmock.TransactionStoreTransaction{}
+		fakeAW := &TransactionStoreTransaction{}
 		fakeAW.CommitReturns(errors.New("db append err"))
 
 		return fakeAW, nil
 	}
 
-	netProvider := &auditmock.NetworkProvider{}
+	netProvider := &NetworkProvider{}
 	netProvider.GetNetworkReturns(newStubNetwork(), nil)
 
 	svc := auditor.NewService(
@@ -581,7 +580,7 @@ func TestService_Append_AuditError(t *testing.T) {
 		newTestStoreService(t, fakeStore),
 		nil, newTestTMSProvider(t), nil, nil, nil, nil,
 	)
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-app-err")
 	tx.NetworkReturns("testnet")
 	tx.ChannelReturns("testch")
@@ -599,26 +598,26 @@ func TestService_Append_AuditError(t *testing.T) {
 
 func TestNewServiceManager(t *testing.T) {
 	sm := auditor.NewServiceManager(
-		&auditmock.NetworkProvider{},
+		&NetworkProvider{},
 		&auditdbmock.AuditStoreServiceManager{},
-		&auditmock.TokensServiceManager{},
+		&TokensServiceManager{},
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	assert.NotNil(t, sm)
 }
 
 func TestServiceManager_Auditor(t *testing.T) {
-	netProv := &auditmock.NetworkProvider{}
+	netProv := &NetworkProvider{}
 	netProv.GetNetworkReturns(nil, errors.New("net err"))
 
 	ssm := &auditdbmock.AuditStoreServiceManager{}
 	ssm.StoreServiceByTMSIdReturns(nil, errors.New("db err"))
 
-	tsm := &auditmock.TokensServiceManager{}
+	tsm := &TokensServiceManager{}
 	tsm.ServiceByTMSIdReturns(nil, errors.New("tok err"))
 
 	sm := auditor.NewServiceManager(
@@ -626,7 +625,7 @@ func TestServiceManager_Auditor(t *testing.T) {
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	a, err := sm.Auditor(token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})
@@ -638,16 +637,16 @@ func TestServiceManager_Auditor_InitSuccess(t *testing.T) {
 	ssm := &auditdbmock.AuditStoreServiceManager{}
 	ssm.StoreServiceByTMSIdReturns(newTestStoreService(t, newFakeStore()), nil)
 
-	tsm := &auditmock.TokensServiceManager{}
+	tsm := &TokensServiceManager{}
 	tsm.ServiceByTMSIdReturns(&tokens.Service{}, nil)
 
 	sm := auditor.NewServiceManager(
-		&auditmock.NetworkProvider{},
+		&NetworkProvider{},
 		ssm, tsm,
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	a, err := sm.Auditor(token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})
@@ -667,60 +666,60 @@ func TestManager_GetByTMSID_ClosureErrors(t *testing.T) {
 	ssm.StoreServiceByTMSIdReturns(nil, assert.AnError)
 
 	smStoreErr := auditor.NewServiceManager(
-		&auditmock.NetworkProvider{},
+		&NetworkProvider{},
 		ssm,
-		&auditmock.TokensServiceManager{},
+		&TokensServiceManager{},
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	sp.service = smStoreErr
 	assert.Nil(t, auditor.GetByTMSID(sp, token.TMSID{}))
 
 	// 2. ServiceByTMSId error
-	tsm := &auditmock.TokensServiceManager{}
+	tsm := &TokensServiceManager{}
 	tsm.ServiceByTMSIdReturns(nil, assert.AnError)
 
 	smTokensErr := auditor.NewServiceManager(
-		&auditmock.NetworkProvider{},
+		&NetworkProvider{},
 		&auditdbmock.AuditStoreServiceManager{},
 		tsm,
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	sp.service = smTokensErr
 	assert.Nil(t, auditor.GetByTMSID(sp, token.TMSID{}))
 
 	// 3. GetNetwork error
-	netProv := &auditmock.NetworkProvider{}
+	netProv := &NetworkProvider{}
 	netProv.GetNetworkReturns(nil, assert.AnError)
 
 	smNetworkErr := auditor.NewServiceManager(
 		netProv,
 		&auditdbmock.AuditStoreServiceManager{},
-		&auditmock.TokensServiceManager{},
+		&TokensServiceManager{},
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	sp.service = smNetworkErr
 	assert.Nil(t, auditor.GetByTMSID(sp, token.TMSID{}))
 
 	// 4. CheckService error
-	csp := &auditmock.CheckServiceProvider{}
+	csp := &CheckServiceProvider{}
 	csp.CheckServiceReturns(nil, assert.AnError)
 
 	smCheckErr := auditor.NewServiceManager(
-		&auditmock.NetworkProvider{},
+		&NetworkProvider{},
 		&auditdbmock.AuditStoreServiceManager{},
-		&auditmock.TokensServiceManager{},
+		&TokensServiceManager{},
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
@@ -741,17 +740,17 @@ func TestManager_GetByTMSID(t *testing.T) {
 	assert.Nil(t, a)
 
 	// Success getting manager but Auditor returns error (network error)
-	netProvErr := &auditmock.NetworkProvider{}
+	netProvErr := &NetworkProvider{}
 	netProvErr.GetNetworkReturns(nil, assert.AnError)
 
 	sm := auditor.NewServiceManager(
 		netProvErr,
 		&auditdbmock.AuditStoreServiceManager{},
-		&auditmock.TokensServiceManager{},
+		&TokensServiceManager{},
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	sp.service = sm
@@ -763,16 +762,16 @@ func TestManager_GetByTMSID(t *testing.T) {
 	ssm := &auditdbmock.AuditStoreServiceManager{}
 	ssm.StoreServiceByTMSIdReturns(newTestStoreService(t, newFakeStore()), nil)
 
-	tsm := &auditmock.TokensServiceManager{}
+	tsm := &TokensServiceManager{}
 	tsm.ServiceByTMSIdReturns(&tokens.Service{}, nil)
 
 	smSuccess := auditor.NewServiceManager(
-		&auditmock.NetworkProvider{},
+		&NetworkProvider{},
 		ssm, tsm,
 		&depmock.TokenManagementServiceProvider{},
 		noop.NewTracerProvider(),
 		nil,
-		&auditmock.CheckServiceProvider{},
+		&CheckServiceProvider{},
 		nil, // configService
 	)
 	sp.service = smSuccess
@@ -827,7 +826,7 @@ func TestService_Audit_LocksReleasedOnAuditRecordError(t *testing.T) {
 		nil, tmsProv, nil, nil, nil, nil,
 	)
 
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-audit-record-err")
 	tx.RequestReturns(token.NewRequest(badTMS, token.RequestAnchor("tx-audit-record-err")))
 
@@ -854,7 +853,7 @@ func TestService_Audit_LocksAcquiredOnSuccess(t *testing.T) {
 	storeService := newTestStoreService(t, newFakeStore())
 	svc := newTestService(t, storeService, nil)
 
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-audit-success")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-audit-success")))
 
@@ -884,7 +883,7 @@ func TestService_Audit_ContextCancellationBeforeLockAcquisition(t *testing.T) {
 	storeService := newTestStoreService(t, newFakeStore())
 	svc := newTestService(t, storeService, nil)
 
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-ctx-cancel")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-ctx-cancel")))
 
@@ -918,7 +917,7 @@ func TestService_Audit_MultipleAuditsSequential(t *testing.T) {
 	ctx := context.Background()
 
 	// First audit
-	tx1 := &auditmock.Transaction{}
+	tx1 := &Transaction{}
 	tx1.IDReturns("tx-audit-1")
 	tx1.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-audit-1")))
 
@@ -931,7 +930,7 @@ func TestService_Audit_MultipleAuditsSequential(t *testing.T) {
 	svc.Release(ctx, tx1)
 
 	// Second audit should succeed
-	tx2 := &auditmock.Transaction{}
+	tx2 := &Transaction{}
 	tx2.IDReturns("tx-audit-2")
 	tx2.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-audit-2")))
 
@@ -950,7 +949,7 @@ func TestService_Audit_ReleaseIdempotency(t *testing.T) {
 	storeService := newTestStoreService(t, newFakeStore())
 	svc := newTestService(t, storeService, nil)
 
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-release-idempotent")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-release-idempotent")))
 
@@ -982,7 +981,7 @@ func TestService_Audit_ReleaseWithoutAudit(t *testing.T) {
 	storeService := newTestStoreService(t, newFakeStore())
 	svc := newTestService(t, storeService, nil)
 
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-no-audit")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-no-audit")))
 
@@ -1000,7 +999,7 @@ func TestService_Audit_PanicRecoveryReleasesLocks(t *testing.T) {
 	storeService := newTestStoreService(t, newFakeStore())
 	svc := newTestService(t, storeService, nil)
 
-	tx := &auditmock.Transaction{}
+	tx := &Transaction{}
 	tx.IDReturns("tx-panic-recovery")
 	tx.RequestReturns(token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-panic-recovery")))
 
@@ -1090,7 +1089,7 @@ func TestService_AcquireLocksWithRetry_Success_FirstAttempt(t *testing.T) {
 	mockLocker := newMockAuditLocker(nil)
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-lock-success" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-success"))
@@ -1114,7 +1113,7 @@ func TestService_AcquireLocksWithRetry_Success_AfterRetries(t *testing.T) {
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-lock-retry" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-retry"))
@@ -1132,7 +1131,7 @@ func TestService_AcquireLocksWithRetry_Failure_MaxRetriesExceeded(t *testing.T) 
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-lock-fail" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-fail"))
@@ -1157,7 +1156,7 @@ func TestService_AcquireLocksWithRetry_NoRetryAfterLockerTimeout(t *testing.T) {
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-lock-timeout" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-timeout"))
@@ -1180,7 +1179,7 @@ func TestService_AcquireLocksWithRetry_ContextCancelled_BeforeRetry(t *testing.T
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // Cancel immediately
 
-	_, _, err := svc.Audit(ctx, &auditmock.Transaction{
+	_, _, err := svc.Audit(ctx, &Transaction{
 		IDStub: func() string { return "tx-lock-cancel" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-cancel"))
@@ -1203,7 +1202,7 @@ func TestService_AcquireLocksWithRetry_ContextCancelled_DuringBackoff(t *testing
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	_, _, err := svc.Audit(ctx, &auditmock.Transaction{
+	_, _, err := svc.Audit(ctx, &Transaction{
 		IDStub: func() string { return "tx-lock-timeout" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-timeout"))
@@ -1236,7 +1235,7 @@ func TestService_AcquireLocksWithRetry_ExponentialBackoff(t *testing.T) {
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-lock-backoff" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-backoff"))
@@ -1258,7 +1257,7 @@ func TestService_AcquireLocksWithRetry_MultipleEnrollmentIDs(t *testing.T) {
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-multi-eid" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-multi-eid"))
@@ -1275,7 +1274,7 @@ func TestService_AcquireLocksWithRetry_EmptyEnrollmentIDs(t *testing.T) {
 	mockLocker := newMockAuditLocker(nil)
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-empty-eid" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-empty-eid"))
@@ -1388,7 +1387,7 @@ func TestService_AcquireLocksWithRetry_RetriesTransientFailureWithLiveCaller(t *
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+	_, _, err := svc.Audit(context.Background(), &Transaction{
 		IDStub: func() string { return "tx-lock-transient" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-transient"))
@@ -1415,7 +1414,7 @@ func TestService_AcquireLocksWithRetry_StopsWhenCallerIsGone(t *testing.T) {
 	})
 	svc := newTestServiceWithMockLocker(t, mockLocker)
 
-	_, _, err := svc.Audit(ctx, &auditmock.Transaction{
+	_, _, err := svc.Audit(ctx, &Transaction{
 		IDStub: func() string { return "tx-lock-caller-gone" },
 		RequestStub: func() *token.Request {
 			return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-lock-caller-gone"))
@@ -1440,7 +1439,7 @@ func TestService_Audit_CountsOnlyRealLockConflicts(t *testing.T) {
 		})
 		svc := newTestServiceWithMockLockerAndMetrics(t, mockLocker, mp)
 
-		_, _, err := svc.Audit(context.Background(), &auditmock.Transaction{
+		_, _, err := svc.Audit(context.Background(), &Transaction{
 			IDStub: func() string { return "tx-conflict" },
 			RequestStub: func() *token.Request {
 				return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-conflict"))
@@ -1460,7 +1459,7 @@ func TestService_Audit_CountsOnlyRealLockConflicts(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		_, _, err := svc.Audit(ctx, &auditmock.Transaction{
+		_, _, err := svc.Audit(ctx, &Transaction{
 			IDStub: func() string { return "tx-cancelled" },
 			RequestStub: func() *token.Request {
 				return token.NewRequest(newTestManagementService(t), token.RequestAnchor("tx-cancelled"))

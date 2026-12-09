@@ -12,15 +12,14 @@ import (
 	"testing"
 
 	chaincode2 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/require"
 )
 
 // newQueryStub returns a stub usable by the query entry points, which need neither public
 // parameters nor a validator.
-func newQueryStub() *mock.ChaincodeStubInterface {
-	stub := &mock.ChaincodeStubInterface{}
+func newQueryStub() *ChaincodeStubInterface {
+	stub := &ChaincodeStubInterface{}
 	stub.GetTxIDReturns("txid")
 
 	return stub

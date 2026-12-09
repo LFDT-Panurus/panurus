@@ -15,7 +15,6 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -65,8 +64,8 @@ func TestDeserializeVerifier_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
 	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
-	verifierDES := &mock.VerifierDES{}
-	verifierDES.DeserializeVerifierReturns(&mock.Verifier{}, nil)
+	verifierDES := &FakeVerifierDES{}
+	verifierDES.DeserializeVerifierReturns(&FakeVerifier{}, nil)
 	d := NewTypedIdentityDeserializer(verifierDES, nil)
 
 	raw, err := (&MultiIdentity{Identities: distinctIdentities(maxComponents + 1)}).Bytes()
@@ -84,8 +83,8 @@ func TestDeserializeVerifier_AllowsFanOutAtTheLimit(t *testing.T) {
 	const maxComponents = 4
 	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
-	verifierDES := &mock.VerifierDES{}
-	verifierDES.DeserializeVerifierReturns(&mock.Verifier{}, nil)
+	verifierDES := &FakeVerifierDES{}
+	verifierDES.DeserializeVerifierReturns(&FakeVerifier{}, nil)
 	d := NewTypedIdentityDeserializer(verifierDES, nil)
 
 	raw, err := (&MultiIdentity{Identities: distinctIdentities(maxComponents)}).Bytes()
@@ -102,8 +101,8 @@ func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
 	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
-	matcher := &mock.AuditInfoMatcher{}
-	matcher.GetAuditInfoMatcherReturns(&mock.Matcher{}, nil)
+	matcher := &FakeAuditInfoMatcher{}
+	matcher.GetAuditInfoMatcherReturns(&FakeMatcher{}, nil)
 	d := NewTypedIdentityDeserializer(nil, matcher)
 
 	ids := distinctIdentities(maxComponents + 1)
@@ -125,14 +124,14 @@ func TestGetAuditInfoMatcher_RejectsExcessiveFanOut(t *testing.T) {
 func TestDeserializeVerifier_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 3
 
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	d := NewTypedIdentityDeserializer(verifierDES, nil)
 
 	// each recursive step re-enters this same deserializer, as the production multiplex wiring does
 	verifierDES.DeserializeVerifierCalls(func(ctx context.Context, id token.Identity) (tdriver.Verifier, error) {
 		ti, err := identity.UnmarshalTypedIdentity(id)
 		if err != nil || ti.Type != Multisig {
-			return &mock.Verifier{}, nil //nolint:nilerr // a non-multisig component is the leaf
+			return &FakeVerifier{}, nil //nolint:nilerr // a non-multisig component is the leaf
 		}
 
 		return d.DeserializeVerifier(ctx, Multisig, ti.Identity)
@@ -152,12 +151,12 @@ func TestDeserializeVerifier_RejectsExcessiveDepth(t *testing.T) {
 func TestDeserializeVerifier_AllowsDepthAtTheLimit(t *testing.T) {
 	const maxDepth = 3
 
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	d := NewTypedIdentityDeserializer(verifierDES, nil)
 	verifierDES.DeserializeVerifierCalls(func(ctx context.Context, id token.Identity) (tdriver.Verifier, error) {
 		ti, err := identity.UnmarshalTypedIdentity(id)
 		if err != nil || ti.Type != Multisig {
-			return &mock.Verifier{}, nil //nolint:nilerr // a non-multisig component is the leaf
+			return &FakeVerifier{}, nil //nolint:nilerr // a non-multisig component is the leaf
 		}
 
 		return d.DeserializeVerifier(ctx, Multisig, ti.Identity)
@@ -181,7 +180,7 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 
 	// a matcher that recurses into itself, mirroring a nested multisig identity's matcher tree
 	var m *InfoMatcher
-	inner := &mock.Matcher{}
+	inner := &FakeMatcher{}
 	inner.MatchCalls(func(ctx context.Context, raw []byte) error {
 		ti, err := identity.UnmarshalTypedIdentity(raw)
 		if err != nil || ti.Type != Multisig {
@@ -202,12 +201,12 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 // A context that no validator seeded must still be bounded, by the defaults - deserialization is
 // reachable from wallet and auditor paths that never carry ResourceLimits.
 func TestDeserializeVerifier_UnseededContextIsStillBounded(t *testing.T) {
-	verifierDES := &mock.VerifierDES{}
+	verifierDES := &FakeVerifierDES{}
 	d := NewTypedIdentityDeserializer(verifierDES, nil)
 	verifierDES.DeserializeVerifierCalls(func(ctx context.Context, id token.Identity) (tdriver.Verifier, error) {
 		ti, err := identity.UnmarshalTypedIdentity(id)
 		if err != nil || ti.Type != Multisig {
-			return &mock.Verifier{}, nil //nolint:nilerr // a non-multisig component is the leaf
+			return &FakeVerifier{}, nil //nolint:nilerr // a non-multisig component is the leaf
 		}
 
 		return d.DeserializeVerifier(ctx, Multisig, ti.Identity)
@@ -240,7 +239,7 @@ func TestGetAuditInfo_RejectsExcessiveFanOut(t *testing.T) {
 	const maxComponents = 4
 	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
-	p := &mock.AuditInfoProvider{}
+	p := &FakeAuditInfoProvider{}
 	// nothing stored for the composite identity itself, so it is assembled from its components
 	p.GetAuditInfoReturns([]byte("audit-info"), nil)
 	p.GetAuditInfoReturnsOnCall(0, nil, nil)
@@ -259,7 +258,7 @@ func TestGetAuditInfo_AllowsFanOutAtTheLimit(t *testing.T) {
 	const maxComponents = 4
 	ctx := driver.WithIdentityNestingLimits(context.Background(), 5, maxComponents)
 
-	p := &mock.AuditInfoProvider{}
+	p := &FakeAuditInfoProvider{}
 	p.GetAuditInfoReturns([]byte("audit-info"), nil)
 	p.GetAuditInfoReturnsOnCall(0, nil, nil)
 
@@ -278,7 +277,7 @@ func TestGetAuditInfo_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 3
 	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
-	p := &mock.AuditInfoProvider{}
+	p := &FakeAuditInfoProvider{}
 	d := NewTypedIdentityDeserializer(nil, nil)
 	// a provider that has nothing stored and resolves a composite identity through the deserializer.
 	// The guard keeps the cache probe for an identity already being resolved from looping back into

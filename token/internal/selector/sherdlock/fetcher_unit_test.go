@@ -11,14 +11,13 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
-	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/mocks"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestFetcherProviderUnit(t *testing.T) {
-	mockSSM := &mocks.FakeTokenDBStoreServiceManager{}
+	mockSSM := &FakeTokenDBStoreServiceManager{}
 	metricsProvider, _ := setupMetricsMocks()
 
 	provider, err := sherdlock.NewFetcherProvider(mockSSM, metricsProvider, sherdlock.Mixed, 0, 0, 0)

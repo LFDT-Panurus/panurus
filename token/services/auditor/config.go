@@ -13,7 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 )
 
-//go:generate counterfeiter -o mock/config_provider.go -fake-name ConfigProvider . ConfigProvider
+//go:generate counterfeiter -test -o fake_config_provider_test.go -fake-name ConfigProvider . ConfigProvider
 
 // ConfigProvider is a minimal interface for configuration access needed by LoadLockConfig.
 // This interface allows for easy mocking in tests without depending on the full config.Configuration.
