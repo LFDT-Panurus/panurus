@@ -455,52 +455,73 @@ if currentPP == nil {
 
 ## Storage DB Schema Upgradability
 
-The local storage (SQL) uses a "Lazy Creation" strategy.
+Panurus versions the schema of its SQL stores with the [Fabric Smart Client (FSC) migration framework](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-versioning.md).
+`node migrate`, `node migrate --check` and `node version --json` cover the Panurus stores, as they cover the FSC stores.
+The operator guide of FSC, [Schema migrations](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-migrations.md), describes the commands, the exit codes and the database roles.
+This section describes what Panurus adds.
 
-### Table Initialization logic
+### How a store is versioned
 
-Panurus uses `CREATE TABLE IF NOT EXISTS`. This handles fresh installs perfectly but does not manage `ALTER TABLE` operations for existing databases.
+Each store lists its schema as ordered steps (`migrate.Versioned`: `StoreName` and `Steps`).
+A node that opens a store runs the steps that are pending, under a migration lock, and records the version in `<prefix>_schema_versions`.
+The table is the one of the FSC stores: `<prefix>` is the `tablePrefix` of the persistence, or `fsc` when it is empty.
+A row is named after the primary table of the store, so a TMS has one row per store.
 
-```sql
--- Panurus executes this on startup
-CREATE TABLE IF NOT EXISTS fsc_tokens (
-    tx_id TEXT NOT NULL,
-    idx INT NOT NULL,
-    -- ... other columns
-    ledger_type TEXT DEFAULT '', -- New columns added in SDK updates
-    PRIMARY KEY (tx_id, idx)
-);
-```
+| Store                   | Row (primary table)                | Steps on SQLite | Steps on Postgres |
+| ----------------------- | ---------------------------------- | --------------- | ----------------- |
+| Token store             | `Tokens`                           | 3               | 4                 |
+| Token lock store        | `TokenLocks`                       | 3               | 3                 |
+| Owner transaction store | `Transactions`                     | 3               | 4                 |
+| Audit transaction store | `Transactions` of the audit tables | 3               | 3                 |
+| Identity store          | `IdentityConfigurations`           | 3               | 4                 |
+| Wallet store            | `Wallets`                          | 3               | 3                 |
+| Key store               | `KeyStore`                         | 1               | 1                 |
+| Endorser store          | `Validations`                      | 3               | 3                 |
+| Auditor EID locker      | the lease table                    | -               | 2                 |
 
-### Handling Schema Changes
+The steps of a store are, in this order:
 
-If a new version of Panurus adds a column (e.g., `ledger_metadata` or `spent_at`), the `IF NOT EXISTS` clause will prevent the new schema from being applied to an existing table.
+1. **Create the tables** that do not exist, with `CREATE TABLE IF NOT EXISTS`.
+   A database that an earlier release created keeps the tables it has. This step creates the tables that release lacked.
+2. **Add the columns that older schemas lack.** Each column is added only if it is missing. The columns are listed below.
+3. **Create the indexes** that do not exist, with `CREATE INDEX IF NOT EXISTS`. This includes the indexes that no manual migration ever listed, such as `idx_recovery_expiry_*`.
+4. **Install the notification trigger** (Postgres only), for the stores with a notifier: the token, the owner transaction and the identity store.
+   The function and the trigger are created with `CREATE OR REPLACE`. A node no longer installs them when something first subscribes.
 
-### Recommendations for Schema Migrations
-1.  **Manual SQL Scripts**: For production systems, maintain a set of SQL migration scripts. Before starting the updated SDK, run:
-    ```sql
-    ALTER TABLE fsc_tokens ADD COLUMN IF NOT EXISTS ledger_metadata BYTEA;
-    ```
-2.  **Vault Re-scan**: For non-critical nodes or during development, you can simply delete the local database file (e.g., `vault.db`). Panurus's `Vault` service can re-sync its state by scanning the ledger, though this may take time depending on the ledger size.
-3.  **Check Release Notes**: Always check Panurus release notes for "Database Schema Changes" which will list any required manual `ALTER` statements.
+The columns that step 2 adds when a table lacks them:
 
-> [!WARNING]
-> **Breaking change**: the `Tokens` table (`fsc_tokens`) gained a new `redeemed BOOL NOT NULL DEFAULT false` column, and all `INSERT`/`SELECT` statements against this table were updated accordingly (see `IssuedBalance`/`RedeemedBalance` in [Issuer Wallet](tokenapi.md#wallet-manager)). Existing deployments **must** apply this migration before upgrading, otherwise the SDK's `INSERT INTO fsc_tokens (..., redeemed)` statements will fail against the old schema:
-> ```sql
-> ALTER TABLE fsc_tokens ADD COLUMN IF NOT EXISTS redeemed BOOL NOT NULL DEFAULT false;
-> ```
-> Any node that also stores tokens locally (e.g. an issuer that is also an owner or auditor) needs this migration applied to its `TokenDB` before upgrading.
+| Table                                                           | Column                                                   |
+| --------------------------------------------------------------- | -------------------------------------------------------- |
+| `Tokens`                                                        | `ledger_metadata BYTEA NOT NULL DEFAULT ''`              |
+| `Tokens`                                                        | `redeemed BOOL NOT NULL DEFAULT false`                   |
+| `Ownership`                                                     | `spent BOOLEAN NOT NULL DEFAULT false`                   |
+| `Requests` (owner and audit)                                    | `recovery_claimed_by TEXT`, `recovery_claim_expires_at TIMESTAMP` |
+| Validations (endorser)                                          | `rejected BOOL NOT NULL DEFAULT false`, `reason TEXT NOT NULL DEFAULT ''` |
 
-### Database Schema Changes: `Wallets` / `IdentityConfigurations` linkage
+Step 2 also converts `TokenLocks.created_at` from `TIMESTAMP` to `TIMESTAMPTZ` on Postgres, reading the stored values as UTC.
+SQLite has nothing to convert.
 
-Panurus links every `Wallets` row to the `IdentityConfigurations` row it originated
-from via a `conf_id` column: `IdentityConfigurations.conf_id` is a deterministic hash
-of `(id, type, url)` (see `IdentityConfiguration.UniqueID()`), declared `UNIQUE NOT
-NULL`, and `Wallets.conf_id` is a hard `FOREIGN KEY` reference to it, also `NOT NULL`.
+Two tables are created by more than one store: `Requests` by the token store and the transaction store, and `TokenLocks` by the token store and the token lock store.
+Each store lists the same idempotent statements for them, so no store depends on the order in which the others open.
+A change to such a table must be added to the steps of every store that creates it.
 
-Because Panurus only ever runs `CREATE TABLE IF NOT EXISTS`, existing databases
-created before this change will not get these columns automatically. Before starting
-an updated SDK against an existing database, migrate manually:
+Two schemas reference the tables of another store, so the node opens the other store first: `TokenLocks` references `Tokens`, and `Wallets` references `IdentityConfigurations`.
+`node migrate` opens the stores of a TMS in that order.
+Opening the token lock store on an empty Postgres database before the token store fails.
+
+### Existing databases
+
+A database that a release without versioning created has no version rows.
+The first node that opens it with the current release finds every step pending, runs them, and records the versions.
+Step 1 creates the tables the database lacks, step 2 adds the columns it lacks, and step 3 creates the indexes it lacks. Each step leaves what exists unchanged.
+The fixtures under `token/services/storage/db/dbtest/testdata/upgrade` are the databases of v0.21.0 and v0.29.0: schema and rows.
+The tests open each with the current code, read the rows back, and write through the added columns, on SQLite and on Postgres.
+
+Two columns cannot be added by a step: `IdentityConfigurations.conf_id` and `Wallets.conf_id`.
+The values of the second one are not recorded in the old schema, and SQLite cannot add the `NOT NULL`, `UNIQUE` and `FOREIGN KEY` constraints to an existing table.
+If a table lacks the column, step 2 of the identity or the wallet store fails, rolls back, and names the table.
+Migrate the table by hand, as below, and start the node again.
+Every release from v0.21.0 on has the columns.
 
 ```sql
 -- 1. Add the column to IdentityConfigurations first (FK target).
@@ -520,77 +541,11 @@ ALTER TABLE fsc_wallets ADD CONSTRAINT fk_wallets_conf_id
     FOREIGN KEY (conf_id) REFERENCES fsc_identity_configurations (conf_id);
 ```
 
-On SQLite, use the `ALTER TABLE ... ADD COLUMN` form (SQLite cannot add a `NOT NULL`
-column without a default or a FK constraint in one statement) — add the columns
-nullable, backfill, then rebuild the table (`CREATE TABLE ... AS SELECT` + rename) to
-add the `NOT NULL` and `FOREIGN KEY` constraints, since SQLite does not support adding
-constraints via `ALTER TABLE` after the fact.
+On SQLite, add the columns nullable, backfill, then rebuild the table (`CREATE TABLE ... AS SELECT` and rename) to add the constraints.
 
-### Database Schema Changes: `Requests` recovery-claim columns
-
-The [Transaction Recovery Service](services/storage/recovery.md) added two nullable
-columns to the `Requests` table (`fsc_requests`), used to lease pending transactions
-to a claiming instance: `recovery_claimed_by TEXT` and `recovery_claim_expires_at
-TIMESTAMP`, plus a partial index on `(status, recovery_claim_expires_at, stored_at)
-WHERE status = 1`. Since both columns are nullable, this is a non-breaking change —
-existing rows are simply treated as unclaimed — but `CREATE TABLE IF NOT EXISTS` still
-will not add them to a pre-existing table, so recovery will fail to claim transactions
-until the columns exist. Migrate manually before upgrading:
-
-```sql
-ALTER TABLE fsc_requests ADD COLUMN IF NOT EXISTS recovery_claimed_by TEXT;
-ALTER TABLE fsc_requests ADD COLUMN IF NOT EXISTS recovery_claim_expires_at TIMESTAMP;
-CREATE INDEX IF NOT EXISTS idx_recovery_claim_fsc_requests
-    ON fsc_requests (status, recovery_claim_expires_at, stored_at) WHERE status = 1;
-```
-
-This table is shared by `TTXDB`, `AuditDB`, and `TokenDB` (each defines the same
-`CREATE TABLE IF NOT EXISTS` for `Requests`), so the migration only needs to run once
-against the physical table they share.
-
-### Database Schema Changes: `TokenLocks` `created_at` column type
-
-The `TokenLocks` table (`<prefix>_token_locks`) was created with `created_at
-TIMESTAMP` (without time zone) in earlier releases. The `GetSchema` definition in
-[`TokenLockStore`](../token/services/storage/db/sql/common/tokenlock.go) has since
-been updated to `TIMESTAMPTZ`. On **PostgreSQL** the two types are distinct — a
-`TIMESTAMP` column silently drops timezone information — so existing deployments keep
-a `TIMESTAMP` column and the time-zone-aware comparison logic introduced by the
-token-lock lease-expiry feature will produce skewed results until the column is
-migrated. `CREATE TABLE IF NOT EXISTS` does **not** update the column type of a
-pre-existing table.
-
-Migrate manually before upgrading:
-
-```sql
-ALTER TABLE <token_locks_table>
-  ALTER COLUMN created_at TYPE TIMESTAMPTZ
-  USING created_at AT TIME ZONE 'UTC';
-```
-
-Replace `<token_locks_table>` with the actual table name used by your deployment
-(e.g. `fsc_token_locks`). This migration is a no-op on **SQLite**, which stores all
-datetime values as text and is unaffected by the type name change.
-
-#### Ownership `spent` Column (TokenDB)
-
-The `Ownership` table (`<prefix>_tkn_own`) gained a `spent BOOLEAN NOT NULL DEFAULT false`
-column and a partial index `idx_wallet_unspent_<ownership_table>` on `(wallet_id) WHERE spent = false`
-so the planner can skip spent ownership history during unspent token selection. Fresh databases pick this up
-via `CREATE TABLE IF NOT EXISTS`; existing deployments must add the column before upgrading:
-
-```sql
-ALTER TABLE <ownership_table>
-  ADD COLUMN IF NOT EXISTS spent BOOLEAN NOT NULL DEFAULT false;
-
-CREATE INDEX IF NOT EXISTS idx_wallet_unspent_<ownership_table>
-  ON <ownership_table> ( wallet_id ) WHERE spent = false;
-```
-
-On **PostgreSQL**, `ADD COLUMN ... DEFAULT false` is a metadata-only operation and does
-not rewrite the table. Pre-existing rows remain `spent = false` and are still filtered
-correctly by `tokens.is_deleted = false`; to let the partial index skip historical spent
-rows immediately, run an optional one-off backfill:
+A step adds `Ownership.spent` with the default `false`, and does not backfill it.
+The old rows stay correct, because the queries also filter on `Tokens.is_deleted`, but the partial index `idx_wallet_unspent_*` does not skip them.
+To let the index skip the spent rows of the history, run once:
 
 ```sql
 UPDATE <ownership_table> o
@@ -602,8 +557,41 @@ WHERE o.tx_id = t.tx_id
   AND o.spent = false;
 ```
 
-On **SQLite**, use `ALTER TABLE <ownership_table> ADD COLUMN spent BOOLEAN NOT NULL DEFAULT false;`
-(SQLite does not support `IF NOT EXISTS` on `ADD COLUMN`).
+The statement rewrites rows, so run it in a maintenance window on a large table.
+
+### Running the migration apart from the node
+
+A deployment where the node account has no DDL rights sets `skipCreateTable: true` on the persistence and runs `node migrate` from a job with the same `core.yaml` and keys.
+The job opens the stores of every configured TMS: token, token lock, owner transaction, audit transaction, identity, wallet, key and endorser, and the lease table of the auditor locker when `auditor.locker.backend` is `postgres`.
+It opens the endorser store also on a node that is not an endorser, so that `--check` reports a complete schema.
+
+With `skipCreateTable: true` no Panurus component runs DDL, the auditor EID locker included.
+A store whose schema is missing or stale fails to open, and the node fails to start, with the pending steps in the error:
+
+```text
+store [fsc_n__c__ns_tokens] is at version 0, binary expects 3; pending: step 1 [create tables], step 2 [add the columns that older schemas lack], step 3 [create indexes]: schema migration pending; run node migrate
+```
+
+The notification triggers on Postgres are steps too, so a node with `skipCreateTable: true` installs none and needs no DDL right to subscribe.
+`node version --json` lists the steps of the Panurus stores with their hashes, without a configuration.
+
+The roles are those of [Database roles on Postgres](https://github.com/hyperledger-labs/fabric-smart-client/blob/main/docs/platform/view/services/schema-migrations.md#database-roles-on-postgres).
+The migration role creates the Panurus tables, indexes, functions and triggers, so it must own them.
+The node role needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the Panurus tables, and the access to the versions and openers tables that FSC describes.
+
+### Rolling upgrades
+
+Every step creates, or adds what a replica of the previous release ignores, so replicas of the previous release keep working on a migrated database.
+The one change of a type, `TokenLocks.created_at`, brings the column to what v0.21.0 to v0.29.0 declare.
+The steps are expand-only: Panurus has no contract step.
+
+### Changing a schema
+
+To change the schema of a store, append a step.
+Do not edit, reorder or remove a released step: a database that applied it does not run it again.
+The tests keep the hash of every step in `testdata/steps/<dialect>-<store>.steps`, and fail when a recorded step changes.
+Record a new step by running the test with `FSC_UPDATE_STEPS=1`.
+See [Storage](development/storage.md#schema-versioning-of-the-sql-stores) for the rules.
 
 ---
 
