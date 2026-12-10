@@ -180,3 +180,14 @@ func TestPackagerPathOutsideModule(t *testing.T) {
 	_, err := packagerPath(ccpackage.ChaincodePath)
 	require.Error(t, err)
 }
+
+func TestGoOutputReportsStderr(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GO111MODULE", "on")
+	t.Chdir(t.TempDir())
+
+	_, err := goOutput("list", "-f", "{{.Dir}}", "example.com/no/such")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "go.mod file not found")
+	assert.Contains(t, err.Error(), "go list")
+}

@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package cc
 
 import (
-	"bytes"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -69,12 +68,13 @@ func packagerPathFor(importPath, moduleRootDir, pkgDir string) string {
 }
 
 func goOutput(args ...string) (string, error) {
-	var stderr bytes.Buffer
-	cmd := exec.Command("go", args...)
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := exec.Command("go", args...).Output()
 	if err != nil {
-		return "", errors.Wrapf(err, "go %s: %s", strings.Join(args, " "), stderr.String())
+		if exitErr, ok := errors.Cause(err).(*exec.ExitError); ok {
+			return "", errors.Wrapf(err, "go %s: %s", strings.Join(args, " "), exitErr.Stderr)
+		}
+
+		return "", errors.Wrapf(err, "go %s", strings.Join(args, " "))
 	}
 
 	return strings.TrimSpace(string(out)), nil
