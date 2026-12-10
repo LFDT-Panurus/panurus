@@ -90,7 +90,7 @@ transaction, not at least once. This is an intentional trade-off introduced alon
 5. The `store-token` / `delete-token` events for that transaction are **never emitted**.
 
 **In-repo impact.** The only in-repo subscriber of these events is the certifier's
-[`CertificationClient`](../../token/services/certifier/interactive/client.go). It
+[`CertificationClient`](../../x/token/services/certifier/interactive/client.go). It
 self-heals at process start via `Scan()`, which iterates all unspent tokens in the vault
 and requests certification for any that are not yet certified. A token that missed its
 event therefore stays uncertified only until the next process restart.

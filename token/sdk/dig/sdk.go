@@ -24,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/sdk/tms"
 	"github.com/LFDT-Panurus/panurus/token/sdk/vault"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
-	_ "github.com/LFDT-Panurus/panurus/token/services/certifier/dummy"
 	ftsconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	identity2 "github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"

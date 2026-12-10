@@ -15,15 +15,19 @@ import (
 
 // modulePath is the import path of the token packages, whose prefix the metric, tracer and
 // logger names replace with "panurus".
-const modulePath = "github.com/LFDT-Panurus/panurus/token"
+const modulePath = repoPath + "/token"
 
-// movedPackages maps a package directory moved under token/internal to the directory it had
-// before the move, both relative to token/. Metric, tracer and logger names are derived from
-// the package path, so without this a move renames them: the entry keeps them as they were.
-// See docs/development/metrics.md#names-of-internal-packages.
+// repoPath is the import path of the repository's root module.
+const repoPath = "github.com/LFDT-Panurus/panurus"
+
+// movedPackages maps a moved package directory, relative to the repository root, to the
+// directory it had before the move, relative to token/. Metric, tracer and logger names are
+// derived from the package path, so without this a move renames them: the entry keeps them as
+// they were. See docs/development/metrics.md#names-of-moved-packages.
 func movedPackages() map[string]string {
 	return map[string]string{
-		"internal/selector": "services/selector",
+		"token/internal/selector":    "services/selector",
+		"x/token/services/certifier": "services/certifier",
 	}
 }
 
@@ -33,7 +37,7 @@ func nameReplacements(sep string) map[string]string {
 	join := func(path string) string { return strings.ReplaceAll(path, "/", sep) }
 	r := map[string]string{join(modulePath): "panurus"}
 	for moved, old := range movedPackages() {
-		r[join(modulePath+"/"+moved)] = join("panurus/" + old)
+		r[join(repoPath+"/"+moved)] = join("panurus/" + old)
 	}
 
 	return r

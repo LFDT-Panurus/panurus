@@ -174,7 +174,7 @@ linters:
         - github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.PublicParameters
         - github.com/LFDT-Panurus/panurus/token/services/interop/encoding.EncodingFunc
         - github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.KeyStore
-        - github.com/LFDT-Panurus/panurus/token/services/certifier/interactive.Backend
+        - github.com/LFDT-Panurus/panurus/x/token/services/certifier/interactive.Backend
         - github.com/LFDT-Panurus/panurus/token/services/auditor.CheckService
         # EndorsementService is injected directly or built by a factory function stored on
         # *Network (SetEndorsementFactory/-ByID), so the field and the factory's own return type
