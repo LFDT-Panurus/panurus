@@ -238,6 +238,9 @@ func isMissingColumn(err error) bool {
 	return strings.Contains(msg, "no such column") || strings.Contains(msg, "SQLSTATE 42703")
 }
 
+// alterLockTimeout is how long the conversion of a column type waits for its lock on the table.
+const alterLockTimeout = "5s"
+
 // convertTimestampToTimestamptz converts the column of table from TIMESTAMP to TIMESTAMPTZ, on
 // PostgreSQL only. Earlier releases created token_locks.created_at as TIMESTAMP, which drops the
 // time zone: the lease-expiry comparisons need TIMESTAMPTZ. The existing values are read as UTC,
@@ -272,6 +275,12 @@ func convertTimestampToTimestamptz(ctx context.Context, q migrate.Execer, table,
 		return nil
 	}
 	logger.Infof("converting the column [%s] of the table [%s] to TIMESTAMPTZ", column, table)
+	// The ALTER takes an ACCESS EXCLUSIVE lock, and every statement on the table queues behind it
+	// while it waits for the transactions that hold the table. Give up instead: the step rolls
+	// back, and the next open retries it.
+	if _, err := q.ExecContext(ctx, "SET LOCAL lock_timeout = '"+alterLockTimeout+"'"); err != nil {
+		return errors.Wrapf(err, "failed to set the lock timeout of the conversion of the column [%s] of the table [%s]", column, table)
+	}
 	// #nosec G201 -- table and column names are constants of this package and trusted table names.
 	if _, err := q.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s TYPE TIMESTAMPTZ USING %s AT TIME ZONE 'UTC'", table, column, column)); err != nil {
 		return errors.Wrapf(err, "failed to convert the column [%s] of the table [%s] to TIMESTAMPTZ", column, table)

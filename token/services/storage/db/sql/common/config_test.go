@@ -149,6 +149,103 @@ func TestLoadStorageConfigInvalidLockStrategyPreservesOtherFields(t *testing.T) 
 	assert.Equal(t, common.LockStrategyInsert, result.LockStrategy, "LockStrategy must fall back to the default, not the invalid raw value")
 }
 
+// schemaManagementConfig returns a config whose schemaManagement is value, and whose other keys
+// are fixed.
+func schemaManagementConfig(value string) *mockConfig {
+	return &mockConfig{
+		isSet: true,
+		unmarshal: func(key string, rawVal any) error {
+			switch key {
+			case common.ConfigKeySchemaManagement:
+				*rawVal.(*string) = value
+			case common.ConfigKeySkipPrefix:
+				*rawVal.(*bool) = true
+			case common.ConfigKeyTableNames:
+				*rawVal.(*common.TableNamesConfig) = common.TableNamesConfig{"tokens": "my_tokens"}
+			}
+
+			return nil
+		},
+	}
+}
+
+// TestLoadStorageConfigSchemaManagementDefaultsToManaged checks that Panurus manages the schema
+// when the key is absent or the config is nil.
+func TestLoadStorageConfigSchemaManagementDefaultsToManaged(t *testing.T) {
+	result, err := common.LoadStorageConfig(&mockConfig{isSet: false})
+	require.NoError(t, err)
+	assert.Equal(t, "managed", result.SchemaManagement)
+	assert.False(t, result.ExternalSchema())
+
+	result, err = common.LoadStorageConfig(nil)
+	require.NoError(t, err)
+	assert.False(t, result.ExternalSchema())
+}
+
+// TestLoadStorageConfigSchemaManagementExternal checks that external is read, with the other
+// options.
+func TestLoadStorageConfigSchemaManagementExternal(t *testing.T) {
+	result, err := common.LoadStorageConfig(schemaManagementConfig(common.SchemaManagementExternal))
+	require.NoError(t, err)
+	assert.True(t, result.ExternalSchema())
+	assert.True(t, result.SkipPrefix)
+	assert.Equal(t, "my_tokens", result.TableNames["tokens"])
+
+	result, err = common.LoadStorageConfig(schemaManagementConfig("managed"))
+	require.NoError(t, err)
+	assert.False(t, result.ExternalSchema())
+}
+
+// TestLoadStorageConfigSchemaManagementInvalid checks that an unknown value is rejected and
+// falls back to managed, never to external.
+func TestLoadStorageConfigSchemaManagementInvalid(t *testing.T) {
+	result, err := common.LoadStorageConfig(schemaManagementConfig("External"))
+	require.ErrorContains(t, err, common.ConfigKeySchemaManagement)
+	require.ErrorIs(t, err, common.ErrInvalidSchemaManagement)
+	assert.False(t, result.ExternalSchema())
+	assert.Equal(t, "managed", result.SchemaManagement)
+}
+
+// TestLoadStorageConfigOtherErrorsAreNotSchemaManagementErrors checks that a typo in another option
+// is not reported as an invalid schema management, so that it does not stop the stores.
+func TestLoadStorageConfigOtherErrorsAreNotSchemaManagementErrors(t *testing.T) {
+	cfg := schemaManagementConfig("managed")
+	inner := cfg.unmarshal
+	cfg.unmarshal = func(key string, rawVal any) error {
+		if key == common.ConfigKeyLockStrategy {
+			*rawVal.(*string) = "bogus"
+
+			return nil
+		}
+
+		return inner(key, rawVal)
+	}
+
+	_, err := common.LoadStorageConfig(cfg)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, common.ErrInvalidSchemaManagement)
+}
+
+// TestLoadStorageConfigSchemaManagementSurvivesOtherErrors checks that a typo in another option
+// does not turn an external schema into a managed one.
+func TestLoadStorageConfigSchemaManagementSurvivesOtherErrors(t *testing.T) {
+	cfg := schemaManagementConfig(common.SchemaManagementExternal)
+	inner := cfg.unmarshal
+	cfg.unmarshal = func(key string, rawVal any) error {
+		if key == common.ConfigKeyLockStrategy {
+			*rawVal.(*string) = "bogus"
+
+			return nil
+		}
+
+		return inner(key, rawVal)
+	}
+
+	result, err := common.LoadStorageConfig(cfg)
+	require.Error(t, err)
+	assert.True(t, result.ExternalSchema())
+}
+
 // TestLoadStorageConfigPoolMetricsIntervalDefault checks that PoolMetricsInterval defaults to
 // common.DefaultPoolMetricsInterval when the key is absent from the config.
 func TestLoadStorageConfigPoolMetricsIntervalDefault(t *testing.T) {

@@ -114,7 +114,7 @@ func TestOpenAllStores(t *testing.T) {
 
 	t.Run("opens every store of every TMS", func(t *testing.T) {
 		var opened []string
-		require.NoError(t, openAllStores(configs, newFakeStores(&opened, "")))
+		require.NoError(t, openAllStores(configs, false, newFakeStores(&opened, "")))
 		assert.Equal(t, []string{
 			"token ns1", "token lock ns1", "owner transaction ns1", "audit transaction ns1", "identity ns1", "wallet ns1", "key ns1", "endorser ns1",
 			"token ns2", "token lock ns2", "owner transaction ns2", "audit transaction ns2", "identity ns2", "wallet ns2", "key ns2", "endorser ns2",
@@ -123,7 +123,7 @@ func TestOpenAllStores(t *testing.T) {
 
 	t.Run("reports every failing store", func(t *testing.T) {
 		var opened []string
-		err := openAllStores(configs, newFakeStores(&opened, "wallet"))
+		err := openAllStores(configs, false, newFakeStores(&opened, "wallet"))
 		require.Error(t, err)
 		assert.Len(t, opened, 16, "a failing store must not stop the others")
 		assert.Contains(t, err.Error(), "failed to open the wallet store of")
@@ -131,9 +131,15 @@ func TestOpenAllStores(t *testing.T) {
 		assert.Contains(t, err.Error(), "ns2")
 	})
 
+	t.Run("skips an external schema", func(t *testing.T) {
+		var opened []string
+		require.NoError(t, openAllStores(configs, true, newFakeStores(&opened, "token")))
+		assert.Empty(t, opened)
+	})
+
 	t.Run("reports a failure to list the TMSs", func(t *testing.T) {
 		var opened []string
-		err := openAllStores(fakeLister{err: errors.New("bad config")}, newFakeStores(&opened, ""))
+		err := openAllStores(fakeLister{err: errors.New("bad config")}, false, newFakeStores(&opened, ""))
 		require.ErrorContains(t, err, "bad config")
 		assert.Empty(t, opened)
 	})

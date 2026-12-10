@@ -68,6 +68,28 @@ const (
 	// claimant is already processing.
 	LockStrategySkipLocked = "skipLocked"
 
+	// ConfigKeySchemaManagement is the absolute configuration key that says who manages the DDL
+	// of the SQL stores. It applies to every persistence of the node.
+	//
+	// schemaManagementManaged, the default, lets Panurus version its schema: a node runs the
+	// pending steps, or with skipCreateTable only checks that none is pending.
+	// SchemaManagementExternal means that the tables, indexes, functions and triggers are managed
+	// outside Panurus, for example by a DBA: Panurus runs no DDL, reads and writes no version
+	// row, and does not check the schema. node migrate skips the stores.
+	//
+	// Example YAML:
+	//
+	//   token:
+	//     storage:
+	//       schemaManagement: external
+	ConfigKeySchemaManagement = "token.storage.schemaManagement"
+
+	// schemaManagementManaged is the default value of ConfigKeySchemaManagement.
+	schemaManagementManaged = "managed"
+	// SchemaManagementExternal is the value of ConfigKeySchemaManagement for a schema managed
+	// outside Panurus.
+	SchemaManagementExternal = "external"
+
 	// ConfigKeyPoolMetricsInterval is the absolute configuration key for how
 	// often the Postgres connection-pool sampler reads (*sql.DB).Stats() and
 	// updates db_pool_in_use/db_pool_max_open/db_pool_wait_*. Unlike its
@@ -116,6 +138,9 @@ type StorageConfig struct {
 	// LockStrategyInsert (default), LockStrategyOnConflict, or
 	// LockStrategySkipLocked. Only acted upon by the Postgres driver.
 	LockStrategy string
+	// SchemaManagement says who manages the DDL: schemaManagementManaged (default, also when
+	// empty) or SchemaManagementExternal.
+	SchemaManagement string
 	// PoolMetricsInterval is how often the connection-pool sampler reads
 	// (*sql.DB).Stats(). Defaults to DefaultPoolMetricsInterval; 0 disables
 	// the sampler. Only acted upon by the Postgres driver.
@@ -124,6 +149,14 @@ type StorageConfig struct {
 	// SQL stores; see limits.go.
 	Limits Limits
 }
+
+// ErrInvalidSchemaManagement is wrapped by the error that LoadStorageConfig returns for an unreadable
+// or unknown ConfigKeySchemaManagement. The drivers refuse to open their stores then: falling back
+// to managed would run DDL on a schema that the operator meant to manage outside Panurus.
+var ErrInvalidSchemaManagement = errors.New("invalid schema management")
+
+// ExternalSchema reports whether the DDL is managed outside Panurus.
+func (c StorageConfig) ExternalSchema() bool { return c.SchemaManagement == SchemaManagementExternal }
 
 // LoadTableNamesConfig reads the table name overrides from cfg.
 // It returns an empty map (and nil error) when cfg is nil or the config key is absent.
@@ -148,27 +181,45 @@ func LoadTableNamesConfig(cfg driver2.Config) (TableNamesConfig, error) {
 // that warn-and-continue on error (e.g. postgres/driver.go, sqlite/driver.go) otherwise silently
 // lose TableNames/SkipPrefix to an unrelated typo in lockStrategy - see #2395 Phase 7.
 func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
+	schemaManagement := schemaManagementManaged
+	if cfg != nil && cfg.IsSet(ConfigKeySchemaManagement) {
+		if err := cfg.UnmarshalKey(ConfigKeySchemaManagement, &schemaManagement); err != nil {
+			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
+		}
+		switch schemaManagement {
+		case schemaManagementManaged, SchemaManagementExternal:
+		default:
+			bad := schemaManagement
+
+			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Wrapf(
+				ErrInvalidSchemaManagement,
+				"invalid value [%s] for [%s]: must be one of [%s, %s]",
+				bad, ConfigKeySchemaManagement, schemaManagementManaged, SchemaManagementExternal,
+			)
+		}
+	}
+
 	tableNames, err := LoadTableNamesConfig(cfg)
 	if err != nil {
-		return StorageConfig{Limits: DefaultLimits()}, err
+		return StorageConfig{SchemaManagement: schemaManagement, Limits: DefaultLimits()}, err
 	}
 
 	var skipPrefix bool
 	if cfg != nil && cfg.IsSet(ConfigKeySkipPrefix) {
 		if err := cfg.UnmarshalKey(ConfigKeySkipPrefix, &skipPrefix); err != nil {
-			return StorageConfig{TableNames: tableNames, Limits: DefaultLimits()}, err
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, Limits: DefaultLimits()}, err
 		}
 	}
 
 	lockStrategy := LockStrategyInsert
 	if cfg != nil && cfg.IsSet(ConfigKeyLockStrategy) {
 		if err := cfg.UnmarshalKey(ConfigKeyLockStrategy, &lockStrategy); err != nil {
-			return StorageConfig{TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
 		}
 		switch lockStrategy {
 		case LockStrategyInsert, LockStrategyOnConflict, LockStrategySkipLocked:
 		default:
-			return StorageConfig{TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Errorf(
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Errorf(
 				"invalid value [%s] for [%s]: must be one of [%s, %s, %s]",
 				lockStrategy, ConfigKeyLockStrategy, LockStrategyInsert, LockStrategyOnConflict, LockStrategySkipLocked,
 			)
@@ -179,16 +230,16 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	if cfg != nil && cfg.IsSet(ConfigKeyPoolMetricsInterval) {
 		raw := DefaultPoolMetricsInterval.String()
 		if err := cfg.UnmarshalKey(ConfigKeyPoolMetricsInterval, &raw); err != nil {
-			return StorageConfig{TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
 		}
 		parsed, err := time.ParseDuration(raw)
 		if err != nil {
-			return StorageConfig{TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Wrapf(
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Wrapf(
 				err, "invalid value [%s] for [%s]: must be a Go duration", raw, ConfigKeyPoolMetricsInterval,
 			)
 		}
 		if parsed < 0 {
-			return StorageConfig{TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Errorf(
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Errorf(
 				"invalid value [%s] for [%s]: must not be negative", raw, ConfigKeyPoolMetricsInterval,
 			)
 		}
@@ -207,6 +258,7 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	}
 
 	return StorageConfig{
+		SchemaManagement:    schemaManagement,
 		TableNames:          tableNames,
 		SkipPrefix:          skipPrefix,
 		LockStrategy:        lockStrategy,

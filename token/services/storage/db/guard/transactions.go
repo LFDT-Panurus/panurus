@@ -58,14 +58,19 @@ type queryTimeoutProvider interface {
 	QueryTimeout() time.Duration
 }
 
+// externalSchemaProvider mirrors locker.ExternalSchemaProvider.
+type externalSchemaProvider interface {
+	ExternalSchema() bool
+}
+
 // migrationProvider mirrors locker.MigrationProvider.
 type migrationProvider interface {
 	TablePrefix() string
 	MigrateOptions() []migrate.Option
 }
 
-// guardedSQLAuditTx keeps WriteDB, SkipCreateTable, QueryTimeout, TablePrefix and MigrateOptions
-// visible through the guard so the postgres auditor locker can still reach the underlying
+// guardedSQLAuditTx keeps WriteDB, SkipCreateTable, ExternalSchema, QueryTimeout, TablePrefix and
+// MigrateOptions visible through the guard so the postgres auditor locker can still reach the underlying
 // *sql.DB and honour the persistence configuration of the store: skipCreateTable, queryTimeout
 // and the schema migration.
 type guardedSQLAuditTx struct {
@@ -82,6 +87,16 @@ func (g *guardedSQLAuditTx) WriteDB() *sql.DB {
 func (g *guardedSQLAuditTx) SkipCreateTable() bool {
 	if s, ok := g.AuditTransactionStore.(skipCreateTableProvider); ok {
 		return s.SkipCreateTable()
+	}
+
+	return false
+}
+
+// ExternalSchema delegates to the wrapped store. It returns false, a schema managed by Panurus,
+// when the wrapped store does not report it.
+func (g *guardedSQLAuditTx) ExternalSchema() bool {
+	if s, ok := g.AuditTransactionStore.(externalSchemaProvider); ok {
+		return s.ExternalSchema()
 	}
 
 	return false

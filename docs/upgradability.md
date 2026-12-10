@@ -500,6 +500,10 @@ The columns that step 2 adds when a table lacks them:
 
 Step 2 also converts `TokenLocks.created_at` from `TIMESTAMP` to `TIMESTAMPTZ` on Postgres, reading the stored values as UTC.
 SQLite has nothing to convert.
+The conversion rewrites the table and takes an `ACCESS EXCLUSIVE` lock on it until the step commits.
+Replicas of the previous release keep working on the converted column, but their statements on `TokenLocks` wait for the lock while the step waits for the transactions that hold the table.
+The step waits 5 seconds at most (`lock_timeout`). Then it fails with `lock timeout`, rolls back and leaves the column as it was, and the next open or `node migrate` retries it.
+The table is normally small. Run `node migrate` when no long transaction touches it.
 
 Two tables are created by more than one store: `Requests` by the token store and the transaction store, and `TokenLocks` by the token store and the token lock store.
 Each store lists the same idempotent statements for them, so no store depends on the order in which the others open.
@@ -516,6 +520,9 @@ The first node that opens it with the current release finds every step pending, 
 Step 1 creates the tables the database lacks, step 2 adds the columns it lacks, and step 3 creates the indexes it lacks. Each step leaves what exists unchanged.
 The fixtures under `token/services/storage/db/dbtest/testdata/upgrade` are the databases of v0.21.0 and v0.29.0: schema and rows.
 The tests open each with the current code, read the rows back, and write through the added columns, on SQLite and on Postgres.
+
+A node with `skipCreateTable: true` does not adopt such a database: it fails to open the stores until `node migrate` has run the steps.
+A database that a DBA keeps on purpose, outside Panurus, uses [`schemaManagement: external`](#schema-managed-outside-panurus) instead.
 
 Two columns cannot be added by a step: `IdentityConfigurations.conf_id` and `Wallets.conf_id`.
 The values of the second one are not recorded in the old schema, and SQLite cannot add the `NOT NULL`, `UNIQUE` and `FOREIGN KEY` constraints to an existing table.
@@ -579,11 +586,31 @@ The roles are those of [Database roles on Postgres](https://github.com/hyperledg
 The migration role creates the Panurus tables, indexes, functions and triggers, so it must own them.
 The node role needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the Panurus tables, and the access to the versions and openers tables that FSC describes.
 
+### Schema managed outside Panurus
+
+A deployment where a DBA owns the schema sets `token.storage.schemaManagement: external` (see [token.storage.schemaManagement](configuration.md#optional-tokenstorageschemamanagement)).
+Panurus then runs no DDL, writes no row in `<prefix>_schema_versions` or `<prefix>_schema_openers`, and does not check the version.
+The node role needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the Panurus tables, and nothing else.
+`node migrate` and `node migrate --check` skip the Panurus stores and log it, so both succeed for them.
+
+This differs from `skipCreateTable: true`, which keeps the version check: a node with `skipCreateTable` fails to start while a step is pending.
+
+The DBA must create what the steps of the release create, and keep it in step with the release:
+
+- Take the DDL from the steps. `node version --json` lists them with their hashes, and the golden files under `token/services/storage/db/sql/{sqlite,postgres}/testdata/steps` hold their text.
+- Create the notification triggers on Postgres for the token, owner transaction and identity stores. A node installs none in this mode, so without them no subscriber is notified.
+- Create the lease table of the auditor locker when `auditor.locker.backend` is `postgres`.
+- Apply the steps of a new release before its binaries start. A node that finds a missing table or column fails on the first statement that uses it, not at startup.
+
+The node cannot tell a stale schema from a current one in this mode, and `node migrate --check` cannot help: a schema without version rows has every step pending.
+Compare the database with the DDL of the release instead.
+
 ### Rolling upgrades
 
 Every step creates, or adds what a replica of the previous release ignores, so replicas of the previous release keep working on a migrated database.
 The one change of a type, `TokenLocks.created_at`, brings the column to what v0.21.0 to v0.29.0 declare.
 The steps are expand-only: Panurus has no contract step.
+The type change is the one step that rewrites data, and it takes the lock described under [Existing databases](#existing-databases).
 
 ### Changing a schema
 
@@ -875,19 +902,24 @@ See FSC's
 
 ### FSC v0.27 to v0.28
 
-- **Panurus stores are outside FSC's schema versioning.** `node migrate` and `node migrate --check`
-  reach FSC stores only, so they succeed while the Panurus tables stay untouched. Prepare Panurus
-  tables as described in [Storage DB Schema Upgradability](#storage-db-schema-upgradability)
+- **Panurus stores are versioned.** They use FSC's migration framework: `node migrate`, `node migrate --check`
+  and `node version --json` cover them. See [Storage DB Schema Upgradability](#storage-db-schema-upgradability)
   (issue #2636).
-- **`queryTimeout` applies to Panurus tables.** A persistence's `queryTimeout` bounds every Panurus
-  store statement, as it does the FSC ones. Schema creation, and the begin and end of a store
-  transaction, are not bounded. See [Query Timeout](services/storage.md#query-timeout) (issue #2695).
-- **`schema_openers` grants.** Every FSC store records its open in `<prefix>_schema_openers`. A node
+- **`skipCreateTable: true` now checks the Panurus schema.** Before, it ran no DDL and checked nothing. Now a
+  Panurus store whose schema has a pending step fails to open with `schema migration pending`, and the node
+  does not start. That includes tables a DBA created by hand, which have no version row. Run `node migrate`
+  first, from a role that owns the tables. A deployment that keeps the DDL outside Panurus sets
+  `token.storage.schemaManagement: external` instead, see
+  [Schema managed outside Panurus](#schema-managed-outside-panurus).
+- **`queryTimeout` applies to Panurus tables.** A persistence's `queryTimeout` bounds the statements of the Panurus
+  stores and of the auditor EID locker, as it bounds those of the FSC stores (issue #2695). The deadline of an
+  iterator lasts until `Close`. A node with no `queryTimeout` keeps unbounded statements.
+- **`schema_openers` grants.** Every FSC and Panurus store records its open in `<prefix>_schema_openers`. A node
   with `skipCreateTable: true` needs `SELECT`, `INSERT` and `UPDATE` on that table, or its FSC
   stores fail to open and the node does not start. With `skipCreateTable: true`, an FSC store with a
   pending step fails to open with `schema migration pending`: run `node migrate` first.
-- **`/readyz` reason `migrating`** reports FSC store migrations only. It never fires for Panurus
-  stores.
+- **`/readyz` reason `migrating`** also reports the migrations of the Panurus stores: a node that runs their
+  steps is not ready until they finish.
 - **Shutdown.** On SIGTERM, SIGINT or `Node.Stop` the node drains before it stops, for up to
   `fsc.shutdown.drainTimeout` plus `fsc.shutdown.teardownTimeout`, 30s each by default. Set the
   Kubernetes `terminationGracePeriodSeconds` to at least the `preStop` sleep plus both timeouts plus
