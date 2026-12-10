@@ -13,15 +13,14 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-type (
-	AuditTransactionStore = common3.TransactionStore
-	OwnerTransactionStore = common3.TransactionStore
-)
-
-func NewAuditTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*AuditTransactionStore, error) {
-	return common3.NewAuditTransactionStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
+// newAuditTransactionStore returns the SQLite audit transaction store for the given RWDB and
+// table names.
+func newAuditTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*common3.TransactionStore, error) {
+	return common3.NewAuditTransactionStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 }
 
-func NewTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*OwnerTransactionStore, error) {
-	return common3.NewOwnerTransactionStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
+// newTransactionStore returns the SQLite owner transaction store for the given RWDB and table
+// names.
+func newTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*common3.TransactionStore, error) {
+	return common3.NewOwnerTransactionStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 }

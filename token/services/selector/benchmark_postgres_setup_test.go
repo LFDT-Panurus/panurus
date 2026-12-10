@@ -303,7 +303,19 @@ type hiddenBatchLockStore struct{ dbdriver.TokenLockStore }
 type pgLockStoreManager struct {
 	inner      tokenlockdb.StoreServiceManager
 	singleLock bool
-	pg         atomic.Pointer[pgstore.TokenLockStore]
+	pg         atomic.Pointer[pgLockStore]
+}
+
+// pgLockStore is the Postgres token lock store underneath a store service: the driver methods,
+// plus the round-trip and unique-violation counters only the Postgres store has.
+type pgLockStore struct {
+	pgLockStoreMethods
+}
+
+type pgLockStoreMethods interface {
+	dbdriver.TokenLockStore
+	RoundTrips() int64
+	UniqueViolations() int64
 }
 
 func (m *pgLockStoreManager) StoreServiceByTMSId(id token.TMSID) (*tokenlockdb.StoreService, error) {
@@ -311,8 +323,8 @@ func (m *pgLockStoreManager) StoreServiceByTMSId(id token.TMSID) (*tokenlockdb.S
 	if err != nil {
 		return nil, err
 	}
-	if pg, ok := ss.Unwrap().(*pgstore.TokenLockStore); ok {
-		m.pg.Store(pg)
+	if pg, ok := ss.Unwrap().(pgLockStoreMethods); ok {
+		m.pg.Store(&pgLockStore{pg})
 	}
 	if m.singleLock {
 		return &tokenlockdb.StoreService{TokenLockStore: hiddenBatchLockStore{ss.Unwrap()}}, nil

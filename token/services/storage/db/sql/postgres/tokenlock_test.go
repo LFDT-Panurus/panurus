@@ -20,12 +20,12 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func mockTokenLockStorePostgress(db *sql.DB) *TokenLockStore {
+func mockTokenLockStorePostgress(db *sql.DB) *tokenLockStore {
 	var dbs = common2.RWDB{
 		ReadDB: db, WriteDB: db,
 	}
 
-	store, _ := NewTokenLockStore(&dbs, common3.TableNames{
+	store, _ := newTokenLockStore(&dbs, common3.TableNames{
 		TokenLocks: "TOKEN_LOCKS",
 		Tokens:     "TOKENS",
 		Requests:   "REQUESTS",
@@ -39,7 +39,7 @@ func mockTokenLockStore(db *sql.DB) *common3.TokenLockStore {
 		ReadDB: db, WriteDB: db,
 	}
 
-	store, _ := NewTokenLockStore(&dbs, common3.TableNames{
+	store, _ := newTokenLockStore(&dbs, common3.TableNames{
 		TokenLocks: "TOKEN_LOCKS",
 		Tokens:     "TOKENS",
 		Requests:   "REQUESTS",

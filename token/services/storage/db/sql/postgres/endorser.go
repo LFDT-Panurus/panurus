@@ -16,27 +16,27 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-// EndorserStore wraps common.EndorserStore to add advisory lock to schema creation
-type EndorserStore struct {
+// endorserStore wraps common.EndorserStore to add advisory lock to schema creation
+type endorserStore struct {
 	*common3.EndorserStore
 	writeDB *sql.DB
 	lockID  int64
 }
 
 // GetSchema overrides the base GetSchema to prefix with advisory lock
-func (s *EndorserStore) GetSchema() string {
+func (s *endorserStore) GetSchema() string {
 	baseSchema := s.EndorserStore.GetSchema()
 
 	return prefixSchemaWithLock(baseSchema, s.lockID)
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *EndorserStore) CreateSchema() error {
+func (s *endorserStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// NewEndorserStore creates a new EndorserStore for Postgres
-func NewEndorserStore(dbs *scommon.RWDB, tables common3.TableNames) (*EndorserStore, error) {
+// newEndorserStore creates a new endorserStore for Postgres
+func newEndorserStore(dbs *scommon.RWDB, tables common3.TableNames) (*endorserStore, error) {
 	baseStore, err := common3.NewEndorserStore(
 		dbs.ReadDB,
 		dbs.WriteDB,
@@ -49,11 +49,11 @@ func NewEndorserStore(dbs *scommon.RWDB, tables common3.TableNames) (*EndorserSt
 		return nil, err
 	}
 
-	return &EndorserStore{
+	return &endorserStore{
 		EndorserStore: baseStore,
 		writeDB:       dbs.WriteDB,
 		lockID:        createTableLockID("endorser"),
 	}, nil
 }
 
-var _ driver2.EndorserStore = (*EndorserStore)(nil)
+var _ driver2.EndorserStore = (*endorserStore)(nil)

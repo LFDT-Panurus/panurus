@@ -12,15 +12,15 @@ import (
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-type TokenStore = sqlcommon.TokenStore
-
+// NewTokenStore returns the SQLite token store for the given RWDB and table names. Its writes
+// retry on SQLITE_BUSY, and it has no notifier.
 func NewTokenStore(
 	dbs *scommon.RWDB,
 	tableNames sqlcommon.TableNames,
-) (*TokenStore, error) {
+) (*sqlcommon.TokenStore, error) {
 	return sqlcommon.NewTokenStoreWithNotifier(
 		dbs.ReadDB,
-		NewBusyRetryWriteDB(dbs.WriteDB),
+		newBusyRetryWriteDB(dbs.WriteDB),
 		tableNames,
 		NewConditionInterpreter(),
 		nil,

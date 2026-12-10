@@ -27,7 +27,7 @@ func TestDriver_AuditTransactionStoreRecordsPersistenceConfig(t *testing.T) {
 	for _, skip := range []bool{true, false} {
 		s, err := NewDriver(versionedCfg(pgConnStr, "auditskip", skip)).NewAuditTransaction("")
 		require.NoError(t, err)
-		ats, ok := s.(*AuditTransactionStore)
+		ats, ok := s.(*auditTransactionStore)
 		require.True(t, ok)
 		assert.Equal(t, skip, ats.SkipCreateTable())
 		assert.Equal(t, "auditskip", ats.TablePrefix())

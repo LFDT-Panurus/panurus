@@ -191,7 +191,7 @@ func createLegacyTokenLocks(t *testing.T, db *sql.DB, prefix string) sqlcommon.T
 	require.NoError(t, err)
 
 	// The earlier release: the schema script, with the old type of created_at.
-	tokenStore, err := NewTokenStoreWithNotifier(&drivercommon.RWDB{}, tables, nil)
+	tokenStore, err := newTokenStoreWithNotifier(&drivercommon.RWDB{}, tables, nil)
 	require.NoError(t, err)
 	script := tokenStore.TokenStore.GetSchema()
 	require.Contains(t, script, "created_at TIMESTAMPTZ NOT NULL")
@@ -283,9 +283,9 @@ func TestNotifiersRunNoDDL(t *testing.T) {
 	identity, err := d.NewIdentity("", "n", "c", "ns")
 	require.NoError(t, err)
 
-	assert.Nil(t, tokens.(*TokenStore).notifier.ensureSchema)
-	assert.Nil(t, owner.(*TransactionStore).notifier.ensureSchema)
-	assert.Nil(t, identity.(*IdentityStore).notifier.ensureSchema)
+	assert.Nil(t, tokens.(*tokenStore).notifier.ensureSchema)
+	assert.Nil(t, owner.(*transactionStore).notifier.ensureSchema)
+	assert.Nil(t, identity.(*identityStore).notifier.ensureSchema)
 }
 
 // TestConcurrentPrefixesShareTriggerFunctions checks that persistences with different table
@@ -394,7 +394,7 @@ func TestExternalSchemaRunsNoDDL(t *testing.T) {
 
 	s, err := NewDriver(externalSchemaCfg{versionedCfg(pgConnStr, "ext", false)}).NewAuditTransaction("")
 	require.NoError(t, err)
-	ats, ok := s.(*AuditTransactionStore)
+	ats, ok := s.(*auditTransactionStore)
 	require.True(t, ok)
 	assert.True(t, ats.ExternalSchema())
 }

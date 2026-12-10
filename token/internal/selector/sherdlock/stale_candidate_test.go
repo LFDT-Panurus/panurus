@@ -197,7 +197,7 @@ func TestSelector_DropsStaleCandidateAndRefreshes(t *testing.T) {
 }
 
 // spendabilityBatchLocker is the batch-capable locker the Postgres-backed deployments use
-// (postgres.TokenLockStore.LockBatch). Its answer shape is the whole point of it: it reports the
+// (the LockBatch of the Postgres token lock store). Its answer shape is the whole point of it: it reports the
 // tokens it won *and* the ones it refused as no longer spendable, exactly as the store's claim
 // statement does, leaving "another claimant holds it" as the unreported remainder. It embeds
 // spendabilityLocker so it also satisfies TokenLocker, which is what makes selectInternal's

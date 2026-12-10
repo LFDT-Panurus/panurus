@@ -16,14 +16,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newAuditStore returns an AuditTransactionStore backed by the given connection string,
+// newAuditStore returns an auditTransactionStore backed by the given connection string,
 // with its schema already created.
-func newAuditStore(t *testing.T, pgConnStr, name string) *AuditTransactionStore {
+func newAuditStore(t *testing.T, pgConnStr, name string) *auditTransactionStore {
 	t.Helper()
 
 	storeInterface, err := NewDriver(postgresCfg(pgConnStr, name)).NewAuditTransaction("test", name)
 	require.NoError(t, err)
-	store, ok := storeInterface.(*AuditTransactionStore)
+	store, ok := storeInterface.(*auditTransactionStore)
 	require.True(t, ok)
 	require.NoError(t, store.CreateSchema())
 
@@ -32,7 +32,7 @@ func newAuditStore(t *testing.T, pgConnStr, name string) *AuditTransactionStore 
 
 // addPendingAuditTx inserts a Pending audit transaction and backdates it so it falls
 // inside the recovery claim window.
-func addPendingAuditTx(t *testing.T, ctx context.Context, store *AuditTransactionStore, storedAt time.Time, txIDs ...string) {
+func addPendingAuditTx(t *testing.T, ctx context.Context, store *auditTransactionStore, storedAt time.Time, txIDs ...string) {
 	t.Helper()
 
 	aw, err := store.NewTransactionStoreTransaction()
@@ -264,7 +264,7 @@ func TestAuditAndOwnerClaimsAreIndependent(t *testing.T) {
 	ownerInterface, err := NewDriver(postgresCfg(pgConnStr, "aud_split")).
 		NewOwnerTransaction("test", "aud_split")
 	require.NoError(t, err)
-	ownerStore, ok := ownerInterface.(*TransactionStore)
+	ownerStore, ok := ownerInterface.(*transactionStore)
 	require.True(t, ok)
 	require.NoError(t, ownerStore.CreateSchema())
 

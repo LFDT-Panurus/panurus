@@ -36,7 +36,7 @@ import (
 // assertion in selectInternal would always miss and every strategy would
 // silently degrade to the single-token Lock path, making skipLocked
 // indistinguishable from insert/onConflict in this test.
-// roundTripCounter is implemented by postgres.TokenLockStore, exposing the round-trip and
+// roundTripCounter is implemented by the Postgres token lock store, exposing the round-trip and
 // unique-violation counts described in tokenlock.go's Lock override doc comment. Declared
 // here, rather than imported, so this test does not need to import the postgres package
 // just to name the interface it type-asserts against.

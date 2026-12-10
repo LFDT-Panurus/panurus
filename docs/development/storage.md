@@ -267,6 +267,14 @@ a condition interpreter. The `memory` backend is the SQLite one pointed at
 `file::memory:?cache=shared`, not a separate implementation, so everything below
 about SQLite applies to it too.
 
+The backends do not export their store types. A caller gets a store from the `Driver`
+of a backend, as a `storage/db/driver` interface. The only store constructor that
+postgres exports is `NewTokenLockStore`, and it returns a `driver.TokenLockStore`.
+sqlite exports `NewTokenLockStore`, which also returns a `driver.TokenLockStore`, and
+`NewTokenStore`. A capability that only one backend has, such as the `LockBatch` of the
+Postgres token lock store, is found by a type assertion on an interface the caller
+declares (#3011).
+
 Two things differ per backend and are worth knowing before adding a store.
 
 ### The write handle may be decorated (`common.WriteDB`)
@@ -279,7 +287,7 @@ SQLite does not. Its write pool is opened with `maxOpenConns=1` and
 `busy_timeout=5000`, so a statement that still comes back `SQLITE_BUSY` was
 blocked by a *different* connection — another store on the same file, or another
 store's pool on the shared-cache in-memory database — for more than five
-seconds. `sqlite.NewBusyRetryWriteDB` wraps the pool so such a statement is
+seconds. The sqlite package wraps the pool (`newBusyRetryWriteDB`) so such a statement is
 retried a bounded number of times with exponential, jittered backoff instead of
 surfacing to the caller. Every SQLite store constructor wraps its handle; a test
 asserts that, so a new store that forgets to will fail.

@@ -35,7 +35,7 @@ const (
 	busyRetryBaseDelay = 10 * time.Millisecond
 )
 
-// BusyRetryWriteDB decorates a SQLite write pool so that a statement rejected
+// busyRetryWriteDB decorates a SQLite write pool so that a statement rejected
 // with SQLITE_BUSY is retried a bounded number of times instead of surfacing to
 // the caller.
 //
@@ -55,7 +55,7 @@ const (
 // the embedded pool and hand out a raw *sql.Tx, so statements inside a
 // transaction still see SQLITE_BUSY: replaying those means replaying the whole
 // transaction, which only the caller can decide to do.
-type BusyRetryWriteDB struct {
+type busyRetryWriteDB struct {
 	*sql.DB
 
 	errorWrapper fscdriver.SQLErrorWrapper
@@ -64,11 +64,11 @@ type BusyRetryWriteDB struct {
 }
 
 // The wrapper must remain usable wherever a store expects its write handle.
-var _ common4.WriteDB = (*BusyRetryWriteDB)(nil)
+var _ common4.WriteDB = (*busyRetryWriteDB)(nil)
 
-// NewBusyRetryWriteDB wraps a SQLite write pool with a bounded SQLITE_BUSY retry.
-func NewBusyRetryWriteDB(db *sql.DB) *BusyRetryWriteDB {
-	return &BusyRetryWriteDB{
+// newBusyRetryWriteDB wraps a SQLite write pool with a bounded SQLITE_BUSY retry.
+func newBusyRetryWriteDB(db *sql.DB) *busyRetryWriteDB {
+	return &busyRetryWriteDB{
 		DB:           db,
 		errorWrapper: &fscsqlite.ErrorMapper{},
 		maxRetries:   maxBusyRetries,
@@ -77,7 +77,7 @@ func NewBusyRetryWriteDB(db *sql.DB) *BusyRetryWriteDB {
 }
 
 // Exec runs the statement with the retry policy, outside any context.
-func (db *BusyRetryWriteDB) Exec(query string, args ...any) (sql.Result, error) {
+func (db *busyRetryWriteDB) Exec(query string, args ...any) (sql.Result, error) {
 	return db.ExecContext(context.Background(), query, args...)
 }
 
@@ -85,7 +85,7 @@ func (db *BusyRetryWriteDB) Exec(query string, args ...any) (sql.Result, error) 
 // busy. It gives up on the first non-busy outcome, once maxRetries retries are
 // spent, or as soon as ctx is done - in which case the busy error is returned
 // rather than the context's, since that is what actually failed the statement.
-func (db *BusyRetryWriteDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+func (db *busyRetryWriteDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	for attempt := 0; ; attempt++ {
 		res, err := db.DB.ExecContext(ctx, query, args...)
 		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.SqlBusy) {
@@ -107,7 +107,7 @@ func (db *BusyRetryWriteDB) ExecContext(ctx context.Context, query string, args 
 // ExecTx runs fn inside a transaction, retrying the whole transaction while
 // SQLite reports the database as busy, using the same bounded backoff policy
 // as ExecContext.
-func (db *BusyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+func (db *busyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	for attempt := 0; ; attempt++ {
 		err := common4.RunTx(ctx, db.DB, fn)
 		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.SqlBusy) {
@@ -129,7 +129,7 @@ func (db *BusyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) erro
 // backoff returns the delay before the retry following attempt: the base delay
 // doubled per attempt, with up to 50% jitter so that writers contending for the
 // same lock do not all wake together.
-func (db *BusyRetryWriteDB) backoff(attempt int) time.Duration {
+func (db *busyRetryWriteDB) backoff(attempt int) time.Duration {
 	d := db.baseDelay << attempt
 
 	return d + rand.N(d/2+1)

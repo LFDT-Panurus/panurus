@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/memory"
 	lockerpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/postgres"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	sqlpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
@@ -56,15 +55,9 @@ type MigrationProvider interface {
 	MigrateOptions() []migrate.Option
 }
 
-// The postgres audit store must keep satisfying WriteDBProvider, SkipCreateTableProvider,
-// QueryTimeoutProvider, MigrationProvider and ExternalSchemaProvider; both ends match dynamically.
-var (
-	_ WriteDBProvider         = (*sqlpostgres.AuditTransactionStore)(nil)
-	_ SkipCreateTableProvider = (*sqlpostgres.AuditTransactionStore)(nil)
-	_ QueryTimeoutProvider    = (*sqlpostgres.AuditTransactionStore)(nil)
-	_ MigrationProvider       = (*sqlpostgres.AuditTransactionStore)(nil)
-	_ ExternalSchemaProvider  = (*sqlpostgres.AuditTransactionStore)(nil)
-)
+// The postgres audit store satisfies WriteDBProvider, SkipCreateTableProvider,
+// QueryTimeoutProvider, MigrationProvider and ExternalSchemaProvider; the postgres package pins
+// that at compile time, since it does not export the store's type.
 
 // NewFromConfig builds the appropriate Locker based on cfg.
 func NewFromConfig(cfg Config, store any, replicaID id.ReplicaIDProvider) (Locker, error) {
