@@ -174,7 +174,7 @@ func schemaManagementConfig(value string) *mockConfig {
 func TestLoadStorageConfigSchemaManagementDefaultsToManaged(t *testing.T) {
 	result, err := common.LoadStorageConfig(&mockConfig{isSet: false})
 	require.NoError(t, err)
-	assert.Equal(t, common.SchemaManagementManaged, result.SchemaManagement)
+	assert.Equal(t, "managed", result.SchemaManagement)
 	assert.False(t, result.ExternalSchema())
 
 	result, err = common.LoadStorageConfig(nil)
@@ -191,7 +191,7 @@ func TestLoadStorageConfigSchemaManagementExternal(t *testing.T) {
 	assert.True(t, result.SkipPrefix)
 	assert.Equal(t, "my_tokens", result.TableNames["tokens"])
 
-	result, err = common.LoadStorageConfig(schemaManagementConfig(common.SchemaManagementManaged))
+	result, err = common.LoadStorageConfig(schemaManagementConfig("managed"))
 	require.NoError(t, err)
 	assert.False(t, result.ExternalSchema())
 }
@@ -203,13 +203,13 @@ func TestLoadStorageConfigSchemaManagementInvalid(t *testing.T) {
 	require.ErrorContains(t, err, common.ConfigKeySchemaManagement)
 	require.ErrorIs(t, err, common.ErrInvalidSchemaManagement)
 	assert.False(t, result.ExternalSchema())
-	assert.Equal(t, common.SchemaManagementManaged, result.SchemaManagement)
+	assert.Equal(t, "managed", result.SchemaManagement)
 }
 
 // TestLoadStorageConfigOtherErrorsAreNotSchemaManagementErrors checks that a typo in another option
 // is not reported as an invalid schema management, so that it does not stop the stores.
 func TestLoadStorageConfigOtherErrorsAreNotSchemaManagementErrors(t *testing.T) {
-	cfg := schemaManagementConfig(common.SchemaManagementManaged)
+	cfg := schemaManagementConfig("managed")
 	inner := cfg.unmarshal
 	cfg.unmarshal = func(key string, rawVal any) error {
 		if key == common.ConfigKeyLockStrategy {

@@ -71,7 +71,7 @@ const (
 	// ConfigKeySchemaManagement is the absolute configuration key that says who manages the DDL
 	// of the SQL stores. It applies to every persistence of the node.
 	//
-	// SchemaManagementManaged, the default, lets Panurus version its schema: a node runs the
+	// schemaManagementManaged, the default, lets Panurus version its schema: a node runs the
 	// pending steps, or with skipCreateTable only checks that none is pending.
 	// SchemaManagementExternal means that the tables, indexes, functions and triggers are managed
 	// outside Panurus, for example by a DBA: Panurus runs no DDL, reads and writes no version
@@ -84,8 +84,8 @@ const (
 	//       schemaManagement: external
 	ConfigKeySchemaManagement = "token.storage.schemaManagement"
 
-	// SchemaManagementManaged is the default value of ConfigKeySchemaManagement.
-	SchemaManagementManaged = "managed"
+	// schemaManagementManaged is the default value of ConfigKeySchemaManagement.
+	schemaManagementManaged = "managed"
 	// SchemaManagementExternal is the value of ConfigKeySchemaManagement for a schema managed
 	// outside Panurus.
 	SchemaManagementExternal = "external"
@@ -138,7 +138,7 @@ type StorageConfig struct {
 	// LockStrategyInsert (default), LockStrategyOnConflict, or
 	// LockStrategySkipLocked. Only acted upon by the Postgres driver.
 	LockStrategy string
-	// SchemaManagement says who manages the DDL: SchemaManagementManaged (default, also when
+	// SchemaManagement says who manages the DDL: schemaManagementManaged (default, also when
 	// empty) or SchemaManagementExternal.
 	SchemaManagement string
 	// PoolMetricsInterval is how often the connection-pool sampler reads
@@ -181,20 +181,20 @@ func LoadTableNamesConfig(cfg driver2.Config) (TableNamesConfig, error) {
 // that warn-and-continue on error (e.g. postgres/driver.go, sqlite/driver.go) otherwise silently
 // lose TableNames/SkipPrefix to an unrelated typo in lockStrategy - see #2395 Phase 7.
 func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
-	schemaManagement := SchemaManagementManaged
+	schemaManagement := schemaManagementManaged
 	if cfg != nil && cfg.IsSet(ConfigKeySchemaManagement) {
 		if err := cfg.UnmarshalKey(ConfigKeySchemaManagement, &schemaManagement); err != nil {
-			return StorageConfig{SchemaManagement: SchemaManagementManaged, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
+			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
 		}
 		switch schemaManagement {
-		case SchemaManagementManaged, SchemaManagementExternal:
+		case schemaManagementManaged, SchemaManagementExternal:
 		default:
 			bad := schemaManagement
 
-			return StorageConfig{SchemaManagement: SchemaManagementManaged, Limits: DefaultLimits()}, errors.Wrapf(
+			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Wrapf(
 				ErrInvalidSchemaManagement,
 				"invalid value [%s] for [%s]: must be one of [%s, %s]",
-				bad, ConfigKeySchemaManagement, SchemaManagementManaged, SchemaManagementExternal,
+				bad, ConfigKeySchemaManagement, schemaManagementManaged, SchemaManagementExternal,
 			)
 		}
 	}
