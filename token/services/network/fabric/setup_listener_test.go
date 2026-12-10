@@ -135,7 +135,8 @@ func TestCommittedSetupListener(t *testing.T) {
 		{name: "mismatching hash is dropped", ledger: &fakeLedger{results: [][][]byte{{hashOf(genuine)}}}, value: hostile, calls: 3},
 		{name: "absent hash is dropped", ledger: &fakeLedger{results: [][][]byte{{nil}}}, value: hostile, calls: 3},
 		{name: "empty answer is dropped", ledger: &fakeLedger{results: [][][]byte{{}}}, value: hostile, calls: 3},
-		{name: "read error is dropped", ledger: &fakeLedger{results: [][][]byte{nil}, errs: []error{errors.New("peer down")}}, value: genuine, calls: 3},
+		{name: "read errors recover beyond the budget", ledger: &fakeLedger{results: [][][]byte{nil, nil, nil, {hashOf(genuine)}}, errs: []error{errors.New("peer down"), errors.New("peer down"), errors.New("peer down"), nil}}, value: genuine, forward: true, calls: 4},
+		{name: "mismatch after recovery is dropped", ledger: &fakeLedger{results: [][][]byte{nil, nil, nil, {hashOf(genuine)}}, errs: []error{errors.New("peer down"), errors.New("peer down"), errors.New("peer down"), nil}}, value: hostile, calls: 6},
 		{name: "lagging peer is waited for", ledger: &fakeLedger{results: [][][]byte{{hashOf([]byte("old"))}, {hashOf(genuine)}}}, value: genuine, forward: true, calls: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -299,4 +300,49 @@ func TestCommittedSetupListenerForwardsInOrder(t *testing.T) {
 	l.wg.Wait()
 
 	require.Equal(t, []string{"slow", "fast"}, inner.done)
+}
+
+// retryLedger holds the second query until a newer value has been verified.
+type retryLedger struct {
+	driver.Ledger
+	calls   atomic.Int32
+	entered chan struct{}
+	release chan struct{}
+	hash    []byte
+}
+
+func (l *retryLedger) GetStates(context.Context, string, ...string) ([][]byte, error) {
+	switch l.calls.Add(1) {
+	case 1:
+		return nil, errors.New("peer unavailable")
+	case 2:
+		close(l.entered)
+		<-l.release
+
+		return nil, errors.New("peer still unavailable")
+	default:
+		return [][]byte{l.hash}, nil
+	}
+}
+
+func TestCommittedSetupListenerStopsSupersededRetries(t *testing.T) {
+	newer := []byte("newer")
+	ledger := &retryLedger{entered: make(chan struct{}), release: make(chan struct{}), hash: hashOf(newer)}
+	inner := &recordingListener{}
+	l := newCommittedSetupListener(inner, ledger, "ns", "seh")
+	l.attempts, l.delay = 1, time.Millisecond
+
+	l.OnStatus(context.Background(), "se", []byte("older"))
+	select {
+	case <-ledger.entered:
+	case <-time.After(5 * time.Second):
+		close(ledger.release)
+		t.Fatal("verification did not retry after its budget expired")
+	}
+	l.OnStatus(context.Background(), "se", newer)
+	close(ledger.release)
+	l.wg.Wait()
+
+	require.Equal(t, int32(3), ledger.calls.Load(), "the older value must not start another retry budget")
+	require.Equal(t, [][]byte{newer}, inner.values)
 }

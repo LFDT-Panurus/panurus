@@ -705,8 +705,8 @@ type committedSetupListener struct {
 	ledger    driver.Ledger
 	namespace string
 	hashKey   string
-	// attempts and delay bound the wait for a peer that has not yet applied the block
-	// the value comes from.
+	// attempts and delay bound each verification budget. Failed ledger reads are retried
+	// with a fresh budget while this remains the latest notification.
 	attempts int
 	delay    time.Duration
 	// wg tracks the verifications in flight.
@@ -727,15 +727,31 @@ func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, name
 // the delivery path. Only the value that matches the committed hash is ever forwarded, so a
 // stale value whose verification finishes late is dropped.
 func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value []byte) {
-	// The verification outlives the callback, but not by more than the attempts allow.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(l.attempts)*l.delay+time.Minute)
+	// The poller records this value when the callback returns, so it will not notify us
+	// again after connectivity recovers. Keep retrying failed reads independently.
+	ctx = context.WithoutCancel(ctx)
 	seq := l.next.Add(1)
 	l.wg.Go(func() {
-		defer cancel()
-		if err := l.verify(ctx, value); err != nil {
-			logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
+		for {
+			verificationCtx, cancel := context.WithTimeout(ctx, time.Duration(l.attempts)*l.delay+time.Minute)
+			retry, err := l.verify(verificationCtx, value)
+			if err == nil {
+				ctx = verificationCtx
+				defer cancel()
 
-			return
+				break
+			}
+			cancel()
+			if !retry || seq != l.next.Load() {
+				logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
+
+				return
+			}
+			logger.Warnf("retrying public parameters verification for key [%s]: [%v]", key, err)
+			time.Sleep(l.delay)
+			if seq != l.next.Load() {
+				return
+			}
 		}
 		l.forwardMu.Lock()
 		defer l.forwardMu.Unlock()
@@ -749,29 +765,33 @@ func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value
 	})
 }
 
-func (l *committedSetupListener) verify(ctx context.Context, value []byte) error {
+// verify reports whether a failed budget ended with an unavailable ledger, rather than
+// a successful read that did not match. An unavailable ledger cannot disprove the value.
+func (l *committedSetupListener) verify(ctx context.Context, value []byte) (bool, error) {
 	digest := sha256.Sum256(value)
 	var lastErr error
+	var retry bool
 	for i := range l.attempts {
 		if i > 0 {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return true, ctx.Err()
 			case <-time.After(l.delay):
 			}
 		}
 		committed, err := l.ledger.GetStates(ctx, l.namespace, l.hashKey)
+		retry = err != nil
 		switch {
 		case err != nil:
 			lastErr = errors.WithMessage(err, "failed reading the committed setup hash")
 		case len(committed) != 1 || !bytes.Equal(committed[0], digest[:]):
 			lastErr = errors.New("value does not match the committed setup hash")
 		default:
-			return nil
+			return false, nil
 		}
 	}
 
-	return lastErr
+	return retry, lastErr
 }
 
 // OnStatus is triggered when the setup key (public parameters) is updated on the ledger.
