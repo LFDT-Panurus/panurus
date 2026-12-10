@@ -13,10 +13,10 @@ import (
 	"path"
 	"testing"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/core"
 	coremock "github.com/LFDT-Panurus/panurus/token/core/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/sdk/vault"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"

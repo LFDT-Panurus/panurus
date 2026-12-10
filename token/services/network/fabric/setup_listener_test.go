@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	translatormock "github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator/mock"
@@ -24,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/lookup"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,8 +43,8 @@ func TestSetupListenerStoresOnlyAfterSuccessfulUpdate(t *testing.T) {
 			tmsProvider.UpdateReturns(tc.updateErr)
 			msp := token2.NewManagementServiceProvider(nil, tmsProvider, nil, nil, nil, nil)
 
-			store := &mock.FakeTokenStore{}
-			storage, err := tokens.NewDBStorage(&mock.FakePublisher{}, &tokendb.StoreService{TokenStore: store}, tmsID)
+			store := &setupTokenStore{}
+			storage, err := tokens.NewDBStorage(&setupPublisher{}, &tokendb.StoreService{TokenStore: store}, tmsID)
 			require.NoError(t, err)
 			svc := tokens.NewService(tmsID, nil, nil, storage, nil)
 
@@ -57,7 +56,7 @@ func TestSetupListenerStoresOnlyAfterSuccessfulUpdate(t *testing.T) {
 			l.OnStatus(context.Background(), "setup", []byte("pp"))
 
 			require.Equal(t, 1, tmsProvider.UpdateCallCount())
-			require.Equal(t, tc.stored, store.StorePublicParamsCallCount())
+			require.Equal(t, tc.stored, store.storeCalls)
 		})
 	}
 }

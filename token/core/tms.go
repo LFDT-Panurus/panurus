@@ -25,9 +25,9 @@ var logger = logging.MustGetLogger()
 // CallbackFunc defines a function signature for a callback invoked after a new TMS is created.
 type CallbackFunc func(tms driver.TokenManagerService, network, channel, namespace string) error
 
-// DefaultFetchTimeout bounds how long resolving a TMS waits for the ledger's public parameters
+// defaultFetchTimeout bounds how long resolving a TMS waits for the ledger's public parameters
 // before it falls back to the next source.
-const DefaultFetchTimeout = 30 * time.Second
+const defaultFetchTimeout = 30 * time.Second
 
 // PublicParametersStorage defines the interface for retrieving public parameters from a storage.
 //
@@ -99,7 +99,7 @@ func NewTMSProvider(
 		publicParametersStorage: pps,
 		services:                map[driver.TMSID]driver.TokenManagerService{},
 		tokenDriverService:      tokenDriverService,
-		fetchTimeout:            DefaultFetchTimeout,
+		fetchTimeout:            defaultFetchTimeout,
 	}
 
 	return ms
@@ -230,7 +230,7 @@ func (m *TMSProvider) Update(opts driver.ServiceOptions) (err error) {
 }
 
 // SetFetchTimeout sets how long resolving a TMS waits for the ledger's public parameters before
-// it falls back to the next source. The default is DefaultFetchTimeout.
+// it falls back to the next source. The default is 30 seconds.
 func (m *TMSProvider) SetFetchTimeout(d time.Duration) {
 	m.fetchTimeout = d
 }

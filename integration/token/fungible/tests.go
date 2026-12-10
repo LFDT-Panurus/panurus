@@ -1080,14 +1080,14 @@ func TestForgedSetupKeyIgnored(network *integration.Infrastructure, auditorID st
 		for _, n := range nodes {
 			g.Expect(GetPublicParams(network, n)).To(gomega.Equal(genuine), "in-memory public parameters of [%s]", n.Id())
 			// the storage holds the genuine parameters, or none yet: never the forged ones
-			g.Expect(GetStoredPublicParams(network, n, tms)).NotTo(gomega.Equal(hostilePP), "stored public parameters of [%s]", n.Id())
+			g.Expect(getStoredPublicParams(network, n, tms)).NotTo(gomega.Equal(hostilePP), "stored public parameters of [%s]", n.Id())
 		}
 	}
 
 	IssueCash(network, "", o.tokenType, 110, attacker, auditor, true, issuer)
 	CheckBalance(network, attacker, "", o.tokenType, 110)
 
-	forged := ForgeSetupKey(network, attacker, tms, hostilePP)
+	forged := forgeSetupKey(network, attacker, tms, hostilePP)
 	gomega.Expect(forged.TxID).NotTo(gomega.BeEmpty())
 	// the transaction was ordered and committed, and the peers found it invalid
 	gomega.Expect(forged.FinalityError).NotTo(gomega.BeEmpty(), "the forged transaction must not be valid")

@@ -477,7 +477,6 @@ github.com/LFDT-Panurus/panurus/token/core.CallbackFunc
 github.com/LFDT-Panurus/panurus/token/core.ErrTMSNotFound
 github.com/LFDT-Panurus/panurus/token/core.PublicParameters
 github.com/LFDT-Panurus/panurus/token/core.TMSDriverService
-github.com/LFDT-Panurus/panurus/token/core.TokenDriverIdentifier
 github.com/LFDT-Panurus/panurus/token/core.WalletServiceFactoryService
 github.com/LFDT-Panurus/panurus/token/core/common.AuditConfigProvider
 github.com/LFDT-Panurus/panurus/token/core/common.AuditRetryConfigKey
@@ -1208,9 +1207,6 @@ github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup.PermanentJ
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup.QueryService
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup.QueryServiceProvider
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp.PublicParameters
-github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe.Executor
-github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe.NewExecutor
-github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe.QueryService
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe.QueryServiceProvider
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe.TokenData
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/tms.EnvelopeBroadcaster
@@ -1756,8 +1752,6 @@ github.com/LFDT-Panurus/panurus/token/services/tokens.DBTransaction
 github.com/LFDT-Panurus/panurus/token/services/tokens.DeleteToken
 github.com/LFDT-Panurus/panurus/token/services/tokens.Flags
 github.com/LFDT-Panurus/panurus/token/services/tokens.MetaData
-github.com/LFDT-Panurus/panurus/token/services/tokens.NewDBStorage
-github.com/LFDT-Panurus/panurus/token/services/tokens.NewService
 github.com/LFDT-Panurus/panurus/token/services/tokens.NewTokenProcessorEvent
 github.com/LFDT-Panurus/panurus/token/services/tokens.NewTransaction
 github.com/LFDT-Panurus/panurus/token/services/tokens.PostCommit

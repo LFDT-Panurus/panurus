@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
-	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric"
@@ -66,10 +65,8 @@ func TestCommittedSetupListenerOnChaguarState(t *testing.T) {
 		{name: "no committed hash", committed: map[fdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}}, value: genuine},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			qsp := &mock.QueryServiceProvider{}
-			qs := &mock.QueryService{}
-			qsp.GetReturns(qs, nil)
-			qs.GetStatesReturns(map[fdriver.Namespace]map[fdriver.PKey]fdriver.VaultValue{ns: tc.committed}, nil)
+			qs := &chaguarQueryService{states: map[fdriver.Namespace]map[fdriver.PKey]fdriver.VaultValue{ns: tc.committed}}
+			qsp := &chaguarQueryServiceProvider{service: qs}
 
 			inner := &recorder{}
 			l, wait := fabric.NewCommittedSetupListenerForTest(inner, chaguarLedger{e: qe.NewExecutor("n", "c", qsp)}, ns, hashKey, 2, time.Millisecond)

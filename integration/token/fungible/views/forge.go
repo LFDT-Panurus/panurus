@@ -27,14 +27,14 @@ import (
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 )
 
-// ForgeSetupKey is the input of ForgeSetupKeyView.
+// ForgeSetupKey is the input of forgeSetupKeyView.
 type ForgeSetupKey struct {
 	TMSID token.TMSID
 	// PublicParams is the value the forged transaction writes to the setup key.
 	PublicParams []byte
 }
 
-// ForgedSetupKey is the output of ForgeSetupKeyView.
+// ForgedSetupKey is the output of forgeSetupKeyView.
 type ForgedSetupKey struct {
 	TxID string
 	// FinalityError is what the node's finality check reports for the forged transaction.
@@ -42,16 +42,16 @@ type ForgedSetupKey struct {
 	FinalityError string
 }
 
-// ForgeSetupKeyView broadcasts a transaction, signed by the node's own identity, whose only write
+// forgeSetupKeyView broadcasts a transaction, signed by the node's own identity, whose only write
 // is the setup key of the TMS namespace and that carries no endorsement. Any channel writer can do
 // this: the orderer checks the envelope signature against the channel Writers policy and nothing
 // else, and the committing peers keep the transaction in the block marked invalid.
 // It then waits for the transaction to be committed and returns what the finality check reports.
-type ForgeSetupKeyView struct {
+type forgeSetupKeyView struct {
 	*ForgeSetupKey
 }
 
-func (v *ForgeSetupKeyView) Call(vctx view.Context) (any, error) {
+func (v *forgeSetupKeyView) Call(vctx view.Context) (any, error) {
 	tms, err := token.GetManagementService(vctx, token.WithTMSID(v.TMSID))
 	assert.NoError(err, "failed to lookup TMS [%s]", v.TMSID)
 	id := tms.ID()
@@ -136,25 +136,25 @@ func forgeEnvelope(creator []byte, sign forgeSigner, channel, ns, key string, va
 type ForgeSetupKeyViewFactory struct{}
 
 func (p *ForgeSetupKeyViewFactory) NewView(in []byte) (view.View, error) {
-	f := &ForgeSetupKeyView{ForgeSetupKey: &ForgeSetupKey{}}
+	f := &forgeSetupKeyView{ForgeSetupKey: &ForgeSetupKey{}}
 	err := json.Unmarshal(in, f.ForgeSetupKey)
 	assert.NoError(err, "failed unmarshalling input")
 
 	return f, nil
 }
 
-// GetStoredPublicParams is the input of GetStoredPublicParamsView.
+// GetStoredPublicParams is the input of getStoredPublicParamsView.
 type GetStoredPublicParams struct {
 	TMSID token.TMSID
 }
 
-// GetStoredPublicParamsView returns the public parameters the node's storage holds as the current
+// getStoredPublicParamsView returns the public parameters the node's storage holds as the current
 // ones: the ones the node reads first at the next start in the vulnerable code.
-type GetStoredPublicParamsView struct {
+type getStoredPublicParamsView struct {
 	*GetStoredPublicParams
 }
 
-func (v *GetStoredPublicParamsView) Call(vctx view.Context) (any, error) {
+func (v *getStoredPublicParamsView) Call(vctx view.Context) (any, error) {
 	tms, err := token.GetManagementService(vctx, token.WithTMSID(v.TMSID))
 	assert.NoError(err, "failed to lookup TMS [%s]", v.TMSID)
 	svc, err := tokens.GetService(vctx, tms.ID())
@@ -168,7 +168,7 @@ func (v *GetStoredPublicParamsView) Call(vctx view.Context) (any, error) {
 type GetStoredPublicParamsViewFactory struct{}
 
 func (p *GetStoredPublicParamsViewFactory) NewView(in []byte) (view.View, error) {
-	f := &GetStoredPublicParamsView{GetStoredPublicParams: &GetStoredPublicParams{}}
+	f := &getStoredPublicParamsView{GetStoredPublicParams: &GetStoredPublicParams{}}
 	err := json.Unmarshal(in, f.GetStoredPublicParams)
 	assert.NoError(err, "failed unmarshalling input")
 
