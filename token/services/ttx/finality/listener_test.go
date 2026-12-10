@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
+	depmock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
-	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/stretchr/testify/assert"

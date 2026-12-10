@@ -5,12 +5,12 @@ import (
 	"context"
 	"sync"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 )
 
-type AuditDB struct {
+type TransactionDB struct {
 	AddStatusListenerStub        func(string, chan db.TransactionStatusEvent)
 	addStatusListenerMutex       sync.RWMutex
 	addStatusListenerArgsForCall []struct {
@@ -75,7 +75,7 @@ type AuditDB struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *AuditDB) AddStatusListener(arg1 string, arg2 chan db.TransactionStatusEvent) {
+func (fake *TransactionDB) AddStatusListener(arg1 string, arg2 chan db.TransactionStatusEvent) {
 	fake.addStatusListenerMutex.Lock()
 	fake.addStatusListenerArgsForCall = append(fake.addStatusListenerArgsForCall, struct {
 		arg1 string
@@ -89,26 +89,26 @@ func (fake *AuditDB) AddStatusListener(arg1 string, arg2 chan db.TransactionStat
 	}
 }
 
-func (fake *AuditDB) AddStatusListenerCallCount() int {
+func (fake *TransactionDB) AddStatusListenerCallCount() int {
 	fake.addStatusListenerMutex.RLock()
 	defer fake.addStatusListenerMutex.RUnlock()
 	return len(fake.addStatusListenerArgsForCall)
 }
 
-func (fake *AuditDB) AddStatusListenerCalls(stub func(string, chan db.TransactionStatusEvent)) {
+func (fake *TransactionDB) AddStatusListenerCalls(stub func(string, chan db.TransactionStatusEvent)) {
 	fake.addStatusListenerMutex.Lock()
 	defer fake.addStatusListenerMutex.Unlock()
 	fake.AddStatusListenerStub = stub
 }
 
-func (fake *AuditDB) AddStatusListenerArgsForCall(i int) (string, chan db.TransactionStatusEvent) {
+func (fake *TransactionDB) AddStatusListenerArgsForCall(i int) (string, chan db.TransactionStatusEvent) {
 	fake.addStatusListenerMutex.RLock()
 	defer fake.addStatusListenerMutex.RUnlock()
 	argsForCall := fake.addStatusListenerArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) DeleteStatusListener(arg1 string, arg2 chan db.TransactionStatusEvent) {
+func (fake *TransactionDB) DeleteStatusListener(arg1 string, arg2 chan db.TransactionStatusEvent) {
 	fake.deleteStatusListenerMutex.Lock()
 	fake.deleteStatusListenerArgsForCall = append(fake.deleteStatusListenerArgsForCall, struct {
 		arg1 string
@@ -122,26 +122,26 @@ func (fake *AuditDB) DeleteStatusListener(arg1 string, arg2 chan db.TransactionS
 	}
 }
 
-func (fake *AuditDB) DeleteStatusListenerCallCount() int {
+func (fake *TransactionDB) DeleteStatusListenerCallCount() int {
 	fake.deleteStatusListenerMutex.RLock()
 	defer fake.deleteStatusListenerMutex.RUnlock()
 	return len(fake.deleteStatusListenerArgsForCall)
 }
 
-func (fake *AuditDB) DeleteStatusListenerCalls(stub func(string, chan db.TransactionStatusEvent)) {
+func (fake *TransactionDB) DeleteStatusListenerCalls(stub func(string, chan db.TransactionStatusEvent)) {
 	fake.deleteStatusListenerMutex.Lock()
 	defer fake.deleteStatusListenerMutex.Unlock()
 	fake.DeleteStatusListenerStub = stub
 }
 
-func (fake *AuditDB) DeleteStatusListenerArgsForCall(i int) (string, chan db.TransactionStatusEvent) {
+func (fake *TransactionDB) DeleteStatusListenerArgsForCall(i int) (string, chan db.TransactionStatusEvent) {
 	fake.deleteStatusListenerMutex.RLock()
 	defer fake.deleteStatusListenerMutex.RUnlock()
 	argsForCall := fake.deleteStatusListenerArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) GetStatus(arg1 context.Context, arg2 string) (token.TxStatus, string, error) {
+func (fake *TransactionDB) GetStatus(arg1 context.Context, arg2 string) (token.TxStatus, string, error) {
 	fake.getStatusMutex.Lock()
 	ret, specificReturn := fake.getStatusReturnsOnCall[len(fake.getStatusArgsForCall)]
 	fake.getStatusArgsForCall = append(fake.getStatusArgsForCall, struct {
@@ -161,26 +161,26 @@ func (fake *AuditDB) GetStatus(arg1 context.Context, arg2 string) (token.TxStatu
 	return fakeReturns.result1, fakeReturns.result2, fakeReturns.result3
 }
 
-func (fake *AuditDB) GetStatusCallCount() int {
+func (fake *TransactionDB) GetStatusCallCount() int {
 	fake.getStatusMutex.RLock()
 	defer fake.getStatusMutex.RUnlock()
 	return len(fake.getStatusArgsForCall)
 }
 
-func (fake *AuditDB) GetStatusCalls(stub func(context.Context, string) (token.TxStatus, string, error)) {
+func (fake *TransactionDB) GetStatusCalls(stub func(context.Context, string) (token.TxStatus, string, error)) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = stub
 }
 
-func (fake *AuditDB) GetStatusArgsForCall(i int) (context.Context, string) {
+func (fake *TransactionDB) GetStatusArgsForCall(i int) (context.Context, string) {
 	fake.getStatusMutex.RLock()
 	defer fake.getStatusMutex.RUnlock()
 	argsForCall := fake.getStatusArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) GetStatusReturns(result1 token.TxStatus, result2 string, result3 error) {
+func (fake *TransactionDB) GetStatusReturns(result1 token.TxStatus, result2 string, result3 error) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = nil
@@ -191,7 +191,7 @@ func (fake *AuditDB) GetStatusReturns(result1 token.TxStatus, result2 string, re
 	}{result1, result2, result3}
 }
 
-func (fake *AuditDB) GetStatusReturnsOnCall(i int, result1 token.TxStatus, result2 string, result3 error) {
+func (fake *TransactionDB) GetStatusReturnsOnCall(i int, result1 token.TxStatus, result2 string, result3 error) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = nil
@@ -209,7 +209,7 @@ func (fake *AuditDB) GetStatusReturnsOnCall(i int, result1 token.TxStatus, resul
 	}{result1, result2, result3}
 }
 
-func (fake *AuditDB) GetStatuses(arg1 context.Context, arg2 []string) (map[string]token.TxStatus, error) {
+func (fake *TransactionDB) GetStatuses(arg1 context.Context, arg2 []string) (map[string]token.TxStatus, error) {
 	var arg2Copy []string
 	if arg2 != nil {
 		arg2Copy = make([]string, len(arg2))
@@ -234,26 +234,26 @@ func (fake *AuditDB) GetStatuses(arg1 context.Context, arg2 []string) (map[strin
 	return fakeReturns.result1, fakeReturns.result2
 }
 
-func (fake *AuditDB) GetStatusesCallCount() int {
+func (fake *TransactionDB) GetStatusesCallCount() int {
 	fake.getStatusesMutex.RLock()
 	defer fake.getStatusesMutex.RUnlock()
 	return len(fake.getStatusesArgsForCall)
 }
 
-func (fake *AuditDB) GetStatusesCalls(stub func(context.Context, []string) (map[string]token.TxStatus, error)) {
+func (fake *TransactionDB) GetStatusesCalls(stub func(context.Context, []string) (map[string]token.TxStatus, error)) {
 	fake.getStatusesMutex.Lock()
 	defer fake.getStatusesMutex.Unlock()
 	fake.GetStatusesStub = stub
 }
 
-func (fake *AuditDB) GetStatusesArgsForCall(i int) (context.Context, []string) {
+func (fake *TransactionDB) GetStatusesArgsForCall(i int) (context.Context, []string) {
 	fake.getStatusesMutex.RLock()
 	defer fake.getStatusesMutex.RUnlock()
 	argsForCall := fake.getStatusesArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) GetStatusesReturns(result1 map[string]token.TxStatus, result2 error) {
+func (fake *TransactionDB) GetStatusesReturns(result1 map[string]token.TxStatus, result2 error) {
 	fake.getStatusesMutex.Lock()
 	defer fake.getStatusesMutex.Unlock()
 	fake.GetStatusesStub = nil
@@ -263,7 +263,7 @@ func (fake *AuditDB) GetStatusesReturns(result1 map[string]token.TxStatus, resul
 	}{result1, result2}
 }
 
-func (fake *AuditDB) GetStatusesReturnsOnCall(i int, result1 map[string]token.TxStatus, result2 error) {
+func (fake *TransactionDB) GetStatusesReturnsOnCall(i int, result1 map[string]token.TxStatus, result2 error) {
 	fake.getStatusesMutex.Lock()
 	defer fake.getStatusesMutex.Unlock()
 	fake.GetStatusesStub = nil
@@ -279,7 +279,7 @@ func (fake *AuditDB) GetStatusesReturnsOnCall(i int, result1 map[string]token.Tx
 	}{result1, result2}
 }
 
-func (fake *AuditDB) ListenerTxIDs() []string {
+func (fake *TransactionDB) ListenerTxIDs() []string {
 	fake.listenerTxIDsMutex.Lock()
 	ret, specificReturn := fake.listenerTxIDsReturnsOnCall[len(fake.listenerTxIDsArgsForCall)]
 	fake.listenerTxIDsArgsForCall = append(fake.listenerTxIDsArgsForCall, struct {
@@ -297,19 +297,19 @@ func (fake *AuditDB) ListenerTxIDs() []string {
 	return fakeReturns.result1
 }
 
-func (fake *AuditDB) ListenerTxIDsCallCount() int {
+func (fake *TransactionDB) ListenerTxIDsCallCount() int {
 	fake.listenerTxIDsMutex.RLock()
 	defer fake.listenerTxIDsMutex.RUnlock()
 	return len(fake.listenerTxIDsArgsForCall)
 }
 
-func (fake *AuditDB) ListenerTxIDsCalls(stub func() []string) {
+func (fake *TransactionDB) ListenerTxIDsCalls(stub func() []string) {
 	fake.listenerTxIDsMutex.Lock()
 	defer fake.listenerTxIDsMutex.Unlock()
 	fake.ListenerTxIDsStub = stub
 }
 
-func (fake *AuditDB) ListenerTxIDsReturns(result1 []string) {
+func (fake *TransactionDB) ListenerTxIDsReturns(result1 []string) {
 	fake.listenerTxIDsMutex.Lock()
 	defer fake.listenerTxIDsMutex.Unlock()
 	fake.ListenerTxIDsStub = nil
@@ -318,7 +318,7 @@ func (fake *AuditDB) ListenerTxIDsReturns(result1 []string) {
 	}{result1}
 }
 
-func (fake *AuditDB) ListenerTxIDsReturnsOnCall(i int, result1 []string) {
+func (fake *TransactionDB) ListenerTxIDsReturnsOnCall(i int, result1 []string) {
 	fake.listenerTxIDsMutex.Lock()
 	defer fake.listenerTxIDsMutex.Unlock()
 	fake.ListenerTxIDsStub = nil
@@ -332,7 +332,7 @@ func (fake *AuditDB) ListenerTxIDsReturnsOnCall(i int, result1 []string) {
 	}{result1}
 }
 
-func (fake *AuditDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 token.TxStatus, arg4 string) {
+func (fake *TransactionDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 token.TxStatus, arg4 string) {
 	fake.notifyStatusMutex.Lock()
 	fake.notifyStatusArgsForCall = append(fake.notifyStatusArgsForCall, struct {
 		arg1 context.Context
@@ -348,26 +348,26 @@ func (fake *AuditDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 token.
 	}
 }
 
-func (fake *AuditDB) NotifyStatusCallCount() int {
+func (fake *TransactionDB) NotifyStatusCallCount() int {
 	fake.notifyStatusMutex.RLock()
 	defer fake.notifyStatusMutex.RUnlock()
 	return len(fake.notifyStatusArgsForCall)
 }
 
-func (fake *AuditDB) NotifyStatusCalls(stub func(context.Context, string, token.TxStatus, string)) {
+func (fake *TransactionDB) NotifyStatusCalls(stub func(context.Context, string, token.TxStatus, string)) {
 	fake.notifyStatusMutex.Lock()
 	defer fake.notifyStatusMutex.Unlock()
 	fake.NotifyStatusStub = stub
 }
 
-func (fake *AuditDB) NotifyStatusArgsForCall(i int) (context.Context, string, token.TxStatus, string) {
+func (fake *TransactionDB) NotifyStatusArgsForCall(i int) (context.Context, string, token.TxStatus, string) {
 	fake.notifyStatusMutex.RLock()
 	defer fake.notifyStatusMutex.RUnlock()
 	argsForCall := fake.notifyStatusArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
 }
 
-func (fake *AuditDB) Invocations() map[string][][]interface{} {
+func (fake *TransactionDB) Invocations() map[string][][]interface{} {
 	fake.invocationsMutex.RLock()
 	defer fake.invocationsMutex.RUnlock()
 	copiedInvocations := map[string][][]interface{}{}
@@ -377,7 +377,7 @@ func (fake *AuditDB) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
-func (fake *AuditDB) recordInvocation(key string, args []interface{}) {
+func (fake *TransactionDB) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
 	if fake.invocations == nil {
@@ -389,4 +389,4 @@ func (fake *AuditDB) recordInvocation(key string, args []interface{}) {
 	fake.invocations[key] = append(fake.invocations[key], args)
 }
 
-var _ dep.AuditDB = new(AuditDB)
+var _ dep.TransactionDB = new(TransactionDB)

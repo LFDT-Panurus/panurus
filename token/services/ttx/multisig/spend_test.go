@@ -13,12 +13,12 @@ import (
 	"time"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
+	dep_mock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	token_mock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	dep_mock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"

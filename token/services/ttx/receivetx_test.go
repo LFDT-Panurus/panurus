@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"

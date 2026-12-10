@@ -15,7 +15,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
@@ -37,14 +36,14 @@ type CheckServiceProvider interface {
 type ServiceManager struct {
 	p lazy.Provider[token.TMSID, *Service]
 
-	networkProvider      dep.NetworkProvider
+	networkProvider      NetworkProvider
 	tokensServiceManager TokensServiceManager
 }
 
 // NewServiceManager creates a new Service manager.
 func NewServiceManager(
-	networkProvider dep.NetworkProvider,
-	tmsProvider dep.TokenManagementServiceProvider,
+	networkProvider NetworkProvider,
+	tmsProvider TokenManagementServiceProvider,
 	ttxStoreServiceManager StoreServiceManager,
 	tokensServiceManager TokensServiceManager,
 	tracerProvider trace.TracerProvider,
@@ -107,7 +106,7 @@ func (m *ServiceManager) CacheRequest(ctx context.Context, tmsID token.TMSID, re
 var managerType = reflect.TypeFor[*ServiceManager]()
 
 // Get returns the Service instance for the passed TMS
-func Get(sp token.ServiceProvider, tms dep.TokenManagementService) *Service {
+func Get(sp token.ServiceProvider, tms TokenManagementService) *Service {
 	if tms == nil {
 		logger.Debugf("no TMS provided")
 

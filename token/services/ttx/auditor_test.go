@@ -9,17 +9,17 @@ package ttx_test
 import (
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-//go:generate counterfeiter -test -o fake_service_test.go -fake-name AuditService github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.Service
-//go:generate counterfeiter -test -o fake_store_service_test.go -fake-name AuditStoreService github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.StoreService
-//go:generate counterfeiter -test -o fake_service_provider_test.go -fake-name AuditServiceProvider github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.ServiceProvider
+//go:generate counterfeiter -test -o fake_service_test.go -fake-name AuditService github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor.Service
+//go:generate counterfeiter -test -o fake_store_service_test.go -fake-name AuditStoreService github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor.StoreService
+//go:generate counterfeiter -test -o fake_service_provider_test.go -fake-name AuditServiceProvider github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor.ServiceProvider
 
 func TestNewAuditorFromTMSID(t *testing.T) {
 	ctx := &mock.Context{}
@@ -51,6 +51,6 @@ func TestNewAuditorFromTMSID(t *testing.T) {
 	auditor, err := ttx.NewAuditorFromTMSID(ctx, tmsID)
 	require.NoError(t, err)
 	assert.NotNil(t, auditor)
-	assert.Equal(t, auditService, auditor.Service)
-	assert.Equal(t, auditStoreService, auditor.StoreService)
+	assert.Equal(t, auditService, auditor.AuditService)
+	assert.Equal(t, auditStoreService, auditor.AuditStoreService)
 }

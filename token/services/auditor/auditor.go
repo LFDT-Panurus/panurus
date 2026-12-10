@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
@@ -23,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
@@ -109,7 +109,7 @@ func NewService(
 	networkProvider NetworkProvider,
 	auditDB *auditdb.StoreService,
 	tokenDB *tokens.Service,
-	tmsProvider dep.TokenManagementServiceProvider,
+	tmsProvider finality.TokenManagementServiceProvider,
 	finalityTracer trace.Tracer,
 	metricsProvider metrics.Provider,
 	checkService CheckService,

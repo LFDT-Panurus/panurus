@@ -2,7 +2,7 @@
 
 The **Token Transaction (TTX) Service** is the primary orchestration component of Panurus. it provides a high-level API and a set of [Fabric Smart Client (FSC)](https://github.com/hyperledger-labs/fabric-smart-client) Views to help developers assemble, sign, and commit token transactions in a backend-agnostic manner.
 
-The TTX service is designed with a **dependency injection pattern** (located in `token/services/ttx/dep`), which decouples the transaction orchestration logic from the underlying infrastructure providers like the Network Service, TMS Provider, and Storage Service.
+The TTX service is designed with a **dependency injection pattern** (located in `internal/token/services/ttx/dep`), which decouples the transaction orchestration logic from the underlying infrastructure providers like the Network Service, TMS Provider, and Storage Service.
 
 ## Transaction Lifecycle
 

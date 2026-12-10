@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
 	sessionmock "github.com/LFDT-Panurus/panurus/token/services/utils/session/mock"

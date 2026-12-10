@@ -4,7 +4,7 @@ package mock
 import (
 	"sync"
 
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 

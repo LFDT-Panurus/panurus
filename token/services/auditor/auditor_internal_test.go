@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	commondrivermock "github.com/LFDT-Panurus/panurus/token/core/common/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -26,7 +27,6 @@ import (
 	networkdriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
