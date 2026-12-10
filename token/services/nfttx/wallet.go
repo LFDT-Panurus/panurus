@@ -21,8 +21,14 @@ type OwnerWallet struct {
 	Precision uint64
 }
 
+// QueryByKey loads into state the NFT of this wallet whose state has key equal to value.
+// It looks in the vault of the wallet's TMS, not in the default one.
 func (o *OwnerWallet) QueryByKey(ctx context.Context, state any, key string, value string) error {
-	qe, err := NewQueryExecutor(o.ServiceProvider, o.ID(), o.Precision)
+	tms := o.TMS()
+	if tms == nil {
+		return errors.New("wallet has no token management service")
+	}
+	qe, err := NewQueryExecutor(o.ServiceProvider, o.ID(), o.Precision, token.WithTMSID(tms.ID()))
 	if err != nil {
 		return errors.WithMessagef(err, "failed to create query executor")
 	}
