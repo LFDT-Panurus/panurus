@@ -144,19 +144,23 @@ Practical implications for debugging:
   checkout, whatever the working directory. The mapping mirrors FSC v0.31.0
   and must be revisited when FSC changes `moduleInfo`. Run the tests from
   inside the checkout under test.
-- **The repo must be checked out under a GOPATH-style
-  `github.com/LFDT-Panurus/panurus` path** — this is why local development
-  happens under `$GOPATH/src/github.com/LFDT-Panurus/panurus` (see AGENTS.md)
-  and why the `itest` job in `.github/workflows/tests.yml` checks out to
-  `go/src/github.com/LFDT-Panurus/panurus` instead of `$GITHUB_WORKSPACE`
-  directly. FSC's Go-chaincode packager
-  (`integration/nwo/fabric/packager/golang.moduleInfo`) detects the
-  chaincode's module root by string-slicing `go env GOMOD`'s directory
-  around a literal `"github."` substring; without that substring in the
-  checkout path it silently mis-detects a go-modules chaincode as legacy
-  GOPATH chaincode, drops `go.mod` from the package, and the `golang`
+- **`tokengen` still needs a GOPATH-style path.** The integration harness
+  does not (see above), but `tokengen`'s chaincode packaging
+  (`cmd/tokengen/cobra/pp/cc`) passes the unresolved import path to FSC's
+  Go-chaincode packager (`integration/nwo/fabric/packager/golang.moduleInfo`).
+  `moduleInfo` cuts the directory of `go env GOMOD` at the literal `"github."`.
+  Without it in the checkout path, a go-modules chaincode is detected as a
+  legacy GOPATH chaincode and packaged without `go.mod`, and the `golang`
   external builder then fails with
-  `cannot find package ... in any of: ... (from $GOPATH)`.
+  `cannot find package ... in any of: ... (from $GOPATH)`. Run `tokengen` from
+  a checkout under `$GOPATH/src/github.com/LFDT-Panurus/panurus`. This is also
+  why the `itest` job in `.github/workflows/tests.yml` checks out to
+  `go/src/github.com/LFDT-Panurus/panurus`.
+- **A chaincode source outside the module tree** (for example a downstream
+  project that loads Panurus from the module cache): `packagerPath` returns the
+  import path unchanged, so FSC resolves it as it did before the fix. FSC
+  packages as a Go module only if that resolved directory exists and has a
+  `go.mod`; otherwise it packages GOPATH style, without `go.mod`.
 
 ## Debugging Techniques
 - **Manual Inspection**: Use `time.Sleep()` or pause loops in tests to inspect Docker state

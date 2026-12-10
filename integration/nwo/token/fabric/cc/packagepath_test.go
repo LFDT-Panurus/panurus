@@ -180,3 +180,16 @@ func TestPackagerPathOutsideModule(t *testing.T) {
 	_, err := packagerPath(ccpackage.ChaincodePath)
 	require.Error(t, err)
 }
+
+func TestGoOutputReportsStderr(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GO111MODULE", "on")
+	t.Chdir(t.TempDir())
+
+	_, err := goOutput("list", "-f", "{{.Dir}}", "example.com/no/such")
+	require.Error(t, err)
+	// The stderr wording varies across Go versions. Every version names the
+	// package again, so it appears once in the command and once in stderr.
+	assert.GreaterOrEqual(t, strings.Count(err.Error(), "example.com/no/such"), 2)
+	assert.Contains(t, err.Error(), "go list")
+}
