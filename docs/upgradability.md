@@ -482,7 +482,7 @@ A row is named after the primary table of the store, so a TMS has one row per st
 The steps of a store are, in this order:
 
 1. **Create the tables** that do not exist, with `CREATE TABLE IF NOT EXISTS`.
-   A database that an earlier release created has them, so this step changes nothing there.
+   A database that an earlier release created keeps the tables it has. This step creates the tables that release lacked.
 2. **Add the columns that older schemas lack.** Each column is added only if it is missing. The columns are listed below.
 3. **Create the indexes** that do not exist, with `CREATE INDEX IF NOT EXISTS`. This includes the indexes that no manual migration ever listed, such as `idx_recovery_expiry_*`.
 4. **Install the notification trigger** (Postgres only), for the stores with a notifier: the token, the owner transaction and the identity store.
@@ -513,7 +513,7 @@ Opening the token lock store on an empty Postgres database before the token stor
 
 A database that a release without versioning created has no version rows.
 The first node that opens it with the current release finds every step pending, runs them, and records the versions.
-Steps 1 and 3 change nothing there, and step 2 adds the columns the database lacks.
+Step 1 creates the tables the database lacks, step 2 adds the columns it lacks, and step 3 creates the indexes it lacks. Each step leaves what exists unchanged.
 The fixtures under `token/services/storage/db/dbtest/testdata/upgrade` are the databases of v0.21.0 and v0.29.0: schema and rows.
 The tests open each with the current code, read the rows back, and write through the added columns, on SQLite and on Postgres.
 

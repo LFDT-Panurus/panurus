@@ -218,11 +218,11 @@ A store lists:
 
 To change the schema of a store after a release shipped it:
 
-1. Change the `CREATE TABLE` statement too, so that a new database has the change.
-2. Append a step with the next version number. Do not edit a released step: a database that applied it never runs it again.
+1. Append a step with the next version number, after the last step that `steps` in `schema.go` builds. Do not edit a released step, and so not its `CREATE TABLE` or `CREATE INDEX` statements: a database that applied it never runs it again, and the golden files fail when its hash changes.
+   A new database runs the released steps, then the new one, so it gets the change from the new step.
    Use `addMissingColumns` for a column, so that the step accepts a table that already has it.
-3. Make the same change in every store that creates the table. `Requests` is created by the token store and the transaction store, `TokenLocks` by the token store and the token lock store.
-4. Run the tests with `FSC_UPDATE_STEPS=1` to record the new steps in `testdata/steps`, and check that the diff of the golden files only appends lines.
+2. Make the same change in every store that creates the table. `Requests` is created by the token store and the transaction store, `TokenLocks` by the token store and the token lock store.
+3. Run the tests with `FSC_UPDATE_STEPS=1` to record the new steps in `testdata/steps`, and check that the diff of the golden files only appends lines.
 
 The stores with a notifier have the trigger step after the indexes on Postgres, so a step that follows it there has a number that SQLite does not use: record each dialect on its own.
 
