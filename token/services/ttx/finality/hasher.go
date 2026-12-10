@@ -9,8 +9,8 @@ package finality
 import (
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -21,7 +21,7 @@ type TokenRequestHasher struct {
 }
 
 // NewTokenRequestHasher creates a new token request hasher
-func NewTokenRequestHasher(tmsProvider dep.TokenManagementServiceProvider, tmsID token.TMSID) *TokenRequestHasher {
+func NewTokenRequestHasher(tmsProvider TokenManagementServiceProvider, tmsID token.TMSID) *TokenRequestHasher {
 	return &TokenRequestHasher{
 		tmsProvider: tmsProvider,
 		tmsID:       tmsID,

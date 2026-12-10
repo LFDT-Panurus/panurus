@@ -10,8 +10,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	fscsession "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/session"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"

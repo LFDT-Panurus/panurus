@@ -11,13 +11,13 @@ import (
 	"encoding/base64"
 	"time"
 
+	dauditor "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	dauditor "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	view3 "github.com/LFDT-Panurus/panurus/token/services/utils/view"
@@ -28,8 +28,8 @@ import (
 
 // Auditor wraps the functionalities of the auditor service and the audit db for the ttx service
 type Auditor struct {
-	dauditor.Service
-	dauditor.StoreService
+	AuditService
+	AuditStoreService
 }
 
 // NewAuditorFromTMSID returns a new Auditor for the given TMS ID
@@ -44,8 +44,8 @@ func NewAuditorFromTMSID(sp token.ServiceProvider, tmsID token.TMSID) (*Auditor,
 	}
 
 	return &Auditor{
-		Service:      auditService,
-		StoreService: auditStoreService,
+		AuditService:      auditService,
+		AuditStoreService: auditStoreService,
 	}, nil
 }
 
@@ -58,7 +58,7 @@ func NewAuditor(sp token.ServiceProvider, w *token.AuditorWallet) (*Auditor, err
 // Validate checks if the token request in the transaction is valid according to audit rules.
 // It delegates to the underlying audit service for validation.
 func (a *Auditor) Validate(ctx context.Context, tx *Transaction) error {
-	return a.Service.Validate(ctx, tx.TokenRequest)
+	return a.AuditService.Validate(ctx, tx.TokenRequest)
 }
 
 // Audit extracts the list of inputs and outputs from the passed transaction.
@@ -78,44 +78,44 @@ func (a *Auditor) Validate(ctx context.Context, tx *Transaction) error {
 // Note: The semaphore-based locking mechanism handles context cancellation during
 // lock acquisition, ensuring proper cleanup in case of timeouts or cancellations.
 func (a *Auditor) Audit(ctx context.Context, tx *Transaction) (*token.InputStream, *token.OutputStream, error) {
-	return a.Service.Audit(ctx, tx)
+	return a.AuditService.Audit(ctx, tx)
 }
 
 // Release unlocks the passed enrollment IDs.
 func (a *Auditor) Release(ctx context.Context, tx *Transaction) {
-	a.Service.Release(ctx, tx)
+	a.AuditService.Release(ctx, tx)
 }
 
 // Transactions returns an iterator of transaction records filtered by the given params.
 func (a *Auditor) Transactions(ctx context.Context, params db.QueryTransactionsParams, pagination db.Pagination) (*db.PageTransactionsIterator, error) {
-	return a.StoreService.Transactions(ctx, params, pagination)
+	return a.AuditStoreService.Transactions(ctx, params, pagination)
 }
 
 // NewPaymentsFilter returns a programmable filter over the payments sent or received by enrollment IDs.
 func (a *Auditor) NewPaymentsFilter() *auditdb.PaymentsFilter {
-	return a.StoreService.NewPaymentsFilter()
+	return a.AuditStoreService.NewPaymentsFilter()
 }
 
 // NewHoldingsFilter returns a programmable filter over the holdings owned by enrollment IDs.
 func (a *Auditor) NewHoldingsFilter() *auditdb.HoldingsFilter {
-	return a.StoreService.NewHoldingsFilter()
+	return a.AuditStoreService.NewHoldingsFilter()
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
 func (a *Auditor) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
-	return a.StoreService.SetStatus(ctx, txID, status, message)
+	return a.AuditStoreService.SetStatus(ctx, txID, status, message)
 }
 
 // GetTokenRequest retrieves the serialized token request for the given transaction ID.
 // Returns an error if the transaction is not found in the audit database.
 func (a *Auditor) GetTokenRequest(ctx context.Context, txID string) ([]byte, error) {
-	return a.Service.GetTokenRequest(ctx, txID)
+	return a.AuditService.GetTokenRequest(ctx, txID)
 }
 
 // Check performs a health check on the auditor service and returns any issues found.
 // It delegates to the underlying audit service for the check.
 func (a *Auditor) Check(ctx context.Context) ([]string, error) {
-	return a.Service.Check(ctx)
+	return a.AuditService.Check(ctx)
 }
 
 // RegisterAuditorView is a view that registers an auditor responder view for handling

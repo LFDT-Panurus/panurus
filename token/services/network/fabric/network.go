@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/wrapper"
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -30,7 +31,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper"
 	ttxfinality "github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"

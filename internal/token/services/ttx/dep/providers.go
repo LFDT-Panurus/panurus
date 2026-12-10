@@ -10,9 +10,9 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -153,13 +153,11 @@ func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvid
 }
 
 // TransactionDB defines the subset of function of the transaction db needed by the ttx service.
-//
-// It has the same method set as AuditDB, but the two are distinct dependency-injection
-// bindings resolved by type; collapsing them would make the container unable to tell the
-// owner transaction store from the audit store.
+// Both the owner transaction store (TransactionDBProvider) and the audit store
+// (AuditDBProvider) are served through it; the two dependency-injection bindings are
+// the provider types, which stay distinct.
 //
 //go:generate counterfeiter -o mock/transaction_db.go -fake-name TransactionDB . TransactionDB
-//nolint:iface // separate DI binding from AuditDB, see above
 type TransactionDB interface {
 	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
 	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
@@ -191,29 +189,16 @@ func GetTransactionDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionD
 	return provider.TransactionDB(tmsID)
 }
 
-// AuditDB defines the subset of function of the audit db needed by the ttx service.
-//
-//go:generate counterfeiter -o mock/audit_db.go -fake-name AuditDB . AuditDB
-//nolint:iface // See the note on TransactionDB: separate DI binding, resolved by type.
-type AuditDB interface {
-	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
-	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
-	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
-	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
-	ListenerTxIDs() []string
-	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
-}
-
-// AuditDBProvider is used to retrieves instances of AuditDB
+// AuditDBProvider is used to retrieve the audit store, as a TransactionDB
 //
 //go:generate counterfeiter -o mock/audit_db_provider.go -fake-name AuditDBProvider . AuditDBProvider
 type AuditDBProvider interface {
-	// AuditDB returns the AuditDB for the given tms id
-	AuditDB(tmsID token.TMSID) (AuditDB, error)
+	// AuditDB returns the audit store for the given tms id
+	AuditDB(tmsID token.TMSID) (TransactionDB, error)
 }
 
-// GetAuditDB returns the AuditDB for the given tms ID
-func GetAuditDB(sp token.ServiceProvider, tmsID token.TMSID) (AuditDB, error) {
+// GetAuditDB returns the audit store for the given tms ID
+func GetAuditDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionDB, error) {
 	s, err := sp.GetService(auditDBProviderType)
 	if err != nil {
 		return nil, err

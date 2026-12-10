@@ -1771,6 +1771,8 @@ github.com/LFDT-Panurus/panurus/token/services/ttx.AcceptView
 github.com/LFDT-Panurus/panurus/token/services/ttx.Actions
 github.com/LFDT-Panurus/panurus/token/services/ttx.AnswerCollectionTimeout
 github.com/LFDT-Panurus/panurus/token/services/ttx.AuditApproveView
+github.com/LFDT-Panurus/panurus/token/services/ttx.AuditService
+github.com/LFDT-Panurus/panurus/token/services/ttx.AuditStoreService
 github.com/LFDT-Panurus/panurus/token/services/ttx.AuditTimeout
 github.com/LFDT-Panurus/panurus/token/services/ttx.AuditingViewInitiator
 github.com/LFDT-Panurus/panurus/token/services/ttx.CollectEndorsementsView
@@ -1813,6 +1815,7 @@ github.com/LFDT-Panurus/panurus/token/services/ttx.Marshal
 github.com/LFDT-Panurus/panurus/token/services/ttx.MarshalMeta
 github.com/LFDT-Panurus/panurus/token/services/ttx.MultisigRecipientData
 github.com/LFDT-Panurus/panurus/token/services/ttx.MyIssuerWallet
+github.com/LFDT-Panurus/panurus/token/services/ttx.NetworkProvider
 github.com/LFDT-Panurus/panurus/token/services/ttx.NewAuditorFromTMSID
 github.com/LFDT-Panurus/panurus/token/services/ttx.NewLocalBidirectionalChannel
 github.com/LFDT-Panurus/panurus/token/services/ttx.NewOrderingViewWithOpts
@@ -1863,7 +1866,9 @@ github.com/LFDT-Panurus/panurus/token/services/ttx.StreamExternalWalletSignReque
 github.com/LFDT-Panurus/panurus/token/services/ttx.StreamExternalWalletSignResponse
 github.com/LFDT-Panurus/panurus/token/services/ttx.StreamExternalWalletSignerClient
 github.com/LFDT-Panurus/panurus/token/services/ttx.StreamExternalWalletSignerServer
-github.com/LFDT-Panurus/panurus/token/services/ttx.TokenTransactionDB
+github.com/LFDT-Panurus/panurus/token/services/ttx.TokenManagementService
+github.com/LFDT-Panurus/panurus/token/services/ttx.TokenManagementServiceProvider
+github.com/LFDT-Panurus/panurus/token/services/ttx.TokenManagementServiceWithExtensions
 github.com/LFDT-Panurus/panurus/token/services/ttx.TransactionInfoProvider
 github.com/LFDT-Panurus/panurus/token/services/ttx.TransactionRecord
 github.com/LFDT-Panurus/panurus/token/services/ttx.TransactionSer
@@ -1917,18 +1922,12 @@ github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy.ReceiveSpendReques
 github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy.ReceiveSpendTxView
 github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy.TokenVault
 github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy.Transaction
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock.TokenManagementService
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper.AuditDBProvider
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper.AuditServiceProvider
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper.NetworkProvider
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper.TokenManagementService
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper.TokenManagementServiceProvider
-github.com/LFDT-Panurus/panurus/token/services/ttx/dep/wrapper.TransactionDBProvider
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.Commit
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.ErrUnrecognizedStatus
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.Listener
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.MaxRetry
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.Metrics
+github.com/LFDT-Panurus/panurus/token/services/ttx/finality.Network
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.NoSelectorManagerProvider
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.TTXRecoveryHandler
 github.com/LFDT-Panurus/panurus/token/services/ttx/finality.TokenRequestHasher

@@ -10,8 +10,8 @@ import (
 	"errors"
 	"testing"
 
+	depmock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
-	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

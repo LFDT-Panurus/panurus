@@ -5,9 +5,9 @@ import (
 	"context"
 	"sync"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor"
 	"github.com/LFDT-Panurus/panurus/token"
 	auditora "github.com/LFDT-Panurus/panurus/token/services/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
 )
 
 type AuditService struct {

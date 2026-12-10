@@ -7,10 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 package wrapper
 
 import (
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor"
 	"github.com/LFDT-Panurus/panurus/token"
 	auditor2 "github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
