@@ -716,12 +716,12 @@ func TestTTXRecoveryHandler_Recover_NotFoundClassification(t *testing.T) {
 		"other error":      {err: cause, notFound: false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			mockNetwork := &mock2.Network{}
+			mockNetwork := &finality.FakeNetwork{}
 			mockNetwork.GetTransactionStatusReturns(network.Unknown, nil, "", tc.err)
 			handler := finality.NewTTXRecoveryHandler(
-				logging.MustGetLogger(), mockNetwork, "testns", &mock2.TokenRequestHasher{},
-				token.TMSID{}, &mock2.TransactionDB{}, &mock2.TokensService{},
-				&mock2.SelectorManagerProvider{}, noop.NewTracerProvider().Tracer("test"), nil,
+				logging.MustGetLogger(), mockNetwork, "testns", &finality.FakeTokenRequestHasher{},
+				token.TMSID{}, &finality.FakeTransactionDB{}, &finality.FakeTokensService{},
+				&finality.FakeSelectorManagerProvider{}, noop.NewTracerProvider().Tracer("test"), nil,
 			)
 
 			err := handler.Recover(context.Background(), "tx1")
