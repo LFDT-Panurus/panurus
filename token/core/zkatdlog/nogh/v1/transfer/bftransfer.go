@@ -50,17 +50,17 @@ func (p *Proof) Deserialize(bytes []byte, curve math.CurveID) error {
 // Validate ensures the proof components are present and well-formed.
 func (p *Proof) Validate(curve math.CurveID) error {
 	if p.TypeAndSum == nil {
-		return errors.Join(ErrMissingTypeAndSumProof, ErrInvalidTransferProof)
+		return errors.Join(errMissingTypeAndSumProof, ErrInvalidTransferProof)
 	}
 	if err := p.TypeAndSum.Validate(curve); err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof, ErrInvalidTransferProof)
+		return errors.Join(err, errInvalidSumAndTypeProof, ErrInvalidTransferProof)
 	}
 	if p.RangeCorrectness == nil {
 		return nil
 	}
 	err := p.RangeCorrectness.Validate(curve)
 	if err != nil {
-		return errors.Join(err, ErrInvalidRangeProof, ErrInvalidTransferProof)
+		return errors.Join(err, errInvalidRangeProof, ErrInvalidTransferProof)
 	}
 
 	return nil
@@ -121,7 +121,7 @@ func (v *BulletProofVerifier) Verify(proofRaw []byte) error {
 	// verify range proof if necessary
 	if v.RangeCorrectness != nil {
 		if proof.RangeCorrectness == nil {
-			return ErrMissingRangeProof
+			return errMissingRangeProof
 		} else {
 			commitmentToType := proof.TypeAndSum.CommitmentToType.Copy()
 			coms := make([]*math.G1, len(v.TypeAndSum.Outputs))
@@ -153,7 +153,7 @@ type BulletProofProver struct {
 // NewBulletProofProver returns a new BulletProofProver instance.
 func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs, outputs []*math.G1, pp *v1.PublicParams) (*BulletProofProver, error) {
 	if len(inputWitness) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create bulletproof prover: no input witnesses")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create bulletproof prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
 	p := &BulletProofProver{PP: pp}
@@ -161,7 +161,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 	outW := make([]*token.Metadata, len(outputWitness))
 	for i := range inputWitness {
 		if inputWitness[i] == nil || inputWitness[i].BlindingFactor == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 		inW[i] = inputWitness[i].Clone()
 	}
@@ -177,12 +177,12 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 	typeBF := c.NewRandomZr(rand)
 	for i := range outputWitness {
 		if outputWitness[i] == nil || outputWitness[i].BlindingFactor == nil || outputWitness[i].Value == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 		outW[i] = outputWitness[i].Clone()
 		values[i], err = outW[i].Value.Uint()
 		if err != nil {
-			return nil, errors.Wrapf(ErrInvalidTokenWitnessValue, "invalid token witness values [%s]", err)
+			return nil, errors.Wrapf(errInvalidTokenWitnessValue, "invalid token witness values [%s]", err)
 		}
 		blindingFactors[i] = c.ModSub(outW[i].BlindingFactor, typeBF, c.GroupOrder)
 	}
@@ -201,7 +201,7 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 		// The range prover takes as input commitments outputs[i]/commitmentToType
 		for i := range outputs {
 			if outputs[i] == nil {
-				return nil, ErrEmptyOutputToken
+				return nil, errEmptyOutputToken
 			}
 			coms[i] = outputs[i].Copy()
 			coms[i].Sub(commitmentToType)

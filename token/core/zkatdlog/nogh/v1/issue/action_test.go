@@ -46,13 +46,13 @@ func TestSerialization(t *testing.T) {
 func TestDeserializeError(t *testing.T) {
 	action := &Action{}
 	err := action.Deserialize([]byte("invalid"), math.BN254)
-	require.ErrorIs(t, err, ErrDeserializeIssueActionFailed)
+	require.ErrorIs(t, err, errDeserializeIssueActionFailed)
 
 	// Invalid version
 	raw, err := proto.Marshal(&actions.IssueAction{Version: ProtocolV1 + 1})
 	require.NoError(t, err)
 	err = action.Deserialize(raw, math.BN254)
-	require.ErrorIs(t, err, ErrInvalidProtocolVersion)
+	require.ErrorIs(t, err, errInvalidProtocolVersion)
 }
 
 func BenchmarkActionMarshalling(b *testing.B) {
@@ -175,9 +175,9 @@ func TestFields(t *testing.T) {
 	oldOutputs := action.Outputs
 	action.Outputs = []*token.Token{nil}
 	_, err = action.GetSerializedOutputs()
-	require.ErrorIs(t, err, ErrNilOutput)
+	require.ErrorIs(t, err, errNilOutput)
 	_, err = action.GetCommitments()
-	require.ErrorIs(t, err, ErrNilOutput)
+	require.ErrorIs(t, err, errNilOutput)
 	action.Outputs = oldOutputs
 }
 
@@ -192,48 +192,48 @@ func TestValidate(t *testing.T) {
 	oldIssuer := action.Issuer
 	action.Issuer = nil
 	err := action.Validate()
-	require.ErrorIs(t, err, ErrIssuerNotSet)
+	require.ErrorIs(t, err, errIssuerNotSet)
 	action.Issuer = oldIssuer
 
 	// Nil input
 	oldInput := action.Inputs[0]
 	action.Inputs[0] = nil
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrNilInput)
+	require.ErrorIs(t, err, errNilInput)
 	action.Inputs[0] = oldInput
 
 	// Nil input token
 	oldToken := action.Inputs[0].Token
 	action.Inputs[0].Token = nil
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrNilInputToken)
+	require.ErrorIs(t, err, errNilInputToken)
 	action.Inputs[0].Token = oldToken
 
 	// Nil input id
 	oldTxId := action.Inputs[0].ID.TxId
 	action.Inputs[0].ID.TxId = ""
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrNilInputID)
+	require.ErrorIs(t, err, errNilInputID)
 	action.Inputs[0].ID.TxId = oldTxId
 
 	// No outputs
 	oldOutputs := action.Outputs
 	action.Outputs = nil
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrNoOutputs)
+	require.ErrorIs(t, err, errNoOutputs)
 	action.Outputs = oldOutputs
 
 	// Nil output
 	action.Outputs = []*token.Token{nil}
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrNilOutput)
+	require.ErrorIs(t, err, errNilOutput)
 	action.Outputs = oldOutputs
 
 	// Empty proof
 	oldProof := action.Proof
 	action.Proof = []byte{}
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrEmptyProof)
+	require.ErrorIs(t, err, errEmptyProof)
 	action.Proof = oldProof
 
 	// Valid action again
@@ -267,10 +267,10 @@ func TestValidateRejectsNilOutputCommitment(t *testing.T) {
 	}
 
 	err = action.Validate()
-	require.ErrorIs(t, err, ErrInvalidOutput)
+	require.ErrorIs(t, err, errInvalidOutput)
 
 	_, err = action.GetCommitments()
-	require.ErrorIs(t, err, ErrNilOutputData)
+	require.ErrorIs(t, err, errNilOutputData)
 
 	require.NotPanics(t, func() {
 		verifier, verr := NewVerifier(tokens, pp, action.ProofType)
@@ -287,6 +287,6 @@ func TestActionDeserializeRejectsWrongCurve(t *testing.T) {
 	require.NoError(t, err)
 
 	err = (&Action{}).Deserialize(raw, math.BN254)
-	require.ErrorIs(t, err, ErrDeserializeOutputFailed)
+	require.ErrorIs(t, err, errDeserializeOutputFailed)
 	require.ErrorContains(t, err, "invalid G1: expected curve")
 }

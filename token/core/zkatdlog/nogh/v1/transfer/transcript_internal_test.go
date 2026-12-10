@@ -79,9 +79,9 @@ func TestNewTransferTranscriptRejectsNilTokens(t *testing.T) {
 	g := math.Curves[pp.Curve].GenG1
 
 	_, err = newTransferTranscript(pp, rp.RangeProofType, []*math.G1{g, nil}, []*math.G1{g})
-	require.ErrorIs(t, err, ErrEmptyInputToken)
+	require.ErrorIs(t, err, errEmptyInputToken)
 	_, err = newTransferTranscript(pp, rp.RangeProofType, []*math.G1{g}, []*math.G1{nil})
-	require.ErrorIs(t, err, ErrEmptyOutputToken)
+	require.ErrorIs(t, err, errEmptyOutputToken)
 }
 
 // TestNewTransferTranscriptMatchesItsSpecification pins the encoding of the transfer root, which

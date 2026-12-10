@@ -37,7 +37,7 @@ func (p *CSPProof) Deserialize(bytes []byte, curve math.CurveID) error {
 	p.RangeCorrectness = &csp.RangeCorrectness{}
 
 	if err := asn1.Unmarshal[asn1.Serializer](bytes, p.SameType, p.RangeCorrectness); err != nil {
-		return errors.Join(ErrDeserializeProofFailed, err)
+		return errors.Join(errDeserializeProofFailed, err)
 	}
 	if err := p.SameType.Validate(curve); err != nil {
 		return errors.Join(ErrInvalidIssueProof, err)
@@ -64,16 +64,16 @@ type CSPBasedProver struct {
 // NewCSPBasedProver instantiates a CSPBasedProver for an issue action using the provided witnesses, tokens, and public parameters.
 func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicParams) (*CSPBasedProver, error) {
 	if len(tw) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create CSP-based prover: no token witnesses")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create CSP-based prover: no token witnesses")
 	}
 	for i := range tw {
 		if tw[i] == nil || tw[i].BlindingFactor == nil || tw[i].Value == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 	}
 	for i := range tokens {
 		if tokens[i] == nil {
-			return nil, ErrNilOutputData
+			return nil, errNilOutputData
 		}
 	}
 	c := math.Curves[pp.Curve]
@@ -83,7 +83,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 
 	rand, err := c.Rand()
 	if err != nil {
-		return nil, errors.Join(ErrGetIssueProverFailed, err)
+		return nil, errors.Join(errGetIssueProverFailed, err)
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
@@ -94,7 +94,7 @@ func NewCSPBasedProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicPar
 	for i := range tw {
 		values[i], err = tw[i].Value.Uint()
 		if err != nil {
-			return nil, errors.Join(ErrInvalidTokenWitnessValues, err)
+			return nil, errors.Join(errInvalidTokenWitnessValues, err)
 		}
 		blindingFactors[i] = c.ModSub(tw[i].BlindingFactor, p.SameType.blindingFactor, c.GroupOrder)
 	}
@@ -124,21 +124,21 @@ func (p *CSPBasedProver) Prove() ([]byte, error) {
 	// Generate same-type proof, on its own fresh root of the issue proof.
 	root, err := newIssueTranscript(p.PP, rp.CSPRangeProofType, p.Tokens)
 	if err != nil {
-		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
+		return nil, errors.Join(errGenerateIssueProofFailed, err)
 	}
 	st, err := p.SameType.WithTranscript(root).Prove()
 	if err != nil {
-		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
+		return nil, errors.Join(errGenerateIssueProofFailed, err)
 	}
 
 	// Generate range correctness proof; the range proofs get their own fresh root.
 	rcRoot, err := newIssueTranscript(p.PP, rp.CSPRangeProofType, p.Tokens)
 	if err != nil {
-		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
+		return nil, errors.Join(errGenerateRangeProofFailed, err)
 	}
 	rc, err := p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 	if err != nil {
-		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
+		return nil, errors.Join(errGenerateRangeProofFailed, err)
 	}
 
 	proof := &CSPProof{
@@ -189,7 +189,7 @@ func (v *CSPVerifier) Verify(proof []byte) error {
 	// Unmarshal the proof.
 	err := tp.Deserialize(proof, v.curveID)
 	if err != nil {
-		return errors.Join(ErrDeserializeProofFailed, err)
+		return errors.Join(errDeserializeProofFailed, err)
 	}
 	// Verify the same-type proof, on its own fresh root of the issue proof.
 	root, err := newIssueTranscript(v.pp, rp.CSPRangeProofType, v.SameType.Tokens)
@@ -206,7 +206,7 @@ func (v *CSPVerifier) Verify(proof []byte) error {
 	coms := make([]*math.G1, len(v.SameType.Tokens))
 	for i := range len(v.SameType.Tokens) {
 		if v.SameType.Tokens[i] == nil {
-			return errors.Join(ErrInvalidIssueProof, ErrNilOutputData)
+			return errors.Join(ErrInvalidIssueProof, errNilOutputData)
 		}
 		coms[i] = v.SameType.Tokens[i].Copy()
 		coms[i].Sub(commitmentToType)

@@ -52,7 +52,7 @@ func (v *BulletProofVerifier) Verify(proof []byte) error {
 	// Unmarshal the proof.
 	err := tp.Deserialize(proof, v.curveID)
 	if err != nil {
-		return errors.Join(ErrDeserializeProofFailed, err)
+		return errors.Join(errDeserializeProofFailed, err)
 	}
 	// Verify the same-type proof, on its own fresh root of the issue proof.
 	root, err := newIssueTranscript(v.pp, rp.RangeProofType, v.SameType.Tokens)
@@ -69,7 +69,7 @@ func (v *BulletProofVerifier) Verify(proof []byte) error {
 	coms := make([]*math.G1, len(v.SameType.Tokens))
 	for i := range len(v.SameType.Tokens) {
 		if v.SameType.Tokens[i] == nil {
-			return errors.Join(ErrInvalidIssueProof, ErrNilOutputData)
+			return errors.Join(ErrInvalidIssueProof, errNilOutputData)
 		}
 		coms[i] = v.SameType.Tokens[i].Copy()
 		coms[i].Sub(commitmentToType)

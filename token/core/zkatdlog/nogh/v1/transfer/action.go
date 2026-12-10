@@ -11,6 +11,7 @@ import (
 	"math/big"
 
 	math "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/internal/errclass"
 	factions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/actions"
 	fv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
@@ -135,7 +136,7 @@ func SameOwnerBinding(ids []*token2.ID) ([]byte, error) {
 	encoded := make([]sameOwnerInputID, len(ids))
 	for i, id := range ids {
 		if id == nil {
-			return nil, errors.Wrapf(ErrEmptyInputID, "input [%d]", i)
+			return nil, errors.Wrapf(errEmptyInputID, "input [%d]", i)
 		}
 		encoded[i] = sameOwnerInputID{TxID: id.TxId, Index: new(big.Int).SetUint64(id.Index)}
 	}
@@ -215,10 +216,10 @@ func NewAction(
 	proofType rp.ProofType,
 ) (*Action, error) {
 	if len(commitments) != len(owners) {
-		return nil, errors.Wrapf(ErrMismatchedRecipientsOutputs, "number of recipients [%d] does not match number of outputs [%d]", len(commitments), len(owners))
+		return nil, errors.Wrapf(errMismatchedRecipientsOutputs, "number of recipients [%d] does not match number of outputs [%d]", len(commitments), len(owners))
 	}
 	if len(tokenIDs) != len(inputToken) {
-		return nil, errors.Wrapf(ErrMismatchedInputsTokens, "number of inputs [%d] does not match number of input tokens [%d]", len(tokenIDs), len(inputToken))
+		return nil, errors.Wrapf(errMismatchedInputsTokens, "number of inputs [%d] does not match number of input tokens [%d]", len(tokenIDs), len(inputToken))
 	}
 
 	inputs := make([]*ActionInput, len(tokenIDs))
@@ -402,16 +403,16 @@ func (t *Action) GetIssuer() driver.Identity {
 // validateActionInput validates the i-th transfer input, including its upgrade witness if any.
 func validateActionInput(i int, in *ActionInput) error {
 	if in == nil {
-		return errors.Wrapf(ErrEmptyInput, "invalid input at index [%d], empty input", i)
+		return errors.Wrapf(errEmptyInput, "invalid input at index [%d], empty input", i)
 	}
 	if in.ID == nil {
-		return errors.Wrapf(ErrEmptyInputID, "invalid input's ID at index [%d], it is empty", i)
+		return errors.Wrapf(errEmptyInputID, "invalid input's ID at index [%d], it is empty", i)
 	}
 	if len(in.ID.TxId) == 0 {
-		return errors.Wrapf(ErrEmptyInputTxID, "invalid input's ID at index [%d], tx id is empty", i)
+		return errors.Wrapf(errEmptyInputTxID, "invalid input's ID at index [%d], tx id is empty", i)
 	}
 	if in.Token == nil {
-		return errors.Wrapf(ErrEmptyInputToken, "invalid input's token at index [%d], empty token", i)
+		return errors.Wrapf(errEmptyInputToken, "invalid input's token at index [%d], empty token", i)
 	}
 	if err := in.Token.Validate(true); err != nil {
 		return errors.Wrapf(err, "invalid input token at index [%d]", i)
@@ -427,9 +428,14 @@ func validateActionInput(i int, in *ActionInput) error {
 }
 
 // Validate ensures the Action is well-formed
+// Every error it returns is in the ErrInvalidTransfer class.
 func (t *Action) Validate() error {
+	return errclass.Mark(t.validate(), ErrInvalidTransfer)
+}
+
+func (t *Action) validate() error {
 	if len(t.Inputs) == 0 {
-		return ErrInvalidInputs
+		return errInvalidInputs
 	}
 	limits := t.effectiveLimits()
 	if len(t.Inputs) > limits.MaxInputs {
@@ -441,14 +447,14 @@ func (t *Action) Validate() error {
 		}
 	}
 	if len(t.Outputs) == 0 {
-		return ErrInvalidOutputs
+		return errInvalidOutputs
 	}
 	if len(t.Outputs) > limits.MaxOutputs {
 		return errors.Wrapf(ErrTooManyOutputs, "limit [%d]", limits.MaxOutputs)
 	}
 	for i, out := range t.Outputs {
 		if out == nil {
-			return errors.Wrapf(ErrEmptyOutputToken, "invalid output token at index [%d]", i)
+			return errors.Wrapf(errEmptyOutputToken, "invalid output token at index [%d]", i)
 		}
 		if err := out.Validate(false); err != nil {
 			return errors.Wrapf(err, "invalid output at index [%d]", i)
@@ -460,10 +466,10 @@ func (t *Action) Validate() error {
 	// 	return ErrMissingIssuer
 	// }
 	if t.ProofType != rp.RangeProofType && t.ProofType != rp.CSPRangeProofType {
-		return ErrInvalidProofType
+		return errInvalidProofType
 	}
 	if len(t.Proof) == 0 {
-		return ErrEmptyProof
+		return errEmptyProof
 	}
 	if len(t.Proof) > limits.MaxProofBytes {
 		return errors.Wrapf(ErrProofTooLarge, "limit [%d] bytes", limits.MaxProofBytes)
@@ -532,7 +538,7 @@ func (t *Action) Serialize() ([]byte, error) {
 			},
 		}
 	default:
-		return nil, ErrInvalidProofType
+		return nil, errInvalidProofType
 	}
 
 	action := &actions.TransferAction{
@@ -551,7 +557,12 @@ func (t *Action) Serialize() ([]byte, error) {
 
 // Deserialize un-marshals a TransferAction from bytes.
 // It rejects elements that are not on curve.
+// Every error it returns is in the ErrInvalidTransfer class.
 func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
+	return errclass.Mark(t.deserialize(raw, curve), ErrInvalidTransfer)
+}
+
+func (t *Action) deserialize(raw []byte, curve math.CurveID) error {
 	action := &actions.TransferAction{}
 	err := proto.Unmarshal(raw, action)
 	if err != nil {
@@ -560,7 +571,7 @@ func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
 
 	// assert version
 	if action.Version != ProtocolV1 {
-		return errors.Wrapf(ErrInvalidVersion, "expected [%d], got [%d]", ProtocolV1, action.Version)
+		return errors.Wrapf(errInvalidVersion, "expected [%d], got [%d]", ProtocolV1, action.Version)
 	}
 
 	// enforce resource limits before any allocation proportional to attacker-controlled counts
@@ -620,7 +631,7 @@ func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
 			t.ProofType = rp.RangeProofType
 			t.Proof = action.Proof.GetProof()
 		default:
-			return ErrInvalidProofType
+			return errInvalidProofType
 		}
 	}
 	t.Metadata = action.Metadata

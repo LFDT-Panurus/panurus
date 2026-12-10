@@ -142,7 +142,7 @@ func TestAddSameOwnerSignature(t *testing.T) {
 		{
 			name:    "nil id",
 			ids:     []*token2.ID{{TxId: "tx1"}, nil},
-			wantErr: transfer.ErrEmptyInputID.Error(),
+			wantErr: "invalid input's ID, it is empty",
 		},
 		{name: "combine error falls back", combineErr: errors.New("boom"), wantCalls: 1},
 	}

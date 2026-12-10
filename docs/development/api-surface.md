@@ -76,6 +76,30 @@ directive writes into a public package, including a directive in a `_test.go` fi
 `internal/` package or a `_test.go` file (see [Mocking](mock.md)). It also fails on a missing
 entry; run `make api-surface-baseline` to record that a mock package left the public API.
 
+## Error sentinels
+
+An exported `Err*` sentinel is API like any other identifier. Export a few *class* sentinels per
+package and keep the per-check *detail* sentinels unexported. Build each detail with
+`internal/errclass`, so that `errors.Is(err, <class>)` matches it and its message stays the
+detail alone:
+
+```go
+var (
+	// ErrInvalidIssue is the class of the errors returned when an issue action is malformed.
+	ErrInvalidIssue = errors.New("invalid issue action")
+
+	errNilOutput = errclass.New(ErrInvalidIssue, "nil output in issue action")
+)
+```
+
+A class can be in another class (`issue.ErrInvalidIssueProof` is in `issue.ErrInvalidIssue`). At an
+API boundary, `errclass.Mark(err, class)` puts an error that is not a sentinel, such as a decoding
+error, in the class without changing its message. Tests in `package p_test` match a detail
+through an `export_test.go` file that re-exports it. `errclass` imports only the standard library,
+so the token API packages may use it.
+
+See `token/core/zkatdlog/nogh/v1/issue/errors.go` for an example.
+
 ## New packages
 
 A new package starts under `internal/` unless it is meant as API. Moving a package out of

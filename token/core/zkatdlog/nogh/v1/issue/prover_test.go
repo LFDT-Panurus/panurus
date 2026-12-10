@@ -26,11 +26,11 @@ func TestNewProverErrors(t *testing.T) {
 	// tw[i] is nil
 	validMeta := &token.Metadata{Type: "ABC", BlindingFactor: curve.NewRandomZr(randReader), Value: curve.NewZrFromInt(100)}
 	_, err = NewProver([]*token.Metadata{validMeta, nil}, []*math.G1{curve.GenG1, curve.GenG1}, pp)
-	require.ErrorIs(t, err, ErrInvalidTokenWitness)
+	require.ErrorIs(t, err, errInvalidTokenWitness)
 
 	// tw[i].BlindingFactor is nil
 	_, err = NewProver([]*token.Metadata{validMeta, {Type: "ABC"}}, []*math.G1{curve.GenG1, curve.GenG1}, pp)
-	require.ErrorIs(t, err, ErrInvalidTokenWitness)
+	require.ErrorIs(t, err, errInvalidTokenWitness)
 
 	// tw[i].Value is nil or invalid for Uint()
 	tw := &token.Metadata{
@@ -44,7 +44,7 @@ func TestNewProverErrors(t *testing.T) {
 	// But the previous run showed it already fails with NewRandomZr.
 
 	_, err = NewProver([]*token.Metadata{validMeta, tw}, []*math.G1{curve.GenG1, curve.GenG1}, pp)
-	require.ErrorIs(t, err, ErrInvalidTokenWitnessValues)
+	require.ErrorIs(t, err, errInvalidTokenWitnessValues)
 }
 
 // TestNewBulletProofProver_EmptyTokenWitness is T-GAP-C17: NewBulletProofProver
@@ -60,7 +60,7 @@ func TestNewBulletProofProver_EmptyTokenWitness(t *testing.T) {
 		_, proverErr = NewBulletProofProver(nil, nil, pp)
 	})
 	require.Error(t, proverErr)
-	require.ErrorIs(t, proverErr, ErrInvalidInputs)
+	require.ErrorIs(t, proverErr, errInvalidInputs)
 }
 
 // TestNewCSPBasedProver_EmptyTokenWitness is T-GAP-C17: NewCSPBasedProver
@@ -82,7 +82,7 @@ func TestNewCSPBasedProver_EmptyTokenWitness(t *testing.T) {
 		_, proverErr = NewCSPBasedProver(nil, nil, pp)
 	})
 	require.Error(t, proverErr)
-	require.ErrorIs(t, proverErr, ErrInvalidInputs)
+	require.ErrorIs(t, proverErr, errInvalidInputs)
 }
 
 // TestBulletProofVerifier_TokenCountMismatch is T-GAP-C3: verifies that a

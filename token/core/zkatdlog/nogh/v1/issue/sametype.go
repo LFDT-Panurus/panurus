@@ -42,23 +42,23 @@ func (stp *SameType) Serialize() ([]byte, error) {
 func (stp *SameType) Deserialize(bytes []byte) error {
 	unmarshaller, err := asn1.NewUnmarshaller(bytes)
 	if err != nil {
-		return errors.Join(ErrUnmarshalSameTypeFailed, err)
+		return errors.Join(errUnmarshalSameTypeFailed, err)
 	}
 	stp.Type, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(ErrDeserializeTypeFailed, err)
+		return errors.Join(errDeserializeTypeFailed, err)
 	}
 	stp.BlindingFactor, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(ErrDeserializeBlindingFactorFailed, err)
+		return errors.Join(errDeserializeBlindingFactorFailed, err)
 	}
 	stp.Challenge, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(ErrDeserializeChallengeFailed, err)
+		return errors.Join(errDeserializeChallengeFailed, err)
 	}
 	stp.CommitmentToType, err = unmarshaller.NextG1()
 	if err != nil {
-		return errors.Join(ErrDeserializeCommitmentToTypeFailed, err)
+		return errors.Join(errDeserializeCommitmentToTypeFailed, err)
 	}
 
 	return nil
@@ -69,16 +69,16 @@ func (stp *SameType) Deserialize(bytes []byte) error {
 // that a proof deserialized from truncated attacker-supplied bytes cannot panic.
 func (stp *SameType) Validate(curveID math.CurveID) error {
 	if err := math2.CheckBaseElement(stp.Type, curveID); err != nil {
-		return errors.Join(ErrInvalidSameTypeProof, errors.Wrap(err, "invalid type"))
+		return errors.Join(errInvalidSameTypeProof, errors.Wrap(err, "invalid type"))
 	}
 	if err := math2.CheckBaseElement(stp.BlindingFactor, curveID); err != nil {
-		return errors.Join(ErrInvalidSameTypeProof, errors.Wrap(err, "invalid blinding factor"))
+		return errors.Join(errInvalidSameTypeProof, errors.Wrap(err, "invalid blinding factor"))
 	}
 	if err := math2.CheckBaseElement(stp.Challenge, curveID); err != nil {
-		return errors.Join(ErrInvalidSameTypeProof, errors.Wrap(err, "invalid challenge"))
+		return errors.Join(errInvalidSameTypeProof, errors.Wrap(err, "invalid challenge"))
 	}
 	if err := math2.CheckElement(stp.CommitmentToType, curveID); err != nil {
-		return errors.Join(ErrInvalidSameTypeProof, errors.Wrap(err, "invalid commitment to type"))
+		return errors.Join(errInvalidSameTypeProof, errors.Wrap(err, "invalid commitment to type"))
 	}
 
 	return nil
@@ -136,22 +136,22 @@ func (p *SameTypeProver) Transcript() *fiatshamir.Transcript {
 }
 
 // Prove generates the SameType proof. Its challenge is drawn from the transcript set by
-// WithTranscript, so it fails with ErrMissingTranscript if none was set.
+// WithTranscript, so it fails with fiatshamir.ErrMissingTranscript if none was set.
 func (p *SameTypeProver) Prove() (*SameType, error) {
 	if p.transcript == nil {
-		return nil, ErrMissingTranscript
+		return nil, errMissingTranscript
 	}
 	tokenType := p.Curve.HashToZr([]byte(p.tokenType))
 
 	// Compute commitment to the randomness.
 	err := p.computeCommitment()
 	if err != nil {
-		return nil, errors.Join(ErrProveTypeFailed, err)
+		return nil, errors.Join(errProveTypeFailed, err)
 	}
 	// Compute the challenge using Fiat-Shamir.
 	chal, err := sameTypeChallenge(p.transcript, p.CommitmentToType, p.commitment)
 	if err != nil {
-		return nil, errors.Join(ErrProveTypeFailed, err)
+		return nil, errors.Join(errProveTypeFailed, err)
 	}
 	proof := &SameType{
 		CommitmentToType: p.CommitmentToType,
@@ -171,7 +171,7 @@ func (p *SameTypeProver) Prove() (*SameType, error) {
 func (p *SameTypeProver) computeCommitment() error {
 	rand, err := p.Curve.Rand()
 	if err != nil {
-		return ErrGetRNGFailed
+		return errGetRNGFailed
 	}
 	p.randomness = &SameTypeRandomness{}
 	p.randomness.tokenType = p.Curve.NewRandomZr(rand)
@@ -219,13 +219,13 @@ func (v *SameTypeVerifier) Transcript() *fiatshamir.Transcript {
 }
 
 // Verify checks the validity of the SameType proof. The challenge is recomputed from the
-// transcript set by WithTranscript, so it fails with ErrMissingTranscript if none was set.
+// transcript set by WithTranscript, so it fails with fiatshamir.ErrMissingTranscript if none was set.
 func (v *SameTypeVerifier) Verify(proof *SameType) error {
 	if v.transcript == nil {
-		return ErrMissingTranscript
+		return errMissingTranscript
 	}
 	if proof == nil || proof.Type == nil || proof.BlindingFactor == nil || proof.CommitmentToType == nil || proof.Challenge == nil {
-		return ErrInvalidSameTypeProof
+		return errInvalidSameTypeProof
 	}
 	// Recompute the commitment to randomness from the proof responses.
 	com := v.PedParams[0].Mul(proof.Type)
@@ -235,10 +235,10 @@ func (v *SameTypeVerifier) Verify(proof *SameType) error {
 	// Recompute the challenge and check it matches the one in the proof.
 	chal, err := sameTypeChallenge(v.transcript, proof.CommitmentToType, com)
 	if err != nil {
-		return errors.Join(ErrVerifySameTypeProofFailed, err)
+		return errors.Join(errVerifySameTypeProofFailed, err)
 	}
 	if !chal.Equals(proof.Challenge) {
-		return ErrInvalidSameTypeProof
+		return errInvalidSameTypeProof
 	}
 
 	return nil

@@ -38,11 +38,11 @@ type TypeAndSumProof struct {
 func (p *TypeAndSumProof) Serialize() ([]byte, error) {
 	ibf, err := asn1.NewElementArray(p.InputBlindingFactors)
 	if err != nil {
-		return nil, errors.Join(err, ErrInvalidSumAndTypeProof)
+		return nil, errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	iv, err := asn1.NewElementArray(p.InputValues)
 	if err != nil {
-		return nil, errors.Join(err, ErrInvalidSumAndTypeProof)
+		return nil, errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	raw, err := asn1.MarshalMath(
@@ -55,7 +55,7 @@ func (p *TypeAndSumProof) Serialize() ([]byte, error) {
 		p.Challenge,
 	)
 	if err != nil {
-		return nil, errors.Join(err, ErrInvalidSumAndTypeProof)
+		return nil, errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	return raw, nil
@@ -65,36 +65,36 @@ func (p *TypeAndSumProof) Serialize() ([]byte, error) {
 func (p *TypeAndSumProof) Deserialize(bytes []byte) error {
 	unmarshaller, err := asn1.NewUnmarshaller(bytes)
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	p.CommitmentToType, err = unmarshaller.NextG1()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.InputBlindingFactors, err = unmarshaller.NextZrArray()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.InputValues, err = unmarshaller.NextZrArray()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.Type, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.TypeBlindingFactor, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.EqualityOfSum, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.Challenge, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	return nil
@@ -103,25 +103,25 @@ func (p *TypeAndSumProof) Deserialize(bytes []byte) error {
 // Validate ensures the proof elements are valid for the given curve.
 func (p *TypeAndSumProof) Validate(curveID math.CurveID) error {
 	if err := math2.CheckElement(p.CommitmentToType, curveID); err != nil {
-		return errors.Join(err, ErrInvalidCommitmentToType, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidCommitmentToType, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckZrElements(p.InputBlindingFactors, curveID, uint64(len(p.InputValues))); err != nil {
-		return errors.Join(err, ErrInvalidInputBlindingFactors, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidInputBlindingFactors, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckZrElements(p.InputValues, curveID, uint64(len(p.InputValues))); err != nil {
-		return errors.Join(err, ErrInvalidInputValues, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidInputValues, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.Type, curveID); err != nil {
-		return errors.Join(err, ErrInvalidProofType, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidProofType, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.TypeBlindingFactor, curveID); err != nil {
-		return errors.Join(err, ErrInvalidTypeBlindingFactor, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidTypeBlindingFactor, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.EqualityOfSum, curveID); err != nil {
-		return errors.Join(err, ErrInvalidEqualityOfSum, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidEqualityOfSum, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.Challenge, curveID); err != nil {
-		return errors.Join(err, ErrInvalidChallenge, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidChallenge, errInvalidSumAndTypeProof)
 	}
 
 	return nil
@@ -147,7 +147,7 @@ type TypeAndSumWitness struct {
 // It returns an error if in is empty.
 func NewTypeAndSumWitness(bf *math.Zr, in, out []*token.Metadata, c *math.Curve) (*TypeAndSumWitness, error) {
 	if len(in) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create type-and-sum witness: no inputs")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create type-and-sum witness: no inputs")
 	}
 	inValues := make([]*math.Zr, len(in))
 	outValues := make([]*math.Zr, len(out))
@@ -219,10 +219,10 @@ func (p *TypeAndSumProver) Transcript() *fiatshamir.Transcript {
 }
 
 // Prove generates a TypeAndSumProof. Its challenge is drawn from the inherited transcript, so it
-// fails with ErrMissingTranscript if WithTranscript was not called.
+// fails with fiatshamir.ErrMissingTranscript if WithTranscript was not called.
 func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
 	if p.transcript == nil {
-		return nil, ErrMissingTranscript
+		return nil, errMissingTranscript
 	}
 	// generate randomness for the proof and compute the corresponding commitments
 	commitments, randomness, err := p.computeCommitments()
@@ -232,12 +232,12 @@ func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
 	// the challenge serializes every input and output, so reject nil tokens first
 	for i := range len(p.Inputs) {
 		if p.Inputs[i] == nil {
-			return nil, ErrEmptyInputToken
+			return nil, errEmptyInputToken
 		}
 	}
 	for i := range len(p.Outputs) {
 		if p.Outputs[i] == nil {
-			return nil, ErrEmptyOutputToken
+			return nil, errEmptyOutputToken
 		}
 	}
 
@@ -361,19 +361,19 @@ func (v *TypeAndSumVerifier) Transcript() *fiatshamir.Transcript {
 }
 
 // Verify checks the validity of a TypeAndSumProof against the inherited transcript. It fails with
-// ErrMissingTranscript if WithTranscript was not called.
+// fiatshamir.ErrMissingTranscript if WithTranscript was not called.
 func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 	if v.transcript == nil {
-		return ErrMissingTranscript
+		return errMissingTranscript
 	}
 	if stp == nil || stp.TypeBlindingFactor == nil || stp.Type == nil || stp.CommitmentToType == nil || stp.EqualityOfSum == nil || stp.Challenge == nil {
-		return ErrMissingSumAndTypeComponents
+		return errMissingSumAndTypeComponents
 	}
 	if len(stp.InputBlindingFactors) != len(v.Inputs) {
-		return ErrMissingSumAndTypeComponents
+		return errMissingSumAndTypeComponents
 	}
 	if len(stp.InputValues) != len(v.Inputs) {
-		return ErrMissingSumAndTypeComponents
+		return errMissingSumAndTypeComponents
 	}
 
 	inputs := make([]*math.G1, len(v.Inputs))
@@ -390,10 +390,10 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 
 	for i := range len(v.Inputs) {
 		if stp.InputValues[i] == nil {
-			return ErrMissingSumAndTypeInputValue
+			return errMissingSumAndTypeInputValue
 		}
 		if stp.InputBlindingFactors[i] == nil || v.Inputs[i] == nil {
-			return ErrMissingSumAndTypeComponents
+			return errMissingSumAndTypeComponents
 		}
 		inputs[i] = v.Inputs[i].Copy()
 		inputs[i].Sub(stp.CommitmentToType)
@@ -410,7 +410,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 
 	for i := range len(v.Outputs) {
 		if v.Outputs[i] == nil {
-			return ErrMissingSumAndTypeComponents
+			return errMissingSumAndTypeComponents
 		}
 		out := v.Outputs[i].Copy()
 		out.Sub(stp.CommitmentToType)
@@ -435,7 +435,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 		return errors.Wrap(err, "cannot verify sum and type proof")
 	}
 	if !chal.Equals(stp.Challenge) {
-		return ErrSumAndTypeChallengeMismatch
+		return errSumAndTypeChallengeMismatch
 	}
 
 	return nil

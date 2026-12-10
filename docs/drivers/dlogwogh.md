@@ -954,6 +954,25 @@ The validator is instantiated with the public parameters and requires no additio
 
 For implementation details, see [`validator/validator.go`](../../token/core/zkatdlog/nogh/v1/validator/validator.go).
 
+#### 9.1.3 Error Classes
+
+The [`issue`](../../token/core/zkatdlog/nogh/v1/issue/errors.go) and
+[`transfer`](../../token/core/zkatdlog/nogh/v1/transfer/errors.go) packages export a few class
+sentinels. The detail of each failed check is unexported and is in one of these classes, so match a
+class with `errors.Is` and read the detail from the message:
+
+| Class | Matches |
+| --- | --- |
+| `issue.ErrInvalidIssue` | A malformed issue action: every error of `Action.Validate` and `Action.Deserialize`, the resource limits, `ErrOpenPolicyIssueWithInputs` and `ErrInvalidIssueProof` |
+| `issue.ErrInvalidIssueProof` | An issue proof, or its same-type proof, that does not verify |
+| `issue.ErrIssueGeneration` | A failure to generate an issue action or its proof: nil public parameters or signer, an invalid token witness |
+| `transfer.ErrInvalidTransfer` | A malformed transfer action, or invalid inputs to generate one: every error of `Action.Validate` and `Action.Deserialize`, the resource limits, `ErrInvalidSameOwner` and `ErrInvalidTransferProof` |
+| `transfer.ErrInvalidTransferProof` | A transfer proof, or its type-and-sum or range proof, that does not verify |
+
+The resource-limit errors (`ErrTooManyInputs`, `ErrProofTooLarge`, ...; see
+[Validation Resource Limits](validation-resource-limits.md)) stay exported in both packages. A
+missing Fiat-Shamir transcript is `fiatshamir.ErrMissingTranscript`.
+
 ### 9.2 Auditor Service
 
 **Implementation**: [`audit/auditor.go`](../../token/core/zkatdlog/nogh/v1/audit/auditor.go) and [`auditor.go`](../../token/core/zkatdlog/nogh/v1/auditor.go)

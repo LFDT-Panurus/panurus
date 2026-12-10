@@ -44,39 +44,39 @@ func NewIssuer(tokenType token2.Type, signer common.SigningIdentity, pp *v1.Publ
 // It returns the issue action, metadata for each issued token, or an error if the process fails.
 func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*token.Metadata, error) {
 	if i.PublicParams == nil {
-		return nil, nil, ErrNilPublicParameters
+		return nil, nil, errNilPublicParameters
 	}
 	if len(math.Curves) < int(i.PublicParams.Curve)+1 {
-		return nil, nil, ErrInvalidPublicParameters
+		return nil, nil, errInvalidPublicParameters
 	}
 	// Generate tokens with their corresponding witnesses (value and blinding factor).
 	tokens, tw, err := token.GetTokensWithWitness(values, i.Type, i.PublicParams.PedersenGenerators, math.Curves[i.PublicParams.Curve], i.PublicParams.HashID)
 	if err != nil {
-		return nil, nil, errors.Join(ErrGetTokensFailed, err)
+		return nil, nil, errors.Join(errGetTokensFailed, err)
 	}
 
 	// Create a prover and generate the zero-knowledge proof of validity.
 	prover, err := NewProver(tw, tokens, i.PublicParams)
 	if err != nil {
-		return nil, nil, errors.Join(ErrGetIssueProverFailed, err)
+		return nil, nil, errors.Join(errGetIssueProverFailed, err)
 	}
 	proof, err := prover.Prove()
 	if err != nil {
-		return nil, nil, ErrGenerateZKProof
+		return nil, nil, errGenerateZKProof
 	}
 
 	if i.Signer == nil {
-		return nil, nil, ErrNilSigner
+		return nil, nil, errNilSigner
 	}
 	signerRaw, err := i.Signer.Serialize()
 	if err != nil {
-		return nil, nil, errors.Join(ErrSerializeSignerFailed, err)
+		return nil, nil, errors.Join(errSerializeSignerFailed, err)
 	}
 
 	// Create the issue action.
 	issue, err := NewAction(signerRaw, tokens, owners, proof)
 	if err != nil {
-		return nil, nil, errors.Join(ErrCreateActionFailed, err)
+		return nil, nil, errors.Join(errCreateActionFailed, err)
 	}
 	// Set the proof type based on the prover used
 	issue.ProofType = prover.RangeProofType()
@@ -100,7 +100,7 @@ func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*
 // SignTokenActions signs the serialized token actions using the issuer's signer.
 func (i *Issuer) SignTokenActions(raw []byte) ([]byte, error) {
 	if i.Signer == nil {
-		return nil, ErrSignTokenActionsNilSigner
+		return nil, errSignTokenActionsNilSigner
 	}
 
 	return i.Signer.Sign(raw)
