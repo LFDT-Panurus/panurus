@@ -10,11 +10,14 @@ import (
 	"context"
 	"reflect"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 )
 
 var (
@@ -32,7 +35,7 @@ type Service interface {
 
 // StoreService models the audit storage service
 type StoreService interface {
-	Transactions(ctx context.Context, params db.QueryTransactionsParams, pagination db.Pagination) (*db.PageTransactionsIterator, error)
+	Transactions(ctx context.Context, params ttxdb.QueryTransactionsParams, pagination cdriver.Pagination) (*cdriver.PageIterator[*dbdriver.TransactionRecord], error)
 	NewPaymentsFilter() *auditdb.PaymentsFilter
 	NewHoldingsFilter() *auditdb.HoldingsFilter
 	SetStatus(ctx context.Context, id string, status driver.TxStatus, message string) error

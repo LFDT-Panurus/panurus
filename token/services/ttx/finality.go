@@ -10,19 +10,20 @@ import (
 	"context"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"go.opentelemetry.io/otel/trace"
 )
 
 type finalityDB interface {
-	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
-	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
+	AddStatusListener(txID string, ch chan common.StatusEvent)
+	DeleteStatusListener(txID string, ch chan common.StatusEvent)
 	ListenerTxIDs() []string
 	NotifyStatus(ctx context.Context, txID string, status TxStatus, message string)
 	GetStatus(ctx context.Context, txID string) (TxStatus, string, error)
@@ -201,7 +202,7 @@ func (f *finalityView) call(ctx view.Context, txID string, tmsID token.TMSID, ti
 func (f *finalityView) dbFinality(ctx context.Context, txID string, finalityDB finalityDB) error {
 	// notice that adding the listener can happen after the event we are looking for has already happened
 	// therefore we need to check the status right after registering
-	dbChannel := make(chan db.TransactionStatusEvent, 1)
+	dbChannel := make(chan common.StatusEvent, 1)
 
 	logger.DebugfContext(ctx, "Add status listener")
 	finalityDB.AddStatusListener(txID, dbChannel)

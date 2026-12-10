@@ -9,13 +9,14 @@ package wrapper
 import (
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 )
 
@@ -25,8 +26,8 @@ import (
 // untouched.
 type statusStore interface {
 	statusFetcher
-	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
-	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
+	AddStatusListener(txID string, ch chan common.StatusEvent)
+	DeleteStatusListener(txID string, ch chan common.StatusEvent)
 	ListenerTxIDs() []string
 	NotifyStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string)
 }
@@ -58,11 +59,11 @@ func (b *batchingStatusDB) GetStatuses(ctx context.Context, txIDs []string) (map
 	return b.store.GetStatuses(ctx, txIDs)
 }
 
-func (b *batchingStatusDB) AddStatusListener(txID string, ch chan db.TransactionStatusEvent) {
+func (b *batchingStatusDB) AddStatusListener(txID string, ch chan common.StatusEvent) {
 	b.store.AddStatusListener(txID, ch)
 }
 
-func (b *batchingStatusDB) DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent) {
+func (b *batchingStatusDB) DeleteStatusListener(txID string, ch chan common.StatusEvent) {
 	b.store.DeleteStatusListener(txID, ch)
 }
 

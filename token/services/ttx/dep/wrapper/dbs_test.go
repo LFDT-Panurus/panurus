@@ -11,11 +11,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	auditmock "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/mock"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	ttxmock "github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb/mock"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,13 +28,13 @@ type fakeStatusStore struct {
 	notified []string
 }
 
-func (f *fakeStatusStore) AddStatusListener(txID string, _ chan db.TransactionStatusEvent) {
+func (f *fakeStatusStore) AddStatusListener(txID string, _ chan common.StatusEvent) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.added = append(f.added, txID)
 }
 
-func (f *fakeStatusStore) DeleteStatusListener(txID string, _ chan db.TransactionStatusEvent) {
+func (f *fakeStatusStore) DeleteStatusListener(txID string, _ chan common.StatusEvent) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deleted = append(f.deleted, txID)
@@ -91,7 +92,7 @@ func TestBatchingStatusDB_ListenersPassThrough(t *testing.T) {
 	store := &fakeStatusStore{}
 	d := newBatchingStatusDB(store)
 
-	ch := make(chan db.TransactionStatusEvent, 1)
+	ch := make(chan common.StatusEvent, 1)
 	d.AddStatusListener("tx1", ch)
 	d.DeleteStatusListener("tx1", ch)
 

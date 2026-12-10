@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -702,7 +704,7 @@ type selectorManagerProvider interface {
 }
 
 type transactionDB interface {
-	NewTransaction() (storage.TransactionStoreTransaction, error)
+	NewTransaction() (dbdriver.TransactionStoreTransaction, error)
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
 	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
 	NotifyStatus(ctx context.Context, txID string, status storage.TxStatus, message string)

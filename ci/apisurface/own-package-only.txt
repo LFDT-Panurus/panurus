@@ -1424,10 +1424,6 @@ github.com/LFDT-Panurus/panurus/token/services/observability.StateOpen
 github.com/LFDT-Panurus/panurus/token/services/observability.WalletMetrics
 github.com/LFDT-Panurus/panurus/token/services/observability.WalletServiceDecorator
 github.com/LFDT-Panurus/panurus/token/services/selector/driver.SelectorConfig
-github.com/LFDT-Panurus/panurus/token/services/storage.IdentityStore
-github.com/LFDT-Panurus/panurus/token/services/storage.KeyStore
-github.com/LFDT-Panurus/panurus/token/services/storage.TokenRequestRecord
-github.com/LFDT-Panurus/panurus/token/services/storage.WalletStore
 github.com/LFDT-Panurus/panurus/token/services/storage/auditdb.ActionType
 github.com/LFDT-Panurus/panurus/token/services/storage/auditdb.DefaultLockerConfig
 github.com/LFDT-Panurus/panurus/token/services/storage/auditdb.ErrLockLost

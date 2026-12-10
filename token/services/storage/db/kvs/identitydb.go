@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
@@ -62,7 +64,7 @@ func NewIdentityStore(kvs KVS, tmsID token.TMSID) *IdentityStore {
 // Writing anyway would replace the stored configuration's record - its Config and Raw are gone,
 // and the configuration no longer reloads from the store - so the collision is reported to the
 // caller instead of silently resolving in favour of whoever wrote last.
-func (s *IdentityStore) AddConfiguration(ctx context.Context, wp storage.IdentityConfiguration) error {
+func (s *IdentityStore) AddConfiguration(ctx context.Context, wp dbdriver.IdentityConfiguration) error {
 	k, err := kvs.CreateCompositeKey(
 		IdentityDBPrefix,
 		[]string{
@@ -96,7 +98,7 @@ func (s *IdentityStore) AddConfiguration(ctx context.Context, wp storage.Identit
 //
 // The record may belong to a different (id, url) pair sharing its row key; see
 // GetConfigurationID.
-func (s *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url string) (*storage.IdentityConfiguration, error) {
+func (s *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url string) (*dbdriver.IdentityConfiguration, error) {
 	k, err := kvs.CreateCompositeKey(
 		IdentityDBPrefix,
 		[]string{
@@ -118,7 +120,7 @@ func (s *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url strin
 		return nil, nil
 	}
 
-	var res storage.IdentityConfiguration
+	var res dbdriver.IdentityConfiguration
 	if err := decodeRecord(raw, &res); err != nil {
 		return nil, errors.WithMessagef(err, "identity configuration [%s:%s:%s]", id, typ, url)
 	}
@@ -194,14 +196,14 @@ func (s *IdentityStore) IteratorAllConfigurations(ctx context.Context) (idriver.
 
 // ConfigurationsByID returns all configurations with the given id and type, regardless of their url.
 // The composite key encodes id and url together, so this implementation scans the type and filters by id.
-func (s *IdentityStore) ConfigurationsByID(ctx context.Context, id, configurationType string) ([]storage.IdentityConfiguration, error) {
+func (s *IdentityStore) ConfigurationsByID(ctx context.Context, id, configurationType string) ([]dbdriver.IdentityConfiguration, error) {
 	it, err := s.IteratorConfigurations(ctx, configurationType)
 	if err != nil {
 		return nil, err
 	}
 	defer it.Close()
 
-	var res []storage.IdentityConfiguration
+	var res []dbdriver.IdentityConfiguration
 	for {
 		c, err := it.Next()
 		if err != nil {
@@ -560,11 +562,11 @@ type IdentityConfigurationsIterator struct {
 	kvs.Iterator
 }
 
-func (w *IdentityConfigurationsIterator) Next() (*storage.IdentityConfiguration, error) {
+func (w *IdentityConfigurationsIterator) Next() (*dbdriver.IdentityConfiguration, error) {
 	if !w.HasNext() {
 		return nil, nil
 	}
-	idConfig := &storage.IdentityConfiguration{}
+	idConfig := &dbdriver.IdentityConfiguration{}
 	_, err := w.Iterator.Next(idConfig)
 	if err != nil {
 		return nil, err

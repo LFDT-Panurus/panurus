@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs/hashicorp"
 	vault "github.com/hashicorp/vault/api"
@@ -188,7 +189,7 @@ func TestIdentityStoreOnFailingVault(t *testing.T) {
 			db := kvs.NewIdentityStore(backend, token2.TMSID{Network: "apple", Channel: "pears", Namespace: "strawberries"})
 			ctx := t.Context()
 			id := tdriver.Identity("alice")
-			conf := storage.IdentityConfiguration{ID: "alice", Type: "core", URL: "/msp/alice", Config: []byte("c")}
+			conf := dbdriver.IdentityConfiguration{ID: "alice", Type: "core", URL: "/msp/alice", Config: []byte("c")}
 
 			c, err := db.GetConfiguration(ctx, conf.ID, conf.Type, conf.URL)
 			require.Error(t, err)
