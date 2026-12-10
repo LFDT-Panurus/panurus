@@ -16,10 +16,12 @@ import (
 type setupTokenStore struct {
 	dbdriver.TokenStore
 	storeCalls int
+	stored     []byte
 }
 
-func (s *setupTokenStore) StorePublicParams(context.Context, []byte) error {
+func (s *setupTokenStore) StorePublicParams(_ context.Context, value []byte) error {
 	s.storeCalls++
+	s.stored = append([]byte(nil), value...)
 
 	return nil
 }

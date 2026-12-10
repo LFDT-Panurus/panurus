@@ -9,7 +9,6 @@ package fabric
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -17,6 +16,7 @@ import (
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	tokendriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	translatormock "github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator/mock"
@@ -24,6 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/lookup"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,16 +33,25 @@ func TestSetupListenerStoresOnlyAfterSuccessfulUpdate(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		updateErr error
+		active    []byte
+		lookupErr error
 		stored    int
 	}{
-		{name: "update fails", updateErr: errors.New("driver rejected the public parameters"), stored: 0},
+		{name: "update fails", updateErr: errors.New("driver rejected the public parameters"), active: []byte("old"), stored: 0},
+		{name: "cleanup fails after adoption", updateErr: errors.New("failed to unload token service"), active: []byte("pp"), stored: 1},
+		{name: "active service lookup fails", updateErr: errors.New("update failed"), lookupErr: errors.New("service unavailable"), stored: 0},
 		{name: "update succeeds", updateErr: nil, stored: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmsID := token2.TMSID{Network: "n", Channel: "c", Namespace: "ns"}
 			tmsProvider := &drivermock.TokenManagerServiceProvider{}
 			tmsProvider.UpdateReturns(tc.updateErr)
-			msp := token2.NewManagementServiceProvider(nil, tmsProvider, nil, nil, nil, nil)
+			ppm := &drivermock.PublicParamsManager{}
+			ppm.PublicParamsHashReturns(hashOf(tc.active))
+			active := &drivermock.TokenManagerService{}
+			active.PublicParamsManagerReturns(ppm)
+			tmsProvider.GetTokenManagerServiceReturns(active, tc.lookupErr)
+			msp := token2.NewManagementServiceProvider(nil, tmsProvider, &setupNormalizer{}, &setupVaultProvider{}, nil, nil)
 
 			store := &setupTokenStore{}
 			storage, err := tokens.NewDBStorage(&setupPublisher{}, &tokendb.StoreService{TokenStore: store}, tmsID)
@@ -57,8 +67,26 @@ func TestSetupListenerStoresOnlyAfterSuccessfulUpdate(t *testing.T) {
 
 			require.Equal(t, 1, tmsProvider.UpdateCallCount())
 			require.Equal(t, tc.stored, store.storeCalls)
+			if tc.stored > 0 {
+				require.Equal(t, []byte("pp"), store.stored)
+			}
+			if tc.updateErr == nil {
+				require.Zero(t, tmsProvider.GetTokenManagerServiceCallCount())
+			}
 		})
 	}
+}
+
+type setupNormalizer struct{}
+
+func (*setupNormalizer) Normalize(opts *token2.ServiceOptions) (*token2.ServiceOptions, error) {
+	return opts, nil
+}
+
+type setupVaultProvider struct{}
+
+func (*setupVaultProvider) Vault(string, string, string) (tokendriver.Vault, error) {
+	return &drivermock.Vault{}, nil
 }
 
 type fakeLedger struct {

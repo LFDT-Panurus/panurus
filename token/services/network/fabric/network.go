@@ -779,11 +779,20 @@ func (s *setupListener) OnStatus(ctx context.Context, key string, value []byte) 
 	logger.Infof("update TMS [%s] with key-value [%s][%s]", s.TMSID, key, utils.Hashable(value))
 	tsmProvider := s.GetTMSProvider()
 	if err := tsmProvider.Update(s.TMSID, value); err != nil {
-		// The TMS rejected these public parameters. They must not reach the storage: the
-		// storage is read first at the next start.
 		logger.Warnf("failed to update TMS [%s]: [%v]", key, err)
 
-		return
+		// Update can fail while unloading the old service after installing the
+		// replacement. Persist the requested parameters if they became active.
+		active, lookupErr := tsmProvider.GetManagementService(token2.WithTMSID(s.TMSID))
+		if lookupErr != nil {
+			logger.Warnf("failed to check active TMS [%s]: [%v]", s.TMSID, lookupErr)
+
+			return
+		}
+		digest := sha256.Sum256(value)
+		if !bytes.Equal(active.PublicParametersManager().PublicParamsHash(), digest[:]) {
+			return
+		}
 	}
 	tokens, err := s.GetTokens()
 	if err != nil {

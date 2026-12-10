@@ -992,6 +992,31 @@ func TestTMSProviderUpdateSwapsBeforeUnload(t *testing.T) {
 	assert.Same(t, updated, duringDone, "a lookup during unload must get the new service")
 }
 
+// TestTMSProviderUpdateRetainsReplacementAfterCleanupFailure verifies that a cleanup
+// error does not mean the new public parameters were rejected.
+func TestTMSProviderUpdateRetainsReplacementAfterCleanupFailure(t *testing.T) {
+	c := newPPFallbackContext(t)
+	running := c.pubParams(t, "ok-running")
+	ppm := &drivermock.PublicParamsManager{}
+	digest := sha256.Sum256(running)
+	ppm.PublicParamsHashReturns(digest[:])
+	c.tms.PublicParamsManagerReturns(ppm)
+	_, err := c.provider.GetTokenManagerService(newPPFallbackOpts(c, running))
+	require.NoError(t, err)
+
+	updated := &drivermock.TokenManagerService{}
+	c.driver.NewTokenServiceReturns(updated, nil)
+	cleanupErr := errors.New("old service cleanup failed")
+	c.tms.DoneReturns(cleanupErr)
+
+	err = c.provider.Update(newPPFallbackOpts(c, c.pubParams(t, "ok-new")))
+	require.ErrorIs(t, err, cleanupErr)
+	active, err := c.provider.GetTokenManagerService(newPPFallbackOpts(c, nil))
+	require.NoError(t, err)
+	require.Same(t, updated, active)
+	require.Equal(t, 1, c.tms.DoneCallCount())
+}
+
 // TestTMSProviderConfigurationFor verifies that the configuration of a TMS can be read without
 // instantiating it.
 func TestTMSProviderConfigurationFor(t *testing.T) {
