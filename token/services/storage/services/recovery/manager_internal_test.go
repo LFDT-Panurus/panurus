@@ -139,7 +139,7 @@ func TestFinishAbandonedRecovery_SkipsOrphanPromotionAfterStop(t *testing.T) {
 	m.tryMarkInFlight(txID)
 
 	resultCh := make(chan error, 1)
-	resultCh <- errors.New("rpc error: code = NotFound desc = transaction ID [tx1]: not found in index: tx not found")
+	resultCh <- errors.Wrap(storage.ErrTxNotFound, "failed to get transaction")
 	_, cancelRecover := context.WithCancel(context.Background())
 
 	storedAt := time.Now().Add(-time.Hour) // well past the 1ms grace period

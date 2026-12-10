@@ -78,6 +78,11 @@ func (h *TTXRecoveryHandler) Recover(ctx context.Context, txID string) error {
 	// Get transaction status from the network
 	status, tokenRequestHash, message, err := h.network.GetTransactionStatus(ctx, h.namespace, txID)
 	if err != nil {
+		// Map the ledger's not-found answer to the recovery contract.
+		if errors.Is(err, network.ErrTxNotFound) {
+			err = errors.Join(storage.ErrTxNotFound, err)
+		}
+
 		return errors.Wrapf(err, "failed to get transaction status for [%s]", txID)
 	}
 
