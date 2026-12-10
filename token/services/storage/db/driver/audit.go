@@ -92,7 +92,8 @@ type AuditTransactionStore interface {
 	// deliberately ignore message rather than persist it: the audit trail's status_message
 	// is authoritative ledger-status text set via SetStatus, and a claim-release message is
 	// generic recovery-loop bookkeeping ("recovered successfully", "recovery failed: …") that
-	// would overwrite it. See postgres.AuditTransactionStore.ReleaseRecoveryClaim.
+	// would overwrite it. See ReleaseRecoveryClaim of the Postgres audit store
+	// (storage/db/sql/postgres/transactions.go).
 	ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, message string) error
 
 	// PrefixedTableName returns the formatted table name for the given logical table name,

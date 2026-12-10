@@ -74,7 +74,7 @@ const (
 	// postgres storage driver from the selector package would pull its SQL driver dependency
 	// into every consumer of sherdlock, for a limit that is purely defensive here: the store
 	// already refuses an oversized batch outright with an actionable error (see
-	// postgres.TokenLockStore.LockBatch), so this clamp only keeps a misconfigured
+	// the LockBatch of the Postgres token lock store), so this clamp only keeps a misconfigured
 	// maxBatchWindow from ever reaching that refusal and burning the retry budget on it (see
 	// defaultMaxBatchWindow above). The two bounds are independently declared and pinned
 	// against each other by TestMaxBatchWindowLimit_FitsMaxLockBatchCandidates

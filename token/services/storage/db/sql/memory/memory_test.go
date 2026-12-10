@@ -9,10 +9,12 @@ package memory
 import (
 	"testing"
 
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	"github.com/stretchr/testify/require"
 
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 )
 
@@ -55,8 +57,12 @@ func TestMemoryDriverInheritsBusyRetry(t *testing.T) {
 	store, err := NewDriver().NewTokenLock("")
 	require.NoError(t, err)
 
-	tokenLock, ok := store.(*sqlite.TokenLockStore)
-	require.True(t, ok, "the memory driver must build the SQLite token lock store")
-	require.IsType(t, &sqlite.BusyRetryWriteDB{}, tokenLock.WriteDB,
-		"the memory driver must inherit SQLite's SQLITE_BUSY retry on writes")
+	// The SQLite token lock store writes through a SQLITE_BUSY retry, which the sqlite package
+	// pins; building that same store is what gives the memory driver the retry.
+	tables, err := sqlcommon.GetTableNames("test")
+	require.NoError(t, err)
+	sqliteStore, err := sqlite.NewTokenLockStore(&scommon.RWDB{}, tables)
+	require.NoError(t, err)
+	require.IsType(t, sqliteStore, store,
+		"the memory driver must build the SQLite token lock store, to inherit its SQLITE_BUSY retry on writes")
 }

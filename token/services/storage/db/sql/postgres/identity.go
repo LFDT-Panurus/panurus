@@ -19,8 +19,8 @@ import (
 	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
 )
 
-// IdentityStore wraps common.IdentityStore to add advisory lock to schema creation
-type IdentityStore struct {
+// identityStore wraps common.IdentityStore to add advisory lock to schema creation
+type identityStore struct {
 	*sqlcommon.IdentityStore
 	writeDB  *sql.DB
 	lockID   int64
@@ -28,7 +28,7 @@ type IdentityStore struct {
 }
 
 // GetSchema overrides the base GetSchema to prefix with advisory lock
-func (s *IdentityStore) GetSchema() string {
+func (s *identityStore) GetSchema() string {
 	baseSchema := s.IdentityStore.GetSchema()
 
 	return prefixSchemaWithLock(baseSchema, s.lockID)
@@ -36,7 +36,7 @@ func (s *IdentityStore) GetSchema() string {
 
 // Steps returns the schema steps of the store: those of the base store, then the one that installs
 // the notification trigger of the IdentityConfigurations table.
-func (s *IdentityStore) Steps() []migrate.Step {
+func (s *identityStore) Steps() []migrate.Step {
 	steps := s.IdentityStore.Steps()
 	if s.notifier == nil {
 		return steps
@@ -46,12 +46,12 @@ func (s *IdentityStore) Steps() []migrate.Step {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *IdentityStore) CreateSchema() error {
+func (s *identityStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// NewIdentityStore creates a new IdentityStore with advisory lock support
-func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityStore, error) {
+// newIdentityStore creates a new identityStore with advisory lock support
+func newIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*identityStore, error) {
 	notifier, err := NewIdentityNotifier(dbs, tableNames, dataSource)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSo
 		return nil, err
 	}
 
-	return &IdentityStore{
+	return &identityStore{
 		IdentityStore: baseStore,
 		writeDB:       dbs.WriteDB,
 		lockID:        createTableLockID("identity"),

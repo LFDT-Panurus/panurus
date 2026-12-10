@@ -18,8 +18,8 @@ import (
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-// TokenStore wraps common.TokenStore to add advisory lock to schema creation
-type TokenStore struct {
+// tokenStore wraps common.TokenStore to add advisory lock to schema creation
+type tokenStore struct {
 	*sqlcommon.TokenStore
 	writeDB *sql.DB
 	lockID  int64
@@ -34,7 +34,7 @@ type TokenStore struct {
 
 // Steps returns the schema steps of the store: those of the base store, then the one that installs
 // the notification trigger of the Tokens table.
-func (s *TokenStore) Steps() []migrate.Step {
+func (s *tokenStore) Steps() []migrate.Step {
 	steps := s.TokenStore.Steps()
 	if s.notifier == nil {
 		return steps
@@ -45,14 +45,14 @@ func (s *TokenStore) Steps() []migrate.Step {
 
 // GetSchema overrides the base GetSchema to prefix with the advisory locks covering every
 // table the schema creates: this store's own, and the TokenLocks table it also emits.
-func (s *TokenStore) GetSchema() string {
+func (s *tokenStore) GetSchema() string {
 	baseSchema := s.TokenStore.GetSchema()
 
 	return prefixSchemaWithLocks(baseSchema, s.lockID, s.tokenLocksLockID)
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *TokenStore) CreateSchema() error {
+func (s *tokenStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
@@ -91,7 +91,7 @@ func (n *TokenNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdr
 	})
 }
 
-func NewTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TokenNotifier) (*TokenStore, error) {
+func newTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TokenNotifier) (*tokenStore, error) {
 	// Create cleanup leader factory using PostgreSQL advisory locks
 	cleanupLeaderFactory := NewCleanupLeaderFactoryForID(keystoreCleanupLockID(tableNames))
 
@@ -110,7 +110,7 @@ func NewTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableName
 
 	// Wrap with postgres-specific store that adds advisory lock to schema
 
-	return &TokenStore{
+	return &tokenStore{
 		TokenStore:       baseStore,
 		writeDB:          dbs.WriteDB,
 		lockID:           createTableLockID("tokens"),

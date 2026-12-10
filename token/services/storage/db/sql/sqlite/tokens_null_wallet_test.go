@@ -28,7 +28,7 @@ func TestQueryTokenDetailsNullOwnerWalletID(t *testing.T) {
 
 	store, err := NewDriver(sqliteCfg(dir, name)).NewToken("", name)
 	require.NoError(t, err)
-	tokenDB, ok := store.(*TokenStore)
+	tokenDB, ok := store.(*common2.TokenStore)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = tokenDB.Close() })
 

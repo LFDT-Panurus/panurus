@@ -53,8 +53,8 @@ const (
 	MaxLockBatchCandidates = (maxBindParameters - lockBatchFixedParameters) / 2
 )
 
-// TokenLockStore implements the token lock storage for Postgres.
-type TokenLockStore struct {
+// tokenLockStore implements the token lock storage for Postgres.
+type tokenLockStore struct {
 	*common5.TokenLockStore
 
 	writeDB  *sql.DB
@@ -86,28 +86,34 @@ type TokenLockStore struct {
 }
 
 // GetSchema overrides the base GetSchema to prefix with advisory lock
-func (s *TokenLockStore) GetSchema() string {
+func (s *tokenLockStore) GetSchema() string {
 	baseSchema := s.TokenLockStore.GetSchema()
 
 	return prefixSchemaWithLock(baseSchema, s.lockID)
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *TokenLockStore) CreateSchema() error {
+func (s *tokenLockStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// NewTokenLockStore returns a new TokenLockStore for the given RWDB and table names,
-// using the default (insert) lock strategy.
-func NewTokenLockStore(dbs *common2.RWDB, tableNames common5.TableNames) (*TokenLockStore, error) {
+// NewTokenLockStore returns the Postgres token lock store for the given RWDB and table names,
+// using the default (insert) lock strategy. The store also has a LockBatch method, returning a
+// driver.BatchLockOutcome, which the selector discovers by type assertion.
+func NewTokenLockStore(dbs *common2.RWDB, tableNames common5.TableNames) (driver.TokenLockStore, error) {
+	return newTokenLockStore(dbs, tableNames)
+}
+
+// newTokenLockStore is NewTokenLockStore returning the concrete store.
+func newTokenLockStore(dbs *common2.RWDB, tableNames common5.TableNames) (*tokenLockStore, error) {
 	return newTokenLockStoreWithStrategy(dbs, tableNames, common5.LockStrategyInsert)
 }
 
-// newTokenLockStoreWithStrategy is like NewTokenLockStore, but lets the caller select the
+// newTokenLockStoreWithStrategy is like newTokenLockStore, but lets the caller select the
 // lock-acquisition strategy (see common5.ConfigKeyLockStrategy). strategy is validated by
 // common5.LoadStorageConfig before it reaches here; an empty string is treated as the
 // default insert strategy.
-func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNames, strategy string) (*TokenLockStore, error) {
+func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNames, strategy string) (*tokenLockStore, error) {
 	if strategy == "" {
 		strategy = common5.LockStrategyInsert
 	}
@@ -117,7 +123,7 @@ func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNa
 		return nil, err
 	}
 
-	return &TokenLockStore{
+	return &tokenLockStore{
 		TokenLockStore:       tldb,
 		writeDB:              dbs.WriteDB,
 		ci:                   ci,
@@ -135,7 +141,7 @@ func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNa
 // not LockAt: the embedded TokenLockStore.Lock calls LockAt on itself, not on this type (Go
 // has no virtual dispatch), so overriding LockAt here would never be reached from callers
 // that go through Lock.
-func (db *TokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerTxID transaction.ID, walletID string) error {
+func (db *tokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerTxID transaction.ID, walletID string) error {
 	db.roundTrips.Add(1)
 	if db.strategy == common5.LockStrategyInsert {
 		err := db.TokenLockStore.Lock(ctx, tokenID, consumerTxID, walletID)
@@ -170,7 +176,7 @@ func (db *TokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerT
 // RoundTrips returns the number of Lock and LockBatch calls issued against this store
 // instance since construction. Instrumentation only, for benchmarking Phase 6's lock
 // strategies; not part of the driver.TokenLockStore contract.
-func (db *TokenLockStore) RoundTrips() int64 {
+func (db *tokenLockStore) RoundTrips() int64 {
 	return db.roundTrips.Load()
 }
 
@@ -178,7 +184,7 @@ func (db *TokenLockStore) RoundTrips() int64 {
 // unique-constraint violation, as opposed to a clean zero-row result - only possible under
 // LockStrategyInsert. Instrumentation only, for benchmarking Phase 6's lock strategies; not
 // part of the driver.TokenLockStore contract.
-func (db *TokenLockStore) UniqueViolations() int64 {
+func (db *tokenLockStore) UniqueViolations() int64 {
 	return db.uniqueViolations.Load()
 }
 
@@ -196,7 +202,7 @@ func (db *TokenLockStore) UniqueViolations() int64 {
 // tryInsertOnConflict's single-token callers, for the whole window in one round trip -
 // only the plain LockStrategyInsert single-token Lock path (which must surface a lost race
 // as a unique-constraint violation, not a zero-row result) does not go through this.
-func (db *TokenLockStore) LockBatch(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, _ string) (driver.BatchLockOutcome, error) {
+func (db *tokenLockStore) LockBatch(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, _ string) (driver.BatchLockOutcome, error) {
 	if len(tokenIDs) == 0 {
 		return driver.BatchLockOutcome{}, nil
 	}
@@ -225,7 +231,7 @@ func (db *TokenLockStore) LockBatch(ctx context.Context, tokenIDs []*token.ID, c
 // rows that are still spendable, so a candidate that was spent since the caller read it is
 // never locked and so never returned to a consumer that could not load it (see
 // common5.TokenLockStore.LockAt and #2395).
-func (db *TokenLockStore) tryInsertOnConflict(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time) (driver.BatchLockOutcome, error) {
+func (db *tokenLockStore) tryInsertOnConflict(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time) (driver.BatchLockOutcome, error) {
 	return db.claimCandidates(ctx, tokenIDs, consumerTxID, createdAt, false)
 }
 
@@ -235,7 +241,7 @@ func (db *TokenLockStore) tryInsertOnConflict(ctx context.Context, tokenIDs []*t
 // working on instead of blocking on or colliding with them, then inserts a lock row per
 // surviving candidate with ON CONFLICT DO NOTHING as a correctness backstop (e.g. a
 // mixed-strategy rolling deploy). It never touches a (tx_id, idx) pair outside tokenIDs.
-func (db *TokenLockStore) tryLockSkipLocked(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time) (driver.BatchLockOutcome, error) {
+func (db *tokenLockStore) tryLockSkipLocked(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time) (driver.BatchLockOutcome, error) {
 	return db.claimCandidates(ctx, tokenIDs, consumerTxID, createdAt, true)
 }
 
@@ -271,7 +277,7 @@ func (db *TokenLockStore) tryLockSkipLocked(ctx context.Context, tokenIDs []*tok
 // from the claim source" to mean "not spendable" would report it as the latter. Both CTEs
 // read the one statement snapshot, so the unlocked scan answers spendability for exactly the
 // rows the locked one considered. See #2395.
-func (db *TokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time, skipLocked bool) (driver.BatchLockOutcome, error) {
+func (db *tokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time, skipLocked bool) (driver.BatchLockOutcome, error) {
 	args := make([]any, 0, len(tokenIDs)*2+5)
 	values := make([]string, 0, len(tokenIDs))
 	for _, id := range tokenIDs {
@@ -391,7 +397,7 @@ func (db *TokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token
 // counting the further connections winners need for their own work (e.g.
 // recovery's ClaimPendingTransactions). Size writeDB's maxOpenConns against
 // that floor, not a single spare connection. See #1798.
-func (db *TokenLockStore) AcquireCleanupLeadership(ctx context.Context) (driver.CleanupLeadership, bool, error) {
+func (db *tokenLockStore) AcquireCleanupLeadership(ctx context.Context) (driver.CleanupLeadership, bool, error) {
 	// The deadline bounds acquiring the leadership only: the connection it returns outlives ctx.
 	ctx, cancel := db.Timeout.Context(ctx)
 	defer cancel()
@@ -402,7 +408,7 @@ func (db *TokenLockStore) AcquireCleanupLeadership(ctx context.Context) (driver.
 // Cleanup removes stale token locks that have expired. The deletion itself is the
 // backend-independent one implemented by the embedded store; Postgres only adds the
 // logging of the rows that are about to go.
-func (db *TokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration) error {
+func (db *tokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration) error {
 	if err := db.logStaleLocks(ctx, leaseExpiry); err != nil {
 		db.Logger.Warnf("Could not log stale locks: %v", err)
 	}
@@ -413,7 +419,7 @@ func (db *TokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration
 // logStaleLocks logs the token locks that are about to be deleted.
 // NOW() returns timestamptz; created_at is also TIMESTAMPTZ, so both sides of
 // the age comparison are timezone-consistent.
-func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Duration) error {
+func (db *tokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Duration) error {
 	if !db.Logger.IsEnabledFor(slog.LevelInfo) {
 		return nil
 	}

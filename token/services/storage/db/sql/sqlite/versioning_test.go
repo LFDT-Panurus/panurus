@@ -210,11 +210,11 @@ func TestAdoptsADatabaseOfAnUnversionedRelease(t *testing.T) {
 	scripts := []string{}
 	for _, build := range []func() (interface{ GetSchema() string }, error){
 		func() (interface{ GetSchema() string }, error) { return NewTokenStore(dbs, tables) },
-		func() (interface{ GetSchema() string }, error) { return NewTokenLockStore(dbs, tables) },
-		func() (interface{ GetSchema() string }, error) { return NewTransactionStore(dbs, tables) },
-		func() (interface{ GetSchema() string }, error) { return NewAuditTransactionStore(dbs, auditTables) },
-		func() (interface{ GetSchema() string }, error) { return NewEndorserStore(dbs, tables) },
-		func() (interface{ GetSchema() string }, error) { return NewKeystoreStore(dbs, tables) },
+		func() (interface{ GetSchema() string }, error) { return newTokenLockStore(dbs, tables) },
+		func() (interface{ GetSchema() string }, error) { return newTransactionStore(dbs, tables) },
+		func() (interface{ GetSchema() string }, error) { return newAuditTransactionStore(dbs, auditTables) },
+		func() (interface{ GetSchema() string }, error) { return newEndorserStore(dbs, tables) },
+		func() (interface{ GetSchema() string }, error) { return newKeystoreStore(dbs, tables) },
 		func() (interface{ GetSchema() string }, error) {
 			return common2.NewNoCacheIdentityStore(nil, nil, tables, NewConditionInterpreter(), nil, 0)
 		},
@@ -323,7 +323,7 @@ func TestExternalSchemaRunsNoDDL(t *testing.T) {
 		dir := t.TempDir()
 		tables, err := common2.GetTableNames("ext", "n", "c", "ns")
 		require.NoError(t, err)
-		store, err := NewKeystoreStore(&drivercommon.RWDB{}, tables)
+		store, err := newKeystoreStore(&drivercommon.RWDB{}, tables)
 		require.NoError(t, err)
 		raw, err := sql.Open("sqlite", "file:"+path.Join(dir, "db.sqlite")+"?_pragma=busy_timeout(20000)")
 		require.NoError(t, err)

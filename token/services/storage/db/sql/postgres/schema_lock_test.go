@@ -47,7 +47,7 @@ func TestTokenStoreSchema_LocksTheTokenLocksTableToo(t *testing.T) {
 	// locksTable stands in for the configured TokenLocks table name.
 	locksTable := "tkn_locks_test"
 
-	s := &TokenStore{
+	s := &tokenStore{
 		lockID:           createTableLockID("tokens"),
 		tokenLocksLockID: createTableLockID(locksTable),
 	}

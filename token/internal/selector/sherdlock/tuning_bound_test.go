@@ -17,7 +17,7 @@ import (
 // TestMaxBatchWindowLimit_FitsMaxLockBatchCandidates pins the relationship between the two
 // independently-declared bounds: sherdlock clamps a configured maxBatchWindow to
 // sherdlock.MaxBatchWindowLimit precisely so it can never reach the refusal
-// postgres.TokenLockStore.LockBatch enforces for a batch over postgres.MaxLockBatchCandidates.
+// the LockBatch of the Postgres token lock store enforces for a batch over postgres.MaxLockBatchCandidates.
 // If this ever regresses, a configured maxBatchWindow could again surface as a store error
 // that burns the selector's whole immediate-retry budget rebuilding the same oversized window
 // (see Tuning).

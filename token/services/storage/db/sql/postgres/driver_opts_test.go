@@ -100,8 +100,8 @@ func TestDriverOpts_CarriesStartupConnectTimeout(t *testing.T) {
 				StartupConnectTimeout: timeout,
 			}), fake)
 			if tt.stubIdentity {
-				d.Identity = lazy.NewProviderWithKeyMapper(key, func(fscPostgres.Config) (*IdentityStore, error) {
-					return &IdentityStore{}, nil
+				d.identities = lazy.NewProviderWithKeyMapper(key, func(fscPostgres.Config) (*identityStore, error) {
+					return &identityStore{}, nil
 				})
 			}
 

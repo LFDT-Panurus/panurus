@@ -23,7 +23,7 @@ import (
 // succeeds unchanged and that one past the ceiling fails closed rather than
 // returning a truncated (and therefore wrong) result.
 
-func newLimitedWalletStore(t *testing.T, limits common2.Limits) *WalletStore {
+func newLimitedWalletStore(t *testing.T, limits common2.Limits) *common2.WalletStore {
 	t.Helper()
 	db := openSQLiteDB(t)
 	store, err := common2.NewWalletStore(db, db, common2.TableNames{
@@ -37,7 +37,7 @@ func newLimitedWalletStore(t *testing.T, limits common2.Limits) *WalletStore {
 	return store
 }
 
-func newLimitedKeystore(t *testing.T, limits common2.Limits) *KeystoreStore {
+func newLimitedKeystore(t *testing.T, limits common2.Limits) *common2.KeystoreStore {
 	t.Helper()
 	db := openSQLiteDB(t)
 	store, err := common2.NewKeystoreStore(db, db, common2.TableNames{

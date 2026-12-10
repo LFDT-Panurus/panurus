@@ -12,8 +12,7 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-type WalletStore = common3.WalletStore
-
-func NewWalletStore(dbs *common2.RWDB, tableNames common3.TableNames) (*WalletStore, error) {
-	return common3.NewWalletStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
+// newWalletStore returns the SQLite wallet store for the given RWDB and table names.
+func newWalletStore(dbs *common2.RWDB, tableNames common3.TableNames) (*common3.WalletStore, error) {
+	return common3.NewWalletStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 }

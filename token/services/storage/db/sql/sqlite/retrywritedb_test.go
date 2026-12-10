@@ -65,12 +65,12 @@ func (f *busyFixture) lockWrites(t *testing.T) func() {
 
 // retryDB builds the wrapper with a policy tuned for the test: enough retries to
 // outlast the fixture's lock, with a delay short enough to keep the test quick.
-func retryDB(db *sql.DB, retries int) *BusyRetryWriteDB {
+func retryDB(db *sql.DB, retries int) *busyRetryWriteDB {
 	return retryDBWithDelay(db, retries, 5*time.Millisecond)
 }
 
-func retryDBWithDelay(db *sql.DB, retries int, baseDelay time.Duration) *BusyRetryWriteDB {
-	return &BusyRetryWriteDB{
+func retryDBWithDelay(db *sql.DB, retries int, baseDelay time.Duration) *busyRetryWriteDB {
+	return &busyRetryWriteDB{
 		DB:           db,
 		errorWrapper: &fscsqlite.ErrorMapper{},
 		maxRetries:   retries,
@@ -209,7 +209,7 @@ func TestNewBusyRetryWriteDBSatisfiesWriteDB(t *testing.T) {
 	t.Parallel()
 
 	f := newBusyFixture(t)
-	wrapped := NewBusyRetryWriteDB(f.contender)
+	wrapped := newBusyRetryWriteDB(f.contender)
 
 	conn, err := wrapped.Conn(t.Context())
 	require.NoError(t, err)
@@ -253,7 +253,7 @@ func TestEverySQLiteStoreWrapsItsWriteDB(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store, err := tc.build()
 			require.NoError(t, err)
-			require.Equal(t, reflect.TypeFor[*BusyRetryWriteDB](), writeHandleType(t, store, tc.field),
+			require.Equal(t, reflect.TypeFor[*busyRetryWriteDB](), writeHandleType(t, store, tc.field),
 				"the %s store must execute its writes through the SQLITE_BUSY retry", tc.name)
 		})
 	}

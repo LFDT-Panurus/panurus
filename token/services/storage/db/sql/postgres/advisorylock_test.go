@@ -233,8 +233,8 @@ func TestRecoveryIntegration(t *testing.T) {
 	require.NotNil(t, storeInterface)
 
 	// Cast to concrete type to access CreateSchema
-	store, ok := storeInterface.(*TransactionStore)
-	require.True(t, ok, "Store should be *TransactionStore")
+	store, ok := storeInterface.(*transactionStore)
+	require.True(t, ok, "Store should be *transactionStore")
 
 	// Create schema
 	err = store.CreateSchema()
@@ -267,7 +267,7 @@ func TestRecoveryIntegration(t *testing.T) {
 }
 
 // TestAuditRecoveryIntegration mirrors TestRecoveryIntegration for the audit
-// store. NewAuditTransactionStore used to leave recoveryLeaderFactory nil, so
+// store. newAuditTransactionStore used to leave recoveryLeaderFactory nil, so
 // AcquireRecoveryLeadership fell back to a no-op that always "wins" - every
 // replica sharing the database would believe itself the leader of the audit
 // store's recovery and checks sweeps at once. This asserts the audit store
@@ -284,8 +284,8 @@ func TestAuditRecoveryIntegration(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, storeInterface)
 
-	store, ok := storeInterface.(*AuditTransactionStore)
-	require.True(t, ok, "Store should be *AuditTransactionStore")
+	store, ok := storeInterface.(*auditTransactionStore)
+	require.True(t, ok, "Store should be *auditTransactionStore")
 
 	err = store.CreateSchema()
 	require.NoError(t, err)
@@ -300,8 +300,8 @@ func TestAuditRecoveryIntegration(t *testing.T) {
 	// fallback caused, since it lets every caller "win" unconditionally.
 	replicaInterface, err := NewDriver(postgresCfg(pgConnStr, "audit_recovery_test")).NewAuditTransaction("test", "audit_recovery_test")
 	require.NoError(t, err)
-	replica, ok := replicaInterface.(*AuditTransactionStore)
-	require.True(t, ok, "Store should be *AuditTransactionStore")
+	replica, ok := replicaInterface.(*auditTransactionStore)
+	require.True(t, ok, "Store should be *auditTransactionStore")
 
 	leadership2, acquired, err := replica.AcquireRecoveryLeadership(ctx)
 	require.NoError(t, err)

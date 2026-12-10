@@ -24,7 +24,7 @@ func mockTokenLockStore(db *sql.DB) *common3.TokenLockStore {
 		ReadDB: db, WriteDB: db,
 	}
 
-	store, _ := NewTokenLockStore(&dbs, common3.TableNames{
+	store, _ := newTokenLockStore(&dbs, common3.TableNames{
 		TokenLocks: "TOKEN_LOCKS",
 		Tokens:     "TOKENS",
 		Requests:   "REQUESTS",
@@ -70,4 +70,17 @@ func TestLockContextCancelled(t *testing.T) {
 
 func TestUnlockByTxIDContextCancelled(t *testing.T) {
 	common3.TestUnlockByTxIDContextCancelled(t, mockTokenLockStore)
+}
+
+// TestTokenLockStoreRetriesBusyWrites pins that the token lock store writes through a
+// busyRetryWriteDB. The memory driver builds this same store, so it inherits the retry (#2043).
+func TestTokenLockStoreRetriesBusyWrites(t *testing.T) {
+	RegisterTestingT(t)
+	store, err := newTokenLockStore(&common2.RWDB{}, common3.TableNames{
+		TokenLocks: "TOKEN_LOCKS",
+		Tokens:     "TOKENS",
+		Requests:   "REQUESTS",
+	})
+	Expect(err).ToNot(HaveOccurred())
+	Expect(store.WriteDB).To(BeAssignableToTypeOf(&busyRetryWriteDB{}))
 }
