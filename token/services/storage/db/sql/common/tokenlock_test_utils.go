@@ -14,7 +14,6 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	fscerrors "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/onsi/gomega"
 )
 
@@ -91,7 +90,7 @@ func TestLockContextCancelled(t *testing.T, store tokenLockStoreConstructor) {
 
 	err = store(db).Lock(ctx, &tokenID, trID, "owner1")
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
@@ -115,6 +114,6 @@ func TestUnlockByTxIDContextCancelled(t *testing.T, store tokenLockStoreConstruc
 
 	err = store(db).UnlockByTxID(ctx, consumerTxID)
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }

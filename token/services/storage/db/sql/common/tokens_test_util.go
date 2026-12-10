@@ -20,6 +20,17 @@ import (
 
 type tokenStoreConstructor func(*sql.DB) *TokenStore
 
+// isContextCancellation reports whether err carries the cancellation of a context that
+// expired while a sqlmock query was delayed. Depending on timing, the cancellation surfaces
+// from one of two places: sqlmock returns sqlmock.ErrCancelled when the deadline fires while
+// the query is waiting in the driver, while database/sql returns ctx.Err()
+// (context.DeadlineExceeded) when the deadline fires before the query reaches the driver,
+// as happens on slow runners or under -race. Both mean that the caller received the
+// cancellation, which is the behaviour the *ContextCancelled tests verify. See #2793.
+func isContextCancellation(err error) bool {
+	return fscerrors.Is(err, sqlmock.ErrCancelled) || fscerrors.Is(err, context.DeadlineExceeded)
+}
+
 // TestDeleteTokensContextCancelled verifies that a cancelled context is propagated
 // from ExecContext back to the caller of DeleteTokens as a context error.
 func TestDeleteTokensContextCancelled(t *testing.T, store tokenStoreConstructor) {
@@ -42,7 +53,7 @@ func TestDeleteTokensContextCancelled(t *testing.T, store tokenStoreConstructor)
 
 	err = store(db).DeleteTokens(ctx, "spender", ids...)
 
-	gomega.Expect(fscerrors.Is(err, sqlmock.ErrCancelled)).To(gomega.BeTrue(),
+	gomega.Expect(isContextCancellation(err)).To(gomega.BeTrue(),
 		"expected cancellation error, got: %v", err)
 }
 
