@@ -314,7 +314,7 @@ func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, c
 		// Independent value-conservation cross-check (defense-in-depth vs. the transfer proof's
 		// TypeAndSumVerifier): the auditor has already opened and verified both the input and the
 		// output values, so it can confirm the sums balance from its own data.
-		if err := validateTransferValueConservationFromMetas(metadata, outputMetas, auditCtx.AuditTokens, auditCtx.PP.Precision()); err != nil {
+		if err := validateTransferValueConservation(metadata, outputMetas, auditCtx.AuditTokens, auditCtx.PP.Precision()); err != nil {
 			return errors.Wrapf(err, "value conservation check failed for transfer action")
 		}
 
@@ -347,27 +347,6 @@ func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, c
 // committed value and are included in the output sum. precision is the public-parameter quantity
 // precision used to decode the input quantity strings.
 func validateTransferValueConservation(
-	metadata *driver.TransferMetadata,
-	auditTokens map[string]*token2.Token,
-	precision uint64,
-	curve math.CurveID,
-) error {
-	outputMetas := make([]*token.Metadata, len(metadata.Outputs))
-	for i, out := range metadata.Outputs {
-		if out == nil {
-			return errors.Errorf("transfer output metadata at index [%d] is nil", i)
-		}
-		tm := &token.Metadata{}
-		if err := tm.Deserialize(out.OutputMetadata, curve); err != nil {
-			return errors.Wrapf(err, "failed to deserialize output metadata at index [%d]", i)
-		}
-		outputMetas[i] = tm
-	}
-
-	return validateTransferValueConservationFromMetas(metadata, outputMetas, auditTokens, precision)
-}
-
-func validateTransferValueConservationFromMetas(
 	metadata *driver.TransferMetadata,
 	outputMetas []*token.Metadata,
 	auditTokens map[string]*token2.Token,

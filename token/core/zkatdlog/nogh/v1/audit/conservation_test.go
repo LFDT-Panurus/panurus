@@ -23,20 +23,15 @@ func conservationCurve() *math.Curve {
 	return math.Curves[math.BLS12_381_BBS_GURVY]
 }
 
-// outputMeta serializes a zkatdlog token.Metadata carrying the given cleartext value, as it would
-// appear in a transfer output's OutputMetadata blob.
-func outputMeta(t *testing.T, value int64) []byte {
-	t.Helper()
+// outputMeta constructs a zkatdlog token.Metadata carrying the given cleartext value.
+func outputMeta(value int64) *token.Metadata {
 	c := conservationCurve()
-	m := &token.Metadata{
+
+	return &token.Metadata{
 		Type:           "ABC",
 		Value:          c.NewZrFromInt(value),
 		BlindingFactor: c.NewZrFromInt(7),
 	}
-	raw, err := m.Serialize()
-	require.NoError(t, err)
-
-	return raw
 }
 
 // inputMetaAndTokens builds transfer input metadata for the given token IDs together with the
@@ -56,40 +51,25 @@ func inputMetaAndTokens(ids []string, quantities []string) ([]*driver.TransferIn
 func TestValidateTransferValueConservation(t *testing.T) {
 	t.Run("balanced inputs and outputs pass", func(t *testing.T) {
 		inputs, auditTokens := inputMetaAndTokens([]string{"0", "1"}, []string{"25", "35"})
-		metadata := &driver.TransferMetadata{
-			Inputs: inputs,
-			Outputs: []*driver.TransferOutputMetadata{
-				{OutputMetadata: outputMeta(t, 40)},
-				{OutputMetadata: outputMeta(t, 20)},
-			},
-		}
-		require.NoError(t, validateTransferValueConservation(metadata, auditTokens, conservationTestPrecision, conservationCurve().ID()))
+		metadata := &driver.TransferMetadata{Inputs: inputs}
+		outputMetas := []*token.Metadata{outputMeta(40), outputMeta(20)}
+		require.NoError(t, validateTransferValueConservation(metadata, outputMetas, auditTokens, conservationTestPrecision))
 	})
 
 	t.Run("inflation is rejected", func(t *testing.T) {
 		inputs, auditTokens := inputMetaAndTokens([]string{"0", "1"}, []string{"25", "35"})
-		metadata := &driver.TransferMetadata{
-			Inputs: inputs,
-			Outputs: []*driver.TransferOutputMetadata{
-				{OutputMetadata: outputMeta(t, 40)},
-				{OutputMetadata: outputMeta(t, 21)}, // sum 61 > 60
-			},
-		}
-		err := validateTransferValueConservation(metadata, auditTokens, conservationTestPrecision, conservationCurve().ID())
+		metadata := &driver.TransferMetadata{Inputs: inputs}
+		outputMetas := []*token.Metadata{outputMeta(40), outputMeta(21)} // sum 61 > 60
+		err := validateTransferValueConservation(metadata, outputMetas, auditTokens, conservationTestPrecision)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "value conservation violated")
 	})
 
 	t.Run("deflation is rejected", func(t *testing.T) {
 		inputs, auditTokens := inputMetaAndTokens([]string{"0", "1"}, []string{"25", "35"})
-		metadata := &driver.TransferMetadata{
-			Inputs: inputs,
-			Outputs: []*driver.TransferOutputMetadata{
-				{OutputMetadata: outputMeta(t, 40)},
-				{OutputMetadata: outputMeta(t, 19)}, // sum 59 < 60
-			},
-		}
-		err := validateTransferValueConservation(metadata, auditTokens, conservationTestPrecision, conservationCurve().ID())
+		metadata := &driver.TransferMetadata{Inputs: inputs}
+		outputMetas := []*token.Metadata{outputMeta(40), outputMeta(19)} // sum 59 < 60
+		err := validateTransferValueConservation(metadata, outputMetas, auditTokens, conservationTestPrecision)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "value conservation violated")
 	})
@@ -97,39 +77,23 @@ func TestValidateTransferValueConservation(t *testing.T) {
 	t.Run("redeem output value is included", func(t *testing.T) {
 		// A single redeem (nil-owner) output must still count toward the output sum.
 		inputs, auditTokens := inputMetaAndTokens([]string{"0", "1"}, []string{"25", "35"})
-		balanced := &driver.TransferMetadata{
-			Inputs:  inputs,
-			Outputs: []*driver.TransferOutputMetadata{{OutputMetadata: outputMeta(t, 60)}},
-		}
-		require.NoError(t, validateTransferValueConservation(balanced, auditTokens, conservationTestPrecision, conservationCurve().ID()))
-
-		unbalanced := &driver.TransferMetadata{
-			Inputs:  inputs,
-			Outputs: []*driver.TransferOutputMetadata{{OutputMetadata: outputMeta(t, 59)}},
-		}
-		require.Error(t, validateTransferValueConservation(unbalanced, auditTokens, conservationTestPrecision, conservationCurve().ID()))
+		metadata := &driver.TransferMetadata{Inputs: inputs}
+		require.NoError(t, validateTransferValueConservation(metadata, []*token.Metadata{outputMeta(60)}, auditTokens, conservationTestPrecision))
+		require.Error(t, validateTransferValueConservation(metadata, []*token.Metadata{outputMeta(59)}, auditTokens, conservationTestPrecision))
 	})
 
 	t.Run("missing audit token is rejected", func(t *testing.T) {
 		inputs, _ := inputMetaAndTokens([]string{"0", "1"}, []string{"25", "35"})
-		metadata := &driver.TransferMetadata{
-			Inputs:  inputs,
-			Outputs: []*driver.TransferOutputMetadata{{OutputMetadata: outputMeta(t, 60)}},
-		}
-		err := validateTransferValueConservation(metadata, map[string]*token2.Token{}, conservationTestPrecision, conservationCurve().ID())
+		metadata := &driver.TransferMetadata{Inputs: inputs}
+		err := validateTransferValueConservation(metadata, []*token.Metadata{outputMeta(60)}, map[string]*token2.Token{}, conservationTestPrecision)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "not found")
 	})
 
 	t.Run("non-64 precision balances correctly", func(t *testing.T) {
 		inputs, auditTokens := inputMetaAndTokens([]string{"0", "1"}, []string{"25", "35"})
-		metadata := &driver.TransferMetadata{
-			Inputs: inputs,
-			Outputs: []*driver.TransferOutputMetadata{
-				{OutputMetadata: outputMeta(t, 40)},
-				{OutputMetadata: outputMeta(t, 20)},
-			},
-		}
-		require.NoError(t, validateTransferValueConservation(metadata, auditTokens, 32, conservationCurve().ID()))
+		metadata := &driver.TransferMetadata{Inputs: inputs}
+		outputMetas := []*token.Metadata{outputMeta(40), outputMeta(20)}
+		require.NoError(t, validateTransferValueConservation(metadata, outputMetas, auditTokens, 32))
 	})
 }
