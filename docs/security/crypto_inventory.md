@@ -8,7 +8,7 @@ It supports post-quantum (PQ) migration planning.
 > or `golang.org/x/crypto`, a new dependency, and a new curve, hash or signature scheme.
 > Re-check the versions, curve identifiers and file references below.
 
-Facts on this page come from the code and the `go.mod` files at the time of writing (`main` at commit `5422825a8`, last verified 2026-12-04; the `go.mod` files declare `go 1.27.4`).
+Facts on this page come from the code and the `go.mod` files at the time of writing (`main` at commit `5422825a8`, last verified 2026-12-04; the `go.mod` files declare `go 1.27.5`).
 The zkatsnark driver is not part of Panurus. It lives in `panurus-labs`, so this page does not cover it.
 Statements about security assumptions and post-quantum status come from the literature, not from the code.
 They are marked **(literature)**.
@@ -20,8 +20,8 @@ They are marked **(literature)**.
 | `github.com/IBM/mathlib` | v0.4.0 | Pairing-friendly curve groups G1, G2, Gt and scalars Zr. Used by zkatdlog and Idemix. It is also imported in `token/core/common/encoding/asn1`, `token/services/utils` and `token/services/tokens/core/comm`. |
 | `github.com/consensys/gnark-crypto` | v0.22.0 | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
 | `github.com/IBM/idemix` | v0.4.0 | Anonymous credentials (Idemix). |
-| Go standard library (`crypto/*`) | go directive 1.27.4 | ECDSA, ML-DSA, SHA-2, SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
-| `golang.org/x/crypto` | v0.59.0 | SHA-3, ChaCha20. |
+| Go standard library (`crypto/*`) | go directive 1.27.5 | ECDSA, ML-DSA, SHA-2, SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
+| `golang.org/x/crypto` | v0.60.0 | SHA-3, ChaCha20. |
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
 
