@@ -14,7 +14,7 @@ import (
 
 	setupv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -161,10 +161,10 @@ func TestGenIgnoresGlobals(t *testing.T) {
 
 // TestGenX509OwnerCertificates tests that Gen loads, validates, and stores the x509 owner CA certificates.
 func TestGenX509OwnerCertificates(t *testing.T) {
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
-	inter := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("inter"), root)
-	leaf := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("leaf"), root)
-	crl := crypto.NewTestCRL(t, root, 1, time.Time{}, time.Time{}, leaf.Cert)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("root"), nil)
+	inter := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("inter"), root)
+	leaf := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("leaf"), root)
+	crl := x509test.NewTestCRL(t, root, 1, time.Time{}, time.Time{}, leaf.Cert)
 
 	dir := t.TempDir()
 	write := func(name string, content []byte) string {

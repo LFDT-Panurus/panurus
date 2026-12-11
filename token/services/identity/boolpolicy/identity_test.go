@@ -11,6 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -98,20 +99,18 @@ func TestWrapSetsCorrectTypeTag(t *testing.T) {
 }
 
 func TestUnwrapReturnsFalseForNonPolicyIdentity(t *testing.T) {
-	// Wrap something with a different type (multisig = 5) and confirm Unwrap returns ok=false.
-	// We simulate this by wrapping with the identity package directly using a different tag.
-	from := tdriver.MultiSigIdentityType
-	_ = from // just to confirm the constant exists; we use a hand-crafted identity below
-
-	// A raw bytes blob that does not start with a valid TypedIdentity sequence
-	// will return an error, not ok=false; so we test with a valid envelope of a
-	// different type by wrapping with multisig bytes via the identity package.
-	// The simplest approach: Unwrap on a plain identity byte slice (no envelope).
-	_, ok, err := Unwrap(id0)
-	// id0 has no valid TypedIdentity envelope — expect an error, not ok=true
+	// Wrap something with a different type (multisig) and confirm Unwrap returns (nil, false, nil).
+	other, err := identity.WrapWithType(tdriver.MultiSigIdentityType, id0)
+	require.NoError(t, err)
+	pi, ok, err := Unwrap(other)
+	require.NoError(t, err)
 	assert.False(t, ok)
-	// Either ok is false with no error, or there is an error; both are acceptable.
-	_ = err
+	assert.Nil(t, pi)
+
+	// Un-enveloped raw bytes must return an error.
+	_, ok, err = Unwrap(id0)
+	require.Error(t, err)
+	assert.False(t, ok)
 }
 
 func TestWrapErrorOnEmptyIdentities(t *testing.T) {

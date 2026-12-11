@@ -8,7 +8,6 @@ package deserializer
 
 import (
 	"context"
-	errors2 "errors"
 	"slices"
 	"sync"
 
@@ -66,7 +65,7 @@ func (v *TypedSignerDeserializerMultiplex) DeserializeSigner(ctx context.Context
 		return signer, nil
 	}
 
-	return nil, errors.Wrapf(errors2.Join(errs...), "failed to deserialize verifier for [%v]", si.Type)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to deserialize signer for [%v]", si.Type)
 }
 
 // typedSignerDeriver is implemented by typed signer deserializers that can derive a signer from audit info.
@@ -100,5 +99,5 @@ func (v *TypedSignerDeserializerMultiplex) DeriveSigner(ctx context.Context, id 
 		return signer, nil
 	}
 
-	return nil, errors.Wrapf(errors2.Join(errs...), "failed to derive signer for [%v]", si.Type)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to derive signer for [%v]", si.Type)
 }

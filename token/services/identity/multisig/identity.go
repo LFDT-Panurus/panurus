@@ -62,6 +62,9 @@ func (m *MultiIdentity) Bytes() ([]byte, error) {
 // depth bound enforced in deserializer.go does not by itself bound the total
 // amount of recursive work.
 func validateComponentIdentities(ids []token.Identity, maxComponents int) error {
+	if len(ids) == 0 {
+		return errors.New("multisig identity has no members")
+	}
 	if len(ids) > maxComponents {
 		return errors.Wrapf(driver.ErrTooManyIdentityComponents, "got %d component identities, the maximum is %d", len(ids), maxComponents)
 	}
@@ -141,6 +144,9 @@ func (e *InfoMatcher) Match(ctx context.Context, raw []byte) error {
 	mid := MultiIdentity{}
 	if err := mid.Deserialize(raw); err != nil {
 		return err
+	}
+	if len(e.AuditInfoMatcher) == 0 {
+		return errors.New("multisig audit info matcher has no members")
 	}
 	if len(e.AuditInfoMatcher) != len(mid.Identities) {
 		return errors.Errorf("expected [%d] identities, received [%d]", len(e.AuditInfoMatcher), len(mid.Identities))

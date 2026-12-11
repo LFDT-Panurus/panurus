@@ -7,12 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 package htlc_test
 
 import (
+	"crypto"
 	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	ihtlc "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
+	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
@@ -84,26 +86,31 @@ func TestMetadataClaimKeyCheck(t *testing.T) {
 	script := &htlc.Script{}
 	require.NoError(t, json.Unmarshal(rawScript, script))
 
-	// create a valid claim signature: preimage == metadata value
+	// create a valid claim signature with real SHA-256 + HEX hash info
 	pre := []byte("pre")
-	// compute image using script.HashInfo.Image
+	script.HashInfo.HashFunc = crypto.SHA256
+	script.HashInfo.HashEncoding = encoding.Hex
 	image, err := script.HashInfo.Image(pre)
-	if err == nil {
-		key := htlc.ClaimKey(image)
-		act := &Action{}
-		act.GetMetadataReturns(map[string][]byte{key: pre})
-		cs := &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: pre}
-		sig, _ := json.Marshal(cs)
-		k, err := ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim, sig)
-		require.NoError(t, err)
-		require.Equal(t, key, k)
-	}
+	require.NoError(t, err)
+	script.HashInfo.Hash = image
+	key := htlc.ClaimKey(image)
+	act := &Action{}
+	act.GetMetadataReturns(map[string][]byte{key: pre})
+	cs := &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: pre}
+	sig, _ := json.Marshal(cs)
+	k, err := ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim, sig)
+	require.NoError(t, err)
+	require.Equal(t, key, k)
+
+	// invalid operation type (None) must error
+	_, err = ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.None, sig)
+	require.Error(t, err)
 
 	// missing metadata
-	act := &Action{}
+	act = &Action{}
 	act.GetMetadataReturns(map[string][]byte{})
-	cs := &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: []byte("pre")}
-	sig, _ := json.Marshal(cs)
+	cs = &htlc.ClaimSignature{RecipientSignature: []byte("sig"), Preimage: []byte("pre")}
+	sig, _ = json.Marshal(cs)
 	_, err = ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim, sig)
 	require.Error(t, err)
 
@@ -118,7 +125,7 @@ func TestMetadataClaimKeyCheck(t *testing.T) {
 	require.Error(t, err)
 
 	// reclaim path should return empty key
-	k, err := ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Reclaim, nil)
+	k, err = ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Reclaim, nil)
 	require.NoError(t, err)
 	require.Empty(t, k)
 }
@@ -140,12 +147,18 @@ func TestMetadataClaimKeyCheck_ImageErrorAndMismatch(t *testing.T) {
 	require.Error(t, err)
 
 	// value mismatch: metadata contains key but value different
-	script.HashInfo = htlc.HashInfo{Hash: []byte("h")}
-	image, _ := script.HashInfo.Image(pre)
+	script.HashInfo = htlc.HashInfo{
+		HashFunc:     crypto.SHA256,
+		HashEncoding: encoding.Hex,
+	}
+	image, err := script.HashInfo.Image(pre)
+	require.NoError(t, err)
+	script.HashInfo.Hash = image
 	key := htlc.ClaimKey(image)
 	act.GetMetadataReturns(map[string][]byte{key: []byte("x")})
 	_, err = ihtlc.MetadataClaimKeyCheck(act, script, ihtlc.Claim, sig)
 	require.Error(t, err)
+	require.Contains(t, err.Error(), "cannot match htlc pre-image")
 }
 
 func TestMetadataLockKeyCheck(t *testing.T) {

@@ -8,15 +8,17 @@ package htlc_test
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 	"time"
 
 	mockDriver "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/deserializer"
+	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	identityDriverMock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
 	interop "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/require"
 )
@@ -196,4 +198,31 @@ func TestAuditInfoMatcher_Match(t *testing.T) {
 	fake.MatchIdentityReturnsOnCall(0, nil)
 	fake.MatchIdentityReturnsOnCall(1, nil)
 	require.NoError(t, m.Match(ctx, raw))
+}
+
+func TestAuditDeserializer_NestingDepthEnforced(t *testing.T) {
+	e := deserializer.NewEIDRHDeserializer()
+	leaf := &identityDriverMock.AuditInfoDeserializer{}
+	leaf.DeserializeAuditInfoReturns(&fakeAuditInfo{}, nil)
+	e.AddDeserializer(identity.Type(2), leaf)
+	e.AddDeserializer(htlc.ScriptType, htlc.NewAuditDeserializer(e))
+
+	curID, err := identity.WrapWithType(identity.Type(2), []byte("leaf"))
+	require.NoError(t, err)
+	curAI := []byte("leaf-ai")
+	for range 5 {
+		s := &interop.Script{Sender: view.Identity(curID), Recipient: view.Identity(curID)}
+		sRaw, err := json.Marshal(s)
+		require.NoError(t, err)
+		curID, err = identity.WrapWithType(htlc.ScriptType, sRaw)
+		require.NoError(t, err)
+		siRaw, err := json.Marshal(&htlc.ScriptInfo{Sender: curAI, Recipient: curAI})
+		require.NoError(t, err)
+		curAI = siRaw
+	}
+
+	limitedCtx := idriver.WithIdentityNestingLimits(t.Context(), 2, 16)
+	_, err = e.DeserializeAuditInfo(limitedCtx, curID, curAI)
+	require.Error(t, err)
+	require.ErrorIs(t, err, idriver.ErrIdentityNestingTooDeep)
 }

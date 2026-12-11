@@ -231,6 +231,8 @@ func TestBindIdentityAndContainsAndMetadataAndGetWalletID(t *testing.T) {
 	storage.LoadMetaReturns(raw, nil)
 	require.NoError(t, reg.GetIdentityMetadata(ctx, []byte("id"), "w", &meta))
 	require.Equal(t, "v", meta["k"])
+	// Passing a non-pointer must return an error rather than silently dropping the decoded value.
+	require.Error(t, reg.GetIdentityMetadata(ctx, []byte("id"), "w", meta))
 
 	// GetWalletID when storage returns a bound wallet id.
 	storage.GetWalletIDReturns("w", nil)

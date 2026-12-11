@@ -15,9 +15,15 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
+// AuditInfo wraps crypto.AuditInfo with the IdemixSignature (creator identity) for an IdemixNym identity.
 type AuditInfo struct {
 	*crypto.AuditInfo
 	IdemixSignature []byte
+}
+
+// Bytes serializes the full nym AuditInfo (including IdemixSignature) to JSON.
+func (a *AuditInfo) Bytes() ([]byte, error) {
+	return json.Marshal(a)
 }
 
 // FromBytes deserializes the AuditInfo from JSON format.
@@ -44,6 +50,7 @@ func (a *AuditInfo) FromBytes(raw []byte) error {
 	return nil
 }
 
+// Match verifies that the embedded IdemixSignature and the nym EID id match this audit info.
 func (a *AuditInfo) Match(ctx context.Context, id []byte) error {
 	if err := a.AuditInfo.Match(ctx, a.IdemixSignature); err != nil {
 		return err
@@ -51,7 +58,7 @@ func (a *AuditInfo) Match(ctx context.Context, id []byte) error {
 
 	eidAuditOpts, err := a.SchemaManager.EidNymAuditOpts(a.Schema, a.Attributes)
 	if err != nil {
-		return errors.Wrap(err, "error while getting a RhNymAuditOpts")
+		return errors.Wrap(err, "error while getting an EidNymAuditOpts")
 	}
 	eidAuditOpts.RNymEid = a.EidNymAuditData.Rand
 	eidAuditOpts.AuditVerificationType = types.AuditExpectEidNym

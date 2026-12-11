@@ -40,7 +40,7 @@ func GetBCCSPFromConf(conf *BCCSP, keyStore bccsp.KeyStore) (bccsp.BCCSP, error)
 
 // GetPKCS11BCCSP returns a new instance of the HSM-based BCCSP
 func GetPKCS11BCCSP(conf *BCCSP, keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
-	if conf.PKCS11 == nil {
+	if conf == nil || conf.PKCS11 == nil {
 		return nil, errors.New("invalid BCCSP.PKCS11. missing configuration")
 	}
 

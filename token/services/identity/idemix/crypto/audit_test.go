@@ -240,7 +240,7 @@ func TestAuditInfo_Match(t *testing.T) {
 					sm.EidNymAuditOptsReturns(nil, errors.New("schema error"))
 				},
 				setupAuditInfo: func(ai *AuditInfo) {},
-				expectedError:  "error while getting a RhNymAuditOpts",
+				expectedError:  "error while getting an EidNymAuditOpts",
 			},
 			{
 				name: "RhNymAuditOpts error",
@@ -332,7 +332,7 @@ func TestAuditInfo_Match(t *testing.T) {
 				setupAuditInfo: func(ai *AuditInfo) {
 					ai.EidNymAuditData = &idemix.AttrNymAuditData{}
 				},
-				expectedError: "invalid nym rh",
+				expectedError: "invalid nym eid",
 			},
 			{
 				name: "RH verify error",
@@ -362,7 +362,7 @@ func TestAuditInfo_Match(t *testing.T) {
 					ai.EidNymAuditData = &idemix.AttrNymAuditData{}
 					ai.RhNymAuditData = &idemix.AttrNymAuditData{}
 				},
-				expectedError: "invalid nym eid",
+				expectedError: "invalid nym rh",
 			},
 		}
 

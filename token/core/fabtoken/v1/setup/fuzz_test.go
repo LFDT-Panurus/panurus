@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,10 +28,10 @@ func FuzzPublicParamsDeserializeNoPanic(f *testing.F) {
 	f.Add([]byte("malformed"))
 	f.Add(raw[:len(raw)/2])
 
-	root := crypto.NewTestCertificate(f, crypto.NewTestCATemplate("root"), nil)
-	intermediate := crypto.NewTestCertificate(f, crypto.NewTestCATemplate("int"), root)
-	leaf := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("alice"), intermediate)
-	crl := crypto.NewTestCRL(f, intermediate, 1, time.Time{}, time.Time{}, leaf.Cert)
+	root := x509test.NewTestCertificate(f, x509test.NewTestCATemplate("root"), nil)
+	intermediate := x509test.NewTestCertificate(f, x509test.NewTestCATemplate("int"), root)
+	leaf := x509test.NewTestCertificate(f, x509test.NewTestLeafTemplate("alice"), intermediate)
+	crl := x509test.NewTestCRL(f, intermediate, 1, time.Time{}, time.Time{}, leaf.Cert)
 	pp.X509OwnerRoots = [][]byte{root.PEM}
 	pp.X509OwnerIntermediates = [][]byte{intermediate.PEM}
 	pp.X509OwnerCRLs = [][]byte{crl}

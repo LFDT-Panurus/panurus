@@ -16,8 +16,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// AllowedPEMTypes defines the valid PEM block types we accept
-var AllowedPEMTypes = []string{
+// allowedPEMTypes defines the valid PEM block types we accept.
+var allowedPEMTypes = []string{
 	"CERTIFICATE",
 	"PRIVATE KEY",
 	"RSA PRIVATE KEY",
@@ -46,7 +46,7 @@ func readPemFile(file string) ([]byte, error) {
 	}
 
 	// Also check that the type is what we expect (cert vs key..)
-	if !slices.Contains(AllowedPEMTypes, b.Type) {
+	if !slices.Contains(allowedPEMTypes, b.Type) {
 		return nil, errors.Errorf("unexpected PEM block type %q in file %s", b.Type, file)
 	}
 
@@ -99,6 +99,6 @@ func PemDecodeCert(pemBytes []byte) (*x509.Certificate, error) {
 
 		return cert, nil
 	default:
-		return nil, errors.Errorf("bad type %s, expected 'CERTIFICATE", block.Type)
+		return nil, errors.Errorf("bad type %s, expected 'CERTIFICATE'", block.Type)
 	}
 }

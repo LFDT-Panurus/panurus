@@ -13,15 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Documents a gap: with no signer info stored (GetSignerInfo returns nil, nil), e.g. a counterparty
-// component, GetSKIsFromIdentity errors instead of returning no SKIs, so runtime cleanup fails and retries.
-func TestSKIProvider_NoSignerInfoErrors(t *testing.T) {
+// Verifies that with no signer info stored (GetSignerInfo returns nil, nil), e.g. a counterparty
+// component, GetSKIsFromIdentity returns (nil, nil) so runtime cleanup does not fail and retry.
+func TestSKIProvider_NoSignerInfoReturnsNil(t *testing.T) {
 	store := &FakeIdentityStoreService{}
 	store.GetSignerInfoReturns(nil, nil)
 
 	skis, err := NewSKIProvider(store).GetSKIsFromIdentity(t.Context(), []byte("counterparty-nym"))
-	require.Error(t, err)
+	require.NoError(t, err)
 	assert.Nil(t, skis)
-	assert.Contains(t, err.Error(), "failed to deserialize audit info")
 	assert.Equal(t, 1, store.GetSignerInfoCallCount())
 }

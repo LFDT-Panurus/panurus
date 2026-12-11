@@ -72,7 +72,7 @@ func (a *AuditInfo) Match(_ context.Context, id []byte) error {
 
 	eidAuditOpts, err := a.SchemaManager.EidNymAuditOpts(a.Schema, a.Attributes)
 	if err != nil {
-		return errors.Wrap(err, "error while getting a RhNymAuditOpts")
+		return errors.Wrap(err, "error while getting an EidNymAuditOpts")
 	}
 	eidAuditOpts.RNymEid = a.EidNymAuditData.Rand
 
@@ -87,7 +87,7 @@ func (a *AuditInfo) Match(_ context.Context, id []byte) error {
 		return errors.Wrap(err, "error while verifying the nym eid")
 	}
 	if !valid {
-		return errors.New("invalid nym rh")
+		return errors.New("invalid nym eid")
 	}
 
 	rhAuditOpts, err := a.SchemaManager.RhNymAuditOpts(a.Schema, a.Attributes)
@@ -107,7 +107,7 @@ func (a *AuditInfo) Match(_ context.Context, id []byte) error {
 		return errors.Wrap(err, "error while verifying the nym rh")
 	}
 	if !valid {
-		return errors.New("invalid nym eid")
+		return errors.New("invalid nym rh")
 	}
 
 	return nil

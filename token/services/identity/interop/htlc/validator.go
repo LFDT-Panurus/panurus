@@ -85,6 +85,15 @@ func MetadataClaimKeyCheck(action Action, script *htlc.Script, op OperationType,
 		// No metadata in this case
 		return "", nil
 	}
+	if op != Claim {
+		return "", errors.Errorf("unexpected htlc operation type [%d]", op)
+	}
+	if action == nil {
+		return "", errors.New("cannot check htlc claim metadata: nil action")
+	}
+	if script == nil {
+		return "", errors.New("cannot check htlc claim metadata: nil script")
+	}
 
 	// Unmarshal signature to ClaimSignature
 	claim := &htlc.ClaimSignature{}
@@ -124,6 +133,15 @@ func MetadataClaimKeyCheck(action Action, script *htlc.Script, op OperationType,
 // It checks that the metadata contains the lock key derived from
 // the script hash and that the associated value matches the expected lock value.
 func MetadataLockKeyCheck(action Action, script *htlc.Script) (string, error) {
+	if action == nil {
+		return "", errors.New("cannot check htlc lock metadata: nil action")
+	}
+	if script == nil {
+		return "", errors.New("cannot check htlc lock metadata: nil script")
+	}
+	if len(script.HashInfo.Hash) == 0 {
+		return "", errors.New("cannot check htlc lock metadata: empty hash")
+	}
 	metadata := action.GetMetadata()
 	if len(metadata) == 0 {
 		return "", errors.New("cannot find htlc lock, no metadata")
@@ -133,8 +151,9 @@ func MetadataLockKeyCheck(action Action, script *htlc.Script) (string, error) {
 	if !ok {
 		return "", errors.New("cannot find htlc lock, missing metadata entry")
 	}
-	if !bytes.Equal(value, htlc.LockValue(script.HashInfo.Hash)) {
-		return "", errors.Errorf("invalid action, cannot match htlc lock with metadata [%x]!=[%x]", value, script.HashInfo.Hash)
+	expected := htlc.LockValue(script.HashInfo.Hash)
+	if !bytes.Equal(value, expected) {
+		return "", errors.Errorf("invalid action, cannot match htlc lock with metadata [%x]!=[%x]", value, expected)
 	}
 
 	return key, nil

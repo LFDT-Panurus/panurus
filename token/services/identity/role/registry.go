@@ -505,7 +505,7 @@ func (r *Registry) GetIdentityMetadata(ctx context.Context, identity driver.Iden
 		return errors.WithMessagef(err, "failed to retrieve identity's metadata [%s]", identity)
 	}
 
-	return json.Unmarshal(raw, &meta)
+	return json.Unmarshal(raw, meta)
 }
 
 // GetWalletID resolves the wallet identifier bound to the passed identity.

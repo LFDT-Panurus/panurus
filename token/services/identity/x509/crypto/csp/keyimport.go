@@ -31,7 +31,7 @@ func (*ecdsaPKIXPublicKeyImportOptsKeyImporter) KeyImport(raw any, opts bccsp.Ke
 
 	lowLevelKey, err := derToPublicKey(der)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed converting PKIX to ECDSA public key")
+		return nil, errors.Wrapf(err, "failed converting DER to ECDSA private key")
 	}
 
 	ecdsaPK, ok := lowLevelKey.(*ecdsa.PublicKey)
@@ -56,7 +56,7 @@ func (*ecdsaPrivateKeyImportOptsKeyImporter) KeyImport(raw any, opts bccsp.KeyIm
 
 	lowLevelKey, err := derToPrivateKey(der)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed converting PKIX to ECDSA public key")
+		return nil, errors.Wrapf(err, "failed converting DER to ECDSA private key")
 	}
 
 	ecdsaSK, ok := lowLevelKey.(*ecdsa.PrivateKey)
@@ -71,8 +71,8 @@ type ecdsaGoPublicKeyImportOptsKeyImporter struct{}
 
 func (*ecdsaGoPublicKeyImportOptsKeyImporter) KeyImport(raw any, opts bccsp.KeyImportOpts) (bccsp.Key, error) {
 	lowLevelKey, ok := raw.(*ecdsa.PublicKey)
-	if !ok {
-		return nil, errors.New("invalid raw material, expected *ecdsa.PublicKey")
+	if !ok || lowLevelKey == nil {
+		return nil, errors.New("invalid raw material, expected non-nil *ecdsa.PublicKey")
 	}
 
 	return &ecdsaPublicKey{lowLevelKey}, nil
@@ -84,8 +84,11 @@ type x509PublicKeyImportOptsKeyImporter struct {
 
 func (ki *x509PublicKeyImportOptsKeyImporter) KeyImport(raw any, opts bccsp.KeyImportOpts) (bccsp.Key, error) {
 	x509Cert, ok := raw.(*x509.Certificate)
-	if !ok {
-		return nil, errors.New("invalid raw material, expected *x509.Certificate")
+	if !ok || x509Cert == nil {
+		return nil, errors.New("invalid raw material, expected non-nil *x509.Certificate")
+	}
+	if opts == nil {
+		return nil, errors.New("invalid opts, must not be nil")
 	}
 
 	pk := x509Cert.PublicKey

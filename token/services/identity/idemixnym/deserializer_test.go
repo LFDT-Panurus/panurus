@@ -16,6 +16,7 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,11 +62,17 @@ func testNewDeserializer(t *testing.T, configPath string, curveID math.CurveID) 
 	id := identityDescriptor.Identity
 	auditInfoRaw := identityDescriptor.AuditInfo
 
-	// test DeserializeVerifier with invalid inputs
+	// test DeserializeVerifier rejects empty/nil NymEID
 	_, err = d.DeserializeVerifier(t.Context(), nil)
-	require.NoError(t, err) // Returns verifier with nil NymEID
+	require.Error(t, err)
 	_, err = d.DeserializeVerifier(t.Context(), []byte{})
-	require.NoError(t, err) // Returns verifier with empty NymEID
+	require.Error(t, err)
+
+	// test nym.Verifier.Verify rejects empty NymEID directly even for a valid user signature
+	sig, err := identityDescriptor.Signer.Sign([]byte("forged-check"))
+	require.NoError(t, err)
+	emptyVerifier := &nym.Verifier{NymEID: nil, Backed: backendDeserializer}
+	require.Error(t, emptyVerifier.Verify([]byte("forged-check"), sig))
 
 	// test DeserializeVerifier with valid input
 	verifier, err := d.DeserializeVerifier(t.Context(), id)
@@ -90,17 +97,17 @@ func testNewDeserializer(t *testing.T, configPath string, curveID math.CurveID) 
 	// test Info
 	info, err := d.Info(t.Context(), id, auditInfoRaw)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(info, "Idemix: [alice]"))
+	assert.True(t, strings.HasPrefix(info, "IdemixNym: [alice]"))
 
 	// test Info with empty audit info
 	info, err = d.Info(t.Context(), id, []byte{})
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(info, "Idemix: []"))
+	assert.True(t, strings.HasPrefix(info, "IdemixNym: []"))
 
 	// test Info with nil audit info
 	info, err = d.Info(t.Context(), id, nil)
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(info, "Idemix: []"))
+	assert.True(t, strings.HasPrefix(info, "IdemixNym: []"))
 }
 
 func TestDeserializerErrorPaths(t *testing.T) {

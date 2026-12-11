@@ -439,10 +439,15 @@ func (l *LocalMembership) Load(ctx context.Context, identities []idriver.Configu
 	return nil
 }
 
-// resetLoadState clears the in-memory identity maps/lists before a (re)load and
+// resetLoadState clears the in-memory identity maps/lists before a (re)load,
+// closes any previously loaded key managers, unregisters their routes, and
 // records the new set of target identities.
 func (l *LocalMembership) resetLoadState(targets []token.Identity) {
+	prevKeyManagers := l.keyManagers
+	prevConfIDs := l.routedConfIDs()
+
 	l.targetIdentities = targets
+	l.keyManagers = nil
 	l.localIdentities = make([]*LocalIdentity, 0)
 	l.localIdentitiesByName = make(map[string][]LocalIdentityWithPriority, 0)
 	l.localIdentitiesByConfig = make(map[string]*LocalIdentity, 0)
@@ -450,6 +455,15 @@ func (l *LocalMembership) resetLoadState(targets []token.Identity) {
 	// and getLocalIdentity consult after a miss on localIdentitiesByName, so an entry left over
 	// from a previous Load would be served as if it were part of the set just loaded.
 	l.localIdentitiesByIdentity = make(map[string]*LocalIdentity, 0)
+
+	for _, km := range prevKeyManagers {
+		if c, ok := km.(closer); ok {
+			c.Close()
+		}
+	}
+	if l.signerRouter != nil && len(prevConfIDs) > 0 {
+		l.signerRouter.Unregister(prevConfIDs...)
+	}
 }
 
 // filterStoredConfigurations returns the entries of storedIdentityConfigurations that are not
@@ -893,6 +907,14 @@ func (l *LocalMembership) addLocalIdentity(ctx context.Context, config *Identity
 	}
 	l.logger.Debugf("new local identity for [%s:%s] - [%v]", name, eID, localIdentity)
 
+	// Perform external binding before mutating any in-memory indices so a Bind error
+	// never leaves LocalMembership half-mutated.
+	if !keyManager.Anonymous() {
+		if err := l.IdentityProvider.Bind(ctx, l.defaultNetworkIdentity, resolvedIdentity); err != nil {
+			return errors.WithMessagef(err, "cannot bind identity for [%s,%s]", resolvedIdentity, eID)
+		}
+	}
+
 	if defaultID {
 		l.setDefaultLocalIdentity(name)
 	}
@@ -917,9 +939,6 @@ func (l *LocalMembership) addLocalIdentity(ctx context.Context, config *Identity
 	if !keyManager.Anonymous() {
 		l.logger.Debugf("adding identity mapping for [%s]", resolvedIdentity)
 		l.localIdentitiesByIdentity[resolvedIdentity.String()] = localIdentity
-		if err := l.IdentityProvider.Bind(ctx, l.defaultNetworkIdentity, resolvedIdentity); err != nil {
-			return errors.WithMessagef(err, "cannot bind identity for [%s,%s]", resolvedIdentity, eID)
-		}
 	}
 
 	l.localIdentities = append(l.localIdentities, localIdentity)

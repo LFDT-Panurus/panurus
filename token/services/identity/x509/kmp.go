@@ -84,7 +84,7 @@ func (k *KeyManagerProvider) registerProvider(ctx context.Context, conf *crypto.
 		return nil, errors.WithMessagef(err, "failed to extract BCCSP options")
 	}
 	if opts == nil {
-		logger.DebugfContext(ctx, "no BCCSP options set for [%s], opts [%v]", identityConfig.ID, identityConfig.Opts)
+		logger.DebugfContext(ctx, "no BCCSP options set for [%s]", identityConfig.ID)
 	} else {
 		logger.DebugfContext(ctx, "BCCSP options set for [%s] to [%v:%v:%v]", identityConfig.ID, opts, opts.PKCS11, opts.SW)
 	}
@@ -93,11 +93,16 @@ func (k *KeyManagerProvider) registerProvider(ctx context.Context, conf *crypto.
 	keyStorePath := k.keyStorePath()
 	logger.DebugfContext(ctx, "load provider at [%s][%s]", translatedPath, keyStorePath)
 	// Try without ExtraPathElement
-	provider, conf, err := NewKeyManagerFromConf(conf, translatedPath, keyStorePath, opts, k.keyStore)
+	provider, loadedConf, err := NewKeyManagerFromConf(conf, translatedPath, keyStorePath, opts, k.keyStore)
 	if err != nil {
 		logger.DebugfContext(ctx, "failed loading provider at [%s]: [%s]", translatedPath, err)
+		if conf != nil {
+			// When conf came from idConfig.Raw, configPath is unused; do not fall back to disk
+			// with a nil conf and mask the real error.
+			return nil, err
+		}
 		// Try with ExtraPathElement (msp/)
-		provider, conf, err = NewKeyManagerFromConf(conf, filepath.Join(translatedPath, ExtraPathElement), keyStorePath, opts, k.keyStore)
+		provider, loadedConf, err = NewKeyManagerFromConf(nil, filepath.Join(translatedPath, ExtraPathElement), keyStorePath, opts, k.keyStore)
 		if err != nil {
 			logger.DebugfContext(ctx, "failed loading provider at [%s]: [%s]", filepath.Join(translatedPath, ExtraPathElement), err)
 
@@ -109,11 +114,11 @@ func (k *KeyManagerProvider) registerProvider(ctx context.Context, conf *crypto.
 
 	optsRaw, err := yaml.Marshal(identityConfig.Opts)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to marshal config [%v]", identityConfig)
+		return nil, errors.Wrapf(err, "failed to marshal options for [%s]", identityConfig.ID)
 	}
-	confRaw, err := crypto.MarshalConfig(conf)
+	confRaw, err := crypto.MarshalConfig(loadedConf)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to marshal config [%v]", identityConfig)
+		return nil, errors.Wrapf(err, "failed to marshal config for [%s]", identityConfig.ID)
 	}
 	idConfig.Config = optsRaw
 	idConfig.Raw = confRaw

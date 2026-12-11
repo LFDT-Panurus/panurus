@@ -21,6 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/membership"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
@@ -41,8 +42,8 @@ func (l *warnLogger) Warnf(format string, args ...any) {
 }
 
 func TestWarnUntrustedOwners(t *testing.T) {
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
-	owner := func(cert *crypto.TestCertificate) (tdriver.Identity, []byte) {
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("owner-root"), nil)
+	owner := func(cert *x509test.TestCertificate) (tdriver.Identity, []byte) {
 		id, err := identity.WrapWithType(x509.IdentityType, cert.PEM)
 		require.NoError(t, err)
 		rh, err := crypto.RevocationHandleFromCert(cert.Cert)
@@ -52,8 +53,8 @@ func TestWarnUntrustedOwners(t *testing.T) {
 
 		return id, info
 	}
-	legitID, legitInfo := owner(crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), root))
-	forgedID, forgedInfo := owner(crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), nil))
+	legitID, legitInfo := owner(x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), root))
+	forgedID, forgedInfo := owner(x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), nil))
 
 	checker, err := newOwnerChainChecker(&setup.PublicParams{X509OwnerRoots: [][]byte{root.PEM}})
 	require.NoError(t, err)
@@ -90,8 +91,8 @@ func TestWarnUntrustedOwners(t *testing.T) {
 }
 
 func TestOwnerRootsWarningRole(t *testing.T) {
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
-	forged := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), nil)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("owner-root"), nil)
+	forged := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), nil)
 	forgedID, err := identity.WrapWithType(x509.IdentityType, forged.PEM)
 	require.NoError(t, err)
 	rh, err := crypto.RevocationHandleFromCert(forged.Cert)
@@ -172,8 +173,8 @@ func TestOwnerRootsWarningRole(t *testing.T) {
 
 // TestOwnerRootsWarningRole_Concurrent checks that concurrent registrations warn once for each identity.
 func TestOwnerRootsWarningRole_Concurrent(t *testing.T) {
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
-	forged := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), nil)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("owner-root"), nil)
+	forged := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), nil)
 	forgedID, err := identity.WrapWithType(x509.IdentityType, forged.PEM)
 	require.NoError(t, err)
 	rh, err := crypto.RevocationHandleFromCert(forged.Cert)

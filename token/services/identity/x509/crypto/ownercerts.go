@@ -100,6 +100,9 @@ func NewOwnerCAs(roots, intermediates, crls [][]byte) (*OwnerCAs, error) {
 // chains to a root by signature, and neither cert nor any intermediate on the chain is revoked.
 // Validity and expiration dates of certificates and CRLs are not checked.
 func (o *OwnerCAs) VerifyOwner(cert *x509.Certificate) error {
+	if cert == nil {
+		return errors.New("x509 owner certificate is nil")
+	}
 	if cert.IsCA {
 		return errors.New("x509 owner certificate is a CA")
 	}

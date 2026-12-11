@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/deserializer"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,13 +22,13 @@ import (
 
 // An input owner that fails the x509 owner checks fails the audit instead of staying unattributed.
 func TestCompleteInputsWithEmptyEID_UntrustedOwnerFailsAudit(t *testing.T) {
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("owner-root"), nil)
 	checker, err := x509.NewOwnerChainChecker([][]byte{root.PEM}, nil, nil, nil)
 	require.NoError(t, err)
 	eidrh := deserializer.NewEIDRHDeserializer()
 	eidrh.AddDeserializer(x509.IdentityType, &x509.AuditInfoDeserializer{Checker: checker})
 
-	owner := func(cert *crypto.TestCertificate) ([]byte, []byte) {
+	owner := func(cert *x509test.TestCertificate) ([]byte, []byte) {
 		id, err := identity.WrapWithType(x509.IdentityType, cert.PEM)
 		require.NoError(t, err)
 		rh, err := crypto.RevocationHandleFromCert(cert.Cert)
@@ -53,11 +54,11 @@ func TestCompleteInputsWithEmptyEID_UntrustedOwnerFailsAudit(t *testing.T) {
 		return record, rw.completeInputsWithEmptyEID(t.Context(), record)
 	}
 
-	record, err := audit(owner(crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("victim"), root)))
+	record, err := audit(owner(x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("victim"), root)))
 	require.NoError(t, err)
 	assert.Equal(t, "victim", record.Inputs.At(0).EnrollmentID)
 
-	_, err = audit(owner(crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("victim"), nil)))
+	_, err = audit(owner(x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("victim"), nil)))
 	require.ErrorIs(t, err, identity.ErrUntrustedIdentity)
 	assert.Contains(t, err.Error(), "failed resolving enrollment id for input")
 }

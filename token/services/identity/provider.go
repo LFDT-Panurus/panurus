@@ -9,6 +9,7 @@ package identity
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -74,7 +75,7 @@ type Provider struct {
 	enrollmentIDUnmarshaler EnrollmentIDUnmarshaler
 	storage                 Storage
 	deserializer            Deserializer
-	signerRouter            *SignerRouter
+	signerRouter            atomic.Pointer[SignerRouter]
 	metrics                 *Metrics
 
 	// Ephemeral signers are never persisted and cannot be rebuilt (an HTLC claim signer carries the
@@ -113,7 +114,7 @@ func NewProvider(
 // back to the linear-scan deserializer. Passing nil disables routing (the default), leaving
 // GetSigner's fallback behavior unchanged.
 func (p *Provider) SetSignerRouter(router *SignerRouter) {
-	p.signerRouter = router
+	p.signerRouter.Store(router)
 }
 
 // RegisterRecipientData stores the passed recipient data in the configured storage.
@@ -335,8 +336,8 @@ func (p *Provider) resolveSigner(ctx context.Context, identity driver.Identity) 
 	// conf_id-pinned routing: skip the linear-scan deserializer's cryptographic probe when the
 	// identity's conf_id already pins it to exactly one KeyManager. Any miss (no route, wrong
 	// bytes, KeyManager error) falls straight through to the fallback below, unchanged.
-	if p.signerRouter != nil {
-		if signer, ok := p.signerRouter.Resolve(ctx, identity); ok {
+	if router := p.signerRouter.Load(); router != nil {
+		if signer, ok := router.Resolve(ctx, identity); ok {
 			if err := p.persistSigner(ctx, identity); err != nil {
 				return nil, "routed", err
 			}
@@ -365,8 +366,14 @@ func (p *Provider) resolveSigner(ctx context.Context, identity driver.Identity) 
 			)
 		}
 
+		// Bound nested TypedIdentity unwrapping to prevent stack/DB exhaustion on crafted inputs.
+		nestedCtx, depthErr := idriver.EnterCompositeIdentity(ctx)
+		if depthErr != nil {
+			return nil, "fallback", errors.Wrapf(depthErr, "failed getting signer for nested identity [%s]", identity.String())
+		}
+
 		// recursively resolve the inner identity
-		signer, path, err = p.resolveSigner(ctx, typed.Identity)
+		signer, path, err = p.resolveSigner(nestedCtx, typed.Identity)
 		if err != nil {
 			return nil, path, errors.Wrapf(err, "failed getting signer for identity [%s]", typed.Identity)
 		}

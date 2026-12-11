@@ -82,7 +82,7 @@ func (l *KeyManagerProvider) Get(ctx context.Context, identityConfig *driver.Ide
 		conf, err = crypto2.NewConfigFromRaw(l.issuerPublicKey, identityConfig.Raw)
 	} else {
 		// load from URL
-		logger.Infof("load the config form identityConfig.URL [%s][%s]", identityConfig.ID, identityConfig.URL)
+		logger.Infof("load the config from identityConfig.URL [%s][%s]", identityConfig.ID, identityConfig.URL)
 		conf, err = crypto2.NewConfigWithIPK(l.issuerPublicKey, identityConfig.URL, l.ignoreVerifyOnlyWallet)
 	}
 	if err != nil {

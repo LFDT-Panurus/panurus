@@ -18,6 +18,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
+// Deserializer deserializes IdemixNym verifiers and audit info using an underlying Idemix deserializer.
 type Deserializer struct {
 	backend *idemix.Deserializer
 }
@@ -31,8 +32,12 @@ func NewDeserializer(
 	}
 }
 
-// DeserializeVerifier deserializes a given raw id into a new psudonym signature verifier with id's PK
+// DeserializeVerifier deserializes a given raw id into a new pseudonym signature verifier with id's PK.
 func (d *Deserializer) DeserializeVerifier(ctx context.Context, id driver.Identity) (driver.Verifier, error) {
+	if len(id) == 0 {
+		return nil, errors.New("cannot deserialize verifier: empty nym EID")
+	}
+
 	return &nym.Verifier{
 		NymEID: id,
 		Backed: d.backend,
@@ -66,18 +71,17 @@ func (d *Deserializer) MatchIdentity(ctx context.Context, id driver.Identity, ai
 func (d *Deserializer) Info(ctx context.Context, id []byte, auditInfoRaw []byte) (string, error) {
 	eid := ""
 	if len(auditInfoRaw) != 0 {
-		err := d.MatchIdentity(ctx, id, auditInfoRaw)
-		if err != nil {
-			return "", errors.WithMessagef(err, "failed to get audit info matcher")
-		}
-		ai, err := d.DeserializeAuditInfo(ctx, nil, auditInfoRaw)
+		ai, err := d.deserializeAuditInfo(auditInfoRaw)
 		if err != nil {
 			return "", errors.Wrapf(err, "failed to deserialize audit info")
+		}
+		if err := ai.Match(ctx, id); err != nil {
+			return "", errors.WithMessagef(err, "failed to match audit info")
 		}
 		eid = ai.EnrollmentID()
 	}
 
-	return fmt.Sprintf("Idemix: [%s][%s]", eid, driver.Identity(id).UniqueID()), nil
+	return fmt.Sprintf("IdemixNym: [%s][%s]", eid, driver.Identity(id).UniqueID()), nil
 }
 
 // String returns the Issuer-PK as a string
@@ -98,6 +102,7 @@ func (d *Deserializer) deserializeAuditInfo(raw []byte) (*nym.AuditInfo, error) 
 	return ai, nil
 }
 
+// AuditInfoDeserializer deserializes raw IdemixNym audit info bytes.
 type AuditInfoDeserializer struct{}
 
 // DeserializeAuditInfo deserializes a given raw AuditInfo into an AuditInfo

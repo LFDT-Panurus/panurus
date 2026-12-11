@@ -24,6 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/wallet"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/stretchr/testify/assert"
@@ -34,11 +35,11 @@ import (
 type x509Owner struct {
 	id   tdriver.Identity
 	info []byte
-	cert *crypto.TestCertificate
+	cert *x509test.TestCertificate
 }
 
 // newX509Owner returns cert as a typed x509 identity with audit info naming eid and the RH of cert.
-func newX509Owner(t *testing.T, cert *crypto.TestCertificate, eid string) x509Owner {
+func newX509Owner(t *testing.T, cert *x509test.TestCertificate, eid string) x509Owner {
 	t.Helper()
 	id, err := identity.WrapWithType(x509.IdentityType, cert.PEM)
 	require.NoError(t, err)
@@ -61,8 +62,8 @@ type ownerRootsFixture struct {
 
 func newOwnerRootsFixture(t *testing.T) *ownerRootsFixture {
 	t.Helper()
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
-	issuer := newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("issuer"), nil), "issuer")
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("owner-root"), nil)
+	issuer := newX509Owner(t, x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("issuer"), nil), "issuer")
 	pp, err := setup.NewWith(setup.FabTokenDriverName, setup.ProtocolV1, 64)
 	require.NoError(t, err)
 	pp.IssuerIDs = []tdriver.Identity{issuer.id}
@@ -71,8 +72,8 @@ func newOwnerRootsFixture(t *testing.T) *ownerRootsFixture {
 
 	return &ownerRootsFixture{
 		pp:     pp,
-		legit:  newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("victim"), root), "victim"),
-		forged: newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("victim"), nil), "victim"),
+		legit:  newX509Owner(t, x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("victim"), root), "victim"),
+		forged: newX509Owner(t, x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("victim"), nil), "victim"),
 		issuer: issuer,
 	}
 }
@@ -281,11 +282,11 @@ func TestOwnerRoots_HTLCForgedSender(t *testing.T) {
 
 func TestOwnerCRLs_RevokedOwnerRejected(t *testing.T) {
 	now := time.Now()
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
-	legit := newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), root), "alice")
-	revoked := newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("bob"), root), "bob")
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("owner-root"), nil)
+	legit := newX509Owner(t, x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), root), "alice")
+	revoked := newX509Owner(t, x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("bob"), root), "bob")
 	// Use an expired CRL to verify expiration dates are ignored.
-	crl := crypto.NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), revoked.cert.Cert)
+	crl := x509test.NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), revoked.cert.Cert)
 
 	pp, err := setup.NewWith(setup.FabTokenDriverName, setup.ProtocolV1, 64)
 	require.NoError(t, err)

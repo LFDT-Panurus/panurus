@@ -64,7 +64,7 @@ func NewDeserializerWithBCCSP(
 	nymEID []byte,
 	cryptoProvider csp.BCCSP,
 ) (*Deserializer, error) {
-	logger.Debugf("Setting up Idemix-based deserailizer instance")
+	logger.Debugf("Setting up Idemix-based deserializer instance")
 
 	// Import Issuer Public Key
 	if len(ipk) == 0 {
@@ -156,13 +156,12 @@ func (d *Deserializer) MatchIdentity(ctx context.Context, id driver.Identity, ai
 func (d *Deserializer) Info(ctx context.Context, id []byte, auditInfoRaw []byte) (string, error) {
 	eid := ""
 	if len(auditInfoRaw) != 0 {
-		err := d.MatchIdentity(ctx, id, auditInfoRaw)
-		if err != nil {
-			return "", errors.WithMessagef(err, "failed to get audit info matcher")
-		}
-		ai, err := d.DeserializeAuditInfo(ctx, nil, auditInfoRaw)
+		ai, err := d.Deserializer.DeserializeAuditInfo(ctx, auditInfoRaw)
 		if err != nil {
 			return "", errors.Wrapf(err, "failed to deserialize audit info")
+		}
+		if err := ai.Match(ctx, id); err != nil {
+			return "", errors.WithMessagef(err, "failed to match audit info")
 		}
 		eid = ai.EnrollmentID()
 	}
@@ -175,6 +174,7 @@ func (d *Deserializer) String() string {
 	return fmt.Sprintf("Idemix with IPK [%s]", utils.Hashable(d.Ipk).String())
 }
 
+// AuditInfoDeserializer deserializes raw Idemix audit info bytes.
 type AuditInfoDeserializer struct{}
 
 // DeserializeAuditInfo deserializes a given raw AuditInfo into an AuditInfo

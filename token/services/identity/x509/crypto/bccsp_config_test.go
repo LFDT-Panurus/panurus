@@ -279,25 +279,17 @@ func TestGetPKCS11BCCSP_Error(t *testing.T) {
 
 func TestBCCSPOpts_PKCS11(t *testing.T) {
 	// Test that an attempt to create BCCSPOpts options for the PKCS11 provider
-	// now panics because the needed library is not included in the build
+	// returns an error (rather than panicking) when built without -tags pkcs11.
 	t.Run("PKCS11 Provider Without Library", func(t *testing.T) {
-		// This will panic because PKCS11 is not included in build
-		// We test that the panic happens as expected
-		defer func() {
-			r := recover()
-			assert.NotNil(t, r)
-			assert.Contains(t, r.(string), "pkcs11 not included")
-		}()
-
-		_, _ = BCCSPOpts("PKCS11")
-		t.Fatal("Expected panic but didn't get one")
+		_, err := BCCSPOpts("PKCS11")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "pkcs11 not included")
 	})
 }
 
 func TestGetPKCS11BCCSP_WithKeyStore(t *testing.T) {
 	// Test that an attempt to create a HSM-based BCCSP for the PKCS11 provider
-	// using a valid (mock) keyStore
-	// now panics because the needed library is not included in the build
+	// returns an error (rather than panicking) when built without -tags pkcs11.
 	t.Run("With Valid KeyStore", func(t *testing.T) {
 		conf := &BCCSP{
 			Default: "PKCS11",
@@ -315,18 +307,25 @@ func TestGetPKCS11BCCSP_WithKeyStore(t *testing.T) {
 		ks.GetKeyReturns(nil, errors.New("not found"))
 		ks.StoreKeyReturns(nil)
 
-		// This will panic because PKCS11 is not included in build
-		defer func() {
-			r := recover()
-			assert.NotNil(t, r)
-			// Verify no KeyStore methods were called before panic
-			assert.Equal(t, 0, ks.ReadOnlyCallCount())
-			assert.Equal(t, 0, ks.GetKeyCallCount())
-			assert.Equal(t, 0, ks.StoreKeyCallCount())
-		}()
+		_, err := GetPKCS11BCCSP(conf, ks)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "pkcs11 not included")
+		assert.Equal(t, 0, ks.ReadOnlyCallCount())
+		assert.Equal(t, 0, ks.GetKeyCallCount())
+		assert.Equal(t, 0, ks.StoreKeyCallCount())
+	})
 
-		_, _ = GetPKCS11BCCSP(conf, ks)
-		t.Fatal("Expected panic but didn't get one")
+	t.Run("Nil Config Returns Error", func(t *testing.T) {
+		_, err := GetPKCS11BCCSP(nil, nil)
+		require.Error(t, err)
+		assert.NotNil(t, ToPKCS11OptsOpts(nil))
+	})
+
+	t.Run("Nil CryptoConfig Does Not Panic", func(t *testing.T) {
+		_, err := GetSigningIdentity(&Config{Version: 1}, nil, nil)
+		require.Error(t, err)
+		_, err = SerializeIdentity(&Config{Version: 1})
+		require.Error(t, err)
 	})
 }
 

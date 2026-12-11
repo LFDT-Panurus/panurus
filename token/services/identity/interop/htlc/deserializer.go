@@ -57,7 +57,7 @@ func NewTypedIdentityDeserializer(deserializer Deserializer) *TypedIdentityDeser
 // The method builds an interop htlc.Verifier by delegating sender/recipient deserialization to the embedded Deserializer.
 func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ identity.Type, raw []byte) (driver.Verifier, error) {
 	if typ != ScriptType {
-		return nil, errors.Errorf("cannot deserializer type [%s], expected [%s]", typ, ScriptType)
+		return nil, errors.Errorf("cannot deserialize type [%s], expected [%s]", typ, ScriptType)
 	}
 	// account for this level of nesting before recursing into the sender and recipient: the
 	// embedded Deserializer is the parent multiplex, so either may be an htlc script in turn and
@@ -69,7 +69,7 @@ func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 
 	script := &htlc.Script{}
 	if err := json.Unmarshal(raw, script); err != nil {
-		return nil, errors.Errorf("failed to unmarshal TypedIdentity as an htlc script")
+		return nil, errors.Wrap(err, "failed to unmarshal TypedIdentity as an htlc script")
 	}
 	v := &htlc.Verifier{}
 	v.Sender, err = t.deserializer.DeserializeVerifier(ctx, driver.Identity(script.Sender))
@@ -103,6 +103,9 @@ func (t *TypedIdentityDeserializer) Recipients(id driver.Identity, typ identity.
 	err := json.Unmarshal(raw, script)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to unmarshal htlc script")
+	}
+	if script.Recipient.IsNone() {
+		return nil, errors.New("htlc script has empty recipient")
 	}
 
 	return []driver.Identity{driver.Identity(script.Recipient)}, nil
@@ -174,16 +177,26 @@ func NewAuditDeserializer(auditInfoDeserializer idriver.AuditInfoDeserializer) *
 // The method performs basic validation on the
 // ScriptInfo payload and returns descriptive errors for common failure scenarios.
 func (a *AuditDeserializer) DeserializeAuditInfo(ctx context.Context, identity driver.Identity, raw []byte) (idriver.AuditInfo, error) {
+	if a.AuditInfoDeserializer == nil {
+		return nil, errors.New("no audit info deserializer configured")
+	}
+	ctx, err := idriver.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return nil, errors.Wrap(err, "cannot deserialize htlc audit info")
+	}
 	script := &htlc.Script{}
-	err := json.Unmarshal(identity, script)
+	err = json.Unmarshal(identity, script)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to unmarshal htlc identity")
 	}
 
 	si := &ScriptInfo{}
 	err = json.Unmarshal(raw, si)
-	if err != nil || (len(si.Sender) == 0 && len(si.Recipient) == 0) {
-		return nil, errors.Errorf("invalid audit info, failed unmarshal [%s][%d][%d]", utils.Hashable(raw), len(si.Sender), len(si.Recipient))
+	if err != nil {
+		return nil, errors.Wrapf(err, "invalid audit info, failed unmarshal [%s]", utils.Hashable(raw))
+	}
+	if len(si.Sender) == 0 && len(si.Recipient) == 0 {
+		return nil, errors.Errorf("invalid audit info, empty sender and recipient [%s]", utils.Hashable(raw))
 	}
 	if len(si.Recipient) == 0 {
 		return nil, errors.Errorf("no recipient defined")

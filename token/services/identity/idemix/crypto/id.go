@@ -60,7 +60,7 @@ func (id *Identity) Validate() error {
 
 // Verify checks that a signature was created by this identity's pseudonym.
 func (id *Identity) Verify(msg []byte, sig []byte) error {
-	_, err := id.Idemix.Csp.Verify(
+	valid, err := id.Idemix.Csp.Verify(
 		id.NymPublicKey,
 		sig,
 		msg,
@@ -68,8 +68,14 @@ func (id *Identity) Verify(msg []byte, sig []byte) error {
 			IssuerPK: id.Idemix.IssuerPublicKey,
 		},
 	)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return errors.New("invalid idemix nym signature")
+	}
 
-	return err
+	return nil
 }
 
 // Serialize converts the identity to protobuf wire format.
@@ -154,7 +160,7 @@ func (id *SigningIdentity) Sign(msg []byte) ([]byte, error) {
 	// Load the user key
 	userKey, err := id.CSP.GetKey(id.UserKeySKI)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to retrieve user key with ski [%s]", id.UserKeySKI)
+		return nil, errors.Wrapf(err, "failed to retrieve user key with ski [%x]", id.UserKeySKI)
 	}
 
 	sig, err := id.Idemix.Csp.Sign(
@@ -188,7 +194,7 @@ type NymSignatureVerifier struct {
 
 // Verify checks that a signature was created by the pseudonym key.
 func (v *NymSignatureVerifier) Verify(message, sigma []byte) error {
-	_, err := v.CSP.Verify(
+	valid, err := v.CSP.Verify(
 		v.NymPK,
 		sigma,
 		message,
@@ -196,6 +202,12 @@ func (v *NymSignatureVerifier) Verify(message, sigma []byte) error {
 			IssuerPK: v.IPK,
 		},
 	)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return errors.New("invalid idemix nym signature")
+	}
 
-	return err
+	return nil
 }

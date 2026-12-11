@@ -130,7 +130,7 @@ func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 	}
 	multisigIdentity := &MultiIdentity{}
 	if err := multisigIdentity.Deserialize(raw); err != nil {
-		return nil, errors.New("failed to unmarshal multisig identity")
+		return nil, errors.Wrap(err, "failed to unmarshal multisig identity")
 	}
 	if len(multisigIdentity.Identities) == 0 {
 		return nil, errors.New("multisig identity has no members")

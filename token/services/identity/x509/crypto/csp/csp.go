@@ -11,7 +11,6 @@ import (
 	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/sha512"
-	errors2 "errors"
 	"reflect"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -30,14 +29,7 @@ func NewCSP(keyStore bccsp.KeyStore) (*CSP, error) {
 		return nil, errors.Wrap(err, "failed instantiating base crypto csp")
 	}
 
-	// Notice that errors are ignored here because some test will fail if one
-	// of the following call fails.
-
-	// Set the Encryptors
-
-	// Set the Decryptors
-
-	err = errors2.Join(
+	err = errors.Join(
 		// Set the Signers
 		base.AddWrapper(reflect.TypeFor[*ecdsaPrivateKey](), &ecdsaSigner{}),
 		base.AddWrapper(reflect.TypeFor[*mldsaPrivateKey](), &mldsaSigner{}),

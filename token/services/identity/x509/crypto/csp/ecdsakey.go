@@ -61,14 +61,21 @@ func (k *ecdsaPrivateKey) Private() bool {
 // PublicKey returns the corresponding public key part of an asymmetric public/private key pair.
 // This method returns an error in symmetric key schemes.
 func (k *ecdsaPrivateKey) PublicKey() (bccsp.Key, error) {
+	if k.privKey == nil {
+		return nil, errors.New("ecdsa private key is nil")
+	}
+
 	return &ecdsaPublicKey{&k.privKey.PublicKey}, nil
 }
 
 // marshall returns a PEM encoded version of the private key
 func (k *ecdsaPrivateKey) marshall() ([]byte, error) {
+	if k.privKey == nil {
+		return nil, errors.New("ecdsa private key is nil")
+	}
 	derBytes, err := x509.MarshalECPrivateKey(k.privKey)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to marshal private key [%s]", k.privKey.PublicKey)
+		return nil, errors.Wrapf(err, "failed to marshal private key [%T]", k.privKey)
 	}
 
 	// Encode the DER bytes into PEM format

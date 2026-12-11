@@ -959,7 +959,6 @@ github.com/LFDT-Panurus/panurus/token/services/identity/idemix.SKI
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix.SKIProvider
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix.Schema
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix.SchemaManager
-github.com/LFDT-Panurus/panurus/token/services/identity/idemix.SignerService
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix.WrappedKeyManager
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto.ConfigDirUser
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto.ConfigFileFabricCARevocationPublicKey
@@ -1074,11 +1073,7 @@ github.com/LFDT-Panurus/panurus/token/services/identity/x509.AuditInfoMatcher
 github.com/LFDT-Panurus/panurus/token/services/identity/x509.ExtraPathElement
 github.com/LFDT-Panurus/panurus/token/services/identity/x509.KeyManager
 github.com/LFDT-Panurus/panurus/token/services/identity/x509.KeyManagerProvider
-github.com/LFDT-Panurus/panurus/token/services/identity/x509.SignerService
-github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.AllowedPEMTypes
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.ECDSASignature
-github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GenerateTestCert
-github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GetBCCSPFromConf
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GetDefaultBCCSP
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GetPKCS11BCCSP
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.IdentityFactory
@@ -1087,9 +1082,7 @@ github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.KeyIDMapping
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.KeyInfo
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.KeyStoreDirName
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.LoadConfigWithIdentityInfo
-github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.MLDSAKeyPEM
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.NewECDSAVerifier
-github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.NewIdentityFactory
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.NewMLDSAVerifier
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.NewSKIBasedSigner
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.Opts
@@ -1104,7 +1097,6 @@ github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp.CSP
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp.KVS
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp.KVSStore
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp.KeyEntry
-github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/pkcs11.ToPKCS11OptsOpts
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/protos-go/v1/config.File_token_services_identity_x509_crypto_protos_v1_x509_config_proto
 github.com/LFDT-Panurus/panurus/token/services/interop/encoding.EncodingFunc
 github.com/LFDT-Panurus/panurus/token/services/interop/encoding.Encodings

@@ -16,35 +16,36 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // ownerFixture holds an owner root, a certificate it issued and a forged self-signed one, both for "victim".
 type ownerFixture struct {
-	root    *crypto.TestCertificate
-	legit   *crypto.TestCertificate
-	forged  *crypto.TestCertificate
+	root    *x509test.TestCertificate
+	legit   *x509test.TestCertificate
+	forged  *x509test.TestCertificate
 	checker *OwnerChainChecker
 }
 
 func newOwnerFixture(t *testing.T, exempt ...driver.Identity) *ownerFixture {
 	t.Helper()
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("root"), nil)
 	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, nil, exempt)
 	require.NoError(t, err)
 	require.NotNil(t, checker)
 
 	return &ownerFixture{
 		root:    root,
-		legit:   crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("victim"), root),
-		forged:  crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("victim"), nil),
+		legit:   x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("victim"), root),
+		forged:  x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("victim"), nil),
 		checker: checker,
 	}
 }
 
 // auditInfoOf returns the audit info that cert generates for itself, with the given EID.
-func auditInfoOf(t *testing.T, cert *crypto.TestCertificate, eid string) []byte {
+func auditInfoOf(t *testing.T, cert *x509test.TestCertificate, eid string) []byte {
 	t.Helper()
 	rh, err := crypto.RevocationHandleFromCert(cert.Cert)
 	require.NoError(t, err)
@@ -59,10 +60,10 @@ func TestNewOwnerChainChecker(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, c)
 
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("root"), nil)
 	_, err = NewOwnerChainChecker(nil, [][]byte{root.PEM}, nil, nil)
 	require.ErrorContains(t, err, "intermediates set without roots")
-	crl := crypto.NewTestCRL(t, root, 1, time.Time{}, time.Time{})
+	crl := x509test.NewTestCRL(t, root, 1, time.Time{}, time.Time{})
 	_, err = NewOwnerChainChecker(nil, nil, [][]byte{crl}, nil)
 	require.ErrorContains(t, err, "CRLs set without roots")
 	_, err = NewOwnerChainChecker([][]byte{[]byte("garbage")}, nil, nil, nil)
@@ -77,8 +78,8 @@ func TestNewOwnerChainChecker(t *testing.T) {
 }
 
 func TestOwnerChainChecker_Bind(t *testing.T) {
-	issuer := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("issuer"), nil)
-	issuerCA := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("issuer-ca"), nil)
+	issuer := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("issuer"), nil)
+	issuerCA := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("issuer-ca"), nil)
 	typedIssuer, err := identity.WrapWithType(IdentityType, issuer.PEM)
 	require.NoError(t, err)
 	typedIssuerCA, err := identity.WrapWithType(IdentityType, issuerCA.PEM)
@@ -97,7 +98,7 @@ func TestOwnerChainChecker_Bind(t *testing.T) {
 	require.NoError(t, f.checker.bind(issuerCA.PEM, "issuer-ca", issuerCARH))
 
 	// exempt identities match byte for byte, so non-canonical PEM listed in the public parameters is accepted
-	sloppyIssuer := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("sloppy"), nil)
+	sloppyIssuer := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("sloppy"), nil)
 	sloppyPEM := append(append([]byte{}, sloppyIssuer.PEM...), '\n', '\n')
 	typedSloppy, err := identity.WrapWithType(IdentityType, sloppyPEM)
 	require.NoError(t, err)
@@ -276,10 +277,10 @@ func (l *certLRU) len() int {
 }
 
 func TestOwnerChainChecker_MLDSA(t *testing.T) {
-	pqRoot := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA65(), crypto.NewTestCATemplate("pq-root"), nil)
-	pqLeaf := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA44(), crypto.NewTestLeafTemplate("victim"), pqRoot)
-	pqForged := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA44(), crypto.NewTestLeafTemplate("victim"), nil)
-	pqExempt := crypto.NewTestMLDSACertificate(t, mldsa.MLDSA87(), crypto.NewTestLeafTemplate("issuer"), nil)
+	pqRoot := x509test.NewTestMLDSACertificate(t, mldsa.MLDSA65(), x509test.NewTestCATemplate("pq-root"), nil)
+	pqLeaf := x509test.NewTestMLDSACertificate(t, mldsa.MLDSA44(), x509test.NewTestLeafTemplate("victim"), pqRoot)
+	pqForged := x509test.NewTestMLDSACertificate(t, mldsa.MLDSA44(), x509test.NewTestLeafTemplate("victim"), nil)
+	pqExempt := x509test.NewTestMLDSACertificate(t, mldsa.MLDSA87(), x509test.NewTestLeafTemplate("issuer"), nil)
 	typedExempt, err := identity.WrapWithType(IdentityType, pqExempt.PEM)
 	require.NoError(t, err)
 
@@ -300,16 +301,16 @@ func TestOwnerChainChecker_MLDSA(t *testing.T) {
 }
 
 func TestOwnerChainChecker_CRL(t *testing.T) {
-	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
-	legit := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), root)
-	revoked := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("bob"), root)
-	exemptRevoked := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("issuer"), root)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("root"), nil)
+	legit := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), root)
+	revoked := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("bob"), root)
+	exemptRevoked := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("issuer"), root)
 	typedExempt, err := identity.WrapWithType(IdentityType, exemptRevoked.PEM)
 	require.NoError(t, err)
 
 	// Expired CRL still revokes revoked; exempt identities bypass CRL checks.
 	now := time.Now()
-	crl := crypto.NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), revoked.Cert, exemptRevoked.Cert)
+	crl := x509test.NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), revoked.Cert, exemptRevoked.Cert)
 	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, [][]byte{crl}, []driver.Identity{typedExempt})
 	require.NoError(t, err)
 

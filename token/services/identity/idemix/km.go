@@ -48,11 +48,6 @@ type SchemaManager interface {
 	RhNymAuditOpts(schema string, attrs [][]byte) (*bccsp.RhNymAuditOpts, error)
 }
 
-// SignerService defines the interface for registering a signer
-type SignerService interface {
-	RegisterSigner(ctx context.Context, identity tdriver.Identity, signer tdriver.Signer, verifier tdriver.Verifier, info []byte) error
-}
-
 // KeyManager manages Idemix keys and deserializers
 type KeyManager struct {
 	*crypto.Deserializer
@@ -133,7 +128,7 @@ func NewKeyManagerWithSchema(
 		// load with ski
 		userKey, err = csp.GetKey(conf.Signer.Ski)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed to retrieve user key with ski [%s]", conf.Signer.Ski)
+			return nil, errors.Wrapf(err, "failed to retrieve user key with ski [%x]", conf.Signer.Ski)
 		}
 	} else {
 		if len(conf.Signer.Sk) != 0 && len(conf.Signer.Cred) != 0 {
@@ -145,6 +140,10 @@ func NewKeyManagerWithSchema(
 			if err != nil {
 				return nil, errors.WithMessagef(err, "failed importing signer secret key")
 			}
+			// Zero and clear the raw secret key once imported into the keystore so it is
+			// never retained in memory on KeyManager.conf.
+			clear(conf.Signer.Sk)
+			conf.Signer.Sk = nil
 		}
 	}
 
@@ -224,7 +223,7 @@ func (p *KeyManager) Identity(ctx context.Context, auditInfo []byte) (*idriver.I
 	// Load the user key
 	userKey, err := p.Csp.GetKey(p.userKeySKI)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to retrieve user key with ski [%s]", p.userKeySKI)
+		return nil, errors.Wrapf(err, "failed to retrieve user key with ski [%x]", p.userKeySKI)
 	}
 
 	// Derive nymPublicKey

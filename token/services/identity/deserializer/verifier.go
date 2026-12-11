@@ -8,7 +8,6 @@ package deserializer
 
 import (
 	"context"
-	errors2 "errors"
 	"slices"
 	"sync"
 
@@ -69,7 +68,7 @@ func (v *TypedVerifierDeserializerMultiplex) DeserializeVerifier(ctx context.Con
 		return verifier, nil
 	}
 
-	return nil, errors.Wrapf(errors2.Join(errs...), "failed to deserialize verifier for [%v]", si.Type)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to deserialize verifier for [%v]", si.Type)
 }
 
 func (v *TypedVerifierDeserializerMultiplex) Recipients(id driver.Identity) ([]driver.Identity, error) {
@@ -99,7 +98,7 @@ func (v *TypedVerifierDeserializerMultiplex) Recipients(id driver.Identity) ([]d
 		return ids, nil
 	}
 
-	return nil, errors.Wrapf(errors2.Join(errs...), "failed to deserializer recipients for [%s]", si.Type)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to deserializer recipients for [%s]", si.Type)
 }
 
 func (v *TypedVerifierDeserializerMultiplex) GetAuditInfoMatcher(ctx context.Context, id driver.Identity, auditInfo []byte) (driver.Matcher, error) {
@@ -138,7 +137,7 @@ func (v *TypedVerifierDeserializerMultiplex) getMatcher(ctx context.Context, idT
 		return matcher, nil
 	}
 
-	return nil, errors.Wrapf(errors2.Join(errs...), "failed to find a valid owner matcher for [%s]", idType)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to find a valid owner matcher for [%s]", idType)
 }
 
 func (v *TypedVerifierDeserializerMultiplex) MatchIdentity(ctx context.Context, id driver.Identity, ai []byte) error {
@@ -182,7 +181,7 @@ func (v *TypedVerifierDeserializerMultiplex) GetAuditInfo(ctx context.Context, i
 		return info, nil
 	}
 
-	return nil, errors.Wrapf(errors2.Join(errs...), "failed to find a valid deserializer for audit info for [%s]", si.Type)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to find a valid deserializer for audit info for [%s]", si.Type)
 }
 
 type TypedIdentityVerifierDeserializer struct {
