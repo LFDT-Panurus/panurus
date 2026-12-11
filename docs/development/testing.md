@@ -52,6 +52,12 @@ Panurus uses a system called `NWO` from Fabric Smart Client for its integration 
     FABRIC_VERSION=2.5 make download-fabric
     ```
 
+    Fabric publishes no `darwin-arm64` binaries, so on Apple silicon `download-fabric` installs x86_64 ones. They cannot build the Go chaincode (`xcrun ... need 'x86_64'`). Build native ones from source instead. It takes the same versions and installs in the same place:
+    ```bash
+    make build-fabric
+    ```
+    Check the result with `lipo -archs ../fabric/bin/peer`.
+
 3.  **Docker Images**:
     Build the necessary Docker images for testing.
     ```bash
