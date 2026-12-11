@@ -48,17 +48,17 @@ func (p *CSPProof) Deserialize(bytes []byte, curve math.CurveID) error {
 // Validate ensures the cSPProof components are present and well-formed.
 func (p *CSPProof) Validate(curve math.CurveID) error {
 	if p.TypeAndSum == nil {
-		return errors.Join(ErrMissingTypeAndSumProof, ErrInvalidTransferProof)
+		return errors.Join(errMissingTypeAndSumProof, ErrInvalidTransferProof)
 	}
 	if err := p.TypeAndSum.Validate(curve); err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof, ErrInvalidTransferProof)
+		return errors.Join(err, errInvalidSumAndTypeProof, ErrInvalidTransferProof)
 	}
 	if p.RangeCorrectness == nil {
 		return nil
 	}
 	err := p.RangeCorrectness.Validate(curve)
 	if err != nil {
-		return errors.Join(err, ErrInvalidRangeProof, ErrInvalidTransferProof)
+		return errors.Join(err, errInvalidRangeProof, ErrInvalidTransferProof)
 	}
 
 	return nil
@@ -74,7 +74,7 @@ type CSPBasedProver struct {
 // NewCSPBasedProver returns a new CSPBasedProver instance.
 func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, outputs []*math.G1, pp *v1.PublicParams) (*CSPBasedProver, error) {
 	if len(inputWitness) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create CSP-based prover: no input witnesses")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create CSP-based prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
 	p := &CSPBasedProver{PP: pp}
@@ -82,7 +82,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 	outW := make([]*token.Metadata, len(outputWitness))
 	for i := range inputWitness {
 		if inputWitness[i] == nil || inputWitness[i].BlindingFactor == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 		inW[i] = inputWitness[i].Clone()
 	}
@@ -98,12 +98,12 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 	typeBF := c.NewRandomZr(rand)
 	for i := range outputWitness {
 		if outputWitness[i] == nil || outputWitness[i].BlindingFactor == nil || outputWitness[i].Value == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 		outW[i] = outputWitness[i].Clone()
 		values[i], err = outW[i].Value.Uint()
 		if err != nil {
-			return nil, errors.Wrapf(ErrInvalidTokenWitnessValue, "invalid token witness values [%s]", err)
+			return nil, errors.Wrapf(errInvalidTokenWitnessValue, "invalid token witness values [%s]", err)
 		}
 		blindingFactors[i] = c.ModSub(outW[i].BlindingFactor, typeBF, c.GroupOrder)
 	}
@@ -122,7 +122,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 		// The range prover takes as input commitments outputs[i]/commitmentToType
 		for i := range outputs {
 			if outputs[i] == nil {
-				return nil, ErrEmptyOutputToken
+				return nil, errEmptyOutputToken
 			}
 			coms[i] = outputs[i].Copy()
 			coms[i].Sub(commitmentToType)
@@ -233,7 +233,7 @@ func (v *CSPVerifier) Verify(proofRaw []byte) error {
 	// verify range proof if necessary
 	if v.RangeCorrectness != nil {
 		if proof.RangeCorrectness == nil {
-			return ErrMissingRangeProof
+			return errMissingRangeProof
 		} else {
 			commitmentToType := proof.TypeAndSum.CommitmentToType.Copy()
 			coms := make([]*math.G1, len(v.TypeAndSum.Outputs))

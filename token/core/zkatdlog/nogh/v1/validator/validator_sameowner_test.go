@@ -134,7 +134,8 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 		{
 			name:    "nil input id",
 			setup:   func(c *sameOwnerCtx) { c.action.Inputs[0].ID = nil },
-			wantErr: transfer.ErrEmptyInputID,
+			wantErr: transfer.ErrInvalidTransfer,
+			errMsg:  "invalid input's ID, it is empty",
 		},
 		{
 			name:   "provider error",
@@ -207,12 +208,13 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 			}
 			ctx := c.ctx(des)
 			err := TransferSignatureValidate(context.Background(), ctx)
-			switch {
-			case tt.wantErr != nil:
+			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
-			case tt.errMsg != "":
+			}
+			if tt.errMsg != "" {
 				require.ErrorContains(t, err, tt.errMsg)
-			default:
+			}
+			if tt.wantErr == nil && tt.errMsg == "" {
 				require.NoError(t, err)
 			}
 			if tt.check != nil {

@@ -152,7 +152,9 @@ no `MaxProofBytes`):
 | `MaxMetadataValueBytes` | 4 KiB |
 
 Each driver-level violation returns its own typed error (e.g. `ErrTooManyInputs`,
-`ErrProofTooLarge`), wrapping the effective limit at check time.
+`ErrProofTooLarge`), wrapping the effective limit at check time. In ZKAT-DLOG these errors are also
+in the `issue.ErrInvalidIssue` or `transfer.ErrInvalidTransfer` class
+([Error Classes](dlogwogh.md#913-error-classes)).
 
 Auditor-side deserializers (`.../audit/auditor.go` in both drivers) are not the
 consensus-endorsement boundary and are unaffected by this configuration mechanism — they always

@@ -40,14 +40,14 @@ func NewProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicParams) (Pr
 }
 
 // NewVerifier returns a Verifier for the given proofType.
-// It returns ErrProofTypeMismatch if the params sub-struct required by proofType
+// It returns an error in the ErrInvalidIssue class if the params sub-struct required by proofType
 // is not populated in pp, preventing an attacker from selecting a verifier whose
 // params sub-struct is nil. Both proof systems may coexist in pp (e.g. during a
 // range-proof migration), so each is checked independently.
 func NewVerifier(tokens []*math.G1, pp *v1.PublicParams, proofType rp.ProofType) (Verifier, error) {
 	if !pp.SupportsRangeProofType(proofType) {
 		return nil, errors.Errorf("%w: proof type %d is not available in public parameters",
-			ErrProofTypeMismatch, proofType)
+			errProofTypeMismatch, proofType)
 	}
 
 	if proofType == rp.RangeProofType {

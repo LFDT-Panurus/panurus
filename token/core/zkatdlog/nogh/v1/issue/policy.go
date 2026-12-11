@@ -7,12 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package issue
 
 import (
+	"github.com/LFDT-Panurus/panurus/internal/errclass"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// ErrOpenPolicyIssueWithInputs is returned when an issue action carries inputs under an open issuer policy
-var ErrOpenPolicyIssueWithInputs = errors.New("issue actions with inputs are not allowed under an open issuer policy")
+// ErrOpenPolicyIssueWithInputs is returned when an issue action carries inputs under an open issuer policy.
+// It is in the ErrInvalidIssue class.
+var ErrOpenPolicyIssueWithInputs = errclass.New(ErrInvalidIssue, "issue actions with inputs are not allowed under an open issuer policy")
 
 // CheckInputsPolicy rejects an issue action carrying numInputs inputs when issuers is empty
 // (open issuer policy). Issue action inputs carry no owner authorization: every issuer in

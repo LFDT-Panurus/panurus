@@ -46,7 +46,7 @@ type Sender struct {
 // NewSender returns a new Sender instance.
 func NewSender(signers []driver.Signer, tokens []*token.Token, ids []*token2.ID, inf []*token.Metadata, pp *v1.PublicParams) (*Sender, error) {
 	if (signers != nil && len(signers) != len(tokens)) || len(tokens) != len(inf) || len(ids) != len(inf) {
-		return nil, ErrMismatchedTokensOpenings
+		return nil, errMismatchedTokensOpenings
 	}
 
 	return &Sender{Signers: signers, Inputs: tokens, InputIDs: ids, InputInformation: inf, PublicParams: pp}, nil
@@ -56,19 +56,19 @@ func NewSender(signers []driver.Signer, tokens []*token.Token, ids []*token2.ID,
 // (openings) for the newly created outputs.
 func (s *Sender) GenerateZKTransfer(ctx context.Context, values []uint64, owners [][]byte) (*Action, []*token.Metadata, error) {
 	if len(values) != len(owners) {
-		return nil, nil, errors.Wrapf(ErrMismatchedValuesRecipients, "cannot generate transfer: number of values [%d] does not match number of recipients [%d]", len(values), len(owners))
+		return nil, nil, errors.Wrapf(errMismatchedValuesRecipients, "cannot generate transfer: number of values [%d] does not match number of recipients [%d]", len(values), len(owners))
 	}
 	if len(s.InputInformation) == 0 {
-		return nil, nil, errors.Wrap(ErrInvalidInputs, "cannot generate transfer: no inputs")
+		return nil, nil, errors.Wrap(errInvalidInputs, "cannot generate transfer: no inputs")
 	}
 	for i, input := range s.Inputs {
 		if input == nil {
-			return nil, nil, errors.Wrapf(ErrEmptyInputToken, "cannot generate transfer: input [%d]", i)
+			return nil, nil, errors.Wrapf(errEmptyInputToken, "cannot generate transfer: input [%d]", i)
 		}
 	}
 	for i, inf := range s.InputInformation {
 		if inf == nil {
-			return nil, nil, errors.Wrapf(ErrInvalidTokenWitness, "cannot generate transfer: nil metadata for input [%d]", i)
+			return nil, nil, errors.Wrapf(errInvalidTokenWitness, "cannot generate transfer: nil metadata for input [%d]", i)
 		}
 	}
 	logger.DebugfContext(ctx, "Get token data for %d inputs", len(s.Inputs))
@@ -76,7 +76,7 @@ func (s *Sender) GenerateZKTransfer(ctx context.Context, values []uint64, owners
 	intw := make([]*token.Metadata, len(s.InputInformation))
 	for i := range len(s.InputInformation) {
 		if s.InputInformation[0].Type != s.InputInformation[i].Type {
-			return nil, nil, ErrMismatchedTokenTypes
+			return nil, nil, errMismatchedTokenTypes
 		}
 		intw[i] = &token.Metadata{
 			Value:          s.InputInformation[i].Value,

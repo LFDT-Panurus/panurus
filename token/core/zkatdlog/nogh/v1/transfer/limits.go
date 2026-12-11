@@ -6,7 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 
 package transfer
 
-import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+import (
+	"github.com/LFDT-Panurus/panurus/internal/errclass"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+)
 
 // Resource limits enforced while deserializing and validating an untrusted transfer action.
 //
@@ -19,17 +22,17 @@ import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 // Typed errors returned when a transfer action exceeds a configured resource limit.
 var (
 	// ErrTooManyInputs is returned when a transfer action spends more inputs than allowed.
-	ErrTooManyInputs = errors.New("transfer action exceeds maximum allowed number of inputs")
+	ErrTooManyInputs = errclass.New(ErrInvalidTransfer, "transfer action exceeds maximum allowed number of inputs")
 	// ErrTooManyOutputs is returned when a transfer action creates more outputs than allowed.
-	ErrTooManyOutputs = errors.New("transfer action exceeds maximum allowed number of outputs")
+	ErrTooManyOutputs = errclass.New(ErrInvalidTransfer, "transfer action exceeds maximum allowed number of outputs")
 	// ErrTooManyMetadataEntries is returned when a transfer action has more metadata entries than allowed.
-	ErrTooManyMetadataEntries = errors.New("transfer action exceeds maximum allowed number of metadata entries")
+	ErrTooManyMetadataEntries = errclass.New(ErrInvalidTransfer, "transfer action exceeds maximum allowed number of metadata entries")
 	// ErrMetadataKeyTooLarge is returned when a metadata key exceeds the configured limit.
-	ErrMetadataKeyTooLarge = errors.New("transfer action metadata key exceeds maximum allowed size")
+	ErrMetadataKeyTooLarge = errclass.New(ErrInvalidTransfer, "transfer action metadata key exceeds maximum allowed size")
 	// ErrMetadataValueTooLarge is returned when a metadata value exceeds the configured limit.
-	ErrMetadataValueTooLarge = errors.New("transfer action metadata value exceeds maximum allowed size")
+	ErrMetadataValueTooLarge = errclass.New(ErrInvalidTransfer, "transfer action metadata value exceeds maximum allowed size")
 	// ErrProofTooLarge is returned when the action's proof exceeds the configured limit.
-	ErrProofTooLarge = errors.New("transfer action proof exceeds maximum allowed size")
+	ErrProofTooLarge = errclass.New(ErrInvalidTransfer, "transfer action proof exceeds maximum allowed size")
 )
 
 // checkMetadataLimits enforces MaxMetadataEntries, MaxMetadataKeyBytes and MaxMetadataValueBytes
