@@ -117,7 +117,7 @@ func TestNewTokenService(t *testing.T) {
 	ts, err = d.NewTokenService(tmsID, []byte("invalid-pp"))
 	require.Error(t, err)
 	assert.Nil(t, ts)
-	assert.Contains(t, err.Error(), "failed to initiliaze public params manager")
+	assert.Contains(t, err.Error(), "failed to initialize public params manager")
 
 	// Case 6: Failed to initialize wallet service
 	// (Setup more mocks for wallet service initialization)
@@ -134,7 +134,7 @@ func TestNewTokenService(t *testing.T) {
 	ts, err = d.NewTokenService(tmsID, ppBytes)
 	require.Error(t, err)
 	assert.Nil(t, ts)
-	assert.Contains(t, err.Error(), "failed to initiliaze wallet service")
+	assert.Contains(t, err.Error(), "failed to initialize wallet service")
 
 	// Case 7: Success
 	identityStore := &imock.IdentityStoreService{}
@@ -211,6 +211,11 @@ func TestPPMFactory(t *testing.T) {
 	_, err = ppmFactory.NewPublicParametersManager(&dmock.PublicParameters{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid public parameters type")
+
+	// Nil public parameters in ValidatorDriver.NewValidator returns error without panic
+	_, err = (driver.ValidatorDriver{}).NewValidator(nil, utils.DefaultResourceLimits())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "public parameters cannot be nil")
 }
 
 // TestWalletServiceFactory tests the fabtoken wallet service factory, covering success and error paths.

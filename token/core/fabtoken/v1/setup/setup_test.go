@@ -166,7 +166,7 @@ func TestPublicParams_Validation(t *testing.T) {
 		}
 		err := pp.Validate()
 		require.Error(t, err)
-		assert.Equal(t, "invalid precision [65], must be less than 64", err.Error())
+		assert.Equal(t, "invalid precision [65], must be less than or equal to 64", err.Error())
 	})
 
 	t.Run("precision zero", func(t *testing.T) {

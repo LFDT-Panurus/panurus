@@ -131,16 +131,20 @@ func (t *TransferAction) GetOutputs() []driver.Output {
 	return res
 }
 
-// IsRedeemAt returns true if the output at the specified index is a redeemed output
-// todo update interface to account for nil t.outputs[index]
+// IsRedeemAt returns true if the output at the specified index is a redeemed output.
+// Out-of-bounds indices and nil outputs return false.
 func (t *TransferAction) IsRedeemAt(index int) bool {
+	if index < 0 || index >= len(t.Outputs) || t.Outputs[index] == nil {
+		return false
+	}
+
 	return t.Outputs[index].IsRedeem()
 }
 
 // IsRedeem checks if this action is a Redeem Transfer
 func (t *TransferAction) IsRedeem() bool {
 	for _, output := range t.Outputs {
-		if output.IsRedeem() {
+		if output != nil && output.IsRedeem() {
 			return true
 		}
 	}
@@ -155,7 +159,7 @@ func (t *TransferAction) IsGraphHiding() bool {
 
 // SerializeOutputAt marshals the output at the specified index in TransferAction
 func (t *TransferAction) SerializeOutputAt(index int) ([]byte, error) {
-	if index >= len(t.Outputs) {
+	if index < 0 || index >= len(t.Outputs) {
 		return nil, errors.Errorf("failed to serialize output in transfer action: it does not exist")
 	}
 	if t.Outputs[index] == nil {
@@ -169,7 +173,9 @@ func (t *TransferAction) SerializeOutputAt(index int) ([]byte, error) {
 func (t *TransferAction) GetInputs() []*token.ID {
 	res := make([]*token.ID, len(t.Inputs))
 	for i, input := range t.Inputs {
-		res[i] = input.ID
+		if input != nil {
+			res[i] = input.ID
+		}
 	}
 
 	return res
@@ -178,7 +184,7 @@ func (t *TransferAction) GetInputs() []*token.ID {
 func (t *TransferAction) GetSerializedInputs() ([][]byte, error) {
 	var res [][]byte
 	for _, input := range t.Inputs {
-		if input == nil {
+		if input == nil || input.Input == nil {
 			res = append(res, nil)
 
 			continue
@@ -327,12 +333,12 @@ func (t *TransferAction) Deserialize(raw []byte) error {
 	action := &actions.TransferAction{}
 	err := proto.Unmarshal(raw, action)
 	if err != nil {
-		return errors.Wrap(err, "failed to deserialize issue action")
+		return errors.Wrap(err, "failed to deserialize transfer action")
 	}
 
 	// assert version
 	if action.Version != ProtocolV1 {
-		return errors.Errorf("invalid issue version, expected [%d], got [%d]", ProtocolV1, action.Version)
+		return errors.Errorf("invalid transfer version, expected [%d], got [%d]", ProtocolV1, action.Version)
 	}
 
 	// enforce resource limits before any allocation proportional to attacker-controlled counts
@@ -348,10 +354,9 @@ func (t *TransferAction) Deserialize(raw []byte) error {
 	}
 
 	// inputs
-	t.Inputs = make([]*TransferActionInput, len(action.Inputs))
 	t.Inputs = slices.GenericSliceOfPointers[TransferActionInput](len(action.Inputs))
 	if err := protos.FromProtosSlice(action.Inputs, t.Inputs); err != nil {
-		return errors.Wrap(err, "failed unmarshalling receivers metadata")
+		return errors.Wrap(err, "failed unmarshalling transfer inputs")
 	}
 
 	// outputs

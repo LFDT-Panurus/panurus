@@ -98,7 +98,7 @@ func SupportedTokenFormat(precision uint64) (token.Format, error) {
 		hasher.AddString(x509.IdentityTypeString),
 		hasher.AddUInt64(precision),
 	); err != nil {
-		return "", errors.Wrapf(err, "failed to generator token type")
+		return "", errors.Wrapf(err, "failed to generate token type")
 	}
 
 	return token.Format(hasher.HexDigest()), nil

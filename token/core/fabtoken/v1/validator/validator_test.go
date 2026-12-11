@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/internal/mock"
+	"github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/validator"
-	validator2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
@@ -167,8 +167,8 @@ func TestIssueValidate(t *testing.T) {
 		}
 		err := validator.IssueValidate(ctx, c)
 		require.Error(t, err)
-		require.ErrorIs(t, err, validator2.ErrIssuerNotAuthorized)
-		assert.Contains(t, err.Error(), validator2.ErrIssuerNotAuthorized.Error())
+		require.ErrorIs(t, err, common.ErrIssuerNotAuthorized)
+		assert.Contains(t, err.Error(), common.ErrIssuerNotAuthorized.Error())
 	})
 
 	t.Run("VerifierError", func(t *testing.T) {
@@ -486,7 +486,7 @@ func TestTransferSignatureValidate(t *testing.T) {
 			PP:                pp,
 		}
 		err := validator.TransferSignatureValidate(ctx, c)
-		require.ErrorIs(t, err, validator2.ErrIssuerNotAuthorized)
+		require.ErrorIs(t, err, common.ErrIssuerNotAuthorized)
 		// the issuer must be rejected before its verifier is ever deserialized
 		assert.Equal(t, 0, deserializer.GetIssuerVerifierCallCount())
 	})
@@ -523,7 +523,7 @@ func TestTransferSignatureValidate(t *testing.T) {
 			PP:                pp,
 		}
 		err := validator.TransferSignatureValidate(ctx, c)
-		require.ErrorIs(t, err, validator2.ErrIssuerNotAuthorized)
+		require.ErrorIs(t, err, common.ErrIssuerNotAuthorized)
 	})
 
 	// RedeemUnauthorizedIssuerOpenPolicy is a behaviour pin, not fix coverage: with an empty
@@ -1720,4 +1720,16 @@ func newValidatorEnv(benchmarkCase *benchmark2.Case, isIssue bool) (*validatorEn
 		v:   v,
 		raw: raw,
 	}, nil
+}
+
+func TestIssueValidate_EmptyOwnerRejected(t *testing.T) {
+	pp, err := setup.Setup(64)
+	require.NoError(t, err)
+	ownerless := &actions.IssueAction{
+		Issuer:  []byte("issuer"),
+		Outputs: []*actions.Output{{Owner: nil, Type: "USD", Quantity: "0xa"}},
+	}
+	err = validator.IssueValidate(t.Context(), &validator.Context{PP: pp, IssueAction: ownerless})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "output owner is empty")
 }

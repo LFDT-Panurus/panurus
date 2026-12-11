@@ -39,16 +39,19 @@ func x509Owner(t *testing.T, path string) (driver.Identity, []byte) {
 
 // spendContext returns an AuditContext for a one-input transfer of a token owned by owner,
 // with the real fabtoken deserializer.
-func spendContext(owner driver.Identity, auditInfo []byte) *audit.AuditContext {
+func spendContext(owner driver.Identity, auditInfo []byte, outOwner driver.Identity, outAuditInfo []byte) *audit.AuditContext {
 	id := &token.ID{TxId: "tx1"}
 	tok := &token.Token{Owner: owner, Type: "USD", Quantity: "0x1"}
 	action := &actions.TransferAction{
 		Inputs:  []*actions.TransferActionInput{{ID: id, Input: &actions.Output{Owner: owner, Type: "USD", Quantity: "0x1"}}},
-		Outputs: []*actions.Output{{Owner: []byte("carol"), Type: "USD", Quantity: "0x1"}},
+		Outputs: []*actions.Output{{Owner: outOwner, Type: "USD", Quantity: "0x1"}},
 	}
 	metadata := &driver.TransferMetadata{
-		Inputs:  []*driver.TransferInputMetadata{{TokenID: id, Senders: []*driver.AuditableIdentity{{Identity: owner, AuditInfo: auditInfo}}}},
-		Outputs: []*driver.TransferOutputMetadata{{}},
+		Inputs: []*driver.TransferInputMetadata{{TokenID: id, Senders: []*driver.AuditableIdentity{{Identity: owner, AuditInfo: auditInfo}}}},
+		Outputs: []*driver.TransferOutputMetadata{{
+			OutputAuditInfo: outAuditInfo,
+			Receivers:       []*driver.AuditableIdentity{{Identity: outOwner, AuditInfo: outAuditInfo}},
+		}},
 	}
 
 	return &audit.AuditContext{
@@ -67,7 +70,7 @@ func TestTransferAuditValidate_InputSenderRealDeserializer(t *testing.T) {
 	owner, auditInfo := x509Owner(t, "../../../../services/identity/x509/testdata/msp1")
 
 	t.Run("honest x509 owner is accepted", func(t *testing.T) {
-		require.NoError(t, validate(t.Context(), spendContext(owner, auditInfo)))
+		require.NoError(t, validate(t.Context(), spendContext(owner, auditInfo, owner, auditInfo)))
 	})
 
 	t.Run("honest multisig owner is accepted", func(t *testing.T) {
@@ -76,13 +79,13 @@ func TestTransferAuditValidate_InputSenderRealDeserializer(t *testing.T) {
 		require.NoError(t, err)
 		msAuditInfo, err := multisig.WrapAuditInfo([][]byte{auditInfo, otherAuditInfo})
 		require.NoError(t, err)
-		require.NoError(t, validate(t.Context(), spendContext(msOwner, msAuditInfo)))
+		require.NoError(t, validate(t.Context(), spendContext(msOwner, msAuditInfo, owner, auditInfo)))
 	})
 
 	t.Run("x509 audit info naming another enrollment ID is rejected", func(t *testing.T) {
 		foreign, err := (&x509.AuditInfo{EID: "mallory", RH: []byte("rh")}).Bytes()
 		require.NoError(t, err)
-		err = validate(t.Context(), spendContext(owner, foreign))
+		err = validate(t.Context(), spendContext(owner, foreign, owner, auditInfo))
 		require.ErrorContains(t, err, "sender audit info at index [0] does not match token owner")
 	})
 }

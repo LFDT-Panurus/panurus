@@ -25,10 +25,18 @@ func buildInputSenderAuditContext(t *testing.T) (*AuditContext, *mock.Deserializ
 	t.Helper()
 
 	des := &mock.Deserializer{}
+	des.RecipientsCalls(func(raw driver.Identity) ([]driver.Identity, error) {
+		return []driver.Identity{raw}, nil
+	})
 	action := &actions.TransferAction{
 		Outputs: []*actions.Output{{Owner: []byte("carol"), Type: "USD", Quantity: "0x2"}},
 	}
-	metadata := &driver.TransferMetadata{Outputs: []*driver.TransferOutputMetadata{{}}}
+	metadata := &driver.TransferMetadata{
+		Outputs: []*driver.TransferOutputMetadata{{
+			OutputAuditInfo: []byte("carol-audit-info"),
+			Receivers:       []*driver.AuditableIdentity{{Identity: []byte("carol"), AuditInfo: []byte("carol-audit-info")}},
+		}},
+	}
 	auditTokens := map[string]*token.Token{}
 	for i, owner := range []string{"alice", "bob"} {
 		id := &token.ID{TxId: "tx1", Index: uint64(i)}
@@ -200,7 +208,8 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, 2, des.MatchIdentityCallCount())
+			// 2 input sender matches + 1 output audit-info match + 1 output receiver match
+			require.Equal(t, 4, des.MatchIdentityCallCount())
 			for i, owner := range []string{"alice", "bob"} {
 				_, id, ai := des.MatchIdentityArgsForCall(i)
 				assert.Equal(t, driver.Identity(owner), id)

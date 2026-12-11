@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	htlc2 "github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
@@ -144,8 +143,8 @@ func redeemIssuerSignature(c context.Context, ctx *Context) ([]byte, bool, error
 	// the redeem-approving issuer must be one of the issuers listed in the public
 	// parameters; otherwise any token holder could nominate themselves (or any
 	// identity they control) as the approving issuer of their own redeem
-	if issuers := ctx.PP.Issuers(); len(issuers) != 0 && !slices.ContainsFunc(issuers, issuer.Equal) {
-		return nil, false, validator.ErrIssuerNotAuthorized
+	if !slices.ContainsFunc(ctx.PP.Issuers(), issuer.Equal) {
+		return nil, false, common.ErrIssuerNotAuthorized
 	}
 	issuerVerifier, err := ctx.Deserializer.GetIssuerVerifier(c, issuer)
 	if err != nil {
@@ -302,7 +301,19 @@ func validateHTLCInput(ctx *Context, i int, in *actions.Output, outputs []driver
 	if in.Type != tok.Type {
 		return errors.New("invalid transfer action: type of input does not match type of output")
 	}
-	if in.Quantity != tok.Quantity {
+	precision := uint64(64)
+	if ctx.PP != nil && ctx.PP.QuantityPrecision > 0 {
+		precision = ctx.PP.QuantityPrecision
+	}
+	inQ, err := token.ToQuantity(in.Quantity, precision)
+	if err != nil {
+		return errors.Wrapf(err, "failed parsing input quantity [%s]", in.Quantity)
+	}
+	outQ, err := token.ToQuantity(tok.Quantity, precision)
+	if err != nil {
+		return errors.Wrapf(err, "failed parsing output quantity [%s]", tok.Quantity)
+	}
+	if inQ.Cmp(outQ) != 0 {
 		return errors.New("invalid transfer action: quantity of input does not match quantity of output")
 	}
 	if tok.IsRedeem() {
