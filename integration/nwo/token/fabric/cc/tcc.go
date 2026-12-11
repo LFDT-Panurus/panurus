@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -56,6 +57,10 @@ type GenericBackend struct {
 	SkipPaths []string
 }
 
+// defaultSkipPaths lists the paths the chaincode does not need. The packager adds the whole
+// module, and the regression test data alone exceeds the peer's 100 MiB message limit.
+var defaultSkipPaths = []string{"/regression/testdata/"}
+
 func NewDefaultGenericBackend(tokenPlatform common2.TokenPlatform) *GenericBackend {
 	return NewGenericBackend(
 		DefaultTokenChaincode,
@@ -65,7 +70,12 @@ func NewDefaultGenericBackend(tokenPlatform common2.TokenPlatform) *GenericBacke
 }
 
 func NewGenericBackend(tokenChaincodePath string, tokenChaincodeParamsReplaceSuffix string, tokenPlatform common2.TokenPlatform) *GenericBackend {
-	return &GenericBackend{TokenChaincodePath: tokenChaincodePath, TokenChaincodeParamsReplaceSuffix: tokenChaincodeParamsReplaceSuffix, TokenPlatform: tokenPlatform}
+	return &GenericBackend{
+		TokenChaincodePath:                tokenChaincodePath,
+		TokenChaincodeParamsReplaceSuffix: tokenChaincodeParamsReplaceSuffix,
+		TokenPlatform:                     tokenPlatform,
+		SkipPaths:                         slices.Clone(defaultSkipPaths),
+	}
 }
 
 func (p *GenericBackend) PrepareNamespace(tms *topology3.TMS) {

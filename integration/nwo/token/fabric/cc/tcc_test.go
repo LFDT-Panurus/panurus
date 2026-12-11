@@ -36,3 +36,12 @@ func TestNamespacePolicyHonoursConfiguredPolicy(t *testing.T) {
 
 	assert.Equal(t, policy, namespacePolicy(tms, []string{"Org1", "Org2"}))
 }
+
+func TestNewGenericBackendSkipsRegressionTestdata(t *testing.T) {
+	b1 := NewDefaultGenericBackend(nil)
+	assert.Contains(t, b1.SkipPaths, "/regression/testdata/")
+
+	b1.SkipPaths[0] = "/mutated/"
+	b2 := NewDefaultGenericBackend(nil)
+	assert.Equal(t, []string{"/regression/testdata/"}, b2.SkipPaths)
+}

@@ -1,6 +1,6 @@
 module github.com/LFDT-Panurus/panurus/cmd/profiler
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/hyperledger-labs/fabric-smart-client v0.31.0
