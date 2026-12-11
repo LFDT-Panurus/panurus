@@ -116,6 +116,39 @@ func TestStorePublicParams_InsertFailurePropagates(t *testing.T) {
 	require.NoError(t, f.mock.ExpectationsWereMet())
 }
 
+// Both nextPublicParamsTime and the refresh UPDATE apply the store's configured query timeout.
+func TestStorePublicParams_AppliesQueryTimeout(t *testing.T) {
+	t.Run("newest time query", func(t *testing.T) {
+		f := newTestPublicParamsStore(t)
+		f.store.timeout = QueryTimeout(15 * time.Millisecond)
+
+		f.mock.ExpectQuery(publicParamsSelect).
+			WillReturnRows(sqlmock.NewRows([]string{"raw"}).AddRow([]byte("pp")))
+		f.mock.ExpectQuery(publicParamsNewest).
+			WillDelayFor(200 * time.Millisecond).
+			WillReturnRows(sqlmock.NewRows([]string{"stored_at"}).AddRow(time.Now().UTC()))
+
+		err := f.store.StorePublicParams(t.Context(), []byte("pp"))
+		require.ErrorIs(t, err, sqlmock.ErrCancelled)
+	})
+
+	t.Run("refresh update", func(t *testing.T) {
+		f := newTestPublicParamsStore(t)
+		f.store.timeout = QueryTimeout(15 * time.Millisecond)
+
+		f.mock.ExpectQuery(publicParamsSelect).
+			WillReturnRows(sqlmock.NewRows([]string{"raw"}).AddRow([]byte("pp")))
+		f.mock.ExpectQuery(publicParamsNewest).
+			WillReturnRows(sqlmock.NewRows([]string{"stored_at"}).AddRow(time.Now().UTC().Add(-time.Hour)))
+		f.mock.ExpectExec(publicParamsRefresh).
+			WillDelayFor(200 * time.Millisecond).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		err := f.store.StorePublicParams(t.Context(), []byte("pp"))
+		require.ErrorIs(t, err, sqlmock.ErrCancelled)
+	})
+}
+
 type afterTime struct{ t time.Time }
 
 func (a afterTime) Match(v driver.Value) bool {

@@ -195,6 +195,10 @@ func TestMapTxDataFailsOnUnparsableValidTransaction(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+	t.Run("nil block metadata", func(t *testing.T) {
+		_, err := m.MapTxData(context.Background(), nil, nil, 1, 0)
+		require.Error(t, err)
+	})
 }
 
 // GHSA-5v9q-94r4-qm8h: Fabric's endorser and committer do not read the chaincode id of the

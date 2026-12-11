@@ -74,6 +74,10 @@ func TestResultsRejectsMalformedTransactions(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+	t.Run("nil payload", func(t *testing.T) {
+		_, err := endorsertx.Results(nil)
+		require.Error(t, err)
+	})
 }
 
 // FuzzResults feeds attacker-ordered transaction bytes to Results. It must never panic.

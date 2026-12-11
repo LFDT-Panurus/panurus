@@ -13,6 +13,7 @@ import (
 	"os"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -67,8 +68,8 @@ type TMSProvider struct {
 	publicParametersStorage PublicParametersStorage
 	callback                CallbackFunc
 	tokenDriverService      *TokenDriverService
-	// fetchTimeout bounds the ledger read of the public parameters.
-	fetchTimeout time.Duration
+	// fetchTimeout bounds the ledger read of the public parameters (nanoseconds).
+	fetchTimeout atomic.Int64
 
 	// lock guards services only. It is never held while a TMS is built.
 	lock     sync.RWMutex
@@ -99,8 +100,8 @@ func NewTMSProvider(
 		publicParametersStorage: pps,
 		services:                map[driver.TMSID]driver.TokenManagerService{},
 		tokenDriverService:      tokenDriverService,
-		fetchTimeout:            defaultFetchTimeout,
 	}
+	ms.fetchTimeout.Store(int64(defaultFetchTimeout))
 
 	return ms
 }
@@ -230,9 +231,12 @@ func (m *TMSProvider) Update(opts driver.ServiceOptions) (err error) {
 }
 
 // SetFetchTimeout sets how long resolving a TMS waits for the ledger's public parameters before
-// it falls back to the next source. The default is 30 seconds.
+// it falls back to the next source. The default is 30 seconds. Non-positive values are ignored.
 func (m *TMSProvider) SetFetchTimeout(d time.Duration) {
-	m.fetchTimeout = d
+	if d <= 0 {
+		return
+	}
+	m.fetchTimeout.Store(int64(d))
 }
 
 // SetCallback sets the callback function to be invoked when a new TMS is created.
@@ -493,7 +497,8 @@ func (m *TMSProvider) ppFromFetcher(opts *driver.ServiceOptions) ([]byte, error)
 		raw, err := opts.PublicParamsFetcher.Fetch()
 		done <- result{raw, err}
 	}()
-	timer := time.NewTimer(m.fetchTimeout)
+	timeout := time.Duration(m.fetchTimeout.Load())
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case r := <-done:
@@ -506,7 +511,7 @@ func (m *TMSProvider) ppFromFetcher(opts *driver.ServiceOptions) ([]byte, error)
 
 		return r.raw, nil
 	case <-timer.C:
-		return nil, errors.Errorf("fetching public parameters timed out after [%s]", m.fetchTimeout)
+		return nil, errors.Errorf("fetching public parameters timed out after [%s]", timeout)
 	}
 }
 

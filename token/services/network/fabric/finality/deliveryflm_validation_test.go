@@ -111,6 +111,10 @@ func TestFinalityMapTxDataFailsOnUnparsableValidTransaction(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+	t.Run("nil block metadata", func(t *testing.T) {
+		_, err := m.MapTxData(context.Background(), nil, nil, 1, 0)
+		require.Error(t, err)
+	})
 }
 
 // An invalid token transaction that parses is still reported as invalid.

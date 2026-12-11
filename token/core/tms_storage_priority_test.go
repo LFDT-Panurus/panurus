@@ -225,3 +225,32 @@ func TestStartStoreCannotOvertakeAnUpdate(t *testing.T) {
 	require.NoError(t, <-updated)
 	require.Equal(t, [][]byte{older}, ws.stored, "the start stored before the update returned")
 }
+
+// SetFetchTimeout ignores non-positive values and is safe to call concurrently with resolution.
+func TestSetFetchTimeoutIgnoresNonPositiveAndIsRaceSafe(t *testing.T) {
+	ledger := marshalPP(t, "ledger")
+	provider, _, _ := newWritableProvider(t, nil, nil)
+	provider.SetFetchTimeout(0)
+	provider.SetFetchTimeout(-time.Second)
+
+	fetcher := &drivermock.PublicParamsFetcher{}
+	fetcher.FetchStub = func() ([]byte, error) {
+		time.Sleep(10 * time.Millisecond)
+
+		return ledger, nil
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 50 {
+			provider.SetFetchTimeout(5 * time.Second)
+		}
+	}()
+
+	_, err := provider.GetTokenManagerService(driver.ServiceOptions{
+		Network: "n", Channel: "c", Namespace: "ns", PublicParamsFetcher: fetcher,
+	})
+	<-done
+	require.NoError(t, err)
+}

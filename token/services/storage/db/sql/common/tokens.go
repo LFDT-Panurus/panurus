@@ -1411,6 +1411,8 @@ func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
 			Set("stored_at", storedAt).
 			Where(cond.Eq("raw_hash", rawHash)).
 			Format(db.ci)
+		ctx, cancel := db.timeout.Context(ctx)
+		defer cancel()
 		if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
 			return errors.Wrapf(err, "failed making public parameters with hash [%s] current", logging.Base64(rawHash))
 		}
@@ -1450,6 +1452,8 @@ func (db *TokenStore) nextPublicParamsTime(ctx context.Context) (time.Time, erro
 		Limit(1).
 		Format(db.ci)
 	var newest time.Time
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
 	err := db.readDB.QueryRowContext(ctx, query, args...).Scan(&newest)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):

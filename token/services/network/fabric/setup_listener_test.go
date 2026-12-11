@@ -135,8 +135,25 @@ func TestCommittedSetupListener(t *testing.T) {
 		{name: "mismatching hash is dropped", ledger: &fakeLedger{results: [][][]byte{{hashOf(genuine)}}}, value: hostile, calls: 3},
 		{name: "absent hash is dropped", ledger: &fakeLedger{results: [][][]byte{{nil}}}, value: hostile, calls: 3},
 		{name: "empty answer is dropped", ledger: &fakeLedger{results: [][][]byte{{}}}, value: hostile, calls: 3},
-		{name: "read errors recover beyond the budget", ledger: &fakeLedger{results: [][][]byte{nil, nil, nil, {hashOf(genuine)}}, errs: []error{errors.New("peer down"), errors.New("peer down"), errors.New("peer down"), nil}}, value: genuine, forward: true, calls: 4},
-		{name: "mismatch after recovery is dropped", ledger: &fakeLedger{results: [][][]byte{nil, nil, nil, {hashOf(genuine)}}, errs: []error{errors.New("peer down"), errors.New("peer down"), errors.New("peer down"), nil}}, value: hostile, calls: 6},
+		{
+			name: "read errors recover beyond the budget",
+			ledger: &fakeLedger{
+				results: [][][]byte{nil, nil, nil, {hashOf(genuine)}},
+				errs:    []error{errors.New("peer down"), errors.New("peer down"), errors.New("peer down"), nil},
+			},
+			value:   genuine,
+			forward: true,
+			calls:   4,
+		},
+		{
+			name: "mismatch after recovery is dropped",
+			ledger: &fakeLedger{
+				results: [][][]byte{nil, nil, nil, {hashOf(genuine)}},
+				errs:    []error{errors.New("peer down"), errors.New("peer down"), errors.New("peer down"), nil},
+			},
+			value: hostile,
+			calls: 6,
+		},
 		{name: "lagging peer is waited for", ledger: &fakeLedger{results: [][][]byte{{hashOf([]byte("old"))}, {hashOf(genuine)}}}, value: genuine, forward: true, calls: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -345,4 +362,97 @@ func TestCommittedSetupListenerStopsSupersededRetries(t *testing.T) {
 
 	require.Equal(t, int32(3), ledger.calls.Load(), "the older value must not start another retry budget")
 	require.Equal(t, [][]byte{newer}, inner.values)
+}
+
+// Close cancels in-flight verification and retry loops, and ignores subsequent notifications.
+func TestCommittedSetupListenerCloseStopsRetries(t *testing.T) {
+	inner := &recordingListener{}
+	entered := make(chan struct{}, 1)
+	failing := &alwaysFailLedger{entered: entered}
+	l := newCommittedSetupListener(inner, failing, "ns", "seh")
+	l.attempts, l.delay = 1, 50*time.Millisecond
+
+	l.OnStatus(context.Background(), "se", []byte("pp"))
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("verification did not start")
+	}
+
+	l.Close()
+	done := make(chan struct{})
+	go func() {
+		l.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not stop the retry loop")
+	}
+
+	// Notifications after Close are ignored.
+	callsBefore := failing.calls.Load()
+	l.OnStatus(context.Background(), "se", []byte("after-close"))
+	l.wg.Wait()
+	require.Equal(t, callsBefore, failing.calls.Load())
+	require.Empty(t, inner.values)
+}
+
+type alwaysFailLedger struct {
+	driver.Ledger
+	calls   atomic.Int32
+	entered chan struct{}
+}
+
+func (l *alwaysFailLedger) GetStates(ctx context.Context, _ string, _ ...string) ([][]byte, error) {
+	if l.calls.Add(1) == 1 {
+		l.entered <- struct{}{}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+
+	return nil, errors.New("peer permanently unavailable")
+}
+
+type traceCtxKey struct{}
+
+type ctxCapturingListener struct {
+	called      bool
+	ctxErr      error
+	hasDeadline bool
+	traceVal    any
+	values      [][]byte
+}
+
+func (c *ctxCapturingListener) OnStatus(ctx context.Context, _ string, v []byte) {
+	c.called = true
+	c.ctxErr = ctx.Err()
+	_, c.hasDeadline = ctx.Deadline()
+	c.traceVal = ctx.Value(traceCtxKey{})
+	c.values = append(c.values, v)
+}
+
+func (c *ctxCapturingListener) OnError(context.Context, string, error) {}
+
+// Forwarding passes a context that preserves caller values, is not cancelled when the caller's
+// context is cancelled, and does not carry the verification budget's deadline.
+func TestCommittedSetupListenerForwardsUnexpiredContext(t *testing.T) {
+	genuine := []byte("genuine")
+	inner := &ctxCapturingListener{}
+	ledger := &fakeLedger{results: [][][]byte{{hashOf(genuine)}}}
+	l := newCommittedSetupListener(inner, ledger, "ns", "seh")
+	l.attempts, l.delay = 1, time.Millisecond
+
+	callerCtx, cancel := context.WithCancel(context.WithValue(context.Background(), traceCtxKey{}, "trace-id"))
+	l.OnStatus(callerCtx, "se", genuine)
+	cancel()
+	l.wg.Wait()
+
+	require.True(t, inner.called)
+	require.Equal(t, [][]byte{genuine}, inner.values)
+	require.NoError(t, inner.ctxErr)
+	require.False(t, inner.hasDeadline, "forwarded context must not inherit the verification deadline")
+	require.Equal(t, "trace-id", inner.traceVal)
 }

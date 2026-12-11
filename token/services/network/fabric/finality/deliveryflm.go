@@ -206,10 +206,11 @@ type EndorserTxInfoMapper struct {
 }
 
 func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver2.BlockNum, txNum driver2.TxNum) (map[driver2.Namespace]TxInfo, error) {
-	if len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
+	md := block.GetMetadata()
+	if len(md) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
 		return nil, errors.Errorf("block metadata lacks transaction filter")
 	}
-	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	txFilter := committer.ValidationFlags(md[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
 	if txNum >= uint64(len(txFilter)) {
 		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
 	}

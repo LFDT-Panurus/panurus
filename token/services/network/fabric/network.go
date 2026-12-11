@@ -461,11 +461,11 @@ func (n *Network) Ledger() (driver.Ledger, error) {
 func (n *Network) newSetupListener(ns string, tmsID token2.TMSID) (string, lookup.Listener, error) {
 	setUpKey, err := n.keyTranslator.CreateSetupKey()
 	if err != nil {
-		return "", nil, errors.Errorf("failed creating setup key")
+		return "", nil, errors.Wrapf(err, "failed creating setup key")
 	}
 	setupHashKey, err := n.keyTranslator.CreateSetupHashKey()
 	if err != nil {
-		return "", nil, errors.Errorf("failed creating setup hash key")
+		return "", nil, errors.Wrapf(err, "failed creating setup hash key")
 	}
 
 	return setUpKey, newCommittedSetupListener(n.setupListenerProvider.GetListener(tmsID), n.ledger, ns, setupHashKey), nil
@@ -709,6 +709,9 @@ type committedSetupListener struct {
 	// with a fresh budget while this remains the latest notification.
 	attempts int
 	delay    time.Duration
+	// stop is closed by Close to terminate any in-flight verification or retry loop.
+	stop     chan struct{}
+	stopOnce sync.Once
 	// wg tracks the verifications in flight.
 	wg sync.WaitGroup
 	// next numbers the values in arrival order, which the permanent lookup listener keeps in
@@ -720,38 +723,71 @@ type committedSetupListener struct {
 }
 
 func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, namespace, hashKey string) *committedSetupListener {
-	return &committedSetupListener{Listener: inner, ledger: ledger, namespace: namespace, hashKey: hashKey, attempts: 20, delay: time.Second}
+	return &committedSetupListener{
+		Listener:  inner,
+		ledger:    ledger,
+		namespace: namespace,
+		hashKey:   hashKey,
+		attempts:  20,
+		delay:     time.Second,
+		stop:      make(chan struct{}),
+	}
+}
+
+// Close cancels any in-flight verification and retry loops.
+func (l *committedSetupListener) Close() {
+	l.stopOnce.Do(func() { close(l.stop) })
+}
+
+func (l *committedSetupListener) stopped() bool {
+	select {
+	case <-l.stop:
+		return true
+	default:
+		return false
+	}
 }
 
 // OnStatus implements lookup.Listener. The verification waits for a lagging peer, so it runs off
 // the delivery path. Only the value that matches the committed hash is ever forwarded, so a
 // stale value whose verification finishes late is dropped.
 func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value []byte) {
+	if l.stopped() {
+		return
+	}
 	// The poller records this value when the callback returns, so it will not notify us
 	// again after connectivity recovers. Keep retrying failed reads independently.
-	ctx = context.WithoutCancel(ctx)
+	baseCtx := context.WithoutCancel(ctx)
 	seq := l.next.Add(1)
 	l.wg.Go(func() {
 		for {
-			verificationCtx, cancel := context.WithTimeout(ctx, time.Duration(l.attempts)*l.delay+time.Minute)
-			retry, err := l.verify(verificationCtx, value)
+			retry, err := l.verifyWithBudget(baseCtx, value)
 			if err == nil {
-				ctx = verificationCtx
-				defer cancel()
-
 				break
 			}
-			cancel()
+			if l.stopped() {
+				return
+			}
 			if !retry || seq != l.next.Load() {
 				logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
 
 				return
 			}
 			logger.Warnf("retrying public parameters verification for key [%s]: [%v]", key, err)
-			time.Sleep(l.delay)
+			timer := time.NewTimer(l.delay)
+			select {
+			case <-l.stop:
+				timer.Stop()
+
+				return
+			case <-timer.C:
+			}
 			if seq != l.next.Load() {
 				return
 			}
+		}
+		if l.stopped() {
+			return
 		}
 		l.forwardMu.Lock()
 		defer l.forwardMu.Unlock()
@@ -761,8 +797,24 @@ func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value
 			return
 		}
 		l.forwarded = seq
-		l.Listener.OnStatus(ctx, key, value)
+		l.Listener.OnStatus(baseCtx, key, value)
 	})
+}
+
+func (l *committedSetupListener) verifyWithBudget(baseCtx context.Context, value []byte) (bool, error) {
+	verificationCtx, cancel := context.WithTimeout(baseCtx, time.Duration(l.attempts)*l.delay+time.Minute)
+	defer cancel()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-l.stop:
+			cancel()
+		case <-done:
+		}
+	}()
+
+	return l.verify(verificationCtx, value)
 }
 
 // verify reports whether a failed budget ended with an unavailable ledger, rather than
