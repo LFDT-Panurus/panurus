@@ -343,10 +343,9 @@ func (i *Action) Deserialize(raw []byte, curve math.CurveID) error {
 	}
 
 	// inputs
-	i.Inputs = make([]*ActionInput, len(issueAction.Inputs))
 	i.Inputs = slices.GenericSliceOfPointers[ActionInput](len(issueAction.Inputs))
 	if err := protos.FromProtosSlice(issueAction.Inputs, i.Inputs); err != nil {
-		return errors.Join(ErrUnmarshalReceiversMetadataFailed, err)
+		return errors.Wrap(err, "failed to deserialize issue inputs")
 	}
 
 	// outputs
@@ -379,9 +378,14 @@ func (i *Action) Deserialize(raw []byte, curve math.CurveID) error {
 		default:
 			return ErrInvalidProofType
 		}
+	} else {
+		i.ProofType = 0
+		i.Proof = nil
 	}
 	if issueAction.Issuer != nil {
 		i.Issuer = issueAction.Issuer.Raw
+	} else {
+		i.Issuer = nil
 	}
 	i.Metadata = issueAction.Metadata
 

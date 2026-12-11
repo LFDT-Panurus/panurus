@@ -8,11 +8,11 @@ package benchmark
 
 import (
 	"flag"
-	"fmt"
 	"strings"
 
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var (
@@ -41,7 +41,7 @@ func ProofType() rp.ProofType {
 	case "csp":
 		return rp.CSPRangeProofType
 	}
-	panic(fmt.Errorf("invalid proof_type: %s", str))
+	panic(errors.Errorf("invalid proof_type: %s", str))
 }
 
 // ExecutorProvider returns the ExecutorProvider selected via the -executor flag.
@@ -63,7 +63,7 @@ func ExecutorProvider() executor.ExecutorProvider {
 	case "pool":
 		return executor.WorkerPoolProvider{}
 	}
-	panic(fmt.Errorf("invalid executor: %s (want serial, unbounded, or pool)", str))
+	panic(errors.Errorf("invalid executor: %s (want serial, unbounded, or pool)", str))
 }
 
 // GeneratorDomain returns the value of the -generator_domain flag.

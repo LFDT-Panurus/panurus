@@ -289,6 +289,9 @@ func (t *Action) GetSerializedInputs() ([][]byte, error) {
 			continue
 		}
 		if w := input.UpgradeWitness; w != nil {
+			if w.FabToken == nil {
+				return nil, errors.Errorf("nil fabtoken in upgrade witness at index [%d]", i)
+			}
 			ser, err := w.FabToken.Serialize()
 			if err != nil {
 				return nil, err
@@ -622,6 +625,9 @@ func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
 		default:
 			return ErrInvalidProofType
 		}
+	} else {
+		t.ProofType = 0
+		t.Proof = nil
 	}
 	t.Metadata = action.Metadata
 

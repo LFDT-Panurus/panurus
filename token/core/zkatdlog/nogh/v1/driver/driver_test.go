@@ -289,7 +289,7 @@ func TestWalletServiceFactory(t *testing.T) {
 	storageProvider.WalletStoreReturns(nil, errors.New("wallet store error"))
 	_, err = wsFactory.NewWalletService(tmsConfig, pp)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to get identity storage provider")
+	assert.Contains(t, err.Error(), "failed to get wallet store")
 }
 
 // TestBaseWalletServiceFactoryRejectsInvalidPublicParametersType is T-GAP-C11.

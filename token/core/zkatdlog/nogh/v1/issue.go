@@ -69,18 +69,22 @@ func (s *IssueService) resolveUpgradeIssueParams(ctx context.Context, opts *driv
 		return nil, "", nil, errors.New("no token types found in the passed tokens")
 	}
 	tokenType := tokensToUpgrade[0].Type
-	var totalValue uint64
+	totalQuantity := token.NewZeroQuantity(pp.QuantityPrecision)
 	for _, t := range tokensToUpgrade {
 		if t.Type != tokenType {
 			return nil, "", nil, errors.New("all token types should be the same")
 		}
-		// sum the token values
-		q, err := token.NewUBigQuantity(t.Quantity, pp.QuantityPrecision)
+		// sum the token values using Quantity to enforce precision and prevent overflow
+		q, err := token.ToQuantity(t.Quantity, pp.QuantityPrecision)
 		if err != nil {
 			return nil, "", nil, errors.Wrapf(err, "failed to create quantity from [%s]", t.Quantity)
 		}
-		totalValue += q.Uint64()
+		totalQuantity, err = totalQuantity.Add(q)
+		if err != nil {
+			return nil, "", nil, errors.Wrapf(err, "failed adding upgraded token quantity [%s]", t.Quantity)
+		}
 	}
+	totalValue := totalQuantity.ToBigInt().Uint64()
 	if err := s.checkSingleUpgradeInputEID(ctx, tokensToUpgrade); err != nil {
 		return nil, "", nil, err
 	}

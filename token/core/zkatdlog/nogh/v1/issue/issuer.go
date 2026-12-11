@@ -46,7 +46,7 @@ func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*
 	if i.PublicParams == nil {
 		return nil, nil, ErrNilPublicParameters
 	}
-	if len(math.Curves) < int(i.PublicParams.Curve)+1 {
+	if i.PublicParams.Curve < 0 || int(i.PublicParams.Curve) >= len(math.Curves) {
 		return nil, nil, ErrInvalidPublicParameters
 	}
 	// Generate tokens with their corresponding witnesses (value and blinding factor).
@@ -62,7 +62,7 @@ func (i *Issuer) GenerateZKIssue(values []uint64, owners [][]byte) (*Action, []*
 	}
 	proof, err := prover.Prove()
 	if err != nil {
-		return nil, nil, ErrGenerateZKProof
+		return nil, nil, errors.Join(ErrGenerateZKProof, err)
 	}
 
 	if i.Signer == nil {

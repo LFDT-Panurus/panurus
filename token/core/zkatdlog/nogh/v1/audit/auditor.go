@@ -233,13 +233,19 @@ func validateIssueAuditAction(ctx context.Context, infoMatcher InfoMatcher, pede
 	}
 
 	// Validate outputs
-	if err := validateIssueOutputs(ctx, infoMatcher, pedersenParams, curve, action.Outputs, metadata.Outputs); err != nil {
+	outputMetas, err := validateIssueOutputs(ctx, infoMatcher, pedersenParams, curve, action.Outputs, metadata.Outputs)
+	if err != nil {
 		return err
 	}
 
-	// Validate that all inputs and outputs have the same token type
+	// Validate that all inputs have the same token type
 	if err := common.ValidateIssueActionTokenTypes(metadata, auditCtx.AuditTokens); err != nil {
 		return errors.Wrapf(err, "token type validation failed for issue action")
+	}
+
+	// Validate that all outputs share a single token type and match any input token type (upgrades)
+	if err := validateIssueOutputTokenTypes(metadata.Inputs, outputMetas, auditCtx.AuditTokens); err != nil {
+		return errors.Wrapf(err, "output token type validation failed for issue action")
 	}
 
 	// Validate issuer identity
@@ -289,33 +295,41 @@ func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, c
 		}
 
 		// Validate outputs
-		if err := validateTransferOutputs(ctx, infoMatcher, pedersenParams, curve, action.Outputs, metadata.Outputs); err != nil {
+		outputMetas, err := validateTransferOutputs(ctx, infoMatcher, pedersenParams, curve, action.Outputs, metadata.Outputs)
+		if err != nil {
 			return err
 		}
 
-		// Validate that all inputs have the same token type. Output types and input/output value
-		// conservation are enforced cryptographically by the transfer proof (TypeAndSumVerifier,
-		// token/core/zkatdlog/nogh/v1/transfer/typeandsum.go) during validation, not here.
+		// Validate that all inputs have the same token type.
 		if err := common.ValidateTransferActionTokenTypes(metadata, auditCtx.AuditTokens); err != nil {
 			return errors.Wrapf(err, "token type validation failed for transfer action")
+		}
+
+		// Validate that every output's opened token type matches the input token type
+		// (defense-in-depth alongside the transfer proof's TypeAndSumVerifier).
+		if err := validateTransferOutputTokenTypes(metadata.Inputs, outputMetas, auditCtx.AuditTokens); err != nil {
+			return errors.Wrapf(err, "output token type validation failed for transfer action")
 		}
 
 		// Independent value-conservation cross-check (defense-in-depth vs. the transfer proof's
 		// TypeAndSumVerifier): the auditor has already opened and verified both the input and the
 		// output values, so it can confirm the sums balance from its own data.
-		if err := validateTransferValueConservation(metadata, auditCtx.AuditTokens, auditCtx.PP.Precision(), curve.ID()); err != nil {
+		if err := validateTransferValueConservation(metadata, outputMetas, auditCtx.AuditTokens, auditCtx.PP.Precision()); err != nil {
 			return errors.Wrapf(err, "value conservation check failed for transfer action")
 		}
 
-		// For redeems, validate that the issuer who approved the redeem is one of the issuers
-		// listed in the public parameters. The issuer is optional: when the public parameters do
-		// not list any issuer, redeems can be approved without a signing issuer, and there is
-		// nothing to validate here. Issuer identities are not private in this driver, so there is
-		// no audit info to inspect: identity membership in the public parameters' issuer list is
-		// sufficient.
-		if action.IsRedeem() && !metadata.Issuer.Identity.IsNone() {
-			if err := validateRedeemIssuer(auditCtx.PP.Issuers(), metadata.Issuer.Identity); err != nil {
-				return err
+		// For redeems under a closed issuer policy (len(PP.Issuers()) > 0), require an issuer
+		// and validate that it is listed in the public parameters (mirroring
+		// verifyTransferRedeemIssuerSignature in validator_transfer.go). Under an open issuer
+		// policy (len(PP.Issuers()) == 0), redeems may be approved with or without an issuer.
+		if action.IsRedeem() {
+			if issuers := auditCtx.PP.Issuers(); len(issuers) != 0 {
+				if metadata.Issuer.Identity.IsNone() {
+					return errors.New("missing issuer for redeem action")
+				}
+				if err := validateRedeemIssuer(issuers, metadata.Issuer.Identity); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -334,15 +348,15 @@ func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, c
 // precision used to decode the input quantity strings.
 func validateTransferValueConservation(
 	metadata *driver.TransferMetadata,
+	outputMetas []*token.Metadata,
 	auditTokens map[string]*token2.Token,
 	precision uint64,
-	curve math.CurveID,
 ) error {
 	inputSum, err := sumTransferInputValues(metadata.Inputs, auditTokens, precision)
 	if err != nil {
 		return err
 	}
-	outputSum, err := sumTransferOutputValues(metadata.Outputs, curve)
+	outputSum, err := sumTransferOutputValues(outputMetas)
 	if err != nil {
 		return err
 	}
@@ -352,6 +366,66 @@ func validateTransferValueConservation(
 			"value conservation violated: inputs sum to [%s] but outputs sum to [%s]",
 			inputSum.String(), outputSum.String(),
 		)
+	}
+
+	return nil
+}
+
+// validateIssueOutputTokenTypes verifies that all issued outputs share a single token type,
+// and when inputs are present (token upgrades), that it matches the input token type.
+func validateIssueOutputTokenTypes(
+	inputs []*driver.IssueInputMetadata,
+	outputMetas []*token.Metadata,
+	auditTokens map[string]*token2.Token,
+) error {
+	var expectedType token2.Type
+	for _, in := range inputs {
+		if in != nil && in.TokenID != nil {
+			if at, ok := auditTokens[in.TokenID.String()]; ok && at != nil && at.Type != "" {
+				expectedType = at.Type
+
+				break
+			}
+		}
+	}
+	for i, om := range outputMetas {
+		if om == nil {
+			return errors.Errorf("output metadata at index [%d] is nil", i)
+		}
+		if expectedType == "" {
+			expectedType = om.Type
+		} else if om.Type != expectedType {
+			return errors.Errorf("token type mismatch in issue action: output [%d] has type [%s] but expected [%s]", i, om.Type, expectedType)
+		}
+	}
+
+	return nil
+}
+
+// validateTransferOutputTokenTypes verifies that every transfer output's opened token type
+// matches the input token type from auditTokens.
+func validateTransferOutputTokenTypes(
+	inputs []*driver.TransferInputMetadata,
+	outputMetas []*token.Metadata,
+	auditTokens map[string]*token2.Token,
+) error {
+	var expectedType token2.Type
+	for _, in := range inputs {
+		if in != nil && in.TokenID != nil {
+			if at, ok := auditTokens[in.TokenID.String()]; ok && at != nil {
+				expectedType = at.Type
+
+				break
+			}
+		}
+	}
+	for i, om := range outputMetas {
+		if om == nil {
+			return errors.Errorf("output metadata at index [%d] is nil", i)
+		}
+		if om.Type != expectedType {
+			return errors.Errorf("token type mismatch in transfer action: output [%d] has type [%s] but expected [%s]", i, om.Type, expectedType)
+		}
 	}
 
 	return nil
@@ -383,17 +457,13 @@ func sumTransferInputValues(
 	return inputSum, nil
 }
 
-// sumTransferOutputValues sums the output values from the (already commitment-verified) output
-// metadata openings.
-func sumTransferOutputValues(outputs []*driver.TransferOutputMetadata, curve math.CurveID) (*big.Int, error) {
+// sumTransferOutputValues sums the output values from the already deserialized and
+// commitment-verified output metadata openings.
+func sumTransferOutputValues(outputMetas []*token.Metadata) (*big.Int, error) {
 	outputSum := big.NewInt(0)
-	for i, out := range outputs {
-		if out == nil {
+	for i, tm := range outputMetas {
+		if tm == nil {
 			return nil, errors.Errorf("transfer output metadata at index [%d] is nil", i)
-		}
-		tm := &token.Metadata{}
-		if err := tm.Deserialize(out.OutputMetadata, curve); err != nil {
-			return nil, errors.Wrapf(err, "failed to deserialize output metadata at index [%d]", i)
 		}
 		if tm.Value == nil {
 			return nil, errors.Errorf("output metadata at index [%d] has no value", i)
@@ -435,46 +505,49 @@ func validateIssueInputs(inputs []*issue.ActionInput, inputsMetadata []*driver.I
 			return errors.Errorf("input metadata at index [%d] is nil", i)
 		}
 
-		// Validate TokenID matches the actual input token ID
-		if inputMetadata.TokenID != nil {
-			if !inputMetadata.TokenID.Equal(input.ID) {
-				return errors.Errorf(
-					"token ID mismatch at input [%d]: metadata has [%s:%d] but action has [%s:%d]",
-					i,
-					inputMetadata.TokenID.TxId, inputMetadata.TokenID.Index,
-					input.ID.TxId, input.ID.Index,
-				)
-			}
+		// Validate TokenID is present and matches the actual input token ID
+		if inputMetadata.TokenID == nil {
+			return errors.Errorf("input metadata at index [%d] has nil TokenID", i)
+		}
+		if !inputMetadata.TokenID.Equal(input.ID) {
+			return errors.Errorf(
+				"token ID mismatch at input [%d]: metadata has [%s:%d] but action has [%s:%d]",
+				i,
+				inputMetadata.TokenID.TxId, inputMetadata.TokenID.Index,
+				input.ID.TxId, input.ID.Index,
+			)
 		}
 	}
 
 	return nil
 }
 
-// validateIssueOutputs validates issue action outputs against metadata.
-func validateIssueOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, outputs []*token.Token, outputsMetadata []*driver.IssueOutputMetadata) error {
+// validateIssueOutputs validates issue action outputs against metadata and returns
+// the deserialized token metadata for each output.
+func validateIssueOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, outputs []*token.Token, outputsMetadata []*driver.IssueOutputMetadata) ([]*token.Metadata, error) {
+	result := make([]*token.Metadata, len(outputs))
 	for i, output := range outputs {
 		if output == nil {
-			return errors.Errorf("output at index [%d] is nil", i)
+			return nil, errors.Errorf("output at index [%d] is nil", i)
 		}
 
 		outputMetadata := outputsMetadata[i]
 		if outputMetadata == nil {
-			return errors.Errorf("output metadata at index [%d] is nil", i)
+			return nil, errors.Errorf("output metadata at index [%d] is nil", i)
 		}
 
 		// Issue actions cannot redeem tokens
 		if output.IsRedeem() {
-			return errors.Errorf("issue action cannot redeem tokens")
+			return nil, errors.Errorf("issue action cannot redeem tokens")
 		}
 
 		// Deserialize token metadata
 		tokenMetadata := &token.Metadata{}
 		if err := tokenMetadata.Deserialize(outputMetadata.OutputMetadata, curve.ID()); err != nil {
-			return errors.Wrapf(err, "failed to deserialize token metadata at index [%d]", i)
+			return nil, errors.Wrapf(err, "failed to deserialize token metadata at index [%d]", i)
 		}
 		if err := tokenMetadata.Validate(true); err != nil {
-			return errors.Wrapf(err, "invalid token metadata at index [%d]", i)
+			return nil, errors.Wrapf(err, "invalid token metadata at index [%d]", i)
 		}
 
 		// Create inspectable token and validate commitment
@@ -486,20 +559,21 @@ func validateIssueOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersen
 			tokenMetadata.BlindingFactor,
 		)
 		if err != nil {
-			return errors.Wrapf(err, "failed to create inspectable token for output [%d]", i)
+			return nil, errors.Wrapf(err, "failed to create inspectable token for output [%d]", i)
 		}
 
 		if err := InspectOutput(ctx, infoMatcher, pedersenParams, curve, inspectable, i); err != nil {
-			return errors.Wrapf(err, "failed inspecting output [%d]", i)
+			return nil, errors.Wrapf(err, "failed inspecting output [%d]", i)
 		}
 
 		// Validate receivers match recipients
 		if err := validateOutputReceivers(ctx, infoMatcher, output.Owner, outputMetadata.Receivers, i, true); err != nil {
-			return err
+			return nil, err
 		}
+		result[i] = tokenMetadata
 	}
 
-	return nil
+	return result, nil
 }
 
 // validateIssuer validates the issuer identity against metadata and confirms it is one of the
@@ -578,10 +652,11 @@ func validateTransferInput(ctx context.Context, infoMatcher InfoMatcher, i int, 
 	}
 
 	// Validate sender identity
-	if !inspectable.Identity.Identity.IsNone() {
-		if err := InspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
-			return errors.Wrapf(err, "failed inspecting input sender at index [%d]", i)
-		}
+	if inspectable.Identity.Identity.IsNone() {
+		return errors.Errorf("input at index [%d] has empty owner", i)
+	}
+	if err := InspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
+		return errors.Wrapf(err, "failed inspecting input sender at index [%d]", i)
 	}
 
 	return nil
@@ -598,29 +673,30 @@ func validateTransferInputs(ctx context.Context, infoMatcher InfoMatcher, inputs
 	return nil
 }
 
-// validateTransferOutput validates the i-th transfer action output against its metadata.
-func validateTransferOutput(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, i int, output *token.Token, outputMetadata *driver.TransferOutputMetadata) error {
+// validateTransferOutput validates the i-th transfer action output against its metadata
+// and returns the deserialized token metadata.
+func validateTransferOutput(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, i int, output *token.Token, outputMetadata *driver.TransferOutputMetadata) (*token.Metadata, error) {
 	if output == nil {
-		return errors.Errorf("output at index [%d] is nil", i)
+		return nil, errors.Errorf("output at index [%d] is nil", i)
 	}
 	if outputMetadata == nil {
-		return errors.Errorf("output metadata at index [%d] is nil", i)
+		return nil, errors.Errorf("output metadata at index [%d] is nil", i)
 	}
 
 	// Validate receivers for non-redeem outputs
 	if !output.IsRedeem() {
 		if err := validateOutputReceivers(ctx, infoMatcher, output.Owner, outputMetadata.Receivers, i, false); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	// Deserialize token metadata
 	tokenMetadata := &token.Metadata{}
 	if err := tokenMetadata.Deserialize(outputMetadata.OutputMetadata, curve.ID()); err != nil {
-		return errors.Wrapf(err, "failed to deserialize token metadata at index [%d]", i)
+		return nil, errors.Wrapf(err, "failed to deserialize token metadata at index [%d]", i)
 	}
 	if err := tokenMetadata.Validate(false); err != nil {
-		return errors.Wrapf(err, "invalid token metadata at index [%d]", i)
+		return nil, errors.Wrapf(err, "invalid token metadata at index [%d]", i)
 	}
 
 	// Create inspectable token using OutputAuditInfo (primary audit info for transfer outputs)
@@ -632,26 +708,30 @@ func validateTransferOutput(ctx context.Context, infoMatcher InfoMatcher, peders
 		tokenMetadata.BlindingFactor,
 	)
 	if err != nil {
-		return errors.Wrapf(err, "failed to create inspectable token at index [%d]", i)
+		return nil, errors.Wrapf(err, "failed to create inspectable token at index [%d]", i)
 	}
 
 	// Validate output commitment and identity
 	if err := InspectOutput(ctx, infoMatcher, pedersenParams, curve, inspectable, i); err != nil {
-		return errors.Wrapf(err, "failed inspecting output at index [%d]", i)
+		return nil, errors.Wrapf(err, "failed inspecting output at index [%d]", i)
 	}
 
-	return nil
+	return tokenMetadata, nil
 }
 
-// validateTransferOutputs validates transfer action outputs against metadata.
-func validateTransferOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, outputs []*token.Token, outputsMetadata []*driver.TransferOutputMetadata) error {
+// validateTransferOutputs validates transfer action outputs against metadata and returns
+// the deserialized token metadata for each output.
+func validateTransferOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, outputs []*token.Token, outputsMetadata []*driver.TransferOutputMetadata) ([]*token.Metadata, error) {
+	result := make([]*token.Metadata, len(outputs))
 	for i, output := range outputs {
-		if err := validateTransferOutput(ctx, infoMatcher, pedersenParams, curve, i, output, outputsMetadata[i]); err != nil {
-			return err
+		tm, err := validateTransferOutput(ctx, infoMatcher, pedersenParams, curve, i, output, outputsMetadata[i])
+		if err != nil {
+			return nil, err
 		}
+		result[i] = tm
 	}
 
-	return nil
+	return result, nil
 }
 
 // validateOutputReceivers validates that output receivers in metadata match recipients extracted from the owner.

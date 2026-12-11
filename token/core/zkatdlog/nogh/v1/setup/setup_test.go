@@ -20,6 +20,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driverpp "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -208,7 +209,7 @@ func TestRangeProofParamsValidation(t *testing.T) {
 				P:              curveInst.GenG1,
 				Q:              curveInst.GenG1,
 			},
-			expectedError: "invalid range proof parameters: number of rounds must be smaller or equal to 64",
+			expectedError: "invalid range proof parameters: number of rounds must be smaller than 64",
 		},
 		{
 			name: "mismatched generator lengths",
@@ -262,7 +263,7 @@ func TestSetupWithInvalidParameters(t *testing.T) {
 		{
 			name:          "bit length too large",
 			bitLength:     65,
-			expectedError: "invalid bit length [65], should be smaller than 64",
+			expectedError: "invalid bit length [65], should be smaller or equal to 64",
 		},
 		{
 			name:          "zero bit length",
@@ -883,7 +884,7 @@ func TestCSPPublicParamsValidation(t *testing.T) {
 			err := func() (retErr error) {
 				defer func() {
 					if r := recover(); r != nil {
-						retErr = fmt.Errorf("Validate panicked: %v", r)
+						retErr = errors.Errorf("Validate panicked: %v", r)
 					}
 				}()
 
@@ -1364,4 +1365,42 @@ func TestPublicParamsDeserializeRejectsGeneratorsOnOtherCurve(t *testing.T) {
 			require.ErrorContains(t, err, "invalid G1: expected curve")
 		})
 	}
+}
+
+func TestPublicParams_HardeningRegressions(t *testing.T) {
+	t.Run("negative curve rejected in Setup and Validate", func(t *testing.T) {
+		_, err := Setup(32, testingHelper(t), math3.CurveID(-1))
+		require.ErrorContains(t, err, "invalid curve id")
+
+		err = (&PublicParams{Curve: math3.CurveID(-1)}).Validate()
+		require.ErrorContains(t, err, "invalid curveID")
+	})
+
+	t.Run("BitLength nil safe", func(t *testing.T) {
+		require.Equal(t, uint64(0), (&PublicParams{}).BitLength())
+	})
+
+	t.Run("CSPRangeProofParams MaxUint64 overflow rejected", func(t *testing.T) {
+		err := (&CSPRangeProofParams{BitLength: ^uint64(0)}).Validate(math3.BN254)
+		require.ErrorContains(t, err, "bit length overflow")
+	})
+
+	t.Run("RangeProofParams NumberOfRounds 64 rejected", func(t *testing.T) {
+		err := (&RangeProofParams{BitLength: 1, NumberOfRounds: 64}).Validate(math3.BN254)
+		require.ErrorContains(t, err, "number of rounds must be smaller than 64")
+	})
+
+	t.Run("DeserializeContainer rejects tampered inner driver identifier", func(t *testing.T) {
+		params, err := Setup(32, testingHelper(t), math3.BN254)
+		require.NoError(t, err)
+		raw, err := params.Serialize()
+		require.NoError(t, err)
+
+		tampered := reencodePP(t, raw, func(p *ppproto.PublicParameters) {
+			p.TokenDriverName = "evil-driver"
+			p.TokenDriverVersion = 999
+		})
+		_, err = NewPublicParamsFromBytes(tampered, DLogNoGHDriverName, ProtocolV1)
+		require.ErrorContains(t, err, "invalid inner driver identifier")
+	})
 }

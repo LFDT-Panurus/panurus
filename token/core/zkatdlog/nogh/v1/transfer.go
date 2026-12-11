@@ -494,7 +494,7 @@ func (s *TransferService) addSameOwnerSignature(
 // same-owner signature. It computes the combination as the validator does.
 func (s *TransferService) OwnerSigners(ctx context.Context, action driver.TransferAction) ([]driver.Identity, error) {
 	a, ok := action.(*transfer.Action)
-	if !ok {
+	if !ok || a == nil {
 		return nil, errors.Errorf("invalid transfer action type [%T]", action)
 	}
 	if !a.SameOwnerSignature {

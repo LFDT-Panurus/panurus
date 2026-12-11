@@ -121,8 +121,6 @@ func FuzzIPADeserializeNoPanic(f *testing.F) {
 	f.Add([]byte("malformed"))
 	f.Add(validBytes[:len(validBytes)/2])
 
-	verifier := bulletproof.NewIPAVerifier(ip, Q, leftGens, rightGens, com, rounds, curve, newStandaloneIPATranscript(curve), nil)
-
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		if len(raw) > maxFuzzBulletproofBytes {
 			t.Skip()
@@ -135,6 +133,7 @@ func FuzzIPADeserializeNoPanic(f *testing.F) {
 			if err := p.Validate(math.BN254); err != nil {
 				return
 			}
+			verifier := bulletproof.NewIPAVerifier(ip, Q, leftGens, rightGens, com, rounds, curve, newStandaloneIPATranscript(curve), nil)
 			_ = verifier.Verify(p)
 		})
 	})

@@ -214,8 +214,9 @@ func TestAuditor(t *testing.T) {
 	// approving issuer is not one of the issuers listed in the public parameters.
 	t.Run("audit a redeem with an unrecognized issuer", func(t *testing.T) {
 		issuerID, _ := getIdemixInfo(t, "./testdata/bls12_381_bbs/idemix")
-		// setupAuditorTest is called without listing issuerID as an authorized issuer.
-		_, pp, auditor := setupAuditorTest(t)
+		// setupAuditorTest lists a different authorized issuer so PP is in closed-issuer mode
+		// and issuerID is unrecognized.
+		_, pp, auditor := setupAuditorTest(t, driver.Identity("other-authorized-issuer"))
 		transfer, metadata, inputs := createRedeemTransfer(t, pp, issuerID)
 		raw, err := transfer.Serialize()
 		require.NoError(t, err)
@@ -1230,5 +1231,61 @@ func TestAuditor_CurveChecks(t *testing.T) {
 			map[string]*token3.Token{},
 		)
 		require.ErrorContains(t, err, "invalid G1: expected curve")
+	})
+
+	t.Run("transfer output token type mismatch rejected", func(t *testing.T) {
+		_, pp, auditor := setupAuditorTest(t)
+		tr, metadata, inputs := createTransfer(t, pp)
+		raw, err := tr.Serialize()
+		require.NoError(t, err)
+
+		// Change the audit token's input type so it disagrees with the opened output type ("ABC").
+		auditTokens := buildAuditTokensFromInputs(t, metadata, inputs)
+		for _, tok := range auditTokens {
+			tok.Type = "OTHER"
+		}
+		err = auditor.Check(
+			t.Context(),
+			&driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: raw}}},
+			&driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{ActionID: 0, TransferMetadata: metadata}}},
+			"1",
+			auditTokens,
+		)
+		require.ErrorContains(t, err, "token type mismatch in transfer action")
+	})
+
+	t.Run("closed policy rejects issuerless redeem", func(t *testing.T) {
+		_, pp, auditor := setupAuditorTest(t, driver.Identity("authorized-issuer"))
+		tr, metadata, inputs := createRedeemTransfer(t, pp, nil)
+		raw, err := tr.Serialize()
+		require.NoError(t, err)
+
+		auditTokens := buildAuditTokensFromInputs(t, metadata, inputs)
+		err = auditor.Check(
+			t.Context(),
+			&driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: raw}}},
+			&driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{ActionID: 0, TransferMetadata: metadata}}},
+			"1",
+			auditTokens,
+		)
+		require.ErrorContains(t, err, "missing issuer for redeem action")
+	})
+
+	t.Run("open policy accepts redeem with issuer", func(t *testing.T) {
+		issuerID, _ := getIdemixInfo(t, "./testdata/bls12_381_bbs/idemix")
+		_, pp, auditor := setupAuditorTest(t)
+		tr, metadata, inputs := createRedeemTransfer(t, pp, issuerID)
+		raw, err := tr.Serialize()
+		require.NoError(t, err)
+
+		auditTokens := buildAuditTokensFromInputs(t, metadata, inputs)
+		err = auditor.Check(
+			t.Context(),
+			&driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: raw}}},
+			&driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{ActionID: 0, TransferMetadata: metadata}}},
+			"1",
+			auditTokens,
+		)
+		require.NoError(t, err)
 	})
 }

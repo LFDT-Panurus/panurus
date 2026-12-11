@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package token
 
 import (
+	"bytes"
+
 	math "github.com/IBM/mathlib"
 	fabtokenv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/utils"
@@ -78,6 +80,12 @@ func (t *Token) Deserialize(bytes []byte, curve math.CurveID) error {
 func (t *Token) ToClear(meta *Metadata, pp *noghv1.PublicParams) (*token.Token, error) {
 	if meta == nil {
 		return nil, errors.New("cannot retrieve token in the clear: nil metadata")
+	}
+	if pp == nil {
+		return nil, errors.New("cannot retrieve token in the clear: nil public parameters")
+	}
+	if pp.Curve < 0 || int(pp.Curve) >= len(math.Curves) {
+		return nil, errors.Errorf("cannot retrieve token in the clear: invalid curve id [%d]", pp.Curve)
 	}
 	if t.Data == nil {
 		return nil, ErrEmptyTokenData
@@ -340,14 +348,25 @@ func (m *Metadata) Serialize() ([]byte, error) {
 
 // Clone creates a deep copy of the Metadata.
 func (m *Metadata) Clone() *Metadata {
-	return &Metadata{
-		Type:           m.Type,
-		BlindingFactor: m.BlindingFactor,
-		Randomness:     m.Randomness,
-		HashID:         m.HashID,
-		Issuer:         m.Issuer,
-		Value:          m.Value,
+	if m == nil {
+		return nil
 	}
+	clone := &Metadata{
+		Type:   m.Type,
+		HashID: m.HashID,
+		Issuer: bytes.Clone(m.Issuer),
+	}
+	if m.BlindingFactor != nil {
+		clone.BlindingFactor = m.BlindingFactor.Copy()
+	}
+	if m.Randomness != nil {
+		clone.Randomness = m.Randomness.Copy()
+	}
+	if m.Value != nil {
+		clone.Value = m.Value.Copy()
+	}
+
+	return clone
 }
 
 // Validate ensures the Metadata is well-formed and checks the presence of the issuer if required.

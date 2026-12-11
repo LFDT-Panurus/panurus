@@ -581,8 +581,8 @@ func (v *rangeVerifier) Verify(rp *RangeProof) error {
 	if len(v.LeftGenerators) != len(v.RightGenerators) || uint64(len(v.LeftGenerators)) != v.BitLength {
 		return errors.New("invalid range proof: generator/bit-length mismatch")
 	}
-	if v.Commitment == nil || v.P == nil || len(v.CommitmentGenerators) < 2 {
-		return errors.New("invalid range verifier: nil commitment, nil P, or missing commitment generators")
+	if v.Curve == nil || v.Commitment == nil || v.P == nil || v.Q == nil || len(v.CommitmentGenerators) < 2 {
+		return errors.New("invalid range verifier: nil curve, commitment, P, Q, or missing commitment generators")
 	}
 	for _, gens := range [][]*math.G1{v.CommitmentGenerators, v.LeftGenerators, v.RightGenerators} {
 		for _, g := range gens {

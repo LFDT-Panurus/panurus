@@ -10,6 +10,7 @@ import (
 	"math/big"
 
 	mathlib "github.com/IBM/mathlib"
+	commonmath "github.com/LFDT-Panurus/panurus/token/core/common/crypto/math"
 )
 
 // GnarkFr is the pointer constraint satisfied by gnark-crypto fr.Element types
@@ -27,6 +28,7 @@ type GnarkFr[T any] interface {
 	SetInt64(int64) *T
 	SetOne() *T
 	SetZero() *T
+	IsZero() bool
 	Inverse(*T) *T
 	Bytes() [32]byte
 }
@@ -58,35 +60,43 @@ func NativeToZr[T any, E GnarkFr[T]](e E, curve *mathlib.Curve) *mathlib.Zr {
 
 // NativeBatchInverse computes the modular inverse of every element in elems
 // using Montgomery's batch-inversion trick: 2(n-1) multiplications + 1 inversion.
-// A zero input element yields a zero output.
+// A zero input element yields a zero output without affecting non-zero elements.
 func NativeBatchInverse[T any, E GnarkFr[T]](elems []E) []E {
 	n := len(elems)
 	if n == 0 {
 		return nil
 	}
 
-	// prefix[i] = elems[0] · elems[1] · … · elems[i]
+	// prefix[i] holds the product of all non-zero elems[0..i-1].
 	prefix := make([]T, n)
-	prefix[0] = *elems[0]
-	for i := 1; i < n; i++ {
-		E(&prefix[i]).Mul(E(&prefix[i-1]), elems[i])
+	var running T
+	E(&running).SetOne()
+	for i := range n {
+		prefix[i] = running
+		if !elems[i].IsZero() {
+			E(&running).Mul(E(&running), elems[i])
+		}
 	}
 
-	// acc = prefix[n-1]^{-1}
+	// acc = (product of all non-zero elems)^{-1}
 	var acc T
-	E(&acc).Inverse(E(&prefix[n-1]))
+	E(&acc).Inverse(E(&running))
 
-	// Unwind: result[i] = acc · prefix[i-1], then acc ← acc · elems[i]
+	// Unwind: for non-zero elems[i], result[i] = acc · prefix[i], then acc ← acc · elems[i].
 	result := make([]T, n)
 	resultE := make([]E, n)
 	for i := range result {
 		resultE[i] = E(&result[i])
 	}
-	for i := n - 1; i > 0; i-- {
-		resultE[i].Mul(E(&acc), E(&prefix[i-1]))
+	for i := n - 1; i >= 0; i-- {
+		if elems[i].IsZero() {
+			resultE[i].SetZero()
+
+			continue
+		}
+		resultE[i].Mul(E(&acc), E(&prefix[i]))
 		E(&acc).Mul(E(&acc), elems[i])
 	}
-	result[0] = acc
 
 	return resultE
 }
@@ -96,31 +106,43 @@ func NativeBatchInverse[T any, E GnarkFr[T]](elems []E) []E {
 // prefix and out once and reuses them across calls instead of paying 3 fresh
 // allocations (prefix, result, resultE) per call.
 //
-// elems, prefix, and out must all have equal, non-zero length; prefix and out
-// must not alias elems or each other. out[i] must already be a valid pointer
-// into caller-owned storage (e.g. out[i] = E(&outBacking[i])).
+// elems, prefix, and out must all have equal length; prefix and out must not
+// alias elems or each other. out[i] must already be a valid pointer into
+// caller-owned storage (e.g. out[i] = E(&outBacking[i])).
+// A zero input element yields a zero output without affecting non-zero elements.
 func NativeBatchInverseInto[T any, E GnarkFr[T]](elems []E, prefix []T, out []E) {
 	n := len(elems)
+	if n == 0 {
+		return
+	}
 
-	prefix[0] = *elems[0]
-	for i := 1; i < n; i++ {
-		E(&prefix[i]).Mul(E(&prefix[i-1]), elems[i])
+	var running T
+	E(&running).SetOne()
+	for i := range n {
+		prefix[i] = running
+		if !elems[i].IsZero() {
+			E(&running).Mul(E(&running), elems[i])
+		}
 	}
 
 	var acc T
-	E(&acc).Inverse(E(&prefix[n-1]))
+	E(&acc).Inverse(E(&running))
 
-	for i := n - 1; i > 0; i-- {
-		out[i].Mul(E(&acc), E(&prefix[i-1]))
+	for i := n - 1; i >= 0; i-- {
+		if elems[i].IsZero() {
+			out[i].SetZero()
+
+			continue
+		}
+		out[i].Mul(E(&acc), E(&prefix[i]))
 		E(&acc).Mul(E(&acc), elems[i])
 	}
-	*out[0] = acc
 }
 
 // DispatchCurve returns true for BLS and BN254 curves based on the curve ID.
 func DispatchCurve(curve *mathlib.Curve) (isBLS bool, isBN254 bool) {
 	switch curve.GroupOrder.CurveID() {
-	case mathlib.BLS12_381, mathlib.BLS12_381_GURVY, mathlib.BLS12_381_BBS, mathlib.BLS12_381_BBS_GURVY:
+	case mathlib.BLS12_381, mathlib.BLS12_381_GURVY, mathlib.BLS12_381_BBS, mathlib.BLS12_381_BBS_GURVY, commonmath.BLS12_381_BBS_GURVY_FAST_RNG:
 		return true, false
 	case mathlib.BN254:
 		return false, true

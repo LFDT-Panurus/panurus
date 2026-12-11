@@ -112,14 +112,20 @@ func InnerProduct(left []*mathlib.Zr, right []*mathlib.Zr, c *mathlib.Curve) *ma
 
 // BatchInverse computes the entry-wise modular inverse of elems using
 // Montgomery's trick: a single InvModOrder call plus O(n) multiplications.
-// todo! Perhaps this can be added to mathlib.
+// A zero input element yields a zero output without affecting non-zero elements.
 func BatchInverse(elems []*mathlib.Zr, curve *mathlib.Curve) []*mathlib.Zr {
 	n := len(elems)
 	if n == 0 {
 		return nil
 	}
+	zero := Zero(curve)
 	if n == 1 {
 		inv := make([]*mathlib.Zr, 1)
+		if elems[0].Equals(zero) {
+			inv[0] = curve.NewZrFromInt(0)
+
+			return inv
+		}
 		inv[0] = elems[0].Copy()
 		inv[0].InvModOrder()
 
@@ -127,29 +133,34 @@ func BatchInverse(elems []*mathlib.Zr, curve *mathlib.Curve) []*mathlib.Zr {
 	}
 
 	inv := make([]*mathlib.Zr, n)
+	isZero := make([]bool, n)
 
-	// Forward pass: build prefix products in the inv array
-	inv[0] = elems[0] // No copy needed since we don't mutate inv[0]
-	for i := 1; i < n; i++ {
-		inv[i] = curve.ModMul(inv[i-1], elems[i], curve.GroupOrder) // #nosec G602 -- i < n == len(elems)
+	// Forward pass: inv[i] holds the product of all non-zero elems[0..i-1].
+	running := curve.NewZrFromInt(1)
+	for i, el := range elems {
+		inv[i] = running.Copy()
+		if el.Equals(zero) {
+			isZero[i] = true
+
+			continue
+		}
+		curve.ModMulInPlace(running, running, el, curve.GroupOrder)
 	}
 
-	// Single inversion of the total product
-	acc := inv[n-1].Copy()
+	// Single inversion of the product of all non-zero elements.
+	acc := running
 	acc.InvModOrder()
 
-	// Backward pass: extract individual inverses
-	for i := n - 1; i >= 1; i-- {
-		// inv[i] = inv[i-1] * acc  where inv[i-1] is the prefix product
-		curve.ModMulInPlace(inv[i], inv[i-1], acc, curve.GroupOrder)
-		// acc = acc * elems[i]
+	// Backward pass: extract individual inverses.
+	for i := n - 1; i >= 0; i-- {
+		if isZero[i] {
+			inv[i] = curve.NewZrFromInt(0)
+
+			continue
+		}
+		curve.ModMulInPlace(inv[i], inv[i], acc, curve.GroupOrder)
 		curve.ModMulInPlace(acc, acc, elems[i], curve.GroupOrder)
 	}
-
-	// acc now holds the inverse of elems[0].
-	// Since acc is fully independent (created by Copy() and mutated in place),
-	// we can safely place it directly into the result slice.
-	inv[0] = acc
 
 	return inv
 }

@@ -88,7 +88,9 @@ func TestMetadataSerialization_HashedBlinding(t *testing.T) {
 	assert.True(t, got.Value.Equals(m.Value))
 	assert.Equal(t, m.Type, got.Type)
 	assert.Equal(t, m.Issuer, got.Issuer)
-	assert.Same(t, got.Randomness, got.Clone().Randomness)
+	cloned := got.Clone()
+	assert.True(t, got.Randomness.Equals(cloned.Randomness))
+	assert.NotSame(t, got.Randomness, cloned.Randomness)
 }
 
 func TestMetadataSerialization_Legacy(t *testing.T) {

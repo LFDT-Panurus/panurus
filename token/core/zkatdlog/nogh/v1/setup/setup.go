@@ -75,6 +75,9 @@ func (rpp *CSPRangeProofParams) Validate(curveID mathlib.CurveID) error {
 	if rpp.BitLength == 0 {
 		return errors.New("invalid range proof parameters: bit length is zero")
 	}
+	if rpp.BitLength == math3.MaxUint64 {
+		return errors.New("invalid range proof parameters: bit length overflow")
+	}
 	if len(rpp.LeftGenerators) != len(rpp.RightGenerators) {
 		return errors.Errorf("invalid range proof parameters: the size of the left generators does not match the size of the right generators [%d vs, %d]", len(rpp.LeftGenerators), len(rpp.RightGenerators))
 	}
@@ -141,11 +144,11 @@ func (rpp *RangeProofParams) Validate(curveID mathlib.CurveID) error {
 	if rpp.NumberOfRounds == 0 {
 		return errors.New("invalid range proof parameters: number of rounds is zero")
 	}
-	if rpp.NumberOfRounds > 64 {
-		return errors.New("invalid range proof parameters: number of rounds must be smaller or equal to 64")
+	if rpp.NumberOfRounds >= 64 {
+		return errors.New("invalid range proof parameters: number of rounds must be smaller than 64")
 	}
 	if rpp.BitLength != uint64(1<<rpp.NumberOfRounds) {
-		return errors.Errorf("invalid range proof parameters: bit length should be %d\n", uint64(1<<rpp.NumberOfRounds))
+		return errors.Errorf("invalid range proof parameters: bit length should be %d", uint64(1<<rpp.NumberOfRounds))
 	}
 	if len(rpp.LeftGenerators) != len(rpp.RightGenerators) {
 		return errors.Errorf("invalid range proof parameters: the size of the left generators does not match the size of the right generators [%d vs, %d]", len(rpp.LeftGenerators), len(rpp.RightGenerators))
@@ -243,6 +246,9 @@ func (i *IdemixIssuerPublicKey) ToProtos() (*pp.IdemixIssuerPublicKey, error) {
 }
 
 func (i *IdemixIssuerPublicKey) FromProtos(s *pp.IdemixIssuerPublicKey) error {
+	if s == nil {
+		return errors.New("invalid idemix issuer public key, it is nil")
+	}
 	if s.PublicKey == nil {
 		return errors.New("invalid idemix public key, it is nil")
 	}
@@ -345,8 +351,11 @@ func WithVersionAndProofType(bitLength uint64, idemixIssuerPK []byte, curveID ma
 }
 
 func NewWith(params SetupParams) (*PublicParams, error) {
+	if params.CurveID < 0 || int(params.CurveID) >= len(mathlib.Curves) {
+		return nil, errors.Errorf("invalid curve id [%d]", params.CurveID)
+	}
 	if params.BitLength > 64 {
-		return nil, errors.Errorf("invalid bit length [%d], should be smaller than 64", params.BitLength)
+		return nil, errors.Errorf("invalid bit length [%d], should be smaller or equal to 64", params.BitLength)
 	}
 	if params.BitLength == 0 {
 		return nil, errors.New("invalid bit length, should be greater than 0")
@@ -569,6 +578,14 @@ func (p *PublicParams) DeserializeContainer(container *pp2.PublicParameters) err
 		return errors.Wrapf(err, "failed unmarshalling public parameters")
 	}
 
+	if driver.TokenDriverName(publicParams.TokenDriverName) != p.DriverName ||
+		driver.TokenDriverVersion(publicParams.TokenDriverVersion) != p.DriverVersion {
+		return errors.Errorf(
+			"invalid inner driver identifier, expecting [%s], got [%s]",
+			expectedID,
+			core.DriverIdentifier(driver.TokenDriverName(publicParams.TokenDriverName), driver.TokenDriverVersion(publicParams.TokenDriverVersion)),
+		)
+	}
 	p.DriverName = driver.TokenDriverName(publicParams.TokenDriverName)
 	p.DriverVersion = driver.TokenDriverVersion(publicParams.TokenDriverVersion)
 	if publicParams.CurveId == nil {
@@ -881,8 +898,11 @@ func (p *PublicParams) validateIdemixIssuerPublicKeys() error {
 		if len(issuer.PublicKey) == 0 {
 			return errors.Errorf("expected idemix issuer public key to be non-empty")
 		}
+		if issuer.Curve < 0 {
+			return errors.Errorf("invalid public parameters: invalid idemix curveID [%d < 0]", int(issuer.Curve))
+		}
 		if int(issuer.Curve) > len(mathlib.Curves)-1 {
-			return errors.Errorf("invalid public parameters: invalid idemix curveID [%d > %d]", int(p.Curve), len(mathlib.Curves)-1)
+			return errors.Errorf("invalid public parameters: invalid idemix curveID [%d > %d]", int(issuer.Curve), len(mathlib.Curves)-1)
 		}
 	}
 
@@ -934,6 +954,9 @@ func (p *PublicParams) validateCSPRangeProofParams() error {
 // Validate validates the public parameters.
 // The list of issuers can be empty meaning that anyone can create tokens.
 func (p *PublicParams) Validate() error {
+	if p.Curve < 0 {
+		return errors.Errorf("invalid public parameters: invalid curveID [%d < 0]", int(p.Curve))
+	}
 	if int(p.Curve) > len(mathlib.Curves)-1 {
 		return errors.Errorf("invalid public parameters: invalid curveID [%d > %d]", int(p.Curve), len(mathlib.Curves)-1)
 	}
@@ -1042,8 +1065,11 @@ func (p *PublicParams) BitLength() uint64 {
 	if p.RangeProofParams != nil {
 		return p.RangeProofParams.BitLength
 	}
+	if p.CSPRangeProofParams != nil {
+		return p.CSPRangeProofParams.BitLength
+	}
 
-	return p.CSPRangeProofParams.BitLength
+	return 0
 }
 
 // SupportsRangeProofType reports whether the params sub-struct required by

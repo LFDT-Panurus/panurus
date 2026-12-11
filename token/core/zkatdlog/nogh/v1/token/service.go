@@ -8,7 +8,6 @@ package token
 
 import (
 	"context"
-	errors2 "errors"
 	"slices"
 
 	math2 "github.com/IBM/mathlib"
@@ -43,6 +42,7 @@ type TokensService struct {
 	OutputTokenFormat token.Format
 	// SupportedTokenFormatList lists all token formats this service can handle.
 	SupportedTokenFormatList []token.Format
+	commTokenFormats         []token.Format
 }
 
 // NewTokensService creates a new TokensService and initializes its supported token formats.
@@ -58,10 +58,11 @@ func NewTokensService(logger logging.Logger, publicParametersManager common.Publ
 	}
 
 	// these Precisions are supported directly
-	supportedTokenFormatList, err := CommTokenFormats(pp)
+	commTokenFormats, err := CommTokenFormats(pp)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed computing comm token types")
 	}
+	supportedTokenFormatList := slices.Clone(commTokenFormats)
 
 	// in addition, we support all fabtoken with precision less than maxPrecision: such
 	// tokens can be safely reinterpreted locally without any issuer involvement. Fabtoken
@@ -85,6 +86,7 @@ func NewTokensService(logger logging.Logger, publicParametersManager common.Publ
 		IdentityDeserializer:     identityDeserializer,
 		OutputTokenFormat:        outputTokenFormat,
 		SupportedTokenFormatList: supportedTokenFormatList,
+		commTokenFormats:         commTokenFormats,
 	}, nil
 }
 
@@ -153,11 +155,16 @@ func (s *TokensService) deobfuscateAsFabtokenType(output driver.TokenOutput, out
 		return nil, nil, nil, "", errors.Wrapf(err, "failed to get recipients")
 	}
 
+	fabFormat, err := v1.SupportedTokenFormat(s.PublicParametersManager.PublicParams().QuantityPrecision)
+	if err != nil {
+		return nil, nil, nil, "", errors.Wrapf(err, "failed computing fabtoken format")
+	}
+
 	return &token.Token{
 		Owner:    tok.Owner,
 		Type:     tok.Type,
 		Quantity: tok.Quantity,
-	}, metadata.Issuer, recipients, s.OutputTokenFormat, nil
+	}, metadata.Issuer, recipients, fabFormat, nil
 }
 
 // SupportedTokenFormats returns the list of all token formats supported by this service.
@@ -175,7 +182,7 @@ func (s *TokensService) DeserializeToken(ctx context.Context, outputFormat token
 		return nil, nil, nil, errors.Errorf("invalid token format [%s], expected one of [%v]", outputFormat, s.SupportedTokenFormatList)
 	}
 
-	if outputFormat == s.OutputTokenFormat {
+	if outputFormat == s.OutputTokenFormat || slices.Contains(s.commTokenFormats, outputFormat) {
 		// deserialize token with output token format
 		tok, meta, err := s.deserializeTokenWithOutputTokenFormat(ctx, outputRaw, metadataRaw)
 		if err != nil {
@@ -241,7 +248,7 @@ func (s *TokensService) deserializeCommToken(ctx context.Context, outputRaw []by
 	metadata := &Metadata{}
 	err = metadata.Deserialize(metadataRaw, pp.Curve)
 	if err != nil {
-		return nil, nil, nil, errors.Wrapf(err, "failed to deserialize token metadata [%d][%v]", len(metadataRaw), metadataRaw)
+		return nil, nil, nil, errors.Wrapf(err, "failed to deserialize token metadata (len=%d)", len(metadataRaw))
 	}
 
 	tok, err := output.ToClear(metadata, pp)
@@ -293,7 +300,7 @@ func CommTokenFormats(pp *setup.PublicParams) ([]token.Format, error) {
 // SupportedTokenFormat computes a unique token format identifier based on public parameters and precision.
 func SupportedTokenFormat(pp *setup.PublicParams, precision uint64) (token.Format, error) {
 	hasher := utils2.NewSHA256Hasher()
-	if err := errors2.Join(
+	if err := errors.Join(
 		hasher.AddInt32(comm.Type),
 		hasher.AddInt(int(pp.Curve)),
 		hasher.AddUInt64(precision),

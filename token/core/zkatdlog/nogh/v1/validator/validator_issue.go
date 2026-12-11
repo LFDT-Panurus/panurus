@@ -43,20 +43,7 @@ func IssueValidate(c context.Context, ctx *Context) error {
 		return err
 	}
 
-	commitments, err := action.GetCommitments()
-	if err != nil {
-		return ErrIssueVerificationFailed
-	}
-	// Verify the zero-knowledge proof that the commitments are well-formed
-	zkVerifier, err := issue.NewVerifier(commitments, ctx.PP, action.ProofType)
-	if err != nil {
-		return errors.Join(err, ErrInvalidZKP)
-	}
-	if err := zkVerifier.Verify(action.GetProof()); err != nil {
-		return errors.Join(err, ErrInvalidZKP)
-	}
-
-	// Check the issuer is among those known
+	// Check issuer authorization and signature before running expensive ZK proof verification.
 	if issuers := ctx.PP.Issuers(); len(issuers) != 0 && !slices.ContainsFunc(issuers, action.Issuer.Equal) {
 		return ErrIssuerNotAuthorized
 	}
@@ -70,6 +57,19 @@ func IssueValidate(c context.Context, ctx *Context) error {
 	}
 	if _, err := ctx.SignatureProvider.HasBeenSignedBy(c, action.Issuer, verifier); err != nil {
 		return errors.Wrapf(err, "failed verifying signature")
+	}
+
+	commitments, err := action.GetCommitments()
+	if err != nil {
+		return errors.Join(ErrIssueVerificationFailed, err)
+	}
+	// Verify the zero-knowledge proof that the commitments are well-formed
+	zkVerifier, err := issue.NewVerifier(commitments, ctx.PP, action.ProofType)
+	if err != nil {
+		return errors.Join(err, ErrInvalidZKP)
+	}
+	if err := zkVerifier.Verify(action.GetProof()); err != nil {
+		return errors.Join(err, ErrInvalidZKP)
 	}
 
 	return nil

@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	math "github.com/IBM/mathlib"
+	commonmath "github.com/LFDT-Panurus/panurus/token/core/common/crypto/math"
+	bls12381fr "github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -142,4 +144,40 @@ func TestBatchInverse_ZeroElement(t *testing.T) {
 	// inv(2) * 2 = 1
 	prod1 := curve.ModMul(result[1], two, curve.GroupOrder)
 	require.True(t, prod1.Equals(curve.NewZrFromUint64(1)), "inv(2) * 2 must equal 1")
+}
+
+func TestBatchInverse_ZeroSafe(t *testing.T) {
+	curve := math.Curves[math.BN254]
+	two := curve.NewZrFromInt(2)
+	zero := curve.NewZrFromInt(0)
+	three := curve.NewZrFromInt(3)
+
+	res := BatchInverse([]*math.Zr{two, zero, three}, curve)
+	require.Len(t, res, 3)
+	require.True(t, curve.ModMul(two, res[0], curve.GroupOrder).Equals(curve.NewZrFromInt(1)))
+	require.True(t, res[1].Equals(zero))
+	require.True(t, curve.ModMul(three, res[2], curve.GroupOrder).Equals(curve.NewZrFromInt(1)))
+}
+
+func TestNativeBatchInverse_ZeroSafe(t *testing.T) {
+	var a, b, c, one bls12381fr.Element
+	a.SetUint64(2)
+	b.SetZero()
+	c.SetUint64(3)
+	one.SetOne()
+
+	res := NativeBatchInverse[bls12381fr.Element]([]*bls12381fr.Element{&a, &b, &c})
+	require.Len(t, res, 3)
+	var prod bls12381fr.Element
+	prod.Mul(&a, res[0])
+	require.True(t, prod.Equal(&one))
+	require.True(t, res[1].IsZero())
+	prod.Mul(&c, res[2])
+	require.True(t, prod.Equal(&one))
+}
+
+func TestDispatchCurve_FastRNG(t *testing.T) {
+	isBLS, isBN254 := DispatchCurve(math.Curves[commonmath.BLS12_381_BBS_GURVY_FAST_RNG])
+	require.True(t, isBLS)
+	require.False(t, isBN254)
 }

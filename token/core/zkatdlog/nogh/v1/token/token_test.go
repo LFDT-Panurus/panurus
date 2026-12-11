@@ -576,12 +576,16 @@ func TestTokensService(t *testing.T) {
 	rawFabMeta, _ := fabMeta.Serialize()
 
 	deserializer.RecipientsReturns([]driver.Identity{driver.Identity("id2")}, nil)
-	deobTok2, issuer2, deobRecipients2, _, err := s.Deobfuscate(context.Background(), rawFabTok, rawFabMeta)
+	deobTok2, issuer2, deobRecipients2, fabRetFmt, err := s.Deobfuscate(context.Background(), rawFabTok, rawFabMeta)
 	require.NoError(t, err)
 	assert.Equal(t, "COIN", string(deobTok2.Type))
 	assert.Equal(t, "0x10", deobTok2.Quantity)
 	assert.Equal(t, driver.Identity("issuer2"), issuer2)
 	assert.Equal(t, []driver.Identity{driver.Identity("id2")}, deobRecipients2)
+	expectedFabFmt, err := v1.SupportedTokenFormat(pp.QuantityPrecision)
+	require.NoError(t, err)
+	assert.Equal(t, expectedFabFmt, fabRetFmt)
+	assert.NotEqual(t, s.OutputTokenFormat, fabRetFmt)
 
 	// Error cases for Recipients
 	deserializer.RecipientsReturns(nil, errors.New("error"))
@@ -984,4 +988,51 @@ func TestToken_ToClear_NilData(t *testing.T) {
 
 	_, err := (&Token{Owner: []byte("owner")}).ToClear(meta, pp)
 	require.ErrorIs(t, err, ErrEmptyTokenData)
+}
+
+// TestTokensService_DeserializeLowerPrecisionCommFormat verifies that lower-precision commitment
+// formats advertised by SupportedTokenFormats() are accepted by DeserializeToken.
+func TestTokensService_DeserializeLowerPrecisionCommFormat(t *testing.T) {
+	pp, err := noghv1.Setup(64, []byte("idemix-pk"), math.BN254)
+	require.NoError(t, err)
+	s, err := NewTokensService(logging.MustGetLogger("test"), &mockPPM{pp: pp}, &mock.Deserializer{})
+	require.NoError(t, err)
+
+	curve := math.Curves[pp.Curve]
+	toks, metas, err := GetTokensWithWitness([]uint64{42}, "USD", pp.PedersenGenerators, curve, pp.HashID)
+	require.NoError(t, err)
+	rawTok, err := (&Token{Owner: []byte("alice"), Data: toks[0]}).Serialize()
+	require.NoError(t, err)
+	rawMeta, err := metas[0].Serialize()
+	require.NoError(t, err)
+
+	commFmt32, err := SupportedTokenFormat(pp, 32)
+	require.NoError(t, err)
+	gotTok, gotMeta, gotWitness, err := s.DeserializeToken(context.Background(), commFmt32, rawTok, rawMeta)
+	require.NoError(t, err)
+	require.Nil(t, gotWitness)
+	assert.Equal(t, []byte("alice"), gotTok.Owner)
+	assert.Equal(t, token.Type("USD"), gotMeta.Type)
+}
+
+// TestMetadata_Clone_DeepCopy verifies that mutating a cloned Metadata does not mutate the original.
+func TestMetadata_Clone_DeepCopy(t *testing.T) {
+	c := math.Curves[math.BN254]
+	orig := &Metadata{
+		Type:           "USD",
+		Value:          c.NewZrFromInt(10),
+		BlindingFactor: c.NewZrFromInt(20),
+		Randomness:     c.NewZrFromInt(30),
+		Issuer:         []byte("issuer1"),
+	}
+	cl := orig.Clone()
+	cl.Issuer[0] = 'X'
+	cl.Value.Neg()
+	cl.BlindingFactor.Neg()
+	cl.Randomness.Neg()
+
+	assert.Equal(t, []byte("issuer1"), orig.Issuer)
+	assert.True(t, orig.Value.Equals(c.NewZrFromInt(10)))
+	assert.True(t, orig.BlindingFactor.Equals(c.NewZrFromInt(20)))
+	assert.True(t, orig.Randomness.Equals(c.NewZrFromInt(30)))
 }

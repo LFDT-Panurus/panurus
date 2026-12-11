@@ -345,4 +345,48 @@ func TestResolveUpgradeIssueParams_SingleSenderEID(t *testing.T) {
 		assert.Equal(t, token.Type("USD"), typ)
 		assert.Equal(t, []uint64{30}, values)
 	})
+
+	t.Run("rejects quantity overflow in resolveUpgradeIssueParams", func(t *testing.T) {
+		ledgerTokens := []token.LedgerToken{
+			{
+				ID:     token.ID{TxId: "tx1", Index: 0},
+				Format: formatFab32,
+				Token:  serializeFabToken([]byte("alice-1"), "0x8000"),
+			},
+			{
+				ID:     token.ID{TxId: "tx2", Index: 0},
+				Format: formatFab32,
+				Token:  serializeFabToken([]byte("alice-2"), "0x8000"),
+			},
+		}
+		signer := &mock.Signer{}
+		signer.SignReturns([]byte("sig"), nil)
+		ip := &mock.IdentityProvider{}
+		ip.GetSignerReturns(signer, nil)
+		verifier := &mock.Verifier{}
+		verifier.VerifyReturns(nil)
+		deser := &mock.Deserializer{}
+		deser.GetOwnerVerifierReturns(verifier, nil)
+
+		upgradeSvc, svcErr := upgrade.NewService(logging.MustGetLogger(), 16, deser, ip, nil, nil)
+		require.NoError(t, svcErr)
+		ch, chErr := upgradeSvc.NewUpgradeChallenge()
+		require.NoError(t, chErr)
+		proof, proofErr := upgradeSvc.GenUpgradeProof(ctx, ch, ledgerTokens, nil)
+		require.NoError(t, proofErr)
+
+		s := &IssueService{
+			Logger:               logging.MustGetLogger(),
+			TokensUpgradeService: upgradeSvc,
+		}
+		pp16 := &setup.PublicParams{QuantityPrecision: 16}
+		_, _, _, err := s.resolveUpgradeIssueParams(ctx, &driver.IssueOptions{
+			TokensUpgradeRequest: &driver.TokenUpgradeRequest{
+				Challenge: ch,
+				Tokens:    ledgerTokens,
+				Proof:     proof,
+			},
+		}, pp16)
+		require.ErrorContains(t, err, "overflow")
+	})
 }
