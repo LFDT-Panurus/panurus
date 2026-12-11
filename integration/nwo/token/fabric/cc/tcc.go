@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -73,7 +74,7 @@ func NewGenericBackend(tokenChaincodePath string, tokenChaincodeParamsReplaceSuf
 		TokenChaincodePath:                tokenChaincodePath,
 		TokenChaincodeParamsReplaceSuffix: tokenChaincodeParamsReplaceSuffix,
 		TokenPlatform:                     tokenPlatform,
-		SkipPaths:                         defaultSkipPaths,
+		SkipPaths:                         slices.Clone(defaultSkipPaths),
 	}
 }
 

@@ -37,8 +37,8 @@ license-policy-check:
 	./ci/scripts/license-check.sh "$$dir"
 
 # Shell scripts that shellcheck covers. Add a script here when it passes; the older scripts do not yet.
-SHELLCHECK_FILES := ci/scripts/license-check.sh ci/scripts/license-check-test.sh ci/scripts/sbom-generate.sh \
-	ci/scripts/sbom-generate-test.sh ci/scripts/release-preflight.sh
+SHELLCHECK_FILES := ci/scripts/build_fabric.sh ci/scripts/license-check.sh ci/scripts/license-check-test.sh \
+	ci/scripts/sbom-generate.sh ci/scripts/sbom-generate-test.sh ci/scripts/release-preflight.sh
 
 .PHONY: shellcheck
 # lint the shell scripts in SHELLCHECK_FILES with shellcheck (.shellcheckrc holds the options).

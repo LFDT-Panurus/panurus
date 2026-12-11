@@ -30,22 +30,23 @@ command -v git >/dev/null || { echo "git is required" >&2; exit 1; }
 HOST_OS=$(go env GOOS)
 HOST_ARCH=$(go env GOARCH)
 
-# is_current: the installed peer has the requested version and runs natively
+# is_current: the installed peer and fabric-ca-server have the requested versions and run natively
 is_current() {
-    local peer="${DEST}/bin/peer"
-    [ -x "${peer}" ] || return 1
+    local peer="${DEST}/bin/peer" ca="${DEST}/bin/fabric-ca-server"
+    [ -x "${peer}" ] && [ -x "${ca}" ] && [ -x "${DEST}/builders/ccaas/bin/detect" ] || return 1
     [ "$("${peer}" version 2>/dev/null | sed -ne 's/^ Version: //p')" = "${VERSION}" ] || return 1
+    [ "$("${ca}" version 2>/dev/null | sed -ne 's/^ Version: //p')" = "${CA_VERSION}" ] || return 1
     case "${HOST_OS}" in
     darwin)
         local want=${HOST_ARCH/amd64/x86_64}
         lipo -archs "${peer}" 2>/dev/null | tr ' ' '\n' | grep -qx "${want}" || return 1
+        lipo -archs "${ca}" 2>/dev/null | tr ' ' '\n' | grep -qx "${want}" || return 1
         ;;
     esac
-    [ -x "${DEST}/bin/fabric-ca-server" ] && [ -x "${DEST}/builders/ccaas/bin/detect" ]
 }
 
 if is_current; then
-    echo "Fabric ${VERSION} binaries for ${HOST_OS}-${HOST_ARCH} already built in ${DEST}"
+    echo "Fabric ${VERSION} and Fabric CA ${CA_VERSION} binaries for ${HOST_OS}-${HOST_ARCH} already built in ${DEST}"
     exit 0
 fi
 
@@ -55,7 +56,7 @@ trap 'rm -rf "${WORK}"' EXIT
 clone() {
     local repo=$1 tag=$2 dir=$3
     echo "===> Cloning ${repo} ${tag}"
-    git clone -q --depth 1 --branch "${tag}" "https://github.com/hyperledger/${repo}" "${dir}"
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "${tag}" "https://github.com/hyperledger/${repo}" "${dir}"
 }
 
 # build <srcdir> <ldflags> <output dir> <package>...
