@@ -8,6 +8,7 @@ package bulletproof
 
 import (
 	mathlib "github.com/IBM/mathlib"
+	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/common"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
@@ -216,7 +217,7 @@ func NewIPAProver(
 // Prove generates an inner product argument proof.
 func (p *ipaProver) Prove() (*IPA, error) {
 	if p.Transcript == nil {
-		return nil, errors.New("invalid IPA prover: nil transcript")
+		return nil, fiatshamir.ErrMissingTranscript
 	}
 	// Bind the first challenge to the IPA's label and statement, via the running transcript so
 	// it also carries forward anything absorbed by an enclosing proof (e.g. the range proof's
@@ -324,16 +325,6 @@ func (p *ipaProver) reduce(X, com *mathlib.G1) (*mathlib.Zr, *mathlib.Zr, []*mat
 
 		// reduce the vectors by 1/2, a function of the old vectors and x and 1/x
 		left, right = reduceVectors(left, right, x, xInv, p.Curve)
-
-		xSquare := p.Curve.ModMul(x, x, p.Curve.GroupOrder)
-		xSquareInv := xSquare.Copy()
-		xSquareInv.InvModOrder()
-
-		// compute the commitment to left, right and their inner product
-		CPrime := LArray[i].Mul2(xSquare, RArray[i], xSquareInv)
-		CPrime.Add(com)
-		// com = L^{x^2}*com*R^{1/x^2}
-		com = CPrime
 	}
 
 	return left[0], right[0], LArray, RArray, nil
@@ -412,11 +403,11 @@ func (v *ipaVerifier) Verify(proof *IPA) error {
 	// silently truncates on a length mismatch rather than failing, so a caller-introduced
 	// mismatch (NewIPAVerifier is exported and does not itself enforce this) would
 	// otherwise produce a wrong-but-quiet verification instead of an error here.
-	if uint64(len(v.LeftGenerators)) != 1<<v.NumberOfRounds || len(v.LeftGenerators) != len(v.RightGenerators) {
+	if v.NumberOfRounds >= 64 || uint64(len(v.LeftGenerators)) != 1<<v.NumberOfRounds || len(v.LeftGenerators) != len(v.RightGenerators) {
 		return errors.New("invalid IPA verifier: generator count does not match 2^NumberOfRounds")
 	}
 	if v.Transcript == nil {
-		return errors.New("invalid IPA verifier: nil transcript")
+		return fiatshamir.ErrMissingTranscript
 	}
 	if v.InnerProduct == nil {
 		return errors.New("invalid IPA verifier: nil inner product")
@@ -457,9 +448,6 @@ func (v *ipaVerifier) Verify(proof *IPA) error {
 			return err
 		}
 		xList[i] = x.Copy()
-		// 1/x
-		xInv := x.Copy()
-		xInv.InvModOrder()
 
 		// x^2
 		xSquare := v.Curve.ModMul(x, x, v.Curve.GroupOrder)

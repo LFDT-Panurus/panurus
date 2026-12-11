@@ -261,13 +261,14 @@ func interpolateNative[T any, E math2.GnarkFr[T]](n uint64, valuesOverN []*mathl
 // nativeLagrangeMultipliers dispatches getLagrangeMultipliers to the native
 // fr.Element implementation for supported curves, using cached denominator inverses.
 func nativeLagrangeMultipliers(n uint64, c *mathlib.Zr, curve *mathlib.Curve) ([]*mathlib.Zr, bool, error) {
-	switch curve.GroupOrder.CurveID() {
-	case mathlib.BLS12_381, mathlib.BLS12_381_GURVY, mathlib.BLS12_381_BBS, mathlib.BLS12_381_BBS_GURVY:
+	isBLS, isBN254 := math2.DispatchCurve(curve)
+	if isBLS {
 		denomInvs := getOrComputeDenomInvsBLS(n, false)
 		r, err := getLagrangeMultipliersNative[bls12381fr.Element, *bls12381fr.Element](n, c, curve, denomInvs)
 
 		return r, true, err
-	case mathlib.BN254:
+	}
+	if isBN254 {
 		denomInvs := getOrComputeDenomInvsBN254(n, false)
 		r, err := getLagrangeMultipliersNative[bn254fr.Element, *bn254fr.Element](n, c, curve, denomInvs)
 
@@ -280,13 +281,14 @@ func nativeLagrangeMultipliers(n uint64, c *mathlib.Zr, curve *mathlib.Curve) ([
 // nativeLagrangeMultipliersPartial dispatches getLagrangeMultipliersPartial to
 // the native fr.Element implementation for supported curves, using cached denominator inverses.
 func nativeLagrangeMultipliersPartial(n uint64, c *mathlib.Zr, curve *mathlib.Curve) ([]*mathlib.Zr, bool, error) {
-	switch curve.GroupOrder.CurveID() {
-	case mathlib.BLS12_381, mathlib.BLS12_381_GURVY, mathlib.BLS12_381_BBS, mathlib.BLS12_381_BBS_GURVY:
+	isBLS, isBN254 := math2.DispatchCurve(curve)
+	if isBLS {
 		denomInvs := getOrComputeDenomInvsBLS(n, true)
 		r, err := getLagrangeMultipliersPartialNative[bls12381fr.Element, *bls12381fr.Element](n, c, curve, denomInvs)
 
 		return r, true, err
-	case mathlib.BN254:
+	}
+	if isBN254 {
 		denomInvs := getOrComputeDenomInvsBN254(n, true)
 		r, err := getLagrangeMultipliersPartialNative[bn254fr.Element, *bn254fr.Element](n, c, curve, denomInvs)
 
@@ -299,13 +301,14 @@ func nativeLagrangeMultipliersPartial(n uint64, c *mathlib.Zr, curve *mathlib.Cu
 // nativeInterpolate dispatches interpolate to the native fr.Element
 // implementation for supported curves, using cached denominator inverses.
 func nativeInterpolate(n uint64, vals []*mathlib.Zr, curve *mathlib.Curve) ([]*mathlib.Zr, bool, error) {
-	switch curve.GroupOrder.CurveID() {
-	case mathlib.BLS12_381, mathlib.BLS12_381_GURVY, mathlib.BLS12_381_BBS, mathlib.BLS12_381_BBS_GURVY:
+	isBLS, isBN254 := math2.DispatchCurve(curve)
+	if isBLS {
 		denomInvs := getOrComputeDenomInvsBLS(n, false)
 		r, err := interpolateNative[bls12381fr.Element, *bls12381fr.Element](n, vals, curve, denomInvs)
 
 		return r, true, err
-	case mathlib.BN254:
+	}
+	if isBN254 {
 		denomInvs := getOrComputeDenomInvsBN254(n, false)
 		r, err := interpolateNative[bn254fr.Element, *bn254fr.Element](n, vals, curve, denomInvs)
 

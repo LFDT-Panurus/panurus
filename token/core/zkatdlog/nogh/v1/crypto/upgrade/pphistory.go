@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package upgrade
 
 import (
+	"bytes"
 	"context"
 	"slices"
 	"sync"
@@ -109,7 +110,7 @@ func (h *PublicParamsHistory) ByHashAndFormat(ctx context.Context, hash driver.P
 	// whichever hash a request happened to carry.
 	h.mutex.Lock()
 	if _, ok := h.byFormat[format]; !ok {
-		h.byFormat[format] = &resolvedPublicParams{pp: pp, hash: hash}
+		h.byFormat[format] = &resolvedPublicParams{pp: pp, hash: bytes.Clone(hash)}
 	}
 	h.mutex.Unlock()
 
@@ -128,7 +129,11 @@ func (h *PublicParamsHistory) ByFormat(ctx context.Context, format token.Format)
 	cached, ok := h.byFormat[format]
 	h.mutex.RUnlock()
 	if ok {
-		return cached.pp, cached.hash, nil
+		return cached.pp, bytes.Clone(cached.hash), nil
+	}
+
+	if h.store == nil {
+		return nil, nil, errors.New("public parameters store is nil")
 	}
 
 	hashes, err := h.store.PublicParamsHashes(ctx)

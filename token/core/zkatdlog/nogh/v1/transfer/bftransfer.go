@@ -7,8 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package transfer
 
 import (
-	"sync"
-
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
@@ -227,9 +225,6 @@ func NewBulletProofProver(inputWitness, outputWitness []*token.Metadata, inputs,
 
 // Prove produces a serialized zero-knowledge Proof.
 func (p *BulletProofProver) Prove() ([]byte, error) {
-	var wg sync.WaitGroup
-	wg.Add(1)
-
 	var tsProof *TypeAndSumProof
 	var rangeProof *bulletproof.RangeCorrectness
 	if p.RangeCorrectness != nil {

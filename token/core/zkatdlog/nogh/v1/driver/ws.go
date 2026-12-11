@@ -44,7 +44,7 @@ func (d *BaseWalletServiceFactory) NewWalletService(
 	metricsProvider metrics.Provider,
 ) (*wallet.Service, error) {
 	pp, ok := publicParams.(*v1.PublicParams)
-	if !ok {
+	if !ok || pp == nil {
 		return nil, errors.Errorf("invalid public parameters type [%T]", publicParams)
 	}
 	roles := role.NewRoles()
@@ -125,7 +125,7 @@ func (d *BaseWalletServiceFactory) NewWalletService(
 	// wallet service
 	walletDB, err := storageProvider.WalletStore(tmsID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get identity storage provider")
+		return nil, errors.Wrapf(err, "failed to get wallet store")
 	}
 	signerRouter.SetConfIDResolver(walletDB)
 	deserializer, err := NewDeserializer(pp)
@@ -165,7 +165,7 @@ func (d *WalletServiceFactory) NewWalletService(tmsConfig driver.Configuration, 
 	logger := logging.DriverLogger("panurus.driver.zkatdlog", tmsID.Network, tmsID.Channel, tmsID.Namespace)
 
 	pp, ok := params.(*v1.PublicParams)
-	if !ok {
+	if !ok || pp == nil {
 		return nil, errors.Errorf("invalid public parameters type [%T]", params)
 	}
 

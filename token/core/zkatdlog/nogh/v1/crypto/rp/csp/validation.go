@@ -73,6 +73,9 @@ func validateCSPProverInputs(curve *mathlib.Curve, p *prover) error {
 		return ErrNilValue
 	}
 
+	if p.NumberOfRounds == 0 || p.NumberOfRounds >= 63 {
+		return errors.Errorf("invalid number of rounds [%d]", p.NumberOfRounds)
+	}
 	expected := 1 << p.NumberOfRounds
 	if err := validateG1Slice("generators", p.Generators, curve, expected); err != nil {
 		return err
@@ -99,6 +102,9 @@ func validateCSPVerifierInputs(curve *mathlib.Curve, v *verifier) error {
 		return ErrNilValue
 	}
 
+	if v.NumberOfRounds == 0 || v.NumberOfRounds >= 63 {
+		return errors.Errorf("invalid number of rounds [%d]", v.NumberOfRounds)
+	}
 	expected := 1 << v.NumberOfRounds
 	if err := validateG1Slice("generators", v.Generators, curve, expected); err != nil {
 		return err
@@ -259,11 +265,17 @@ func validateRangeProof(curve *mathlib.Curve, proof *RangeProof) error {
 	if proof.pComm.CurveID() != curve.ID() {
 		return errors.Wrapf(ErrWrongCurveID, "proof.pComm")
 	}
+	if proof.pComm.IsInfinity() {
+		return errors.New("proof.pComm cannot be point at infinity")
+	}
 	if proof.pokV.A == nil {
 		return errors.Wrap(ErrNilCommitment, "proof.pokV.A cannot be nil")
 	}
 	if proof.pokV.A.CurveID() != curve.ID() {
 		return errors.Wrapf(ErrWrongCurveID, "proof.pokV.A")
+	}
+	if proof.pokV.A.IsInfinity() {
+		return errors.New("proof.pokV.A cannot be point at infinity")
 	}
 	if err := validateZrSlice("proof.pokV.Z", proof.pokV.Z, curve, 2); err != nil {
 		return err
@@ -282,6 +294,9 @@ func validateRangeProof(curve *mathlib.Curve, proof *RangeProof) error {
 	}
 	if proof.sComm.CurveID() != curve.ID() {
 		return errors.Wrapf(ErrWrongCurveID, "proof.sComm")
+	}
+	if proof.sComm.IsInfinity() {
+		return errors.New("proof.sComm cannot be point at infinity")
 	}
 	if proof.sEval == nil {
 		return errors.Wrap(ErrNilValue, "proof.sEval cannot be nil")

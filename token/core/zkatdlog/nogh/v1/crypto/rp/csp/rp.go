@@ -129,6 +129,12 @@ func (p *RangeProof) Deserialize(raw []byte) error {
 // BulletProof-based range proof, so a truncated or corrupted proof is rejected
 // here rather than relying solely on the deeper checks in rangeVerifier.Verify.
 func (p *RangeProof) Validate(curve mathlib.CurveID) error {
+	if p == nil {
+		return ErrNilProof
+	}
+	if curve < 0 || int(curve) >= len(mathlib.Curves) {
+		return errors.Wrapf(ErrWrongCurveID, "curve id [%d] out of range", curve)
+	}
 	c := mathlib.Curves[curve]
 	p.cspProof.Curve = c
 

@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package csp
 
-import "errors"
+import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 // Validation error types for CSP operations.
 // These typed errors allow callers to distinguish between different validation

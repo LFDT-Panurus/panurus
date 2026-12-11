@@ -7,8 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package upgrade
 
 import (
-	errors2 "errors"
-
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -43,20 +41,32 @@ func (p *Proof) Deserialize(raw []byte) error {
 	return json.Unmarshal(raw, p)
 }
 
-// SHA256Digest computes the SHA256 hash of the challenge and tokens.
+// upgradeDigestDomain separates upgrade proof digests from all other hashes.
+const upgradeDigestDomain = "Panurus-Upgrade-SHA256-v1"
+
+// SHA256Digest computes a domain-separated, length-prefixed SHA256 hash of the challenge and tokens.
 func SHA256Digest(ch driver.TokensUpgradeChallenge, tokens []token.LedgerToken) ([]byte, error) {
 	h := utils.NewSHA256Hasher()
-	err := h.AddBytes(ch)
-	if err != nil {
+	if err := errors.Join(
+		h.AddUInt64(uint64(len(upgradeDigestDomain))),
+		h.AddString(upgradeDigestDomain),
+		h.AddUInt64(uint64(len(ch))),
+		h.AddBytes(ch),
+		h.AddUInt64(uint64(len(tokens))),
+	); err != nil {
 		return nil, errors.Wrapf(err, "failed to write challenge to hash")
 	}
-	for _, token := range tokens {
-		if err := errors2.Join(
-			h.AddString(token.ID.TxId),
-			h.AddUInt64(token.ID.Index),
-			h.AddBytes(token.Token),
-			h.AddBytes(token.TokenMetadata),
-			h.AddString(string(token.Format)),
+	for _, tok := range tokens {
+		if err := errors.Join(
+			h.AddUInt64(uint64(len(tok.ID.TxId))),
+			h.AddString(tok.ID.TxId),
+			h.AddUInt64(tok.ID.Index),
+			h.AddUInt64(uint64(len(tok.Token))),
+			h.AddBytes(tok.Token),
+			h.AddUInt64(uint64(len(tok.TokenMetadata))),
+			h.AddBytes(tok.TokenMetadata),
+			h.AddUInt64(uint64(len(tok.Format))),
+			h.AddString(string(tok.Format)),
 		); err != nil {
 			return nil, errors.Wrapf(err, "failed to write token to hash")
 		}

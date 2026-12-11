@@ -68,8 +68,9 @@ func (UnboundedProvider) New() Executor { return &UnboundedExecutor{} }
 // It bounds concurrency and avoids per-task goroutine creation overhead.
 // Close must be called when the executor is no longer needed.
 type WorkerPoolExecutor struct {
-	tasks chan func()
-	wg    sync.WaitGroup
+	tasks     chan func()
+	wg        sync.WaitGroup
+	closeOnce sync.Once
 }
 
 func newWorkerPoolExecutor(numWorkers int) *WorkerPoolExecutor {
@@ -79,8 +80,10 @@ func newWorkerPoolExecutor(numWorkers int) *WorkerPoolExecutor {
 	for range numWorkers {
 		go func() {
 			for task := range e.tasks {
-				task()
-				e.wg.Done()
+				func() {
+					defer e.wg.Done()
+					task()
+				}()
 			}
 		}()
 	}
@@ -95,7 +98,8 @@ func (e *WorkerPoolExecutor) Submit(task func()) {
 
 func (e *WorkerPoolExecutor) Wait() { e.wg.Wait() }
 
-func (e *WorkerPoolExecutor) close() { close(e.tasks) }
+// Close shuts down the worker pool. Calling Close more than once is a no-op.
+func (e *WorkerPoolExecutor) Close() { e.closeOnce.Do(func() { close(e.tasks) }) }
 
 // WorkerPoolProvider creates WorkerPoolExecutor instances.
 // Each call to New creates a fresh pool with NumWorkers goroutines
@@ -125,7 +129,7 @@ type autoClosePoolExecutor struct {
 func (a *autoClosePoolExecutor) Submit(task func()) { a.pool.Submit(task) }
 func (a *autoClosePoolExecutor) Wait() {
 	a.pool.Wait()
-	a.pool.close()
+	a.pool.Close()
 }
 
 // DefaultProvider is the provider used when nil is passed to constructors.
