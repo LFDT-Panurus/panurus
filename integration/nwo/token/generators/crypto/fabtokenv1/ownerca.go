@@ -134,7 +134,7 @@ func loadOwnerCA(dir string) (*ownerCA, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to read owner CA certificate")
 	}
-	if _, err := crypto.NewOwnerCAs([][]byte{certPEM}, nil); err != nil {
+	if _, err := crypto.NewOwnerCAs([][]byte{certPEM}, nil, nil); err != nil {
 		return nil, errors.WithMessagef(err, "invalid owner CA certificate in [%s]", dir)
 	}
 	block, _ := pem.Decode(certPEM)

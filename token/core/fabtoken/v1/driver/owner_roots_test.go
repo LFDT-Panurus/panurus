@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
@@ -276,4 +277,45 @@ func TestOwnerRoots_HTLCForgedSender(t *testing.T) {
 	eid, err := eidrh.GetEnrollmentID(ctx, id, info)
 	require.NoError(t, err)
 	assert.Equal(t, "victim", eid)
+}
+
+func TestOwnerCRLs_RevokedOwnerRejected(t *testing.T) {
+	now := time.Now()
+	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
+	legit := newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), root), "alice")
+	revoked := newX509Owner(t, crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("bob"), root), "bob")
+	// Use an expired CRL to verify expiration dates are ignored.
+	crl := crypto.NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), revoked.cert.Cert)
+
+	pp, err := setup.NewWith(setup.FabTokenDriverName, setup.ProtocolV1, 64)
+	require.NoError(t, err)
+	pp.X509OwnerRoots = [][]byte{root.PEM}
+	pp.X509OwnerCRLs = [][]byte{crl}
+	require.NoError(t, pp.Validate())
+
+	checker, err := newOwnerChainChecker(pp)
+	require.NoError(t, err)
+	des, eidrh := newDeserializer(checker), newEIDRHDeserializer(checker)
+	ctx := t.Context()
+
+	// Unrevoked owner passes.
+	require.NoError(t, des.MatchIdentity(ctx, legit.id, legit.info))
+	eid, err := eidrh.GetEnrollmentID(ctx, legit.id, legit.info)
+	require.NoError(t, err)
+	assert.Equal(t, "alice", eid)
+
+	// Revoked owner (direct and wrapped) fails closed with ErrUntrustedIdentity.
+	cases := wrapped(t, revoked)
+	cases["x509"] = revoked
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := des.MatchIdentity(ctx, tc.id, tc.info)
+			require.ErrorIs(t, err, identity.ErrUntrustedIdentity)
+			require.ErrorContains(t, err, "is revoked")
+
+			_, err = eidrh.GetEnrollmentID(ctx, tc.id, tc.info)
+			require.ErrorIs(t, err, identity.ErrUntrustedIdentity)
+			require.ErrorContains(t, err, "is revoked")
+		})
+	}
 }

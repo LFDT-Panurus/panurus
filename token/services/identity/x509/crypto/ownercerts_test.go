@@ -9,6 +9,7 @@ package crypto
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -72,7 +73,7 @@ func TestNewOwnerCAs_Accepted(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewOwnerCAs(tc.roots, tc.intermediates)
+			_, err := NewOwnerCAs(tc.roots, tc.intermediates, nil)
 			require.NoError(t, err)
 		})
 	}
@@ -156,7 +157,7 @@ func TestNewOwnerCAs_Rejected(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewOwnerCAs(tc.roots, tc.intermediates)
+			_, err := NewOwnerCAs(tc.roots, tc.intermediates, nil)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.err)
 		})
@@ -181,8 +182,8 @@ func TestChainsToRoot_DeadEnd(t *testing.T) {
 	leafTemplate.KeyUsage = x509.KeyUsageDigitalSignature
 	leaf := NewTestCertificate(t, leafTemplate, good)
 
-	require.True(t, chainsToRoot(leaf.Cert, []*x509.Certificate{deadEnd, good.Cert}, []*x509.Certificate{root.Cert}))
-	require.False(t, chainsToRoot(leaf.Cert, []*x509.Certificate{deadEnd}, []*x509.Certificate{root.Cert}))
+	require.True(t, chainsToRoot(leaf.Cert, []*x509.Certificate{deadEnd, good.Cert}, []*x509.Certificate{root.Cert}, nil))
+	require.False(t, chainsToRoot(leaf.Cert, []*x509.Certificate{deadEnd}, []*x509.Certificate{root.Cert}, nil))
 }
 
 // signedCert creates a certificate from template for pub, signed by parent with parentKey.
@@ -236,14 +237,17 @@ func TestParseOwnerCertificate(t *testing.T) {
 }
 
 func TestNewOwnerCAs(t *testing.T) {
-	cas, err := NewOwnerCAs(nil, nil)
+	cas, err := NewOwnerCAs(nil, nil, nil)
 	require.NoError(t, err)
 	require.Nil(t, cas)
 
 	root := NewTestCertificate(t, NewTestCATemplate("root"), nil)
-	_, err = NewOwnerCAs(nil, pems(root))
+	_, err = NewOwnerCAs(nil, pems(root), nil)
 	require.ErrorContains(t, err, "intermediates set without roots")
-	_, err = NewOwnerCAs([][]byte{[]byte("garbage")}, nil)
+	crl := NewTestCRL(t, root, 1, time.Time{}, time.Time{})
+	_, err = NewOwnerCAs(nil, nil, [][]byte{crl})
+	require.ErrorContains(t, err, "CRLs set without roots")
+	_, err = NewOwnerCAs([][]byte{[]byte("garbage")}, nil, nil)
 	require.ErrorContains(t, err, "expected exactly one PEM block")
 }
 
@@ -264,7 +268,7 @@ func TestOwnerCAs_VerifyOwner(t *testing.T) {
 	plRoot := NewTestCertificate(t, pathLenZero, nil)
 	chain := intermediateChain(t, root, maxChainIntermediates+1)
 
-	cas, err := NewOwnerCAs(pems(root, expiredRoot, plRoot), pems(append([]*TestCertificate{intermediate, expiredInt}, chain...)...))
+	cas, err := NewOwnerCAs(pems(root, expiredRoot, plRoot), pems(append([]*TestCertificate{intermediate, expiredInt}, chain...)...), nil)
 	require.NoError(t, err)
 
 	accepted := map[string]*TestCertificate{
@@ -313,12 +317,12 @@ func TestOwnerCAs_SelfIssuedPathLen(t *testing.T) {
 	rollover := NewTestCertificate(t, NewTestCATemplate("pathlen-zero"), root)
 	other := NewTestCertificate(t, NewTestCATemplate("other"), rollover)
 
-	cas, err := NewOwnerCAs(pems(root), pems(rollover))
+	cas, err := NewOwnerCAs(pems(root), pems(rollover), nil)
 	require.NoError(t, err)
 	require.NoError(t, cas.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), rollover).Cert))
 
 	// other is not self-issued: it counts and exceeds the path length of root.
-	_, err = NewOwnerCAs(pems(root), pems(rollover, other))
+	_, err = NewOwnerCAs(pems(root), pems(rollover, other), nil)
 	require.Error(t, err)
 	cas = &OwnerCAs{roots: []*x509.Certificate{root.Cert}, intermediates: []*x509.Certificate{rollover.Cert, other.Cert}}
 	require.ErrorContains(t, cas.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), other).Cert), "does not chain")
@@ -355,12 +359,12 @@ func TestOwnerCAs_UnhandledCriticalExtensions(t *testing.T) {
 	critInt := NewTestCertificate(t, withUnknownCriticalExtension(NewTestCATemplate("crit-int")), root)
 	require.NotEmpty(t, critRoot.Cert.UnhandledCriticalExtensions)
 
-	_, err := NewOwnerCAs(pems(critRoot), nil)
+	_, err := NewOwnerCAs(pems(critRoot), nil, nil)
 	require.ErrorContains(t, err, "x509 owner root [0] has unhandled critical extensions")
-	_, err = NewOwnerCAs(pems(root), pems(critInt))
+	_, err = NewOwnerCAs(pems(root), pems(critInt), nil)
 	require.ErrorContains(t, err, "x509 owner intermediate [0] has unhandled critical extensions")
 
-	cas, err := NewOwnerCAs(pems(root), nil)
+	cas, err := NewOwnerCAs(pems(root), nil, nil)
 	require.NoError(t, err)
 	critLeaf := NewTestCertificate(t, withUnknownCriticalExtension(NewTestLeafTemplate("alice")), root)
 	require.ErrorContains(t, cas.VerifyOwner(critLeaf.Cert), "has unhandled critical extensions")
@@ -370,4 +374,220 @@ func TestOwnerCAs_UnhandledCriticalExtensions(t *testing.T) {
 	require.ErrorContains(t, raw.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), critRoot).Cert), "does not chain")
 	require.ErrorContains(t, raw.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), critInt).Cert), "does not chain")
 	require.NoError(t, raw.VerifyOwner(NewTestCertificate(t, NewTestLeafTemplate("alice"), root).Cert))
+}
+
+func TestNewOwnerCAs_CRLs_Accepted(t *testing.T) {
+	root := NewTestCertificate(t, NewTestCATemplate("root"), nil)
+	intermediate := NewTestCertificate(t, NewTestCATemplate("int"), root)
+	leaf := NewTestCertificate(t, NewTestLeafTemplate("alice"), root)
+	intLeaf := NewTestCertificate(t, NewTestLeafTemplate("bob"), intermediate)
+
+	noKeyUsage := NewTestCATemplate("no-ku")
+	noKeyUsage.KeyUsage = 0
+	// CreateRevocationList requires KeyUsageCRLSign on the issuer template passed to it,
+	// so sign with a helper copy that has KeyUsageCRLSign set while keeping the actual CA cert with KeyUsage=0.
+	noKURoot := NewTestCertificate(t, noKeyUsage, nil)
+	noKUIssuer := *noKURoot.Cert
+	noKUIssuer.KeyUsage = x509.KeyUsageCRLSign
+	noKUCRL := NewTestCRL(t, &TestCertificate{Cert: &noKUIssuer, Key: noKURoot.Key, Signer: noKURoot.Signer}, 1, time.Time{}, time.Time{})
+
+	pqRoot := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestCATemplate("pq-root"), nil)
+	pqLeaf := NewTestMLDSACertificate(t, mldsa.MLDSA44(), NewTestLeafTemplate("pq-alice"), pqRoot)
+	pqCRL := NewTestCRL(t, pqRoot, 1, time.Time{}, time.Time{}, pqLeaf.Cert)
+
+	now := time.Now()
+	expiredCRL := NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), leaf.Cert)
+	futureCRL := NewTestCRL(t, root, 2, now.Add(24*time.Hour), now.Add(48*time.Hour), leaf.Cert)
+	emptyCRL := NewTestCRL(t, root, 3, time.Time{}, time.Time{})
+	intCRL := NewTestCRL(t, intermediate, 1, time.Time{}, time.Time{}, intLeaf.Cert)
+
+	tests := []struct {
+		name          string
+		roots         [][]byte
+		intermediates [][]byte
+		crls          [][]byte
+	}{
+		{name: "empty CRL", roots: pems(root), crls: [][]byte{emptyCRL}},
+		{name: "root and intermediate CRLs", roots: pems(root), intermediates: pems(intermediate), crls: [][]byte{emptyCRL, intCRL}},
+		{name: "multiple CRLs from same CA", roots: pems(root), crls: [][]byte{expiredCRL, futureCRL}},
+		{name: "expired CRL accepted", roots: pems(root), crls: [][]byte{expiredCRL}},
+		{name: "future CRL accepted", roots: pems(root), crls: [][]byte{futureCRL}},
+		{name: "CA without key usage", roots: pems(noKURoot), crls: [][]byte{noKUCRL}},
+		{name: "ML-DSA CRL", roots: pems(pqRoot), crls: [][]byte{pqCRL}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewOwnerCAs(tc.roots, tc.intermediates, tc.crls)
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestNewOwnerCAs_CRLs_Rejected(t *testing.T) {
+	root := NewTestCertificate(t, NewTestCATemplate("root"), nil)
+	foreign := NewTestCertificate(t, NewTestCATemplate("foreign"), nil)
+	leaf := NewTestCertificate(t, NewTestLeafTemplate("alice"), root)
+	crl := NewTestCRL(t, root, 1, time.Time{}, time.Time{}, leaf.Cert)
+	foreignCRL := NewTestCRL(t, foreign, 1, time.Time{}, time.Time{}, leaf.Cert)
+
+	noCRLSign := NewTestCATemplate("no-crlsign")
+	noCRLSign.KeyUsage = x509.KeyUsageCertSign
+	noCRLSignRoot := NewTestCertificate(t, noCRLSign, nil)
+	noCRLSignIssuer := *noCRLSignRoot.Cert
+	noCRLSignIssuer.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign
+	noCRLSignCRL := NewTestCRL(t, &TestCertificate{Cert: &noCRLSignIssuer, Key: noCRLSignRoot.Key, Signer: noCRLSignRoot.Signer}, 1, time.Time{}, time.Time{})
+
+	// CRL with an unhandled critical extension
+	critExtDER, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
+		Number:     big.NewInt(10),
+		ThisUpdate: time.Now().Add(-time.Hour),
+		NextUpdate: time.Now().Add(time.Hour),
+		ExtraExtensions: []pkix.Extension{{
+			Id:       asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 99999, 2},
+			Critical: true,
+			Value:    []byte{0x05, 0x00},
+		}},
+	}, root.Cert, root.Signer)
+	require.NoError(t, err)
+	critExtCRL := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: critExtDER})
+
+	// CRL entry with an unhandled critical extension
+	critEntryDER, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
+		Number:     big.NewInt(11),
+		ThisUpdate: time.Now().Add(-time.Hour),
+		NextUpdate: time.Now().Add(time.Hour),
+		RevokedCertificateEntries: []x509.RevocationListEntry{{
+			SerialNumber:   leaf.Cert.SerialNumber,
+			RevocationTime: time.Now(),
+			ExtraExtensions: []pkix.Extension{{
+				Id:       asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 99999, 3},
+				Critical: true,
+				Value:    []byte{0x05, 0x00},
+			}},
+		}},
+	}, root.Cert, root.Signer)
+	require.NoError(t, err)
+	critEntryCRL := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: critEntryDER})
+
+	block, _ := pem.Decode(crl)
+	withHeaders := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Headers: map[string]string{"k": "v"}, Bytes: block.Bytes})
+	wrongType := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: block.Bytes})
+	badDER := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: []byte{1, 2, 3}})
+
+	many := make([][]byte, maxOwnerCRLs+1)
+	for i := range many {
+		many[i] = crl
+	}
+
+	tests := []struct {
+		name  string
+		roots [][]byte
+		crls  [][]byte
+		err   string
+	}{
+		{name: "CRLs without roots", crls: [][]byte{crl}, err: "CRLs set without roots"},
+		{name: "non PEM", roots: pems(root), crls: [][]byte{[]byte("not a pem")}, err: "expected exactly one PEM block"},
+		{name: "empty entry", roots: pems(root), crls: [][]byte{{}}, err: "expected exactly one PEM block"},
+		{name: "wrong block type", roots: pems(root), crls: [][]byte{wrongType}, err: "unexpected PEM block type"},
+		{name: "PEM headers", roots: pems(root), crls: [][]byte{withHeaders}, err: "unexpected PEM headers"},
+		{name: "invalid DER", roots: pems(root), crls: [][]byte{badDER}, err: "failed to parse CRL"},
+		{name: "multiple blocks", roots: pems(root), crls: [][]byte{append(bytes.Clone(crl), crl...)}, err: "expected exactly one PEM block"},
+		{name: "leading bytes", roots: pems(root), crls: [][]byte{append([]byte("junk\n"), crl...)}, err: "expected exactly one PEM block"},
+		{name: "trailing bytes", roots: pems(root), crls: [][]byte{append(bytes.Clone(crl), 'x')}, err: "trailing bytes"},
+		{name: "too large", roots: pems(root), crls: [][]byte{make([]byte, maxOwnerCRLSize+1)}, err: "CRL too large"},
+		{name: "too many CRLs", roots: pems(root), crls: many, err: "too many x509 owner CRLs"},
+		{name: "duplicate CRL", roots: pems(root), crls: [][]byte{crl, crl}, err: "duplicate x509 owner CRL"},
+		{name: "foreign CRL", roots: pems(root), crls: [][]byte{foreignCRL}, err: "is not signed by any owner CA"},
+		{name: "CA lacks CRLSign", roots: pems(noCRLSignRoot), crls: [][]byte{noCRLSignCRL}, err: "is not signed by any owner CA"},
+		{name: "critical CRL extension", roots: pems(root), crls: [][]byte{critExtCRL}, err: "has unhandled critical extension"},
+		{name: "critical CRL entry extension", roots: pems(root), crls: [][]byte{critEntryCRL}, err: "has unhandled critical extension"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := NewOwnerCAs(tc.roots, nil, tc.crls)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), tc.err)
+		})
+	}
+}
+
+func TestOwnerCAs_VerifyOwner_CRLs(t *testing.T) {
+	now := time.Now()
+	expired := func(tmpl *x509.Certificate) *x509.Certificate {
+		tmpl.NotBefore = now.Add(-4 * time.Hour)
+		tmpl.NotAfter = now.Add(-2 * time.Hour)
+
+		return tmpl
+	}
+
+	root := NewTestCertificate(t, NewTestCATemplate("root"), nil)
+	intGood := NewTestCertificate(t, NewTestCATemplate("int-good"), root)
+	intRevoked := NewTestCertificate(t, NewTestCATemplate("int-revoked"), root)
+
+	leafOK := NewTestCertificate(t, NewTestLeafTemplate("alice"), root)
+	leafRevoked := NewTestCertificate(t, NewTestLeafTemplate("bob"), root)
+	leafExpiredOK := NewTestCertificate(t, expired(NewTestLeafTemplate("expired-ok")), root)
+	leafExpiredRevoked := NewTestCertificate(t, expired(NewTestLeafTemplate("expired-revoked")), root)
+
+	intLeafOK := NewTestCertificate(t, NewTestLeafTemplate("carol"), intGood)
+	intLeafRevoked := NewTestCertificate(t, NewTestLeafTemplate("dave"), intGood)
+	underRevokedInt := NewTestCertificate(t, NewTestLeafTemplate("eve"), intRevoked)
+
+	// Cross-issuer serial collision: intGood issues a leaf with the exact same serial as leafRevoked (revoked by root).
+	// It must NOT be treated as revoked because root's CRL applies only to certificates issued by root.
+	sameSerialTmpl := NewTestLeafTemplate("same-serial")
+	sameSerialTmpl.SerialNumber = new(big.Int).Set(leafRevoked.Cert.SerialNumber)
+	sameSerialKey := NewTestCertificate(t, NewTestLeafTemplate("tmp"), nil)
+	sameSerialDER, err := x509.CreateCertificate(rand.Reader, sameSerialTmpl, intGood.Cert, &sameSerialKey.Key.PublicKey, intGood.Key)
+	require.NoError(t, err)
+	sameSerialLeaf, err := x509.ParseCertificate(sameSerialDER)
+	require.NoError(t, err)
+
+	// Expired CRL from root revoking leafRevoked and intRevoked; future CRL from root revoking leafExpiredRevoked.
+	rootExpiredCRL := NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), leafRevoked.Cert, intRevoked.Cert)
+	rootFutureCRL := NewTestCRL(t, root, 2, now.Add(24*time.Hour), now.Add(48*time.Hour), leafExpiredRevoked.Cert)
+	intCRL := NewTestCRL(t, intGood, 1, time.Time{}, time.Time{}, intLeafRevoked.Cert)
+
+	cas, err := NewOwnerCAs(pems(root), pems(intGood, intRevoked), [][]byte{rootExpiredCRL, rootFutureCRL, intCRL})
+	require.NoError(t, err)
+
+	require.NoError(t, cas.VerifyOwner(leafOK.Cert))
+	require.NoError(t, cas.VerifyOwner(leafExpiredOK.Cert))
+	require.NoError(t, cas.VerifyOwner(intLeafOK.Cert))
+	require.NoError(t, cas.VerifyOwner(sameSerialLeaf))
+
+	require.ErrorContains(t, cas.VerifyOwner(leafRevoked.Cert), "is revoked")
+	require.ErrorContains(t, cas.VerifyOwner(leafExpiredRevoked.Cert), "is revoked")
+	require.ErrorContains(t, cas.VerifyOwner(intLeafRevoked.Cert), "is revoked")
+	require.ErrorContains(t, cas.VerifyOwner(underRevokedInt.Cert), "is revoked")
+
+	// Alternative path: leaf issued by an intermediate that has two certs (same key & subject),
+	// one revoked by root and one not revoked -> leaf still chains via the unrevoked intermediate.
+	altRevokedDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+		SerialNumber:          big.NewInt(500),
+		Subject:               intGood.Cert.Subject,
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}, root.Cert, &intGood.Key.PublicKey, root.Key)
+	require.NoError(t, err)
+	altRevokedCert, err := x509.ParseCertificate(altRevokedDER)
+	require.NoError(t, err)
+	altRevokedPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: altRevokedDER})
+	altCRL := NewTestCRL(t, root, 3, time.Time{}, time.Time{}, altRevokedCert)
+	altCAs, err := NewOwnerCAs(pems(root), [][]byte{altRevokedPEM, intGood.PEM}, [][]byte{altCRL})
+	require.NoError(t, err)
+	require.NoError(t, altCAs.VerifyOwner(intLeafOK.Cert))
+
+	// ML-DSA revocation
+	pqRoot := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestCATemplate("pq-root"), nil)
+	pqOK := NewTestMLDSACertificate(t, mldsa.MLDSA44(), NewTestLeafTemplate("pq-ok"), pqRoot)
+	pqRevoked := NewTestMLDSACertificate(t, mldsa.MLDSA44(), NewTestLeafTemplate("pq-revoked"), pqRoot)
+	pqCRL := NewTestCRL(t, pqRoot, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), pqRevoked.Cert)
+	pqCAs, err := NewOwnerCAs(pems(pqRoot), nil, [][]byte{pqCRL})
+	require.NoError(t, err)
+	require.NoError(t, pqCAs.VerifyOwner(pqOK.Cert))
+	require.ErrorContains(t, pqCAs.VerifyOwner(pqRevoked.Cert), "is revoked")
 }

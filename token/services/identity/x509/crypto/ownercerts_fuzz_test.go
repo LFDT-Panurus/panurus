@@ -10,37 +10,45 @@ import (
 	"bytes"
 	"crypto/mldsa"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-// FuzzOwnerCertificatesNoPanic fuzzes the x509 owner CA validation, the strict owner certificate parser
-// and the chain walk. The CA lists come from the public parameters, the owner certificate from peers.
+// FuzzOwnerCertificatesNoPanic fuzzes the x509 owner CA and CRL validation, the strict owner certificate parser
+// and the chain walk. The CA and CRL lists come from the public parameters, the owner certificate from peers.
 func FuzzOwnerCertificatesNoPanic(f *testing.F) {
 	root := NewTestCertificate(f, NewTestCATemplate("root"), nil)
 	intermediate := NewTestCertificate(f, NewTestCATemplate("int"), root)
 	leaf := NewTestCertificate(f, NewTestLeafTemplate("alice"), intermediate)
+	revokedLeaf := NewTestCertificate(f, NewTestLeafTemplate("bob"), intermediate)
 	forged := NewTestCertificate(f, NewTestLeafTemplate("alice"), nil)
-	cas, err := NewOwnerCAs([][]byte{root.PEM}, [][]byte{intermediate.PEM})
+	crl := NewTestCRL(f, intermediate, 1, time.Time{}, time.Time{}, revokedLeaf.Cert)
+	cas, err := NewOwnerCAs([][]byte{root.PEM}, [][]byte{intermediate.PEM}, [][]byte{crl})
 	require.NoError(f, err)
 
 	pqRoot := NewTestMLDSACertificate(f, mldsa.MLDSA65(), NewTestCATemplate("pq-root"), nil)
 	pqLeaf := NewTestMLDSACertificate(f, mldsa.MLDSA44(), NewTestLeafTemplate("pq"), pqRoot)
 
-	f.Add(root.PEM, intermediate.PEM, leaf.PEM)
-	f.Add(pqRoot.PEM, intermediate.PEM, pqLeaf.PEM)
-	f.Add(root.PEM, pqRoot.PEM, pqLeaf.PEM[:len(pqLeaf.PEM)/2])
-	f.Add(root.PEM, intermediate.PEM, forged.PEM)
-	f.Add([]byte{}, []byte{}, []byte{})
-	f.Add(root.PEM[:len(root.PEM)/2], intermediate.PEM[:10], leaf.PEM[:len(leaf.PEM)-5])
-	f.Add(append(bytes.Clone(root.PEM), intermediate.PEM...), []byte("garbage"), append(bytes.Clone(leaf.PEM), 'x'))
-	f.Add(leaf.PEM, root.PEM, root.PEM)
+	f.Add(root.PEM, intermediate.PEM, crl, leaf.PEM)
+	f.Add(root.PEM, intermediate.PEM, crl, revokedLeaf.PEM)
+	f.Add(pqRoot.PEM, intermediate.PEM, []byte{}, pqLeaf.PEM)
+	f.Add(root.PEM, pqRoot.PEM, crl[:len(crl)/2], pqLeaf.PEM[:len(pqLeaf.PEM)/2])
+	f.Add(root.PEM, intermediate.PEM, crl, forged.PEM)
+	f.Add([]byte{}, []byte{}, []byte{}, []byte{})
+	f.Add(root.PEM[:len(root.PEM)/2], intermediate.PEM[:10], []byte("garbage"), leaf.PEM[:len(leaf.PEM)-5])
+	f.Add(append(bytes.Clone(root.PEM), intermediate.PEM...), []byte("garbage"), append(bytes.Clone(crl), 'x'), append(bytes.Clone(leaf.PEM), 'x'))
+	f.Add(leaf.PEM, root.PEM, root.PEM, root.PEM)
 
-	f.Fuzz(func(t *testing.T, rootRaw, intermediateRaw, leafRaw []byte) {
+	f.Fuzz(func(t *testing.T, rootRaw, intermediateRaw, crlRaw, leafRaw []byte) {
 		require.NotPanics(t, func() {
-			_, _ = NewOwnerCAs([][]byte{rootRaw}, [][]byte{intermediateRaw})
-			_, _ = NewOwnerCAs([][]byte{root.PEM}, [][]byte{intermediateRaw})
-			if fuzzed, err := NewOwnerCAs([][]byte{rootRaw}, nil); err == nil && fuzzed != nil {
+			_, _ = NewOwnerCAs([][]byte{rootRaw}, [][]byte{intermediateRaw}, [][]byte{crlRaw})
+			_, _ = NewOwnerCAs([][]byte{root.PEM}, [][]byte{intermediateRaw}, [][]byte{crlRaw})
+			if fuzzed, err := NewOwnerCAs([][]byte{root.PEM}, [][]byte{intermediate.PEM}, [][]byte{crlRaw}); err == nil && fuzzed != nil {
+				_ = fuzzed.VerifyOwner(leaf.Cert)
+				_ = fuzzed.VerifyOwner(revokedLeaf.Cert)
+			}
+			if fuzzed, err := NewOwnerCAs([][]byte{rootRaw}, nil, nil); err == nil && fuzzed != nil {
 				_ = fuzzed.VerifyOwner(leaf.Cert)
 			}
 			cert, err := ParseOwnerCertificate(leafRaw)

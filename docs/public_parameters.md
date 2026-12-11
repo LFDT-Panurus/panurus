@@ -25,8 +25,8 @@ tokengen gen zkatdlognogh.v1 --curve bls12_381_bbs --idemix-issuer-pk ./msp/idem
 
 ### X.509 Owner Certificates (FabToken)
 
-FabToken public parameters can carry X.509 owner CA certificates: `X509OwnerRoots` and `X509OwnerIntermediates` on `PublicParams`.
-When roots are set, an X.509 owner certificate must chain to them before a node trusts its enrollment ID.
+FabToken public parameters can carry X.509 owner CA certificates and CRLs: `X509OwnerRoots`, `X509OwnerIntermediates`, and `X509OwnerCRLs` on `PublicParams`.
+When roots are set, an X.509 owner certificate must chain to them without being revoked by any listed CRL before a node trusts its enrollment ID.
 When no roots are set, the driver behaves as before and logs a warning.
 See [tokengen](../cmd/tokengen/README.md) for the generation flags.
 See [X.509 Owner Chain Validation](services/identity.md#x509-owner-chain-validation) for the rules and the rollout order.

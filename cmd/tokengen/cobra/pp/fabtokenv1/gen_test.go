@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	setupv1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -24,7 +25,7 @@ func TestCmd(t *testing.T) {
 	assert.NotNil(t, cmd)
 
 	t.Run("x509_owner_flags", func(t *testing.T) {
-		for _, name := range []string{"x509-owner-roots", "x509-owner-intermediates"} {
+		for _, name := range []string{"x509-owner-roots", "x509-owner-intermediates", "x509-owner-crls"} {
 			f := cmd.Flags().Lookup(name)
 			require.NotNil(t, f, name)
 			assert.Empty(t, f.Shorthand, name)
@@ -33,13 +34,15 @@ func TestCmd(t *testing.T) {
 	})
 
 	t.Run("x509_owner_flags_keep_commas", func(t *testing.T) {
-		defer func() { X509OwnerRoots, X509OwnerIntermediates = nil, nil }()
+		defer func() { X509OwnerRoots, X509OwnerIntermediates, x509OwnerCRLs = nil, nil, nil }()
 		require.NoError(t, cmd.ParseFlags([]string{
 			"--x509-owner-roots", "/certs/org1,prod/ca.pem", "--x509-owner-roots", "/certs/org2",
 			"--x509-owner-intermediates", "/certs/a,b",
+			"--x509-owner-crls", "/crls/a,b.pem",
 		}))
 		assert.Equal(t, []string{"/certs/org1,prod/ca.pem", "/certs/org2"}, X509OwnerRoots)
 		assert.Equal(t, []string{"/certs/a,b"}, X509OwnerIntermediates)
+		assert.Equal(t, []string{"/crls/a,b.pem"}, x509OwnerCRLs)
 	})
 
 	t.Run("trailing_args", func(t *testing.T) {
@@ -161,6 +164,7 @@ func TestGenX509OwnerCertificates(t *testing.T) {
 	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
 	inter := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("inter"), root)
 	leaf := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("leaf"), root)
+	crl := crypto.NewTestCRL(t, root, 1, time.Time{}, time.Time{}, leaf.Cert)
 
 	dir := t.TempDir()
 	write := func(name string, content []byte) string {
@@ -172,7 +176,9 @@ func TestGenX509OwnerCertificates(t *testing.T) {
 	}
 	write(filepath.Join("msp", "cacerts", "root.pem"), root.PEM)
 	write(filepath.Join("msp", "intermediatecerts", "inter.pem"), inter.PEM)
+	write(filepath.Join("msp", "crls", "crl.pem"), crl)
 	interFile := write("inter.pem", inter.PEM)
+	crlFile := write("crl.pem", crl)
 	leafFile := write("leaf.pem", leaf.PEM)
 
 	t.Run("success_msp_dirs", func(t *testing.T) {
@@ -181,12 +187,14 @@ func TestGenX509OwnerCertificates(t *testing.T) {
 			OutputDir:              out,
 			X509OwnerRoots:         []string{filepath.Join(dir, "msp", "cacerts")},
 			X509OwnerIntermediates: []string{filepath.Join(dir, "msp", "intermediatecerts")},
+			X509OwnerCRLs:          []string{filepath.Join(dir, "msp", "crls")},
 		})
 		require.NoError(t, err)
 		pp, err := setupv1.NewPublicParamsFromBytes(raw, setupv1.FabTokenDriverName, setupv1.ProtocolV1)
 		require.NoError(t, err)
 		assert.Equal(t, [][]byte{root.PEM}, pp.X509OwnerRoots)
 		assert.Equal(t, [][]byte{inter.PEM}, pp.X509OwnerIntermediates)
+		assert.Equal(t, [][]byte{crl}, pp.X509OwnerCRLs)
 		stored, err := os.ReadFile(filepath.Join(out, "fabtoken1_pp.json"))
 		require.NoError(t, err)
 		assert.Equal(t, raw, stored)
@@ -197,12 +205,14 @@ func TestGenX509OwnerCertificates(t *testing.T) {
 			OutputDir:              t.TempDir(),
 			X509OwnerRoots:         []string{filepath.Join(dir, "msp", "cacerts", "root.pem")},
 			X509OwnerIntermediates: []string{interFile},
+			X509OwnerCRLs:          []string{crlFile},
 		})
 		require.NoError(t, err)
 		pp, err := setupv1.NewPublicParamsFromBytes(raw, setupv1.FabTokenDriverName, setupv1.ProtocolV1)
 		require.NoError(t, err)
 		assert.Equal(t, [][]byte{root.PEM}, pp.X509OwnerRoots)
 		assert.Equal(t, [][]byte{inter.PEM}, pp.X509OwnerIntermediates)
+		assert.Equal(t, [][]byte{crl}, pp.X509OwnerCRLs)
 	})
 
 	t.Run("fail_missing_roots", func(t *testing.T) {
@@ -240,6 +250,27 @@ func TestGenX509OwnerCertificates(t *testing.T) {
 		_, err := Gen(&GeneratorArgs{
 			OutputDir:              out,
 			X509OwnerIntermediates: []string{interFile},
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to validate public parameters")
+		assert.NoFileExists(t, filepath.Join(out, "fabtoken1_pp.json"))
+	})
+
+	t.Run("fail_missing_crls", func(t *testing.T) {
+		_, err := Gen(&GeneratorArgs{
+			OutputDir:      t.TempDir(),
+			X509OwnerRoots: []string{filepath.Join(dir, "msp", "cacerts")},
+			X509OwnerCRLs:  []string{filepath.Join(dir, "missing")},
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed loading x509 owner CRLs")
+	})
+
+	t.Run("fail_validate_crls_without_roots", func(t *testing.T) {
+		out := t.TempDir()
+		_, err := Gen(&GeneratorArgs{
+			OutputDir:     out,
+			X509OwnerCRLs: []string{crlFile},
 		})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to validate public parameters")

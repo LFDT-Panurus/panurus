@@ -12,13 +12,12 @@
 package pp
 
 import (
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
-
 	v1 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
 )
 
 const (
@@ -141,14 +140,18 @@ func (x *PublicParameters) GetX509OwnerCertificates() *X509OwnerCertificates {
 	return nil
 }
 
-// X509OwnerCertificates contains the CA certificates that x509 owner identities must chain to.
-// Each entry is a single PEM-encoded CERTIFICATE block.
+// X509OwnerCertificates contains the CA certificates that x509 owner identities must chain to,
+// and optional CRLs revoking owner or intermediate CA certificates.
+// Each certificate entry is a single PEM-encoded CERTIFICATE block.
+// Each CRL entry is a single PEM-encoded X509 CRL block.
 type X509OwnerCertificates struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// roots are the trusted root CA certificates
 	Roots [][]byte `protobuf:"bytes,1,rep,name=roots,proto3" json:"roots,omitempty"`
 	// intermediates are optional intermediate CA certificates, each chaining to a root
 	Intermediates [][]byte `protobuf:"bytes,2,rep,name=intermediates,proto3" json:"intermediates,omitempty"`
+	// crls are optional PEM-encoded X.509 CRLs signed by a root or intermediate CA
+	Crls          [][]byte `protobuf:"bytes,3,rep,name=crls,proto3" json:"crls,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,6 +200,13 @@ func (x *X509OwnerCertificates) GetIntermediates() [][]byte {
 	return nil
 }
 
+func (x *X509OwnerCertificates) GetCrls() [][]byte {
+	if x != nil {
+		return x.Crls
+	}
+	return nil
+}
+
 var File_token_core_fabtoken_protos_v1_ftpp_proto protoreflect.FileDescriptor
 
 const file_token_core_fabtoken_protos_v1_ftpp_proto_rawDesc = "" +
@@ -213,10 +223,11 @@ const file_token_core_fabtoken_protos_v1_ftpp_proto_rawDesc = "" +
 	"\x17x509_owner_certificates\x18\b \x01(\v20.panurus.token.fabtoken.v1.X509OwnerCertificatesR\x15x509OwnerCertificates\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"S\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"g\n" +
 	"\x15X509OwnerCertificates\x12\x14\n" +
 	"\x05roots\x18\x01 \x03(\fR\x05roots\x12$\n" +
-	"\rintermediates\x18\x02 \x03(\fR\rintermediatesBEZCgithub.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/ppb\x06proto3"
+	"\rintermediates\x18\x02 \x03(\fR\rintermediates\x12\x12\n" +
+	"\x04crls\x18\x03 \x03(\fR\x04crlsBEZCgithub.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/ppb\x06proto3"
 
 var (
 	file_token_core_fabtoken_protos_v1_ftpp_proto_rawDescOnce sync.Once

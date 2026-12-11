@@ -9,6 +9,7 @@ package x509
 import (
 	"crypto/mldsa"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/stretchr/testify/require"
@@ -20,8 +21,10 @@ import (
 func FuzzAuditInfoDeserializerWithRootsNoPanic(f *testing.F) {
 	root := crypto.NewTestCertificate(f, crypto.NewTestCATemplate("root"), nil)
 	legit := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("victim"), root)
+	revoked := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("victim"), root)
 	forged := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("victim"), nil)
-	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, nil)
+	crl := crypto.NewTestCRL(f, root, 1, time.Time{}, time.Time{}, revoked.Cert)
+	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, [][]byte{crl}, nil)
 	require.NoError(f, err)
 	des := &AuditInfoDeserializer{Checker: checker}
 	matchers := &AuditMatcherDeserializer{Checker: checker}
@@ -36,6 +39,7 @@ func FuzzAuditInfoDeserializerWithRootsNoPanic(f *testing.F) {
 	}
 	pqLegit := crypto.NewTestMLDSACertificate(f, mldsa.MLDSA65(), crypto.NewTestLeafTemplate("victim"), root)
 	f.Add(legit.PEM, auditInfo(legit))
+	f.Add(revoked.PEM, auditInfo(revoked))
 	f.Add(pqLegit.PEM, auditInfo(pqLegit))
 	f.Add(forged.PEM, auditInfo(forged))
 	f.Add([]byte{}, []byte{})

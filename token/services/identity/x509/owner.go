@@ -31,12 +31,12 @@ type OwnerChainChecker struct {
 // trustedCacheSize bounds the number of certificates the checker caches.
 const trustedCacheSize = 1024
 
-// NewOwnerChainChecker returns a checker for the PEM owner roots and intermediates.
+// NewOwnerChainChecker returns a checker for the PEM owner roots, intermediates, and CRLs.
 // The x509 entries of exempt, typed identities such as the issuers and auditors of the public parameters,
-// skip the chain and leaf-CA rules; their audit info binding is still checked.
+// skip the chain, revocation, and leaf-CA rules; their audit info binding is still checked.
 // It returns nil when roots is empty.
-func NewOwnerChainChecker(roots, intermediates [][]byte, exempt []driver.Identity) (*OwnerChainChecker, error) {
-	cas, err := crypto.NewOwnerCAs(roots, intermediates)
+func NewOwnerChainChecker(roots, intermediates, crls [][]byte, exempt []driver.Identity) (*OwnerChainChecker, error) {
+	cas, err := crypto.NewOwnerCAs(roots, intermediates, crls)
 	if err != nil {
 		return nil, errors.Wrap(err, "invalid x509 owner certificates")
 	}

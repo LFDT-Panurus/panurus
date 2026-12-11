@@ -49,6 +49,9 @@ type PublicParams struct {
 	X509OwnerRoots [][]byte
 	// X509OwnerIntermediates are optional PEM-encoded intermediate CA certificates, each chaining to a root.
 	X509OwnerIntermediates [][]byte
+	// X509OwnerCRLs are optional PEM-encoded X.509 CRLs revoking owner or intermediate CA certificates.
+	// Each CRL must be signed by a CA in X509OwnerRoots or X509OwnerIntermediates.
+	X509OwnerCRLs [][]byte
 }
 
 // Setup initializes PublicParams
@@ -146,10 +149,11 @@ func (p *PublicParams) Bytes() ([]byte, error) {
 		QuantityPrecision: p.QuantityPrecision,
 		Metadata:          p.ExtraData,
 	}
-	if len(p.X509OwnerRoots) != 0 || len(p.X509OwnerIntermediates) != 0 {
+	if len(p.X509OwnerRoots) != 0 || len(p.X509OwnerIntermediates) != 0 || len(p.X509OwnerCRLs) != 0 {
 		params.X509OwnerCertificates = &fabpp.X509OwnerCertificates{
 			Roots:         p.X509OwnerRoots,
 			Intermediates: p.X509OwnerIntermediates,
+			Crls:          p.X509OwnerCRLs,
 		}
 	}
 
@@ -194,6 +198,7 @@ func (p *PublicParams) FromBytes(data []byte) error {
 	}
 	p.X509OwnerRoots = publicParams.GetX509OwnerCertificates().GetRoots()
 	p.X509OwnerIntermediates = publicParams.GetX509OwnerCertificates().GetIntermediates()
+	p.X509OwnerCRLs = publicParams.GetX509OwnerCertificates().GetCrls()
 
 	return nil
 }
@@ -297,7 +302,7 @@ func (p *PublicParams) Validate() error {
 	if p.MaxToken > maxTokenValue {
 		return errors.Errorf("max token value is invalid [%d]>[%d]", p.MaxToken, maxTokenValue)
 	}
-	if _, err := x509crypto.NewOwnerCAs(p.X509OwnerRoots, p.X509OwnerIntermediates); err != nil {
+	if _, err := x509crypto.NewOwnerCAs(p.X509OwnerRoots, p.X509OwnerIntermediates, p.X509OwnerCRLs); err != nil {
 		return errors.Wrap(err, "invalid x509 owner certificates")
 	}
 

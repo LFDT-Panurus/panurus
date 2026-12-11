@@ -453,3 +453,65 @@ func TestCanonicalCertificatePEM(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte{1, 2}}), got)
 }
+
+func TestLoadCRLs(t *testing.T) {
+	dir := t.TempDir()
+	crl1 := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: []byte{1, 2, 3}})
+	crl2 := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: []byte{4, 5, 6}})
+	crlsDir := filepath.Join(dir, "crls")
+	require.NoError(t, os.MkdirAll(crlsDir, 0750))
+	require.NoError(t, os.WriteFile(filepath.Join(crlsDir, "a.pem"), crl1, 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(crlsDir, "b.pem"), crl2, 0600))
+	file := filepath.Join(dir, "single.pem")
+	require.NoError(t, os.WriteFile(file, crl1, 0600))
+	bad := filepath.Join(dir, "bad.pem")
+	require.NoError(t, os.WriteFile(bad, append(append([]byte{}, crl1...), crl2...), 0600))
+	certFile := filepath.Join(dir, "cert.pem")
+	require.NoError(t, os.WriteFile(certFile, generateTestCertificate(t), 0600))
+	emptyDir := filepath.Join(dir, "empty")
+	require.NoError(t, os.MkdirAll(emptyDir, 0750))
+
+	t.Run("no_paths", func(t *testing.T) {
+		crls, err := LoadCRLs(nil)
+		require.NoError(t, err)
+		assert.Empty(t, crls)
+	})
+
+	t.Run("file_and_dir", func(t *testing.T) {
+		crls, err := LoadCRLs([]string{file, crlsDir})
+		require.NoError(t, err)
+		assert.Equal(t, [][]byte{crl1, crl1, crl2}, crls)
+	})
+
+	t.Run("missing_path", func(t *testing.T) {
+		_, err := LoadCRLs([]string{filepath.Join(dir, "missing")})
+		require.Error(t, err)
+	})
+
+	t.Run("not_a_crl", func(t *testing.T) {
+		_, err := LoadCRLs([]string{certFile})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "is not an X509 CRL")
+	})
+
+	t.Run("file_with_two_crls", func(t *testing.T) {
+		_, err := LoadCRLs([]string{bad})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "extra content")
+	})
+
+	t.Run("empty_dir", func(t *testing.T) {
+		_, err := LoadCRLs([]string{emptyDir})
+		require.Error(t, err)
+	})
+
+	t.Run("text_and_headers_dropped", func(t *testing.T) {
+		block, _ := pem.Decode(crl1)
+		withHeaders := pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Headers: map[string]string{"k": "v"}, Bytes: block.Bytes})
+		exported := filepath.Join(dir, "exported.pem")
+		require.NoError(t, os.WriteFile(exported, append([]byte("Issuer: CN=root\n"), withHeaders...), 0600))
+		crls, err := LoadCRLs([]string{exported})
+		require.NoError(t, err)
+		assert.Equal(t, [][]byte{crl1}, crls)
+	})
+}

@@ -8,6 +8,7 @@ package setup
 
 import (
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/stretchr/testify/require"
@@ -29,13 +30,16 @@ func FuzzPublicParamsDeserializeNoPanic(f *testing.F) {
 
 	root := crypto.NewTestCertificate(f, crypto.NewTestCATemplate("root"), nil)
 	intermediate := crypto.NewTestCertificate(f, crypto.NewTestCATemplate("int"), root)
+	leaf := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("alice"), intermediate)
+	crl := crypto.NewTestCRL(f, intermediate, 1, time.Time{}, time.Time{}, leaf.Cert)
 	pp.X509OwnerRoots = [][]byte{root.PEM}
 	pp.X509OwnerIntermediates = [][]byte{intermediate.PEM}
+	pp.X509OwnerCRLs = [][]byte{crl}
 	withRoots, err := pp.Serialize()
 	require.NoError(f, err)
 	f.Add(withRoots)
 	f.Add(withRoots[:len(withRoots)-10])
-	// intermediates without roots
+	// intermediates and CRLs without roots
 	pp.X509OwnerRoots = nil
 	noRoots, err := pp.Serialize()
 	require.NoError(f, err)

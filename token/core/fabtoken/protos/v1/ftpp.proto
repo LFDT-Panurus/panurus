@@ -36,11 +36,15 @@ message PublicParameters {
   X509OwnerCertificates x509_owner_certificates = 8;
 }
 
-// X509OwnerCertificates contains the CA certificates that x509 owner identities must chain to.
-// Each entry is a single PEM-encoded CERTIFICATE block.
+// X509OwnerCertificates contains the CA certificates that x509 owner identities must chain to,
+// and optional CRLs revoking owner or intermediate CA certificates.
+// Each certificate entry is a single PEM-encoded CERTIFICATE block.
+// Each CRL entry is a single PEM-encoded X509 CRL block.
 message X509OwnerCertificates {
   // roots are the trusted root CA certificates
   repeated bytes roots = 1;
   // intermediates are optional intermediate CA certificates, each chaining to a root
   repeated bytes intermediates = 2;
+  // crls are optional PEM-encoded X.509 CRLs signed by a root or intermediate CA
+  repeated bytes crls = 3;
 }
