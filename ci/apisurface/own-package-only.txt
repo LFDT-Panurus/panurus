@@ -1076,6 +1076,7 @@ github.com/LFDT-Panurus/panurus/token/services/identity/x509.KeyManagerProvider
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.ECDSASignature
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GetDefaultBCCSP
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GetPKCS11BCCSP
+github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.GetSigningIdentity
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.IdentityFactory
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.IsLowS
 github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.KeyIDMapping

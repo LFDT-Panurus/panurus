@@ -31,7 +31,7 @@ func (*ecdsaPKIXPublicKeyImportOptsKeyImporter) KeyImport(raw any, opts bccsp.Ke
 
 	lowLevelKey, err := derToPublicKey(der)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed converting DER to ECDSA private key")
+		return nil, errors.Wrapf(err, "failed converting PKIX to ECDSA public key")
 	}
 
 	ecdsaPK, ok := lowLevelKey.(*ecdsa.PublicKey)

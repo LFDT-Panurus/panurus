@@ -144,6 +144,7 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 		if pemKey == nil {
 			return nil, errors.Errorf("%s: wrong PEM encoding", sidInfo.PrivateSigner.KeyIdentifier)
 		}
+		defer clear(pemKey.Bytes)
 		var tempOpts, persistOpts bccsp.KeyImportOpts
 		switch cryptoPK.(type) {
 		case *ecdsa.PublicKey:

@@ -521,3 +521,21 @@ func TestProvider_EphemeralSigners_Concurrent(t *testing.T) {
 		require.NoError(t, err)
 	}
 }
+
+func TestProvider_GetSigner_NestedDepthEnforced(t *testing.T) {
+	des := &idmock.Deserializer{}
+	des.DeserializeSignerReturns(nil, errors.New("not deserializable"))
+	p := identity.NewProvider(logging.MustGetLogger(), &idmock.Storage{}, des,
+		&idmock.NetworkBinderService{}, &idmock.EnrollmentIDUnmarshaler{}, nil)
+
+	cur := driver.Identity("leaf")
+	for range 5 {
+		var err error
+		cur, err = identity.WrapWithType(identity.Type(1), cur)
+		require.NoError(t, err)
+	}
+
+	ctx := idriver.WithIdentityNestingLimits(t.Context(), 2, 16)
+	_, err := p.GetSigner(ctx, cur)
+	require.ErrorIs(t, err, idriver.ErrIdentityNestingTooDeep)
+}

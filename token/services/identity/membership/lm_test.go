@@ -1341,3 +1341,115 @@ func TestNotifier_RegisteredIdentityIsNotDefault(t *testing.T) {
 	assert.Empty(t, lm.GetDefaultIdentifier(),
 		"an identity registered through the notifier is not the default")
 }
+
+type staticConfIDResolver string
+
+func (r staticConfIDResolver) GetConfID(context.Context, token.Identity) (string, error) {
+	return string(r), nil
+}
+
+func TestLoad_ReloadClosesOldKeyManagersAndUnregistersRoutes(t *testing.T) {
+	ctx := t.Context()
+
+	ip := &mock.IdentityProvider{}
+	ip.BindReturns(nil)
+	cfg := &mock.Config{}
+	cfg.TranslatePathCalls(func(p string) string { return p })
+
+	iss := &mock.IdentityStoreService{}
+	iss.ConfigurationExistsReturns(false, nil)
+	iss.AddConfigurationReturns(nil)
+	iss.NotifierReturns(nil, storage.ErrNotSupported)
+	iss.IteratorConfigurationsCalls(func(context.Context, string) (idriver.IdentityConfigurationIterator, error) {
+		return &mock.IdentityConfigurationIterator{}, nil
+	})
+
+	var kms []*closableKeyManager
+	kmp := &mock.KeyManagerProvider{}
+	kmp.GetCalls(func(_ context.Context, c *membership.IdentityConfiguration) (membership.KeyManager, error) {
+		inner := newTestKeyManager("e-"+c.ID, []byte("id-"+c.ID))
+		inner.DeserializeSignerReturns(&mock2.Signer{}, nil)
+		km := &closableKeyManager{KeyManager: inner}
+		kms = append(kms, km)
+
+		return km, nil
+	})
+
+	lm := membership.NewLocalMembership(
+		logging.MustGetLogger("test"),
+		cfg,
+		[]byte("netid"),
+		&mock.SignerDeserializerManager{},
+		iss,
+		"testType",
+		false,
+		ip,
+		kmp,
+	)
+	router := identity.NewSignerRouter(nil)
+	lm.SetSignerRouter(router)
+
+	firstConf := idriver.IdentityConfiguration{ID: "first", Type: "testType", URL: "/tmp/first"}
+	router.SetConfIDResolver(staticConfIDResolver(firstConf.UniqueID()))
+
+	require.NoError(t, lm.Load(ctx, []idriver.ConfiguredIdentity{
+		{ID: "first", Path: "/tmp/first"},
+	}, nil))
+	require.Len(t, kms, 1)
+	assert.Equal(t, int32(0), kms[0].closed.Load())
+	firstID, err := identity.WrapWithType(kms[0].IdentityType(), []byte("id-first"))
+	require.NoError(t, err)
+	_, ok := router.Resolve(ctx, firstID)
+	assert.True(t, ok, "route for first identity must be registered before reload")
+
+	// Reload with a different identity: the old key manager must be closed and its route removed.
+	require.NoError(t, lm.Load(ctx, []idriver.ConfiguredIdentity{
+		{ID: "second", Path: "/tmp/second"},
+	}, nil))
+	require.Len(t, kms, 2)
+	assert.Equal(t, int32(1), kms[0].closed.Load(), "previous key manager must be closed on reload")
+	assert.Equal(t, int32(0), kms[1].closed.Load(), "newly loaded key manager must remain open")
+	_, ok = router.Resolve(ctx, firstID)
+	assert.False(t, ok, "route for previous identity must be unregistered on reload")
+}
+
+func TestRegisterIdentity_BindFailureLeavesMembershipClean(t *testing.T) {
+	ctx := t.Context()
+
+	ip := &mock.IdentityProvider{}
+	ip.BindReturns(stdErrors.New("bind failed"))
+	cfg := &mock.Config{}
+	cfg.TranslatePathCalls(func(p string) string { return p })
+
+	iss := &mock.IdentityStoreService{}
+	iss.ConfigurationExistsReturns(false, nil)
+	iss.AddConfigurationReturns(nil)
+	iss.NotifierReturns(nil, storage.ErrNotSupported)
+	iss.IteratorConfigurationsReturns(&mock.IdentityConfigurationIterator{}, nil)
+
+	kmp := &mock.KeyManagerProvider{}
+	kmp.GetCalls(func(_ context.Context, c *membership.IdentityConfiguration) (membership.KeyManager, error) {
+		return newTestKeyManager("e-"+c.ID, []byte("id-"+c.ID)), nil
+	})
+
+	lm := membership.NewLocalMembership(
+		logging.MustGetLogger("test"),
+		cfg,
+		[]byte("netid"),
+		&mock.SignerDeserializerManager{},
+		iss,
+		"testType",
+		false,
+		ip,
+		kmp,
+	)
+
+	err := lm.RegisterIdentity(ctx, idriver.IdentityConfiguration{
+		ID: "failing", Type: "testType", URL: "/tmp/failing",
+	})
+	require.ErrorContains(t, err, "bind failed")
+
+	ids, err := lm.IDs()
+	require.NoError(t, err)
+	assert.Empty(t, ids, "failed Bind must not leave half-mutated identity entries")
+}

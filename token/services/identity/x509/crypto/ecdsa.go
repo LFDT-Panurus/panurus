@@ -16,6 +16,7 @@ import (
 	"encoding/pem"
 	"math/big"
 
+	"github.com/LFDT-Panurus/panurus/token/services/identity/marshal"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -49,8 +50,7 @@ func (d *ecdsaVerifier) Verify(message, sigma []byte) error {
 		return errors.New("ecdsa verifier has nil public key")
 	}
 	signature := &ECDSASignature{}
-	_, err := asn1.Unmarshal(sigma, signature)
-	if err != nil {
+	if err := marshal.UnmarshalCanonicalDER(sigma, signature); err != nil {
 		return err
 	}
 

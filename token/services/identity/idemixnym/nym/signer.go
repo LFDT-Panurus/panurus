@@ -10,6 +10,7 @@ import (
 	"encoding/asn1"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/marshal"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -54,8 +55,7 @@ func (v *Verifier) Verify(message, sigma []byte) error {
 		return errors.New("cannot verify idemix-plus signature: nil backend deserializer")
 	}
 	sig := &Signature{}
-	_, err := asn1.Unmarshal(sigma, sig)
-	if err != nil {
+	if err := marshal.UnmarshalCanonicalDER(sigma, sig); err != nil {
 		return errors.Wrapf(
 			err,
 			"failed to verify idemix-plus signature [len=%d][%s]",

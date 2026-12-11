@@ -123,6 +123,23 @@ func TestWrapErrorOnEmptyPolicy(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestWrapErrorOnInvalidPolicy(t *testing.T) {
+	_, err := WrapPolicyIdentity("$0 INVALID $1", id0, id1)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid policy expression")
+}
+
+func TestInfoMatcher_Match_ZeroMatchers(t *testing.T) {
+	pi := &PolicyIdentity{Policy: "$0", Identities: [][]byte{}}
+	raw, err := pi.Bytes()
+	require.NoError(t, err)
+
+	matcher := &InfoMatcher{AuditInfoMatcher: []tdriver.Matcher{}}
+	err = matcher.Match(t.Context(), raw)
+	require.ErrorIs(t, err, ErrMismatch)
+	assert.Contains(t, err.Error(), "no members")
+}
+
 // ---------------------------------------------------------------------------
 // PolicySignature — marshal / unmarshal round-trips
 // ---------------------------------------------------------------------------

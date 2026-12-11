@@ -456,13 +456,15 @@ func (l *LocalMembership) resetLoadState(targets []token.Identity) {
 	// from a previous Load would be served as if it were part of the set just loaded.
 	l.localIdentitiesByIdentity = make(map[string]*LocalIdentity, 0)
 
+	// Unregister routes before closing key managers so concurrent Resolve calls
+	// cannot dispatch to a key manager that is already closed.
+	if l.signerRouter != nil && len(prevConfIDs) > 0 {
+		l.signerRouter.Unregister(prevConfIDs...)
+	}
 	for _, km := range prevKeyManagers {
 		if c, ok := km.(closer); ok {
 			c.Close()
 		}
-	}
-	if l.signerRouter != nil && len(prevConfIDs) > 0 {
-		l.signerRouter.Unregister(prevConfIDs...)
 	}
 }
 

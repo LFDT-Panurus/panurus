@@ -482,7 +482,7 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		_, err := multiplex.Recipients(typedID)
 
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to deserializer recipients")
+		assert.Contains(t, err.Error(), "failed to deserialize recipients")
 		assert.Equal(t, 1, mockDeserializer.RecipientsCallCount())
 	})
 

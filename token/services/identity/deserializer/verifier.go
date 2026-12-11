@@ -98,7 +98,7 @@ func (v *TypedVerifierDeserializerMultiplex) Recipients(id driver.Identity) ([]d
 		return ids, nil
 	}
 
-	return nil, errors.Wrapf(errors.Join(errs...), "failed to deserializer recipients for [%s]", si.Type)
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to deserialize recipients for [%s]", si.Type)
 }
 
 func (v *TypedVerifierDeserializerMultiplex) GetAuditInfoMatcher(ctx context.Context, id driver.Identity, auditInfo []byte) (driver.Matcher, error) {

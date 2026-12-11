@@ -27,13 +27,14 @@ var logger = logging.MustGetLogger()
 
 // KeyManager manages X.509 identities, verifiers, and signers backed by a BCCSP keystore.
 type KeyManager struct {
-	sID                tdriver.SigningIdentity
-	id                 []byte
-	enrollmentID       string
-	identityDescriptor *idriver.IdentityDescriptor
-	bccspConfig        *crypto.BCCSP
-	keyStore           bccsp.KeyStore
-	csp                bccsp.BCCSP
+	sID                 tdriver.SigningIdentity
+	id                  []byte
+	enrollmentID        string
+	identityDescriptor  *idriver.IdentityDescriptor
+	bccspConfig         *crypto.BCCSP
+	keyStore            bccsp.KeyStore
+	csp                 bccsp.BCCSP
+	signatureHashFamily string
 }
 
 // NewKeyManager returns a new X509 provider with the passed BCCSP configuration.
@@ -93,9 +94,20 @@ func NewKeyManagerFromConf(
 }
 
 func newSigningKeyManager(conf *crypto.Config, bccspConfig *crypto.BCCSP, keyStore crypto.KeyStore) (*KeyManager, *crypto.Config, error) {
-	sID, err := crypto.GetSigningIdentity(conf, bccspConfig, keyStore)
+	if conf == nil {
+		return nil, nil, errors.New("nil config")
+	}
+	if conf.CryptoConfig == nil {
+		return nil, nil, errors.New("missing crypto config")
+	}
+	cspInstance, err := crypto.GetBCCSPFromConf(bccspConfig, keyStore)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.WithMessagef(err, "failed to get bccsp from config [%v]", bccspConfig)
+	}
+	hashFamily := conf.CryptoConfig.SignatureHashFamily
+	sID, err := crypto.NewIdentityFactory(cspInstance, hashFamily).GetFullIdentity(conf.SigningIdentity)
+	if err != nil {
+		return nil, nil, errors.WithMessagef(err, "failed to get signing identity")
 	}
 	idRaw, err := sID.Serialize()
 	if err != nil {
@@ -103,18 +115,14 @@ func newSigningKeyManager(conf *crypto.Config, bccspConfig *crypto.BCCSP, keySto
 	}
 	// Zero and strip private key material from conf once imported into the keystore so it is
 	// never persisted into identity_configurations (idConfig.Raw) or retained in memory.
-	if conf != nil && conf.SigningIdentity != nil && conf.SigningIdentity.PrivateSigner != nil {
+	if conf.SigningIdentity != nil && conf.SigningIdentity.PrivateSigner != nil {
 		clear(conf.SigningIdentity.PrivateSigner.KeyMaterial)
 	}
 	strippedConf, err := crypto.RemovePrivateSigner(conf)
 	if err != nil {
 		return nil, nil, err
 	}
-	cspInstance, err := crypto.GetBCCSPFromConf(bccspConfig, keyStore)
-	if err != nil {
-		return nil, nil, err
-	}
-	km, err := newKeyManager(sID, idRaw, bccspConfig, keyStore, cspInstance)
+	km, err := newKeyManager(sID, idRaw, bccspConfig, keyStore, cspInstance, hashFamily)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -131,7 +139,7 @@ func newVerifyingKeyManager(conf *crypto.Config, bccspConfig *crypto.BCCSP) (*Ke
 	if err != nil {
 		return nil, nil, errors.WithMessagef(err, "failed to load identity")
 	}
-	p, err := newKeyManager(nil, idRaw, bccspConfig, nil, nil)
+	p, err := newKeyManager(nil, idRaw, bccspConfig, nil, nil, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -139,7 +147,7 @@ func newVerifyingKeyManager(conf *crypto.Config, bccspConfig *crypto.BCCSP) (*Ke
 	return p, conf, nil
 }
 
-func newKeyManager(sID tdriver.SigningIdentity, id []byte, bccspConfig *crypto.BCCSP, keyStore bccsp.KeyStore, cspInstance bccsp.BCCSP) (*KeyManager, error) {
+func newKeyManager(sID tdriver.SigningIdentity, id []byte, bccspConfig *crypto.BCCSP, keyStore bccsp.KeyStore, cspInstance bccsp.BCCSP, signatureHashFamily string) (*KeyManager, error) {
 	enrollmentID, err := crypto.GetEnrollmentID(id)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get enrollment id")
@@ -163,13 +171,14 @@ func newKeyManager(sID tdriver.SigningIdentity, id []byte, bccspConfig *crypto.B
 	}
 
 	return &KeyManager{
-		identityDescriptor: identityDescriptor,
-		sID:                sID,
-		id:                 id,
-		enrollmentID:       enrollmentID,
-		bccspConfig:        bccspConfig,
-		keyStore:           keyStore,
-		csp:                cspInstance,
+		identityDescriptor:  identityDescriptor,
+		sID:                 sID,
+		id:                  id,
+		enrollmentID:        enrollmentID,
+		bccspConfig:         bccspConfig,
+		keyStore:            keyStore,
+		csp:                 cspInstance,
+		signatureHashFamily: signatureHashFamily,
 	}, nil
 }
 
@@ -192,7 +201,12 @@ func (p *KeyManager) DeserializeVerifier(ctx context.Context, raw []byte) (tdriv
 // DeserializeSigner reconstructs an X.509 signer backed by this key manager's BCCSP instance.
 func (p *KeyManager) DeserializeSigner(ctx context.Context, raw []byte) (tdriver.Signer, error) {
 	if p.csp != nil {
-		return crypto.NewIdentityFactory(p.csp, bccsp.SHA2).DeserializeFullIdentity(raw)
+		hashFamily := p.signatureHashFamily
+		if hashFamily == "" {
+			hashFamily = bccsp.SHA2
+		}
+
+		return crypto.NewIdentityFactory(p.csp, hashFamily).DeserializeFullIdentity(raw)
 	}
 
 	return crypto.DeserializeIdentity(raw, p.bccspConfig, p.keyStore)
