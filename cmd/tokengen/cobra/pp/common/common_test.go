@@ -444,12 +444,18 @@ func TestLoadCertificates(t *testing.T) {
 	})
 }
 
-func TestCanonicalCertificatePEM(t *testing.T) {
-	_, err := canonicalCertificatePEM([]byte("not pem"))
-	require.EqualError(t, err, "no PEM block found")
+func TestReadCanonicalPEMFromFile(t *testing.T) {
+	dir := t.TempDir()
+
+	notPEM := filepath.Join(dir, "bad.pem")
+	require.NoError(t, os.WriteFile(notPEM, []byte("not pem"), 0600))
+	_, err := readCanonicalPEMFromFile(notPEM, "CERTIFICATE", "a certificate")
+	require.ErrorContains(t, err, "no pem content")
 
 	raw := append([]byte("header\n"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte{1, 2}})...)
-	got, err := canonicalCertificatePEM(raw)
+	certFile := filepath.Join(dir, "cert.pem")
+	require.NoError(t, os.WriteFile(certFile, raw, 0600))
+	got, err := readCanonicalPEMFromFile(certFile, "CERTIFICATE", "a certificate")
 	require.NoError(t, err)
 	assert.Equal(t, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte{1, 2}}), got)
 }

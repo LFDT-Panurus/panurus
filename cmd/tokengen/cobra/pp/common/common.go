@@ -211,16 +211,6 @@ func readCanonicalPEMFromFile(file, blockType, articleNoun string) ([]byte, erro
 	return pem.EncodeToMemory(&pem.Block{Type: blockType, Bytes: b.Bytes}), nil
 }
 
-// canonicalCertificatePEM re-encodes the first PEM block of raw as a plain PEM certificate block.
-func canonicalCertificatePEM(raw []byte) ([]byte, error) {
-	b, _ := pem.Decode(raw)
-	if b == nil {
-		return nil, errors.New("no PEM block found")
-	}
-
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes}), nil
-}
-
 // LoadExtras parses strings in the format "key=file_path" and returns a map
 // where keys are the extracted keys and values are the file contents as []byte.
 func LoadExtras(extraFiles []string) (map[string][]byte, error) {
