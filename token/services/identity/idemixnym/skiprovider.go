@@ -67,10 +67,6 @@ func (p *SKIProvider) GetSKIsFromIdentity(ctx context.Context, identity []byte) 
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to retrieve signer info for IdemixNym identity")
 	}
-	if len(signerInfoRaw) == 0 {
-		// Identity is not owned by this node (no signer info stored); no SKIs to extract.
-		return nil, nil
-	}
 
 	// Step 2: Unmarshal signer info to get audit info (same as DeserializeSigner)
 	auditInfo, err := nym.DeserializeAuditInfo(signerInfoRaw)
