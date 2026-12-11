@@ -71,12 +71,6 @@ install-tools:
 download-fabric:
 	./ci/scripts/download_fabric.sh $(FABRIC_BINARY_BASE) $(FABRIC_VERSION) $(FABRIC_CA_VERSION)
 
-.PHONY: build-fabric
-# build the fabric binaries from source and install them where download-fabric does.
-# Use it where fabric publishes no binaries for the host, e.g. macOS on Apple silicon.
-build-fabric:
-	./ci/scripts/build_fabric.sh $(FABRIC_BINARY_BASE) $(FABRIC_VERSION) $(FABRIC_CA_VERSION)
-
 .PHONY: benchmark-selector-postgres
 # benchmark the token selectors against a real Postgres (needs `make testing-docker-images`).
 # BENCH_FILTER narrows the run, e.g. BENCH_FILTER='hot-wallet/.*skipLocked'.

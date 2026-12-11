@@ -18,7 +18,7 @@ download() {
 }
 
 pullBinaries() {
-    ARCH=$(echo "$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/mingw64_nt.*/windows/')-$(uname -m | tr '[:upper:]' '[:lower:]' | sed 's/x86_64/amd64/g; s/aarch64/arm64/g; s/^armv8.*$/arm64/g')" | sed 's/darwin-arm64/darwin-amd64/g')
+    ARCH=$(echo "$(uname -s | tr '[:upper:]' '[:lower:]' | sed 's/mingw64_nt.*/windows/')-$(uname -m | tr '[:upper:]' '[:lower:]' | sed 's/x86_64/amd64/g; s/aarch64/arm64/g; s/^armv8.*$/arm64/g')")
     MARCH=$(uname -m)
     local VERSION=$1
     local CA_VERSION=$2
