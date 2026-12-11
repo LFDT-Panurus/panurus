@@ -156,6 +156,18 @@ jobs:
           - name: fabtoken-public-params-deserialize
             pkg: ./token/core/fabtoken/v1/setup
             func: FuzzPublicParamsDeserializeNoPanic
+          - name: fabtoken-transfer-action-deserialize
+            pkg: ./token/core/fabtoken/v1/actions
+            func: FuzzTransferActionDeserializeNoPanic
+          - name: fabtoken-issue-action-deserialize
+            pkg: ./token/core/fabtoken/v1/actions
+            func: FuzzIssueActionDeserializeNoPanic
+          - name: fabtoken-output-deserialize
+            pkg: ./token/core/fabtoken/v1/actions
+            func: FuzzOutputDeserializeNoPanic
+          - name: fabtoken-output-metadata-deserialize
+            pkg: ./token/core/fabtoken/v1/actions
+            func: FuzzOutputMetadataDeserializeNoPanic
           - name: x509-owner-certificates
             pkg: ./token/services/identity/x509/crypto
             func: FuzzOwnerCertificatesNoPanic
