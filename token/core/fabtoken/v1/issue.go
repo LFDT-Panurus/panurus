@@ -204,22 +204,29 @@ func (s *IssueService) verifyIssueOutput(ctx context.Context, i int, out *v1.Out
 	if len(om.Receivers) == 0 {
 		return errors.Errorf("missing receivers metadata for output [%d]", i)
 	}
-	recipients, err := s.Deserializer.Recipients(out.Owner)
+
+	return verifyOutputReceivers(ctx, s.Deserializer, i, out.Owner, om.Receivers)
+}
+
+// verifyOutputReceivers checks that the receivers listed in metadata match the recipients
+// extracted from owner and that each receiver's audit info matches its identity.
+func verifyOutputReceivers(ctx context.Context, des driver.Deserializer, outputIndex int, owner driver.Identity, receivers []*driver.AuditableIdentity) error {
+	recipients, err := des.Recipients(owner)
 	if err != nil {
-		return errors.Wrapf(err, "failed extracting recipients from owner of output [%d]", i)
+		return errors.Wrapf(err, "failed extracting recipients from owner of output [%d]", outputIndex)
 	}
-	if len(om.Receivers) != len(recipients) {
-		return errors.Errorf("output [%d] has [%d] recipients but metadata has [%d] receivers", i, len(recipients), len(om.Receivers))
+	if len(receivers) != len(recipients) {
+		return errors.Errorf("output [%d] has [%d] recipients but metadata has [%d] receivers", outputIndex, len(recipients), len(receivers))
 	}
-	for j, receiver := range om.Receivers {
+	for j, receiver := range receivers {
 		if receiver == nil {
-			return errors.Errorf("nil receiver at index [%d] for output [%d]", j, i)
+			return errors.Errorf("nil receiver at index [%d] for output [%d]", j, outputIndex)
 		}
 		if len(receiver.Identity) == 0 || !bytes.Equal(recipients[j], receiver.Identity) {
-			return errors.Errorf("receiver [%d] in metadata for output [%d] does not match output owner recipient", j, i)
+			return errors.Errorf("receiver [%d] in metadata for output [%d] does not match output owner recipient", j, outputIndex)
 		}
-		if err := s.Deserializer.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
-			return errors.Wrapf(err, "failed matching audit info for receiver of output [%d]", i)
+		if err := des.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
+			return errors.Wrapf(err, "failed matching audit info for receiver of output [%d]", outputIndex)
 		}
 	}
 

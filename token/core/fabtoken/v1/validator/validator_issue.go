@@ -26,9 +26,6 @@ func IssueValidate(c context.Context, ctx *Context) error {
 
 	for _, output := range action.GetOutputs() {
 		out := output.(*actions.Output)
-		if out.IsRedeem() {
-			return errors.Errorf("issue output owner cannot be empty")
-		}
 		q, err := token.ToQuantity(out.Quantity, ctx.PP.QuantityPrecision)
 		if err != nil {
 			return errors.Wrapf(err, "failed parsing quantity [%s]", out.Quantity)

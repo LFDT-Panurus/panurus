@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package v1
 
 import (
-	"bytes"
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common"
@@ -321,23 +320,8 @@ func (s *TransferService) verifyTransferOutput(ctx context.Context, i int, out *
 	if out.IsRedeem() || om == nil || len(om.Receivers) == 0 {
 		return outputSum, nil
 	}
-	recipients, err := s.Deserializer.Recipients(out.Owner)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed extracting recipients from owner of output [%d]", i)
-	}
-	if len(om.Receivers) != len(recipients) {
-		return nil, errors.Errorf("output [%d] has [%d] recipients but metadata has [%d] receivers", i, len(recipients), len(om.Receivers))
-	}
-	for j, receiver := range om.Receivers {
-		if receiver == nil {
-			return nil, errors.Errorf("nil receiver at index [%d] for output [%d]", j, i)
-		}
-		if len(receiver.Identity) == 0 || !bytes.Equal(recipients[j], receiver.Identity) {
-			return nil, errors.Errorf("receiver [%d] in metadata for output [%d] does not match output owner recipient", j, i)
-		}
-		if err := s.Deserializer.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
-			return nil, errors.Wrapf(err, "failed matching audit info for receiver of output [%d]", i)
-		}
+	if err := verifyOutputReceivers(ctx, s.Deserializer, i, out.Owner, om.Receivers); err != nil {
+		return nil, err
 	}
 
 	return outputSum, nil

@@ -46,7 +46,7 @@ func (f *stubTokenLoader) GetTokens(_ context.Context, _ []*token.ID) ([]*token.
 }
 
 func TestReviewRegressions_IssueService(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	pp, err := setup.Setup(64)
 	require.NoError(t, err)
 	ppm := &mock.PublicParamsManager{}
@@ -114,7 +114,7 @@ func TestReviewRegressions_IssueService(t *testing.T) {
 }
 
 func TestReviewRegressions_TransferService(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	des := &mock.Deserializer{}
 	des.GetAuditInfoReturns([]byte("ai"), nil)
 	des.RecipientsCalls(func(raw driver.Identity) ([]driver.Identity, error) {

@@ -1733,3 +1733,70 @@ func TestIssueValidate_EmptyOwnerRejected(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "output owner is empty")
 }
+
+func TestTransferHTLCValidate_NumericQuantityComparison(t *testing.T) {
+	sender, err := identity.WrapWithType(x509.IdentityType, []byte("sender"))
+	require.NoError(t, err)
+	recipient, err := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
+	require.NoError(t, err)
+	preimage := []byte("preimage")
+	hash := crypto.SHA256.New()
+	_, _ = hash.Write(preimage)
+	imgEncoded := []byte(encoding.Base64.New().EncodeToString(hash.Sum(nil)))
+
+	script := &htlc.Script{
+		Sender:    view.Identity(sender),
+		Recipient: view.Identity(recipient),
+		Deadline:  time.Now().Add(1 * time.Hour),
+		HashInfo: htlc.HashInfo{
+			Hash:         imgEncoded,
+			HashFunc:     crypto.SHA256,
+			HashEncoding: encoding.Base64,
+		},
+	}
+	scriptBytes, err := json.Marshal(script)
+	require.NoError(t, err)
+	htlcOwner, err := identity.WrapWithType(htlc.ScriptType, scriptBytes)
+	require.NoError(t, err)
+
+	claimSigBytes, err := json.Marshal(&htlc.ClaimSignature{
+		Preimage:           preimage,
+		RecipientSignature: []byte("rec-sig"),
+	})
+	require.NoError(t, err)
+
+	pp, err := setup.Setup(64)
+	require.NoError(t, err)
+
+	makeCtx := func(inQty, outQty string) *validator.Context {
+		return &validator.Context{
+			PP: pp,
+			TransferAction: &actions.TransferAction{
+				Outputs:  []*actions.Output{{Owner: recipient, Type: "USD", Quantity: outQty}},
+				Metadata: map[string][]byte{htlc.ClaimKey(imgEncoded): preimage},
+			},
+			InputTokens:     []*actions.Output{{Owner: htlcOwner, Type: "USD", Quantity: inQty}},
+			Signatures:      [][]byte{claimSigBytes},
+			MetadataCounter: make(map[string]int),
+		}
+	}
+
+	t.Run("equivalent hex formats are accepted", func(t *testing.T) {
+		require.NoError(t, validator.TransferHTLCValidate(t.Context(), makeCtx("0x0a", "0xa")))
+	})
+
+	t.Run("different numeric quantities are rejected", func(t *testing.T) {
+		err := validator.TransferHTLCValidate(t.Context(), makeCtx("0xa", "0xb"))
+		require.ErrorContains(t, err, "quantity of input does not match quantity of output")
+	})
+
+	t.Run("malformed input quantity is rejected", func(t *testing.T) {
+		err := validator.TransferHTLCValidate(t.Context(), makeCtx("not-a-number", "0xa"))
+		require.ErrorContains(t, err, "failed parsing input quantity")
+	})
+
+	t.Run("malformed output quantity is rejected", func(t *testing.T) {
+		err := validator.TransferHTLCValidate(t.Context(), makeCtx("0xa", "not-a-number"))
+		require.ErrorContains(t, err, "failed parsing output quantity")
+	})
+}

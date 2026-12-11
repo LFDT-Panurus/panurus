@@ -164,11 +164,11 @@ func (p *PublicParams) FromBytes(data []byte) error {
 	if p.DriverName != "" && publicParams.TokenDriverName != string(p.DriverName) {
 		return errors.Errorf("invalid driver name, expecting [%s], got [%s]", p.DriverName, publicParams.TokenDriverName)
 	}
-	if p.DriverName == "" {
-		p.DriverName = driver.TokenDriverName(publicParams.TokenDriverName)
-	}
 	if p.DriverVersion != 0 && driver.TokenDriverVersion(publicParams.TokenDriverVersion) != p.DriverVersion {
 		return errors.Errorf("invalid driver version, expecting [%d], got [%d]", p.DriverVersion, publicParams.TokenDriverVersion)
+	}
+	if p.DriverName == "" {
+		p.DriverName = driver.TokenDriverName(publicParams.TokenDriverName)
 	}
 	p.DriverVersion = driver.TokenDriverVersion(publicParams.TokenDriverVersion)
 	p.QuantityPrecision = publicParams.QuantityPrecision
