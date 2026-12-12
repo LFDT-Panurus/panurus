@@ -374,7 +374,14 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 	}
 
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", recipientData.Identity, peer)
-	if err = endpoint.GetService(context).BindProven(context.Context(), peer, view.Identity(recipientData.Identity)); err != nil {
+	es := endpoint.GetService(context)
+	if len(resp.Signature) != 0 {
+		err = es.BindProven(context.Context(), peer, view.Identity(recipientData.Identity))
+	} else {
+		// Unsigned echo path (remote wallet on responder): no ownership proof was verified, so do not overwrite an existing binding.
+		err = es.Bind(context.Context(), peer, view.Identity(recipientData.Identity))
+	}
+	if err != nil {
 		logger.ErrorfContext(context.Context(), "failed binding [%s] to [%s]: %s", recipientData.Identity, peer, err)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", recipientData.Identity, peer)
@@ -994,16 +1001,12 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 	}
 
 	// Verify key-ownership attestation
-	verifier, err := ts.SigService().OwnerVerifier(context.Context(), resp.RecipientData.Identity)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get verifier for exchange recipient")
-	}
 	scope = attestationScope{Tag: tagExchangeReply, SignerNode: peer, VerifierNode: context.Me()}
 	message, err := buildAttestationMessage(scope, request.TMSID, request.WalletID, resp.RecipientData.Identity, false, "", request.Nonce, session.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
-	if err = verifier.Verify(message, resp.Signature); err != nil {
+	if err = verifyRecipientAttestation(context.Context(), ts, message, resp.RecipientData, resp.Signature, false); err != nil {
 		return nil, errors.Wrapf(err, "exchange recipient key-ownership attestation failed")
 	}
 
@@ -1011,7 +1014,7 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 		return nil, err
 	}
 
-	logger.DebugfContext(context.Context(), "bind [%s] to other [%s]", resp.RecipientData.Identity, f.Other)
+	logger.DebugfContext(context.Context(), "bind [%s] to peer [%s]", resp.RecipientData.Identity, peer)
 	resolver := endpoint.GetService(context)
 	if err = resolver.BindProven(context.Context(), peer, view.Identity(resp.RecipientData.Identity)); err != nil {
 		return nil, err
@@ -1199,6 +1202,8 @@ const (
 	tagExchangeReply attestationTag = "panurus/ttx/recipient/v1/exchange-reply"
 	// tagWithdrawal tags the requester's proof in the withdrawal.
 	tagWithdrawal attestationTag = "panurus/ttx/withdrawal/v1/request"
+	// tagUpgrade tags the requester's proof in the token upgrade.
+	tagUpgrade attestationTag = "panurus/ttx/upgrade/v1/request"
 )
 
 // attestationScope names who signs and who verifies an attestation.

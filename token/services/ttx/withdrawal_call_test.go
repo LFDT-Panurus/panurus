@@ -578,11 +578,19 @@ func TestReceiveWithdrawalRequestView_Call(t *testing.T) {
 		_, err := ttx.NewReceiveIssuanceRequestView().Call(ctx)
 		require.NoError(t, err)
 
+		require.Equal(t, 1, session.SendCallCount())
+		_, rawChallenge := session.SendArgsForCall(0)
+		var sentChallenge ttx.WithdrawalChallenge
+		require.NoError(t, json.Unmarshal(mustUnwrapBody(t, rawChallenge, ttx.TypeWithdrawalChallenge), &sentChallenge))
+
 		require.Equal(t, 1, verifier.VerifyCallCount())
 		message, _ := verifier.VerifyArgsForCall(0)
-		assert.Contains(t, string(message), "panurus/ttx/withdrawal/v1/request")
-		assert.Contains(t, string(message), "a_caller", "signer node")
-		assert.Contains(t, string(message), "me_node", "verifier node")
+		expected, berr := ttx.BuildAttestationMessage(
+			ttx.AttestationScope{Tag: ttx.TagWithdrawal, SignerNode: view.Identity("a_caller"), VerifierNode: view.Identity("me_node")},
+			token.TMSID{Network: "a-network", Channel: "a-channel", Namespace: "a-namespace"}, nil, driver.Identity("recipient-identity"), false, "", sentChallenge.Nonce, "a_session", "",
+		)
+		require.NoError(t, berr)
+		assert.Equal(t, expected, message)
 
 		require.Equal(t, 1, bindingStore.ReplaceBindingCallCount())
 		_, longTerm, _ := bindingStore.ReplaceBindingArgsForCall(0)

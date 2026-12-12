@@ -152,7 +152,7 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 	}
 
 	// - key-ownership attestation over the issuer's challenge
-	sig, err := r.attest(context, *tmsID, recipientData, agreement.Challenge, s.Info().ID)
+	sig, err := r.attest(context, s, *tmsID, recipientData, agreement.Challenge)
 	if err != nil {
 		return nil, err
 	}
@@ -178,8 +178,13 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 
 // attest signs the key-ownership attestation for the recipient identity.
 // Caller-supplied recipient data is signed by the external wallet signer, otherwise by the wallet.
-func (r *UpgradeTokensInitiatorView) attest(context view.Context, tmsID token.TMSID, recipientData *RecipientData, challenge []byte, sessionID string) ([]byte, error) {
-	message, err := buildAttestationMessage(tmsID, nil, recipientData.Identity, false, "", challenge, sessionID, context.ID())
+func (r *UpgradeTokensInitiatorView) attest(context view.Context, s interface{ Info() view.SessionInfo }, tmsID token.TMSID, recipientData *RecipientData, challenge []byte) ([]byte, error) {
+	issuerNode, err := peerNode(context, s, r.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	scope := attestationScope{Tag: tagUpgrade, SignerNode: context.Me(), VerifierNode: issuerNode}
+	message, err := buildAttestationMessage(scope, tmsID, nil, recipientData.Identity, false, "", challenge, s.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -306,7 +311,9 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 	}
 
 	// verify the key-ownership attestation over the challenge this node sampled
-	message, err := buildAttestationMessage(request.TMSID, nil, request.RecipientData.Identity, false, "", agreement.Challenge, s.Info().ID, context.ID())
+	caller := s.Info().Caller
+	scope := attestationScope{Tag: tagUpgrade, SignerNode: caller, VerifierNode: context.Me()}
+	message, err := buildAttestationMessage(scope, request.TMSID, nil, request.RecipientData.Identity, false, "", agreement.Challenge, s.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -320,9 +327,8 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 	}
 
 	// Update the Endpoint Resolver
-	caller := context.Session().Info().Caller
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", request.RecipientData.Identity, caller)
-	if err := endpoint.GetService(context).Bind(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
+	if err := endpoint.GetService(context).BindProven(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
 		logger.DebugfContext(context.Context(), "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
