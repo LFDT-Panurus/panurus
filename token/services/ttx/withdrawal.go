@@ -168,7 +168,11 @@ func (r *RequestWithdrawalView) Call(context view.Context) (any, error) {
 	}
 
 	// Sign the issuer-controlled nonce to prove key ownership.
-	message, err := buildAttestationMessage(*tmsID, nil, recipientData.Identity, false, "", challenge.Nonce, s.Info().ID, context.ID())
+	issuerNode, err := peerNode(context, s, r.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	message, err := buildAttestationMessage(attestationScope{Tag: tagWithdrawal, SignerNode: context.Me(), VerifierNode: issuerNode}, *tmsID, nil, recipientData.Identity, false, "", challenge.Nonce, s.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -279,7 +283,8 @@ func (r *ReceiveWithdrawalRequestView) Call(context view.Context) (any, error) {
 	}
 
 	// Verify the key-ownership attestation using the issuer-controlled nonce.
-	message, err := buildAttestationMessage(request.TMSID, nil, request.RecipientData.Identity, false, "", nonce, s.Info().ID, context.ID())
+	caller := s.Info().Caller
+	message, err := buildAttestationMessage(attestationScope{Tag: tagWithdrawal, SignerNode: caller, VerifierNode: context.Me()}, request.TMSID, nil, request.RecipientData.Identity, false, "", nonce, s.Info().ID, context.ID())
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
@@ -294,9 +299,8 @@ func (r *ReceiveWithdrawalRequestView) Call(context view.Context) (any, error) {
 	}
 
 	// Update the Endpoint Resolver
-	caller := context.Session().Info().Caller
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", request.RecipientData.Identity, caller)
-	if err = endpoint.GetService(context).Bind(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
+	if err = endpoint.GetService(context).BindProven(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
 		logger.DebugfContext(context.Context(), "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
