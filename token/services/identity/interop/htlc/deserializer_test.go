@@ -226,3 +226,22 @@ func TestAuditDeserializer_NestingDepthEnforced(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorIs(t, err, idriver.ErrIdentityNestingTooDeep)
 }
+
+func TestTypedIdentityDeserializer_DeserializeVerifier_UsesValidationTime(t *testing.T) {
+	fake := &Deserializer{}
+	d := htlc.NewTypedIdentityDeserializer(fake)
+	raw := mkScript(t, []byte("sender"), []byte("recipient"))
+
+	// Without a pinned validation time the verifier keeps the wall clock.
+	v, err := d.DeserializeVerifier(t.Context(), interop.ScriptType, raw)
+	require.NoError(t, err)
+	require.Nil(t, v.(*interop.Verifier).ClockFunc)
+
+	// With one, the claim-or-reclaim decision uses it, past the script's deadline here.
+	pinned := time.Now().Add(48 * time.Hour)
+	v, err = d.DeserializeVerifier(interop.WithValidationTime(t.Context(), pinned), interop.ScriptType, raw)
+	require.NoError(t, err)
+	clock := v.(*interop.Verifier).ClockFunc
+	require.NotNil(t, clock)
+	require.Equal(t, pinned, clock())
+}

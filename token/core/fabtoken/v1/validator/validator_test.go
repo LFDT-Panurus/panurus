@@ -957,6 +957,48 @@ func TestTransferHTLCValidate(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("InputIsHTLC_PinnedValidationTimeOverridesWallClock", func(t *testing.T) {
+		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
+		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))
+		deadline := time.Now().Add(24 * time.Hour)
+		script := &htlc.Script{
+			Sender:    view.Identity(sender),
+			Recipient: view.Identity(recipient),
+			Deadline:  deadline,
+			HashInfo: htlc.HashInfo{
+				Hash:         []byte("hash"),
+				HashFunc:     crypto.SHA256,
+				HashEncoding: encoding.Base64,
+			},
+		}
+		scriptBytes, err := json.Marshal(script)
+		require.NoError(t, err)
+		htlcOwner, err := identity.WrapWithType(htlc.ScriptType, scriptBytes)
+		require.NoError(t, err)
+
+		newCtx := func() *validator.Context {
+			return &validator.Context{
+				TransferAction: &actions.TransferAction{
+					Outputs: []*actions.Output{
+						{Owner: sender, Type: "ABC", Quantity: "100"},
+					},
+				},
+				InputTokens:     []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
+				Signatures:      [][]byte{[]byte("sig")},
+				MetadataCounter: make(map[string]int),
+			}
+		}
+
+		// Before the deadline by the wall clock, reclaiming to the sender is rejected.
+		err = validator.TransferHTLCValidate(ctx, newCtx())
+		require.Error(t, err)
+
+		// Validated at a pinned instant past the deadline, the same reclaim succeeds.
+		pinnedCtx := htlc.WithValidationTime(ctx, deadline.Add(time.Hour))
+		err = validator.TransferHTLCValidate(pinnedCtx, newCtx())
+		require.NoError(t, err)
+	})
+
 	t.Run("InputIsHTLC_Claim_Success", func(t *testing.T) {
 		sender, _ := identity.WrapWithType(x509.IdentityType, []byte("sender"))
 		recipient, _ := identity.WrapWithType(x509.IdentityType, []byte("recipient"))

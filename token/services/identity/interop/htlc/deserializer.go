@@ -8,6 +8,7 @@ package htlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -84,6 +85,11 @@ func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 		return nil, errors.Wrap(err, "failed to unmarshal the identity of the recipient in the htlc script")
 	}
 	v.Deadline = script.Deadline
+	// Decide claim or reclaim at the instant the rest of the request is validated at, not at a
+	// second read of the wall clock that could fall on the other side of the deadline.
+	if now, ok := htlc.ValidationTimeFrom(ctx); ok {
+		v.ClockFunc = func() time.Time { return now }
+	}
 	v.HashInfo.Hash = script.HashInfo.Hash
 	v.HashInfo.HashFunc = script.HashInfo.HashFunc
 	v.HashInfo.HashEncoding = script.HashInfo.HashEncoding

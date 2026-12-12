@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"time"
+
 	"github.com/LFDT-Panurus/panurus/token/core"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/validator"
@@ -43,5 +45,8 @@ func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.R
 	logger := logging.DriverLoggerFromPP("panurus.driver.fabtoken", string(core.DriverIdentifierFromPP(pp)))
 	deserializer := NewDeserializer()
 
-	return validator.NewValidator(logger, ppp, deserializer, limits, nil, nil, nil), nil
+	v := validator.NewValidator(logger, ppp, deserializer, limits, nil, nil, nil)
+	v.SetClock(time.Now)
+
+	return v, nil
 }

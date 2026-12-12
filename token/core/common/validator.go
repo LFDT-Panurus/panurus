@@ -9,9 +9,11 @@ package common
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	request2 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -98,6 +100,15 @@ type Validator[P driver.PublicParameters, T driver.Input, TA driver.TransferActi
 	// If set to a specific version (e.g., driver.ProtocolV1), only requests with that version
 	// or higher will be accepted, rejecting older protocol versions.
 	MinProtocolVersion uint32
+
+	// Clock supplies the instant time-dependent spending conditions (an HTLC deadline, for one) are
+	// evaluated at. It is read once per token request, and every check in that request sees the same
+	// instant. Nil means the local wall clock.
+	//
+	// Validators that run before ordering (endorsers on FabricX and EVM) have no block timestamp to
+	// use, so by default they rely on the nodes' clocks being synchronised. A deployment with a
+	// better shared time source injects it here with SetClock.
+	Clock func() time.Time
 }
 
 // NewValidator returns a new Validator instance for the passed arguments.
@@ -130,6 +141,27 @@ func (v *Validator[P, T, TA, IA, DS]) SetMinProtocolVersion(version uint32) {
 	v.MinProtocolVersion = version
 }
 
+// SetClock sets the time source of Clock. Nil restores the local wall clock.
+// Must be called during initialization before concurrent validation begins.
+func (v *Validator[P, T, TA, IA, DS]) SetClock(clock func() time.Time) {
+	v.Clock = clock
+}
+
+// withValidationTime fixes the instant the request is validated at, unless the caller already did.
+func (v *Validator[P, T, TA, IA, DS]) withValidationTime(ctx context.Context) context.Context {
+	if _, ok := htlc.ValidationTimeFrom(ctx); ok {
+		return ctx
+	}
+	var now time.Time
+	if v.Clock != nil {
+		now = v.Clock()
+	} else {
+		now = time.Now()
+	}
+
+	return htlc.WithValidationTime(ctx, now)
+}
+
 // VerifyTokenRequestFromRaw verifies a token request from its raw representation.
 //
 //nolint:gocognit // core token-request validation pipeline; the steps share local state (deserialized actions, metadata) that extraction would turn into wide parameter lists without lowering real risk.
@@ -139,6 +171,7 @@ func (v *Validator[P, T, TA, IA, DS]) VerifyTokenRequestFromRaw(ctx context.Cont
 		return nil, nil, errors.New("empty token request")
 	}
 	ctx = v.withIdentityNestingLimits(ctx)
+	ctx = v.withValidationTime(ctx)
 	if err := v.CheckRawRequestSize(raw); err != nil {
 		return nil, nil, err
 	}
@@ -238,6 +271,7 @@ func (v *Validator[P, T, TA, IA, DS]) VerifyTokenRequest(
 		return nil, nil, ErrNilActionDeserializer
 	}
 	ctx = v.withIdentityNestingLimits(ctx)
+	ctx = v.withValidationTime(ctx)
 	if err := v.VerifyAuditing(ctx, anchor, tr, ledger, signatureProvider, attributes); err != nil {
 		return nil, nil, errors.Wrapf(err, "failed to verify auditor signatures [%s]", anchor)
 	}
@@ -338,6 +372,7 @@ func (v *Validator[P, T, TA, IA, DS]) VerifyTransfer(
 	if utils.IsNil(action) {
 		return ErrNilAction
 	}
+	ctx = v.withValidationTime(ctx)
 	context := &Context[P, T, TA, IA, DS]{
 		Logger:            v.Logger,
 		PP:                v.PublicParams,

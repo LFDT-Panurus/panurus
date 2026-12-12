@@ -247,7 +247,7 @@ func sumOutputs(ctx *Context, typ token.Type) (token.Quantity, error) {
 // input yields a validation error rather than a panic, regardless of the order in which
 // the validation steps of the pipeline are executed.
 func TransferHTLCValidate(c context.Context, ctx *Context) error {
-	now := time.Now()
+	now := htlc.ValidationTime(c)
 	outputs := ctx.TransferAction.GetOutputs()
 
 	for i, in := range ctx.InputTokens {

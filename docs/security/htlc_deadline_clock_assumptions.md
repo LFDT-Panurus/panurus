@@ -7,8 +7,13 @@ An HTLC-locked token can be spent in one of two ways, decided by a deadline:
 * **at or after** it — only a **reclaim** is legal (tokens back to the sender).
 
 Every validating node decides which side of the deadline a spend falls on **by reading its own
-clock**. Nothing in a Panurus transaction carries a time that validation could use instead, so
-nodes agree on the verdict only insofar as their clocks agree.
+clock**, unless the deployment gives it another time source (see [The validation clock](#the-validation-clock)).
+Nothing in a Panurus transaction carries a time that validation could use instead, so nodes agree
+on the verdict only insofar as their clocks agree.
+
+On Fabric the token chaincode validates at endorsement; on FabricX and EVM the endorsers do. Either
+way validation runs before ordering, so there is no block timestamp to fall back on. This applies to
+every time-dependent spending condition, not only HTLCs: a new expiring condition inherits it.
 
 ## Requirements
 
@@ -23,6 +28,25 @@ nodes agree on the verdict only insofar as their clocks agree.
    configuration key. A drifted node keeps answering endorsement requests as usual.
 4. **HTLC deadlines MUST be chosen with a margin far larger than the achievable clock agreement.**
    Hours, as atomic swaps already use by design. Seconds-scale deadlines are not supported.
+
+## The validation clock
+
+A node reads the time **once per token request**, when validation starts, and every time-dependent
+check in that request uses that one instant: the transfer validator's script check and claim-or-reclaim
+decision, and the HTLC signature verifier's choice of which signature to require. Two reads of the
+clock that straddle the deadline could otherwise reach different verdicts inside a single request.
+
+The instant comes from `Validator.Clock` in `token/core/common` (defaulting to the local wall clock
+when unset, and wired to `time.Now` by the built-in `fabtoken` and `zkatdlog` drivers when they
+instantiate their validators). A driver or deployment with a better shared time source than NTP, a
+trusted time service for example, sets it with `Validator.SetClock` right after instantiating the
+validator (during initialization, before concurrent validation begins). A caller that already knows
+the instant a request should be judged at can pin it on the context with `htlc.WithValidationTime`
+(`token/services/interop/htlc`) before calling the validator, and the validator then uses that
+instead of its own clock.
+
+Neither changes the requirements above: an injected source is only as good as the agreement between
+the nodes that use it.
 
 ## Why this is sufficient
 

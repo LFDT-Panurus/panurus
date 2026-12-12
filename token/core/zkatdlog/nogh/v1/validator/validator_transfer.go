@@ -388,7 +388,7 @@ func validateHTLCTransferOutput(ctx *Context, o *token.Token, now time.Time) err
 // Nil entries in ctx.InputTokens and ctx.TransferAction.Outputs are guarded against explicitly
 // so that this function never panics, regardless of pipeline order.
 func TransferHTLCValidate(c context.Context, ctx *Context) error {
-	now := time.Now()
+	now := htlc.ValidationTime(c)
 
 	for i, in := range ctx.InputTokens {
 		if err := validateHTLCTransferInput(ctx, i, in, now); err != nil {
