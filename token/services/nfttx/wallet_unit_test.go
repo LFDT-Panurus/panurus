@@ -215,3 +215,75 @@ func TestOwnerWallet_QueryByKey(t *testing.T) {
 		_ = ow.QueryByKey(t.Context(), &House{}, "LinearID", "123")
 	})
 }
+
+// QueryByKey must search the vault of the wallet's TMS, not the vault of the default TMS.
+func TestOwnerWallet_QueryByKey_UsesWalletTMS(t *testing.T) {
+	// one query engine per channel, created with the TMS of that channel
+	engines := map[string]*driver_mock.QueryEngine{}
+	vp := &token_mock.VaultProvider{}
+	vp.VaultCalls(func(_ string, channel string, _ string) (driver.Vault, error) {
+		qe, ok := engines[channel]
+		if !ok {
+			qe = &driver_mock.QueryEngine{}
+			qe.UnspentTokensIteratorByReturns(&driver_mock.UnspentTokensIterator{}, nil)
+			engines[channel] = qe
+		}
+		v := &driver_mock.Vault{}
+		v.QueryEngineReturns(qe)
+
+		return v, nil
+	})
+	ow := &driver_mock.OwnerWallet{}
+	ow.IDReturns("alice")
+	ws := &driver_mock.WalletService{}
+	ws.OwnerWalletReturns(ow, nil)
+	pp := &driver_mock.PublicParameters{}
+	pp.PrecisionReturns(64)
+	ppm := &driver_mock.PublicParamsManager{}
+	ppm.PublicParametersReturns(pp)
+	tms := &driver_mock.TokenManagerService{}
+	tms.WalletServiceReturns(ws)
+	tms.ValidatorReturns(&driver_mock.Validator{}, nil)
+	tms.AuthorizationReturns(&driver_mock.Authorization{})
+	tms.PublicParamsManagerReturns(ppm)
+	tp := &driver_mock.TokenManagerServiceProvider{}
+	tp.GetTokenManagerServiceReturns(tms, nil)
+	p := token.NewManagementServiceProvider(nil, tp, &dummyNormalizer{}, vp, nil, nil)
+	viewCtx := &Context{}
+	viewCtx.ContextReturns(t.Context())
+	viewCtx.GetServiceCalls(func(v any) (any, error) {
+		if _, ok := v.(*token.ManagementServiceProvider); ok {
+			return p, nil
+		}
+
+		return nil, nil
+	})
+
+	w := nfttx.GetWalletForChannel(viewCtx, "ch2", "alice")
+	require.NotNil(t, w)
+	require.Equal(t, "ch2", w.TMS().Channel())
+
+	// the wallet holds no NFT, so nothing is found
+	err := w.QueryByKey(t.Context(), &House{}, "LinearID", "123")
+	require.ErrorIs(t, err, nfttx.ErrNoResults)
+
+	for channel, qe := range engines {
+		t.Logf("vault of channel [%s]: %d unspent token queries", channel, qe.UnspentTokensIteratorByCallCount())
+	}
+	require.Contains(t, engines, "ch2")
+	require.Equal(t, 1, engines["ch2"].UnspentTokensIteratorByCallCount(), "QueryByKey did not search the wallet's TMS")
+	_, wallet, _ := engines["ch2"].UnspentTokensIteratorByArgsForCall(0)
+	require.Equal(t, "alice", wallet)
+	if qe, ok := engines[""]; ok {
+		require.Zero(t, qe.UnspentTokensIteratorByCallCount(), "QueryByKey searched the default TMS")
+	}
+}
+
+// QueryByKey returns an error, and does not fall back to the default TMS, when the wallet has no TMS.
+func TestOwnerWallet_QueryByKey_NoTMS(t *testing.T) {
+	ow := &nfttx.OwnerWallet{
+		OwnerWallet: &token.OwnerWallet{Wallet: &token.Wallet{}},
+	}
+	err := ow.QueryByKey(t.Context(), &House{}, "LinearID", "123")
+	require.EqualError(t, err, "wallet has no token management service")
+}
