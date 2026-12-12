@@ -32,6 +32,11 @@ func TestValidationTime(t *testing.T) {
 	_, ok = htlc.ValidationTimeFrom(nil)
 	assert.False(t, ok)
 
+	//nolint:staticcheck // a nil parent context must not panic
+	got, ok = htlc.ValidationTimeFrom(htlc.WithValidationTime(nil, pinned))
+	require.True(t, ok)
+	assert.Equal(t, pinned, got)
+
 	before := time.Now()
 	now := htlc.ValidationTime(context.Background())
 	assert.False(t, now.Before(before), "without a pinned time the wall clock is used")

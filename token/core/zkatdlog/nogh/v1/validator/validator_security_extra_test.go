@@ -476,6 +476,7 @@ func TestSecurityHTLC_ClockSkewBoundary(t *testing.T) {
 		expiredCtx := newCtx()
 		expiredCtx.InputTokens = []*token.Token{{Owner: expired}}
 		expiredErr := validator.TransferHTLCValidate(context.Background(), expiredCtx)
+		require.Error(t, expiredErr)
 		assert.Equal(t, expiredErr.Error(), pinnedErr.Error(),
 			"validated past its deadline, a future script must fail like an expired one")
 	})

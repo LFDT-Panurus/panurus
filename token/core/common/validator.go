@@ -142,6 +142,7 @@ func (v *Validator[P, T, TA, IA, DS]) SetMinProtocolVersion(version uint32) {
 }
 
 // SetClock sets the time source of Clock. Nil restores the local wall clock.
+// Must be called during initialization before concurrent validation begins.
 func (v *Validator[P, T, TA, IA, DS]) SetClock(clock func() time.Time) {
 	v.Clock = clock
 }
@@ -151,9 +152,11 @@ func (v *Validator[P, T, TA, IA, DS]) withValidationTime(ctx context.Context) co
 	if _, ok := htlc.ValidationTimeFrom(ctx); ok {
 		return ctx
 	}
-	now := time.Now()
+	var now time.Time
 	if v.Clock != nil {
 		now = v.Clock()
+	} else {
+		now = time.Now()
 	}
 
 	return htlc.WithValidationTime(ctx, now)
@@ -369,6 +372,7 @@ func (v *Validator[P, T, TA, IA, DS]) VerifyTransfer(
 	if utils.IsNil(action) {
 		return ErrNilAction
 	}
+	ctx = v.withValidationTime(ctx)
 	context := &Context[P, T, TA, IA, DS]{
 		Logger:            v.Logger,
 		PP:                v.PublicParams,

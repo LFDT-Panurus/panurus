@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"time"
+
 	"github.com/LFDT-Panurus/panurus/token/core"
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	cdriver "github.com/LFDT-Panurus/panurus/token/core/common/driver"
@@ -188,6 +190,7 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 		nil,
 		nil,
 	)
+	validator.SetClock(time.Now)
 	service, err := v1.NewTokenService(
 		logger,
 		decoratedWS,

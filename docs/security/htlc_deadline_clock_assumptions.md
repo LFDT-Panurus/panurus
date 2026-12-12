@@ -36,13 +36,16 @@ check in that request uses that one instant: the transfer validator's script che
 decision, and the HTLC signature verifier's choice of which signature to require. Two reads of the
 clock that straddle the deadline could otherwise reach different verdicts inside a single request.
 
-The instant comes from `Validator.Clock` in `token/core/common`, the local wall clock when unset.
-A deployment with a better shared time source than NTP, a trusted time service for example, sets it
-with `Validator.SetClock`. A caller that already knows the instant a request should be judged at can
-pin it on the context with `htlc.WithValidationTime` (`token/services/interop/htlc`) before calling the
-validator, and the validator then uses that instead of its own clock.
+The instant comes from `Validator.Clock` in `token/core/common` (defaulting to the local wall clock
+when unset, and wired to `time.Now` by the built-in `fabtoken` and `zkatdlog` drivers when they
+instantiate their validators). A driver or deployment with a better shared time source than NTP, a
+trusted time service for example, sets it with `Validator.SetClock` right after instantiating the
+validator (during initialization, before concurrent validation begins). A caller that already knows
+the instant a request should be judged at can pin it on the context with `htlc.WithValidationTime`
+(`token/services/interop/htlc`) before calling the validator, and the validator then uses that
+instead of its own clock.
 
-Neither changes the requirements below: an injected source is only as good as the agreement between
+Neither changes the requirements above: an injected source is only as good as the agreement between
 the nodes that use it.
 
 ## Why this is sufficient

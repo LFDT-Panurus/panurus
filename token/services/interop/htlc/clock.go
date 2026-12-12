@@ -22,6 +22,10 @@ type validationTimeKey struct{}
 // the validator fixes the instant once, at the start of validation, and every check reads it from
 // here.
 func WithValidationTime(ctx context.Context, t time.Time) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	return context.WithValue(ctx, validationTimeKey{}, t)
 }
 

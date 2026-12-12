@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"time"
+
 	"github.com/LFDT-Panurus/panurus/token/core"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
@@ -44,7 +46,7 @@ func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.R
 	}
 	logger := logging.DriverLoggerFromPP("panurus.driver.zkatdlog", string(pp.TokenDriverName()))
 
-	return validator.New(
+	v := validator.New(
 		logger,
 		ppp,
 		deserializer,
@@ -52,5 +54,8 @@ func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.R
 		nil,
 		nil,
 		nil,
-	), nil
+	)
+	v.SetClock(time.Now)
+
+	return v, nil
 }

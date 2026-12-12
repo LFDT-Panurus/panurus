@@ -93,8 +93,9 @@ type Verifier struct {
 	HashInfo  HashInfo
 	// ClockFunc returns the current time used to evaluate the deadline.
 	// It defaults to time.Now when nil.
-	// Callers that have access to the Fabric block timestamp should inject it
-	// here to ensure deterministic, clock-skew-safe deadline enforcement.
+	// During token-request validation, the HTLC identity deserializer sets this from the
+	// validation instant pinned on the context with WithValidationTime so every check in
+	// the request observes the same instant.
 	ClockFunc func() time.Time
 }
 
