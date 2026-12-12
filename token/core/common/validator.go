@@ -40,6 +40,8 @@ var (
 	ErrNilSignatureProvider = errors.New("signature provider is nil")
 	// ErrActionSignatureIDOutOfRange is returned when an action signature references an action that does not exist.
 	ErrActionSignatureIDOutOfRange = errors.New("action signature ID is out of range")
+	// ErrIssuerNotAuthorized is returned when an issuer identity is not in the public parameters' authorized issuers list.
+	ErrIssuerNotAuthorized = errors.New("issuer is not authorized")
 )
 
 // Context contains the context for token request validation.

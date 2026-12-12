@@ -26,11 +26,11 @@ func (m *OutputMetadata) Deserialize(b []byte) error {
 	return json.Unmarshal(typed.Token, m)
 }
 
-// Serialize un-marshals Metadata
+// Serialize marshals OutputMetadata
 func (m *OutputMetadata) Serialize() ([]byte, error) {
 	raw, err := json.Marshal(m)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed serializing token")
+		return nil, errors.Wrapf(err, "failed serializing metadata")
 	}
 
 	return fabtoken.WrapMetadataWithType(raw)
@@ -59,10 +59,10 @@ func (t *Output) Deserialize(bytes []byte) error {
 	return json.Unmarshal(typed.Token, t)
 }
 
-// IsRedeem returns true if the owner of a Token is empty
-// todo update interface to account for nil t.Token.Owner and nil t.Token
+// IsRedeem returns true if the owner of a Token is empty.
+// A nil receiver is not treated as a redeem output.
 func (t *Output) IsRedeem() bool {
-	return len(t.Owner) == 0
+	return t != nil && len(t.Owner) == 0
 }
 
 func (t *Output) GetOwner() []byte {

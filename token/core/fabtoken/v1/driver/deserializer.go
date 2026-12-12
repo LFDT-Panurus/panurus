@@ -48,7 +48,7 @@ func newOwnerChainChecker(pp *v1.PublicParams) (*x509.OwnerChainChecker, error) 
 		return nil, errors.New("nil public parameters")
 	}
 	exempt := append(append([]driver.Identity{}, pp.Issuers()...), pp.Auditors()...)
-	checker, err := x509.NewOwnerChainChecker(pp.X509OwnerRoots, pp.X509OwnerIntermediates, exempt)
+	checker, err := x509.NewOwnerChainChecker(pp.X509OwnerRoots, pp.X509OwnerIntermediates, pp.X509OwnerCRLs, exempt)
 	if err != nil {
 		return nil, errors.WithMessage(err, "failed to build the x509 owner chain checker")
 	}

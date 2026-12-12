@@ -122,6 +122,7 @@ func (i *IssueAction) Deserialize(raw []byte) error {
 		}
 	}
 
+	i.Issuer = nil
 	if issueAction.Issuer != nil {
 		i.Issuer = issueAction.Issuer.Raw
 	}
@@ -194,15 +195,18 @@ func (i *IssueAction) Validate() error {
 	if len(i.Outputs) > limits.MaxOutputs {
 		return errors.Wrapf(ErrTooManyOutputs, "limit [%d]", limits.MaxOutputs)
 	}
-	for i, output := range i.Outputs {
+	for idx, output := range i.Outputs {
 		if output == nil {
 			return errors.Errorf("nil output in issue action")
 		}
+		if len(output.Owner) == 0 {
+			return errors.Errorf("invalid output's owner at index [%d], output owner is empty", idx)
+		}
 		if len(output.Type) == 0 {
-			return errors.Errorf("invalid output's type at index [%d], output type is empty", i)
+			return errors.Errorf("invalid output's type at index [%d], output type is empty", idx)
 		}
 		if len(output.Quantity) == 0 {
-			return errors.Errorf("invalid output's quantity at index [%d], output quantity is empty", i)
+			return errors.Errorf("invalid output's quantity at index [%d], output quantity is empty", idx)
 		}
 	}
 	if err := checkMetadataLimits(i.Metadata, limits.MaxMetadataEntries, limits.MaxMetadataKeyBytes, limits.MaxMetadataValueBytes); err != nil {

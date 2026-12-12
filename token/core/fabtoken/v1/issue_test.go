@@ -69,7 +69,7 @@ func TestIssue(t *testing.T) {
 		service := NewIssueService(nil, nil, nil)
 		_, _, err := service.Issue(ctx, nil, "", nil, nil, nil)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "issuer identity, token type and values should be defined")
+		assert.Contains(t, err.Error(), "issuer identity should be defined")
 	})
 
 	t.Run("RedeemNotSupported", func(t *testing.T) {
@@ -185,6 +185,7 @@ func TestVerifyIssue(t *testing.T) {
 		pp.PrecisionReturns(64)
 		ppm.PublicParametersReturns(pp)
 		des := &mock.Deserializer{}
+		des.RecipientsReturns([]driver.Identity{[]byte("owner1")}, nil)
 		des.MatchIdentityReturns(nil)
 		service := NewIssueService(ppm, nil, des)
 
@@ -284,6 +285,7 @@ func TestVerifyIssue(t *testing.T) {
 		pp.PrecisionReturns(64)
 		ppm.PublicParametersReturns(pp)
 		des := &mock.Deserializer{}
+		des.RecipientsReturns([]driver.Identity{[]byte("owner1")}, nil)
 		des.MatchIdentityReturns(assert.AnError)
 		service := NewIssueService(ppm, nil, des)
 

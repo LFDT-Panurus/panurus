@@ -79,7 +79,7 @@ func TestMLDSAOwnerCertificates(t *testing.T) {
 	pqUnderEC := NewTestMLDSACertificate(t, mldsa.MLDSA44(), NewTestLeafTemplate("mixed"), ecRoot)
 	ecUnderPQ := NewTestCertificate(t, NewTestLeafTemplate("ec"), nil)
 
-	cas, err := NewOwnerCAs([][]byte{ecRoot.PEM, pqRoot.PEM}, nil)
+	cas, err := NewOwnerCAs([][]byte{ecRoot.PEM, pqRoot.PEM}, nil, nil)
 	require.NoError(t, err)
 
 	for _, c := range []*TestCertificate{pqLeaf, pqUnderEC} {

@@ -121,11 +121,11 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 		publicParams,
 	)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to initiliaze public params manager")
+		return nil, errors.Wrapf(err, "failed to initialize public params manager")
 	}
 
 	pp := publicParamsManager.PublicParams()
-	logger.Infof("new token driver for tms id [%s] with label and version [%s:%s]: [%s]", tmsID, pp.TokenDriverName(), pp.TokenDriverVersion(), pp)
+	logger.Infof("new token driver for tms id [%s] with label and version [%s:%d]: [%s]", tmsID, pp.TokenDriverName(), pp.TokenDriverVersion(), pp)
 
 	networkLocalMembership := n.LocalMembership()
 	qe := vault.QueryEngine()
@@ -143,7 +143,7 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 		metricsProvider,
 	)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to initiliaze wallet service for [%s:%s]", tmsID.Network, tmsID.Namespace)
+		return nil, errors.Wrapf(err, "failed to initialize wallet service for [%s:%s]", tmsID.Network, tmsID.Namespace)
 	}
 	deserializer := ws.Deserializer
 	ip := ws.IdentityProvider
@@ -171,6 +171,10 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 		nil,
 		nil,
 	)
+	issueService := v1.NewIssueService(publicParamsManager, decoratedWS, deserializer)
+	issueService.Limits = &limits
+	transferService := v1.NewTransferService(logger, publicParamsManager, decoratedWS, common.NewVaultTokenLoader(qe), deserializer)
+	transferService.Limits = &limits
 	service, err := v1.NewService(
 		logger,
 		decoratedWS,
@@ -178,8 +182,8 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 		ip,
 		deserializer,
 		tmsConfig,
-		metrics.NewIssueService(v1.NewIssueService(publicParamsManager, decoratedWS, deserializer), metricsProvider),
-		metrics.NewTransferService(v1.NewTransferService(logger, publicParamsManager, decoratedWS, common.NewVaultTokenLoader(qe), deserializer), metricsProvider),
+		metrics.NewIssueService(issueService, metricsProvider),
+		metrics.NewTransferService(transferService, metricsProvider),
 		metrics.NewAuditorService(v1.NewAuditorService(logger, publicParamsManager, deserializer, qe, d.tracerProvider, common.LoadAuditRetryConfig(tmsConfig), limits), metricsProvider),
 		metrics.NewTokensService(tokensService, metricsProvider),
 		metrics.NewTokensUpgradeService(&v1.TokensUpgradeService{}, metricsProvider),

@@ -43,7 +43,7 @@ func TestOwnerCA(t *testing.T) {
 	require.Equal(t, filepath.Join(tp.dir, "crypto", tms.ID(), ownerCADirName), root)
 	caPEM, err := os.ReadFile(filepath.Join(root, OwnerCACertFileName))
 	require.NoError(t, err)
-	_, err = crypto.NewOwnerCAs([][]byte{caPEM}, nil)
+	_, err = crypto.NewOwnerCAs([][]byte{caPEM}, nil, nil)
 	require.NoError(t, err)
 
 	// Setup is idempotent, also across generators running concurrently
@@ -65,7 +65,7 @@ func TestOwnerCA(t *testing.T) {
 	ids := g.GenerateOwnerIdentities(tms, n, "alice", "bob")
 	require.Len(t, ids, 2)
 
-	checker, err := x509.NewOwnerChainChecker([][]byte{caPEM}, nil, nil)
+	checker, err := x509.NewOwnerChainChecker([][]byte{caPEM}, nil, nil, nil)
 	require.NoError(t, err)
 	for _, id := range ids {
 		cn := id.ID + "@Orgalice.example.com"
@@ -108,7 +108,7 @@ func TestOwnerCA(t *testing.T) {
 	require.NoError(t, setupOwnerCA(otherCA, "other", ecdsaKeyGen))
 	otherPEM, err := os.ReadFile(filepath.Join(otherCA, OwnerCACertFileName))
 	require.NoError(t, err)
-	otherChecker, err := x509.NewOwnerChainChecker([][]byte{otherPEM}, nil, nil)
+	otherChecker, err := x509.NewOwnerChainChecker([][]byte{otherPEM}, nil, nil, nil)
 	require.NoError(t, err)
 	km, _, err := x509.NewKeyManager(ids[0].Path, nil, x509.NewKeyStore(kvs.NewTrackedMemory()))
 	require.NoError(t, err)

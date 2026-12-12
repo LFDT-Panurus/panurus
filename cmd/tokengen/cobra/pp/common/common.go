@@ -143,22 +143,31 @@ func GetCertificatesFromDir(dir string) ([][]byte, error) {
 // Unlike GetCertificatesFromDir, any entry of a directory that is not such a file is an error.
 // Each certificate is returned as a plain PEM block, without the text or headers around it in the file.
 func LoadCertificates(paths []string) ([][]byte, error) {
-	var certs [][]byte
+	return loadSinglePEMBlocks(paths, "CERTIFICATE", "a certificate", "certificates")
+}
+
+// LoadCRLs returns the PEM-encoded X.509 CRLs found at the given paths.
+// Each path is either a file with exactly one PEM X509 CRL or a directory of such files.
+// Any entry of a directory that is not such a file is an error.
+// Each CRL is returned as a plain PEM block, without the text or headers around it in the file.
+func LoadCRLs(paths []string) ([][]byte, error) {
+	return loadSinglePEMBlocks(paths, "X509 CRL", "an X509 CRL", "CRLs")
+}
+
+// loadSinglePEMBlocks loads canonical single PEM blocks of blockType from files or directories.
+func loadSinglePEMBlocks(paths []string, blockType, articleNoun, plural string) ([][]byte, error) {
+	var blocks [][]byte
 	for _, path := range paths {
 		info, err := os.Stat(path)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to stat %s", path)
 		}
 		if !info.IsDir() {
-			content, err := ReadSingleCertificateFromFile(path)
+			block, err := readCanonicalPEMFromFile(path, blockType, articleNoun)
 			if err != nil {
 				return nil, err
 			}
-			cert, err := canonicalCertificatePEM(content)
-			if err != nil {
-				return nil, errors.WithMessagef(err, "invalid certificate in %s", path)
-			}
-			certs = append(certs, cert)
+			blocks = append(blocks, block)
 
 			continue
 		}
@@ -167,32 +176,39 @@ func LoadCertificates(paths []string) ([][]byte, error) {
 			return nil, errors.Wrapf(err, "could not read directory %s", path)
 		}
 		if len(entries) == 0 {
-			return nil, errors.Errorf("no certificates found in %s", path)
+			return nil, errors.Errorf("no %s found in %s", plural, path)
 		}
 		for _, e := range entries {
-			content, err := ReadSingleCertificateFromFile(filepath.Join(path, e.Name()))
+			block, err := readCanonicalPEMFromFile(filepath.Join(path, e.Name()), blockType, articleNoun)
 			if err != nil {
-				return nil, errors.WithMessagef(err, "failed to load certificates from %s", path)
+				return nil, errors.WithMessagef(err, "failed to load %s from %s", plural, path)
 			}
-			cert, err := canonicalCertificatePEM(content)
-			if err != nil {
-				return nil, errors.WithMessagef(err, "invalid certificate in %s", filepath.Join(path, e.Name()))
-			}
-			certs = append(certs, cert)
+			blocks = append(blocks, block)
 		}
 	}
 
-	return certs, nil
+	return blocks, nil
 }
 
-// canonicalCertificatePEM re-encodes the first PEM block of raw as a plain PEM certificate block.
-func canonicalCertificatePEM(raw []byte) ([]byte, error) {
-	b, _ := pem.Decode(raw)
+// readCanonicalPEMFromFile reads file, verifies it holds a single PEM block of blockType,
+// and returns it re-encoded without surrounding text or PEM headers.
+func readCanonicalPEMFromFile(file, blockType, articleNoun string) ([]byte, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil, errors.Wrapf(err, "reading from file %s failed", file)
+	}
+	b, rest := pem.Decode(raw)
 	if b == nil {
-		return nil, errors.New("no PEM block found")
+		return nil, errors.Errorf("no pem content for file %s", file)
+	}
+	if len(rest) != 0 {
+		return nil, errors.Errorf("extra content after pem file %s", file)
+	}
+	if b.Type != blockType {
+		return nil, errors.Errorf("pem file %s is not %s", file, articleNoun)
 	}
 
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: b.Bytes}), nil
+	return pem.EncodeToMemory(&pem.Block{Type: blockType, Bytes: b.Bytes}), nil
 }
 
 // LoadExtras parses strings in the format "key=file_path" and returns a map

@@ -51,6 +51,7 @@ tokengen gen fabtoken.v1 --auditors ./msp/auditor --issuers ./msp/issuer --outpu
 | `-x`, `--extra` | Extra data as `key=path`. The file content is stored under `key`. |
 | `--x509-owner-roots` | Root CA certificates of x509 owners. Each value is a PEM file or a directory of single-certificate PEM files (for example `msp/cacerts`). Any other entry in the directory is an error. Repeat the flag for more values; commas are not separators. |
 | `--x509-owner-intermediates` | Intermediate CA certificates of x509 owners. Same format (for example `msp/intermediatecerts`). An empty directory is an error, so omit the flag when there are no intermediates. Requires `--x509-owner-roots`. |
+| `--x509-owner-crls` | X.509 CRLs signed by x509 owner CAs. Each value is a PEM file or a directory of single-CRL PEM files (for example `msp/crls`). An empty directory is an error, so omit the flag when there are no CRLs. Requires `--x509-owner-roots`. |
 
 With `--x509-owner-roots`, an x509 owner identity is trusted only if its certificate chains to one of the roots.
 Issuer and auditor identities in the public parameters are exempt from the chain check.
@@ -64,6 +65,7 @@ The example below assumes that the owner MSP has intermediate CAs.
 tokengen gen fabtoken.v1 --issuers ./msp/issuer --auditors ./msp/auditor \
   --x509-owner-roots ./owners/msp/cacerts \
   --x509-owner-intermediates ./owners/msp/intermediatecerts \
+  --x509-owner-crls ./owners/msp/crls \
   --output ./params
 ```
 

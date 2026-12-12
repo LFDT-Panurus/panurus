@@ -17,7 +17,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/integration/nwo/runner/nwo"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token"
-	"github.com/LFDT-Panurus/panurus/integration/nwo/token/generators/crypto/zkatdlognoghv1"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/model"
 	token3 "github.com/LFDT-Panurus/panurus/integration/token"
 	common2 "github.com/LFDT-Panurus/panurus/integration/token/common"
@@ -25,7 +24,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/views"
 	token4 "github.com/LFDT-Panurus/panurus/token"
 	dlognoghv1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
@@ -1040,13 +1038,9 @@ func testPublicParamsUpdate(
 	if updateWithAppend {
 		IssueCash(network, "", o.tokenType, 110, alice, newAuditor, true, issuer)
 	} else {
-		// The dlog auditor rejects an unrecognized issuer during audit, before the
+		// Both drivers' auditors reject an unrecognized issuer during audit, before the
 		// transaction ever reaches the on-chain validator that returns ErrIssuerNotAuthorized.
-		expectedErr := validator.ErrIssuerNotAuthorized.Error()
-		if tms.Driver == zkatdlognoghv1.DriverIdentifier {
-			expectedErr = "is not a recognized issuer"
-		}
-		IssueCash(network, "", o.tokenType, 110, alice, newAuditor, true, issuer, expectedErr)
+		IssueCash(network, "", o.tokenType, 110, alice, newAuditor, true, issuer, "is not a recognized issuer")
 	}
 	if newAuditorID != "auditor" {
 		if updateWithAppend {

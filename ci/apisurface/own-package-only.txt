@@ -799,6 +799,7 @@ github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrInvalid
 github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrInvalidInputs
 github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrInvalidZKP
 github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrIssueVerificationFailed
+github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrIssuerNotAuthorized
 github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrMissingIssuer
 github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrOpenPolicyIssueWithInputs
 github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator.ErrOwnersMismatch

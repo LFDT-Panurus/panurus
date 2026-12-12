@@ -49,6 +49,9 @@ type PublicParams struct {
 	X509OwnerRoots [][]byte
 	// X509OwnerIntermediates are optional PEM-encoded intermediate CA certificates, each chaining to a root.
 	X509OwnerIntermediates [][]byte
+	// X509OwnerCRLs are optional PEM-encoded X.509 CRLs revoking owner or intermediate CA certificates.
+	// Each CRL must be signed by a CA in X509OwnerRoots or X509OwnerIntermediates.
+	X509OwnerCRLs [][]byte
 }
 
 // Setup initializes PublicParams
@@ -87,7 +90,7 @@ func NewWith(driverName driver.TokenDriverName, driverVersion driver.TokenDriver
 		DriverName:        driverName,
 		DriverVersion:     driverVersion,
 		QuantityPrecision: precision,
-		MaxToken:          uint64(1<<precision) - 1,
+		MaxToken:          ^uint64(0) >> (64 - precision),
 		ExtraData:         driver.Extras{},
 	}, nil
 }
@@ -146,10 +149,11 @@ func (p *PublicParams) Bytes() ([]byte, error) {
 		QuantityPrecision: p.QuantityPrecision,
 		Metadata:          p.ExtraData,
 	}
-	if len(p.X509OwnerRoots) != 0 || len(p.X509OwnerIntermediates) != 0 {
+	if len(p.X509OwnerRoots) != 0 || len(p.X509OwnerIntermediates) != 0 || len(p.X509OwnerCRLs) != 0 {
 		params.X509OwnerCertificates = &fabpp.X509OwnerCertificates{
 			Roots:         p.X509OwnerRoots,
 			Intermediates: p.X509OwnerIntermediates,
+			Crls:          p.X509OwnerCRLs,
 		}
 	}
 
@@ -160,6 +164,15 @@ func (p *PublicParams) FromBytes(data []byte) error {
 	publicParams := &fabpp.PublicParameters{}
 	if err := proto.Unmarshal(data, publicParams); err != nil {
 		return errors.Wrapf(err, "failed to unmarshal public parameters")
+	}
+	if p.DriverName != "" && publicParams.TokenDriverName != string(p.DriverName) {
+		return errors.Errorf("invalid driver name, expecting [%s], got [%s]", p.DriverName, publicParams.TokenDriverName)
+	}
+	if p.DriverVersion != 0 && driver.TokenDriverVersion(publicParams.TokenDriverVersion) != p.DriverVersion {
+		return errors.Errorf("invalid driver version, expecting [%d], got [%d]", p.DriverVersion, publicParams.TokenDriverVersion)
+	}
+	if p.DriverName == "" {
+		p.DriverName = driver.TokenDriverName(publicParams.TokenDriverName)
 	}
 	p.DriverVersion = driver.TokenDriverVersion(publicParams.TokenDriverVersion)
 	p.QuantityPrecision = publicParams.QuantityPrecision
@@ -175,6 +188,7 @@ func (p *PublicParams) FromBytes(data []byte) error {
 		return errors.Wrapf(err, "failed to deserialize issuers")
 	}
 	p.IssuerIDs = issuers
+	p.Auditor = nil
 	if publicParams.Auditor != nil {
 		p.Auditor = publicParams.Auditor.Raw
 	}
@@ -184,6 +198,7 @@ func (p *PublicParams) FromBytes(data []byte) error {
 	}
 	p.X509OwnerRoots = publicParams.GetX509OwnerCertificates().GetRoots()
 	p.X509OwnerIntermediates = publicParams.GetX509OwnerCertificates().GetIntermediates()
+	p.X509OwnerCRLs = publicParams.GetX509OwnerCertificates().GetCrls()
 
 	return nil
 }
@@ -275,16 +290,19 @@ func (p *PublicParams) Precision() uint64 {
 // The list of issues can be empty meaning that anyone can create tokens.
 func (p *PublicParams) Validate() error {
 	if p.QuantityPrecision > 64 {
-		return errors.Errorf("invalid precision [%d], must be less than 64", p.QuantityPrecision)
+		return errors.Errorf("invalid precision [%d], must be less than or equal to 64", p.QuantityPrecision)
 	}
 	if p.QuantityPrecision == 0 {
 		return errors.New("invalid precision, must be greater than 0")
 	}
-	maxTokenValue := uint64(1<<p.Precision()) - 1
+	maxTokenValue := ^uint64(0) >> (64 - p.Precision())
+	if p.MaxToken == 0 {
+		return errors.New("max token value must be greater than 0")
+	}
 	if p.MaxToken > maxTokenValue {
 		return errors.Errorf("max token value is invalid [%d]>[%d]", p.MaxToken, maxTokenValue)
 	}
-	if _, err := x509crypto.NewOwnerCAs(p.X509OwnerRoots, p.X509OwnerIntermediates); err != nil {
+	if _, err := x509crypto.NewOwnerCAs(p.X509OwnerRoots, p.X509OwnerIntermediates, p.X509OwnerCRLs); err != nil {
 		return errors.Wrap(err, "invalid x509 owner certificates")
 	}
 

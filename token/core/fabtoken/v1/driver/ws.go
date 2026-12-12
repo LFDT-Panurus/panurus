@@ -12,7 +12,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/core"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
-	v2 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
+	v1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/config"
@@ -46,7 +46,7 @@ func (d BaseWalletServiceFactory) newWalletService(
 	metricsProvider metrics.Provider,
 ) (*wallet.Service, error) {
 	tmsID := tmsConfig.ID()
-	fabPP, ok := pp.(*v2.PublicParams)
+	fabPP, ok := pp.(*v1.PublicParams)
 	if !ok {
 		return nil, errors.Errorf("invalid public parameters type [%T]", pp)
 	}
@@ -230,7 +230,7 @@ type WalletServiceFactory struct {
 // NewWalletServiceFactory returns a new factory for fabtoken wallet services.
 func NewWalletServiceFactory(storageProvider identity.StorageProvider) core.NamedFactory[driver.WalletServiceFactory] {
 	return core.NamedFactory[driver.WalletServiceFactory]{
-		Name:   core.DriverIdentifier(v2.FabTokenDriverName, v2.ProtocolV1),
+		Name:   core.DriverIdentifier(v1.FabTokenDriverName, v1.ProtocolV1),
 		Driver: &WalletServiceFactory{storageProvider: storageProvider},
 	}
 }

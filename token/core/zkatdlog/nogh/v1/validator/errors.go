@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package validator
 
 import (
+	"github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/issue"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -31,7 +32,7 @@ var (
 	// ErrIssueVerificationFailed is returned when issue verification fails
 	ErrIssueVerificationFailed = errors.New("failed to verify issue")
 	// ErrIssuerNotAuthorized is returned when the issuer is not authorized
-	ErrIssuerNotAuthorized = errors.New("issuer is not authorized")
+	ErrIssuerNotAuthorized = common.ErrIssuerNotAuthorized
 	// ErrOpenPolicyIssueWithInputs is returned when an issue action carries inputs under an open issuer policy
 	ErrOpenPolicyIssueWithInputs = issue.ErrOpenPolicyIssueWithInputs
 	// ErrInvalidZKP  is returned when the zk proof is not valid

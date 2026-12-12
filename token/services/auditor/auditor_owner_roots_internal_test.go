@@ -22,7 +22,7 @@ import (
 // An input owner that fails the x509 owner checks fails the audit instead of staying unattributed.
 func TestCompleteInputsWithEmptyEID_UntrustedOwnerFailsAudit(t *testing.T) {
 	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("owner-root"), nil)
-	checker, err := x509.NewOwnerChainChecker([][]byte{root.PEM}, nil, nil)
+	checker, err := x509.NewOwnerChainChecker([][]byte{root.PEM}, nil, nil, nil)
 	require.NoError(t, err)
 	eidrh := deserializer.NewEIDRHDeserializer()
 	eidrh.AddDeserializer(x509.IdentityType, &x509.AuditInfoDeserializer{Checker: checker})

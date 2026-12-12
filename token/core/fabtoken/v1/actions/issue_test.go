@@ -79,23 +79,40 @@ func TestIssueAction_Validate(t *testing.T) {
 			expectedError: "nil output in issue action",
 		},
 		{
-			name: "",
+			name: "empty owner",
 			action: &IssueAction{
 				Issuer: []byte("issuer"),
 				Outputs: []*Output{
-					{},
+					{
+						Type:     "type",
+						Quantity: "11",
+					},
+				},
+			},
+			wantErr:       true,
+			expectedError: "invalid output's owner at index [0], output owner is empty",
+		},
+		{
+			name: "empty type",
+			action: &IssueAction{
+				Issuer: []byte("issuer"),
+				Outputs: []*Output{
+					{
+						Owner: []byte("owner"),
+					},
 				},
 			},
 			wantErr:       true,
 			expectedError: "invalid output's type at index [0], output type is empty",
 		},
 		{
-			name: "",
+			name: "empty quantity",
 			action: &IssueAction{
 				Issuer: []byte("issuer"),
 				Outputs: []*Output{
 					{
-						Type: "type",
+						Owner: []byte("owner"),
+						Type:  "type",
 					},
 				},
 			},

@@ -369,7 +369,7 @@ func TestTransferAction_DeserializeError(t *testing.T) {
 	// Invalid bytes
 	err := action.Deserialize([]byte("invalid"))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to deserialize issue action")
+	assert.Contains(t, err.Error(), "failed to deserialize transfer action")
 
 	// Version mismatch
 	invalidVersionAction := &actions.TransferAction{
@@ -379,7 +379,7 @@ func TestTransferAction_DeserializeError(t *testing.T) {
 	require.NoError(t, err)
 	err = action.Deserialize(raw)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid issue version, expected [1], got [0]")
+	assert.Contains(t, err.Error(), "invalid transfer version, expected [1], got [0]")
 
 	// Nil output in proto
 	nilOutputAction := &actions.TransferAction{

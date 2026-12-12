@@ -12,7 +12,6 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
-	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -25,10 +24,6 @@ func IssueValidate(c context.Context, ctx *Context) error {
 		return errors.Wrapf(err, "failed validating issue action")
 	}
 
-	// verify that issue is valid
-	if action.NumOutputs() == 0 {
-		return errors.Errorf("there is no output")
-	}
 	for _, output := range action.GetOutputs() {
 		out := output.(*actions.Output)
 		q, err := token.ToQuantity(out.Quantity, ctx.PP.QuantityPrecision)
@@ -43,7 +38,7 @@ func IssueValidate(c context.Context, ctx *Context) error {
 
 	// Check the issuer is among those known
 	if issuers := ctx.PP.Issuers(); len(issuers) != 0 && !slices.ContainsFunc(issuers, action.Issuer.Equal) {
-		return validator.ErrIssuerNotAuthorized
+		return common.ErrIssuerNotAuthorized
 	}
 	// deserialize verifier for the issuer
 	verifier, err := ctx.Deserializer.GetIssuerVerifier(c, action.Issuer)

@@ -517,7 +517,7 @@ Its enrollment ID (EID) is the certificate `CommonName` up to the first `@`.
 Any node can mint a self-signed certificate with `CN=victim` and claim the victim's EID.
 Owner CA certificates in the public parameters close this gap.
 
-**Scope.** Only FabToken supports owner CA certificates (`X509OwnerRoots`, `X509OwnerIntermediates`; see [FabToken public parameters](../drivers/fabtoken.md#public-parameters)).
+**Scope.** Only FabToken supports owner CA certificates and CRLs (`X509OwnerRoots`, `X509OwnerIntermediates`, `X509OwnerCRLs`; see [FabToken public parameters](../drivers/fabtoken.md#public-parameters)).
 ZKAT-DLOG does not enforce owner roots yet.
 Its X.509 owners stay exposed to the forged-EID attack above.
 
@@ -555,7 +555,8 @@ The algorithm follows the certificate public key. Go 1.27 `crypto/x509` parses a
 *   carry an ECDSA or ML-DSA public key;
 *   not be a CA;
 *   have no unhandled critical extensions;
-*   chain to a root by signature, through at most 8 intermediates, honouring `MaxPathLen`. As in RFC 5280, self-issued CA certificates do not count towards `MaxPathLen`.
+*   chain to a root by signature, through at most 8 intermediates, honouring `MaxPathLen`. As in RFC 5280, self-issued CA certificates do not count towards `MaxPathLen`;
+*   not be revoked by any CRL signed by its issuing CA, and no intermediate on the verified chain may be revoked by a CRL signed by its issuing CA.
 
 The audit info must match the certificate: its EID must equal the CN-derived EID, and its revocation handle must equal the one derived from the certificate key.
 The same parse serves the chain check and the EID/RH derivation.
@@ -570,19 +571,27 @@ The checker caches up to 1024 certificates that passed the chain check. It never
 *   no unhandled critical extensions (critical extensions that `crypto/x509` does not process);
 *   no certificate twice across both lists;
 *   every intermediate to chain to a root;
-*   no intermediates without roots.
+*   no intermediates or CRLs without roots.
 
-**What is not checked.** The chain walk checks signatures, CA flags, `MaxPathLen` and unhandled critical extensions only.
+**CRL rules.** `PublicParams.Validate` also validates `X509OwnerCRLs`. It requires:
+
+*   each entry to be one strict PEM `X509 CRL` block of at most 512 KiB;
+*   at most 64 CRLs;
+*   no duplicate CRLs;
+*   no critical extensions on the CRL or on any revoked entry;
+*   each CRL to be signed by at least one root or intermediate CA in the public parameters whose subject matches the CRL issuer and whose key usage (if set) includes `cRLSign`.
+
+**What is not checked.** The chain walk checks signatures, CA flags, `MaxPathLen`, unhandled critical extensions, and revocation against `X509OwnerCRLs` only.
 A certificate with an unhandled critical extension is rejected as leaf, intermediate or root.
 It does not call `x509.Verify`.
-It ignores validity periods, so expired certificates are accepted.
-It checks no CRLs, no extended key usage and no key usage of the owner certificate.
+It ignores validity and expiration dates of both certificates (`NotBefore`, `NotAfter`) and CRLs (`ThisUpdate`, `NextUpdate`, `RevocationTime`), because wall-clock time cannot be assessed deterministically on the ledger; expired certificates are accepted if not revoked, and expired or future-dated CRLs are still enforced.
+It checks no extended key usage and no key usage of the owner certificate.
 
 **One trust domain.** All roots share one EID namespace.
 Any root or intermediate can certify any EID.
 Add only CAs that you trust for every EID.
 
-**Issuer and auditor exemption.** X.509 identities listed in `pp.Issuers()` and `pp.Auditors()` skip the chain and leaf rules (CA flag and unhandled critical extensions).
+**Issuer and auditor exemption.** X.509 identities listed in `pp.Issuers()` and `pp.Auditors()` skip the chain, revocation, and leaf rules (CA flag and unhandled critical extensions).
 The match is on the exact certificate bytes.
 It runs before the strict PEM parse, so listed identities stored as non-canonical PEM (for example with trailing blank lines) are accepted.
 The same bytes, when not listed, fail the strict parse.

@@ -7,12 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 package v1
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/token/core/common/meta"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -21,6 +23,8 @@ type IssueService struct {
 	PublicParamsManager driver.PublicParamsManager
 	WalletService       driver.WalletService
 	Deserializer        driver.Deserializer
+	// Limits, if non-nil, overrides the default resource limits enforced by DeserializeIssueAction.
+	Limits *utils.ResourceLimits
 }
 
 func NewIssueService(publicParamsManager driver.PublicParamsManager, walletService driver.WalletService, deserializer driver.Deserializer) *IssueService {
@@ -73,8 +77,9 @@ func (s *IssueService) Issue(ctx context.Context, issuerIdentity driver.Identity
 	return action, meta, nil
 }
 
-// validateIssueArgs checks the arguments passed to Issue: every recipient must be defined, the
-// issuer identity, token type and values cannot all be empty, and token upgrades are not supported.
+// validateIssueArgs checks the arguments passed to Issue: issuer identity, token type, and values
+// must be defined, values and owners must have equal length with every recipient non-empty, and
+// token upgrades are not supported.
 func validateIssueArgs(issuerIdentity driver.Identity, tokenType token2.Type, values []uint64, owners [][]byte, opts *driver.IssueOptions) error {
 	for _, owner := range owners {
 		// a recipient cannot be empty
@@ -83,8 +88,17 @@ func validateIssueArgs(issuerIdentity driver.Identity, tokenType token2.Type, va
 		}
 	}
 
-	if issuerIdentity.IsNone() && len(tokenType) == 0 && values == nil {
-		return errors.Errorf("issuer identity, token type and values should be defined")
+	if issuerIdentity.IsNone() {
+		return errors.Errorf("issuer identity should be defined")
+	}
+	if len(tokenType) == 0 {
+		return errors.Errorf("token type should be defined")
+	}
+	if len(values) == 0 {
+		return errors.Errorf("values should be defined")
+	}
+	if len(values) != len(owners) {
+		return errors.Errorf("number of values [%d] does not match number of owners [%d]", len(values), len(owners))
 	}
 	if opts != nil {
 		if opts.TokensUpgradeRequest != nil {
@@ -190,9 +204,29 @@ func (s *IssueService) verifyIssueOutput(ctx context.Context, i int, out *v1.Out
 	if len(om.Receivers) == 0 {
 		return errors.Errorf("missing receivers metadata for output [%d]", i)
 	}
-	for _, receiver := range om.Receivers {
-		if err := s.Deserializer.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
-			return errors.Wrapf(err, "failed matching audit info for receiver of output [%d]", i)
+
+	return verifyOutputReceivers(ctx, s.Deserializer, i, out.Owner, om.Receivers)
+}
+
+// verifyOutputReceivers checks that the receivers listed in metadata match the recipients
+// extracted from owner and that each receiver's audit info matches its identity.
+func verifyOutputReceivers(ctx context.Context, des driver.Deserializer, outputIndex int, owner driver.Identity, receivers []*driver.AuditableIdentity) error {
+	recipients, err := des.Recipients(owner)
+	if err != nil {
+		return errors.Wrapf(err, "failed extracting recipients from owner of output [%d]", outputIndex)
+	}
+	if len(receivers) != len(recipients) {
+		return errors.Errorf("output [%d] has [%d] recipients but metadata has [%d] receivers", outputIndex, len(recipients), len(receivers))
+	}
+	for j, receiver := range receivers {
+		if receiver == nil {
+			return errors.Errorf("nil receiver at index [%d] for output [%d]", j, outputIndex)
+		}
+		if len(receiver.Identity) == 0 || !bytes.Equal(recipients[j], receiver.Identity) {
+			return errors.Errorf("receiver [%d] in metadata for output [%d] does not match output owner recipient", j, outputIndex)
+		}
+		if err := des.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
+			return errors.Wrapf(err, "failed matching audit info for receiver of output [%d]", outputIndex)
 		}
 	}
 
@@ -203,6 +237,9 @@ func (s *IssueService) verifyIssueOutput(ctx context.Context, i int, out *v1.Out
 // If unmarshalling fails, then DeserializeIssueAction returns an error
 func (s *IssueService) DeserializeIssueAction(raw []byte) (driver.IssueAction, error) {
 	issue := &v1.IssueAction{}
+	if s.Limits != nil {
+		issue.SetLimits(*s.Limits)
+	}
 	if err := issue.Deserialize(raw); err != nil {
 		return nil, errors.Wrap(err, "failed deserializing issue action")
 	}

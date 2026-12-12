@@ -124,6 +124,28 @@ func IssueAuditValidate() ValidateIssueAuditFunc {
 			return errors.Wrapf(err, "token type validation failed for issue action")
 		}
 
+		if auditCtx.Deserializer == nil {
+			return errors.Errorf("deserializer is nil")
+		}
+
+		// Validate that the issuer is authorized when public parameters list issuers.
+		if issuers := auditCtx.PP.Issuers(); len(issuers) > 0 && !slices.ContainsFunc(issuers, action.Issuer.Equal) {
+			return errors.Errorf("issuer [%s] is not a recognized issuer", action.Issuer)
+		}
+
+		// Bind the issuer's audit info to the issuer identity in the action.
+		if len(metadata.Issuer.AuditInfo) == 0 {
+			return errors.Errorf("issuer has empty audit info")
+		}
+		if err := auditCtx.Deserializer.MatchIdentity(ctx, action.Issuer, metadata.Issuer.AuditInfo); err != nil {
+			return errors.Wrapf(err, "issuer audit info does not match issuer identity")
+		}
+
+		// Bind each output's metadata, owner audit info, and receivers to the output owner in the action.
+		if err := validateIssueOutputs(ctx, auditCtx.Deserializer, action.Issuer, action.Outputs, metadata.Outputs); err != nil {
+			return errors.Wrapf(err, "issue action outputs do not match metadata")
+		}
+
 		return nil
 	}
 }
@@ -175,6 +197,13 @@ func TransferAuditValidate() ValidateTransferAuditFunc {
 		}
 		if err := validateTransferInputs(ctx, auditCtx.Deserializer, action.Inputs, metadata.Inputs, auditCtx.AuditTokens, auditCtx.PP.Precision()); err != nil {
 			return errors.Wrapf(err, "transfer action inputs do not match metadata")
+		}
+
+		// Bind each non-redeem output's audit info and receivers to the output owner in the action,
+		// preventing an attacker from crediting one enrollment ID in the audit log while sending
+		// the on-chain token to another identity.
+		if err := validateTransferOutputs(ctx, auditCtx.Deserializer, action.Outputs, metadata.Outputs); err != nil {
+			return errors.Wrapf(err, "transfer action outputs do not match metadata")
 		}
 
 		// For redeems, validate that the issuer who approved the redeem is one of the
@@ -266,6 +295,124 @@ func validateTransferInputs(
 		}
 		if err := des.MatchIdentity(ctx, owner, sender.AuditInfo); err != nil {
 			return errors.Wrapf(err, "sender audit info at index [%d] does not match token owner", i)
+		}
+	}
+
+	return nil
+}
+
+// validateIssueOutputs checks that every issue output has non-empty metadata whose issuer matches
+// the action's issuer, whose OutputAuditInfo matches the output owner, and whose Receivers match
+// the recipients extracted from the output owner.
+func validateIssueOutputs(
+	ctx context.Context,
+	des driver.Deserializer,
+	issuer driver.Identity,
+	outputs []*actions.Output,
+	outputsMetadata []*driver.IssueOutputMetadata,
+) error {
+	if len(outputs) != len(outputsMetadata) {
+		return errors.Errorf("expected [%d] output metadata, got [%d]", len(outputs), len(outputsMetadata))
+	}
+	for i, out := range outputs {
+		if out == nil {
+			return errors.Errorf("output at index [%d] is nil", i)
+		}
+		if out.IsRedeem() {
+			return errors.Errorf("issue output at index [%d] cannot have empty owner", i)
+		}
+		md := outputsMetadata[i]
+		if md == nil {
+			return errors.Errorf("metadata for output at index [%d] is nil", i)
+		}
+		om := &actions.OutputMetadata{}
+		if err := om.Deserialize(md.OutputMetadata); err != nil {
+			return errors.Wrapf(err, "failed to deserialize output metadata at index [%d]", i)
+		}
+		if !driver.Identity(om.Issuer).Equal(issuer) {
+			return errors.Errorf("issuer in metadata for output [%d] does not match issuer in action", i)
+		}
+		if len(md.OutputAuditInfo) == 0 {
+			return errors.Errorf("output at index [%d] has empty audit info", i)
+		}
+		if err := des.MatchIdentity(ctx, out.Owner, md.OutputAuditInfo); err != nil {
+			return errors.Wrapf(err, "output audit info at index [%d] does not match token owner", i)
+		}
+		if err := validateOutputReceivers(ctx, des, out.Owner, md.Receivers, i); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateTransferOutputs checks that every non-redeem transfer output has OutputAuditInfo
+// matching its owner and Receivers matching the recipients extracted from its owner.
+func validateTransferOutputs(
+	ctx context.Context,
+	des driver.Deserializer,
+	outputs []*actions.Output,
+	outputsMetadata []*driver.TransferOutputMetadata,
+) error {
+	if len(outputs) != len(outputsMetadata) {
+		return errors.Errorf("expected [%d] output metadata, got [%d]", len(outputs), len(outputsMetadata))
+	}
+	for i, out := range outputs {
+		if out == nil {
+			return errors.Errorf("output at index [%d] is nil", i)
+		}
+		md := outputsMetadata[i]
+		if md == nil {
+			return errors.Errorf("metadata for output at index [%d] is nil", i)
+		}
+		if out.IsRedeem() {
+			continue
+		}
+		if len(md.OutputAuditInfo) == 0 {
+			return errors.Errorf("output at index [%d] has empty audit info", i)
+		}
+		if err := des.MatchIdentity(ctx, out.Owner, md.OutputAuditInfo); err != nil {
+			return errors.Wrapf(err, "output audit info at index [%d] does not match token owner", i)
+		}
+		if err := validateOutputReceivers(ctx, des, out.Owner, md.Receivers, i); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateOutputReceivers checks that the receivers listed in metadata match the recipients
+// extracted from the output owner and that each receiver's audit info matches its identity.
+func validateOutputReceivers(
+	ctx context.Context,
+	des driver.Deserializer,
+	owner driver.Identity,
+	receivers []*driver.AuditableIdentity,
+	outputIndex int,
+) error {
+	recipients, err := des.Recipients(owner)
+	if err != nil {
+		return errors.Wrapf(err, "failed to extract recipients from output owner at index [%d]", outputIndex)
+	}
+	if len(recipients) == 0 {
+		return errors.Errorf("output at index [%d] has no recipients", outputIndex)
+	}
+	if len(receivers) != len(recipients) {
+		return errors.Errorf("output at index [%d] has [%d] recipients but metadata has [%d] receivers", outputIndex, len(recipients), len(receivers))
+	}
+	for j, receiver := range receivers {
+		if receiver == nil {
+			return errors.Errorf("receiver at index [%d] for output [%d] is nil", j, outputIndex)
+		}
+		if len(receiver.Identity) == 0 || !bytes.Equal(recipients[j], receiver.Identity) {
+			return errors.Errorf("recipient at index [%d] for output [%d] does not match receiver identity in metadata", j, outputIndex)
+		}
+		if len(receiver.AuditInfo) == 0 {
+			return errors.Errorf("receiver at index [%d] for output [%d] has empty audit info", j, outputIndex)
+		}
+		if err := des.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
+			return errors.Wrapf(err, "receiver audit info at index [%d] for output [%d] does not match identity", j, outputIndex)
 		}
 	}
 

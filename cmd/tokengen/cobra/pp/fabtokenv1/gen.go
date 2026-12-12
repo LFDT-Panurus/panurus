@@ -40,6 +40,8 @@ var (
 	X509OwnerRoots []string
 	// X509OwnerIntermediates is the list of PEM files or directories with the intermediate CA certificates of x509 owners.
 	X509OwnerIntermediates []string
+	// x509OwnerCRLs is the list of PEM files or directories with the CRLs of x509 owner CAs.
+	x509OwnerCRLs []string
 )
 
 // Cmd returns the Cobra Command for FabToken public parameters generation.
@@ -54,6 +56,7 @@ func Cmd() *cobra.Command {
 	flags.StringArrayVarP(&Extras, "extra", "x", []string{}, "extra data in key=value format, where value is the path to a file containing the data to load and store in the key")
 	flags.StringArrayVar(&X509OwnerRoots, "x509-owner-roots", nil, "PEM file or directory of PEM files with root CA certificates of x509 owners; repeat the flag for more values")
 	flags.StringArrayVar(&X509OwnerIntermediates, "x509-owner-intermediates", nil, "PEM file or directory of PEM files with intermediate CA certificates of x509 owners; repeat the flag for more values")
+	flags.StringArrayVar(&x509OwnerCRLs, "x509-owner-crls", nil, "PEM file or directory of PEM files with CRLs of x509 owner CAs; repeat the flag for more values")
 
 	return cobraCommand
 }
@@ -77,6 +80,7 @@ var cobraCommand = &cobra.Command{
 			Extras:                 Extras,
 			X509OwnerRoots:         X509OwnerRoots,
 			X509OwnerIntermediates: X509OwnerIntermediates,
+			X509OwnerCRLs:          x509OwnerCRLs,
 		})
 		if err != nil {
 			return errors.Wrap(err, "failed to generate public parameters")
@@ -111,6 +115,8 @@ type GeneratorArgs struct {
 	X509OwnerRoots []string
 	// X509OwnerIntermediates is the list of PEM files or directories with the intermediate CA certificates of x509 owners.
 	X509OwnerIntermediates []string
+	// X509OwnerCRLs is the list of PEM files or directories with the CRLs of x509 owner CAs.
+	X509OwnerCRLs []string
 }
 
 // Gen generates the public parameters for the FabToken driver.
@@ -137,6 +143,10 @@ func Gen(args *GeneratorArgs) ([]byte, error) {
 	pp.X509OwnerIntermediates, err = common.LoadCertificates(args.X509OwnerIntermediates)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed loading x509 owner intermediates")
+	}
+	pp.X509OwnerCRLs, err = common.LoadCRLs(args.X509OwnerCRLs)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed loading x509 owner CRLs")
 	}
 
 	// load extras

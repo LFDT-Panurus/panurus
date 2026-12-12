@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
@@ -30,7 +31,7 @@ type ownerFixture struct {
 func newOwnerFixture(t *testing.T, exempt ...driver.Identity) *ownerFixture {
 	t.Helper()
 	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
-	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, exempt)
+	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, nil, exempt)
 	require.NoError(t, err)
 	require.NotNil(t, checker)
 
@@ -54,20 +55,23 @@ func auditInfoOf(t *testing.T, cert *crypto.TestCertificate, eid string) []byte 
 }
 
 func TestNewOwnerChainChecker(t *testing.T) {
-	c, err := NewOwnerChainChecker(nil, nil, nil)
+	c, err := NewOwnerChainChecker(nil, nil, nil, nil)
 	require.NoError(t, err)
 	assert.Nil(t, c)
 
 	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
-	_, err = NewOwnerChainChecker(nil, [][]byte{root.PEM}, nil)
+	_, err = NewOwnerChainChecker(nil, [][]byte{root.PEM}, nil, nil)
 	require.ErrorContains(t, err, "intermediates set without roots")
-	_, err = NewOwnerChainChecker([][]byte{[]byte("garbage")}, nil, nil)
+	crl := crypto.NewTestCRL(t, root, 1, time.Time{}, time.Time{})
+	_, err = NewOwnerChainChecker(nil, nil, [][]byte{crl}, nil)
+	require.ErrorContains(t, err, "CRLs set without roots")
+	_, err = NewOwnerChainChecker([][]byte{[]byte("garbage")}, nil, nil, nil)
 	require.ErrorContains(t, err, "invalid x509 owner certificates")
 
 	// exempt entries that are not typed x509 identities are ignored
 	idemix, err := identity.WrapWithType(driver.IdemixIdentityType, root.PEM)
 	require.NoError(t, err)
-	c, err = NewOwnerChainChecker([][]byte{root.PEM}, nil, []driver.Identity{nil, []byte("untyped"), idemix})
+	c, err = NewOwnerChainChecker([][]byte{root.PEM}, nil, [][]byte{crl}, []driver.Identity{nil, []byte("untyped"), idemix})
 	require.NoError(t, err)
 	assert.Empty(t, c.exempt)
 }
@@ -279,7 +283,7 @@ func TestOwnerChainChecker_MLDSA(t *testing.T) {
 	typedExempt, err := identity.WrapWithType(IdentityType, pqExempt.PEM)
 	require.NoError(t, err)
 
-	checker, err := NewOwnerChainChecker([][]byte{pqRoot.PEM}, nil, []driver.Identity{typedExempt})
+	checker, err := NewOwnerChainChecker([][]byte{pqRoot.PEM}, nil, nil, []driver.Identity{typedExempt})
 	require.NoError(t, err)
 
 	rh, err := crypto.RevocationHandleFromCert(pqLeaf.Cert)
@@ -293,4 +297,46 @@ func TestOwnerChainChecker_MLDSA(t *testing.T) {
 	exemptRH, err := crypto.RevocationHandleFromCert(pqExempt.Cert)
 	require.NoError(t, err)
 	require.NoError(t, checker.bind(pqExempt.PEM, "issuer", exemptRH))
+}
+
+func TestOwnerChainChecker_CRL(t *testing.T) {
+	root := crypto.NewTestCertificate(t, crypto.NewTestCATemplate("root"), nil)
+	legit := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("alice"), root)
+	revoked := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("bob"), root)
+	exemptRevoked := crypto.NewTestCertificate(t, crypto.NewTestLeafTemplate("issuer"), root)
+	typedExempt, err := identity.WrapWithType(IdentityType, exemptRevoked.PEM)
+	require.NoError(t, err)
+
+	// Expired CRL still revokes revoked; exempt identities bypass CRL checks.
+	now := time.Now()
+	crl := crypto.NewTestCRL(t, root, 1, now.Add(-48*time.Hour), now.Add(-24*time.Hour), revoked.Cert, exemptRevoked.Cert)
+	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, [][]byte{crl}, []driver.Identity{typedExempt})
+	require.NoError(t, err)
+
+	des := &AuditInfoDeserializer{Checker: checker}
+	matchers := &AuditMatcherDeserializer{Checker: checker}
+
+	// Unrevoked owner passes both deserializer and matcher.
+	ai, err := des.DeserializeAuditInfo(t.Context(), legit.PEM, auditInfoOf(t, legit, "alice"))
+	require.NoError(t, err)
+	assert.Equal(t, "alice", ai.EnrollmentID())
+	m, err := matchers.GetAuditInfoMatcher(t.Context(), nil, auditInfoOf(t, legit, "alice"))
+	require.NoError(t, err)
+	require.NoError(t, m.Match(t.Context(), legit.PEM))
+
+	// Revoked owner fails closed with ErrUntrustedIdentity and is never cached.
+	_, err = des.DeserializeAuditInfo(t.Context(), revoked.PEM, auditInfoOf(t, revoked, "bob"))
+	require.ErrorIs(t, err, identity.ErrUntrustedIdentity)
+	require.ErrorContains(t, err, "is revoked")
+	m, err = matchers.GetAuditInfoMatcher(t.Context(), nil, auditInfoOf(t, revoked, "bob"))
+	require.NoError(t, err)
+	err = m.Match(t.Context(), revoked.PEM)
+	require.ErrorIs(t, err, identity.ErrUntrustedIdentity)
+	require.ErrorContains(t, err, "is revoked")
+	assert.Equal(t, 1, checker.trusted.len())
+
+	// Exempt identity still passes even if its serial appears in the CRL.
+	ai, err = des.DeserializeAuditInfo(t.Context(), exemptRevoked.PEM, auditInfoOf(t, exemptRevoked, "issuer"))
+	require.NoError(t, err)
+	assert.Equal(t, "issuer", ai.EnrollmentID())
 }

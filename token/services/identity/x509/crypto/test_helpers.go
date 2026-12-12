@@ -162,3 +162,33 @@ func MLDSAKeyPEM(tb testing.TB, c *TestCertificate) []byte {
 
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
+
+// NewTestCRL creates a PEM-encoded X.509 v2 CRL signed by issuer revoking the passed certificates.
+// If thisUpdate or nextUpdate is zero, a default validity window around now is used.
+func NewTestCRL(tb testing.TB, issuer *TestCertificate, number int64, thisUpdate, nextUpdate time.Time, revoked ...*x509.Certificate) []byte {
+	tb.Helper()
+	now := time.Now()
+	if thisUpdate.IsZero() {
+		thisUpdate = now.Add(-time.Hour)
+	}
+	if nextUpdate.IsZero() {
+		nextUpdate = now.Add(time.Hour)
+	}
+	entries := make([]x509.RevocationListEntry, 0, len(revoked))
+	for _, c := range revoked {
+		entries = append(entries, x509.RevocationListEntry{
+			SerialNumber:   c.SerialNumber,
+			RevocationTime: thisUpdate,
+		})
+	}
+	tmpl := &x509.RevocationList{
+		Number:                    big.NewInt(number),
+		ThisUpdate:                thisUpdate,
+		NextUpdate:                nextUpdate,
+		RevokedCertificateEntries: entries,
+	}
+	der, err := x509.CreateRevocationList(rand.Reader, tmpl, issuer.Cert, issuer.Signer)
+	require.NoError(tb, err)
+
+	return pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: der})
+}

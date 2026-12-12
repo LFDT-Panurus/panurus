@@ -24,8 +24,9 @@ The `PublicParams` for FabToken (v1) include:
 - **X509OwnerRoots**: Optional PEM-encoded root CA certificates that X.509 owner identities must chain to.
   If empty, X.509 owners are not checked against a CA. Any node can then claim any enrollment ID.
 - **X509OwnerIntermediates**: Optional PEM-encoded intermediate CA certificates. Each one must chain to a root. They are rejected when no root is set.
+- **X509OwnerCRLs**: Optional PEM-encoded X.509 CRLs revoking owner or intermediate CA certificates. Each CRL must be signed by a root or intermediate CA. They are rejected when no root is set.
 
-`Validate` rejects malformed owner certificates. See [X.509 Owner Chain Validation](../services/identity.md#x509-owner-chain-validation) for the rules.
+`Validate` rejects malformed owner certificates and CRLs. See [X.509 Owner Chain Validation](../services/identity.md#x509-owner-chain-validation) for the rules.
 
 ### Management
 Public parameters can be generated and inspected using the [`tokengen`](../../cmd/tokengen/README.md) utility.
@@ -48,8 +49,8 @@ The `PublicParameters` message defines the governance and constraints of the Fab
 - `max_token`: Maximum value for any single token.
 - `quantity_precision`: Bit-precision for token amounts.
 - `extra_data`: Extensibility map for custom parameters.
-- `x509_owner_certificates` (field 8): An `X509OwnerCertificates` message with `roots` and `intermediates`.
-  Each entry is one PEM `CERTIFICATE` block. The field is not written when both lists are empty,
+- `x509_owner_certificates` (field 8): An `X509OwnerCertificates` message with `roots`, `intermediates`, and `crls`.
+  Each certificate entry is one PEM `CERTIFICATE` block, and each CRL entry is one PEM `X509 CRL` block. The field is not written when all lists are empty,
   so public parameters without owner roots serialize as before.
 
 #### Tokens and Actions (`ftactions.proto`)

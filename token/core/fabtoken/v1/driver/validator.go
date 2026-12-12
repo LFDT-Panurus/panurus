@@ -30,6 +30,9 @@ func NewValidatorDriver() core.NamedFactory[driver.ValidatorDriver] {
 }
 
 func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
+	if pp == nil {
+		return nil, errors.New("public parameters cannot be nil")
+	}
 	if err := pp.Validate(); err != nil {
 		return nil, errors.Wrapf(err, "failed validating public parameters")
 	}

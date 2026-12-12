@@ -178,7 +178,7 @@ func TestTransferService(t *testing.T) {
 
 		_, _, err := s.Transfer(ctx, "", nil, []*token.ID{{TxId: "tx1", Index: 0}}, outputs, nil)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed getting audit info for sender identity")
+		assert.Contains(t, err.Error(), "failed getting audit info for output owner identity")
 	})
 
 	t.Run("Transfer Error Recipients", func(t *testing.T) {
@@ -281,6 +281,7 @@ func TestTransferService(t *testing.T) {
 		des := &mock.Deserializer{}
 		s := v1.NewTransferService(logger, ppm, ws, tl, des)
 		ppm.PublicParametersReturns(&setup.PublicParams{QuantityPrecision: 64})
+		des.RecipientsReturns([]driver.Identity{[]byte("owner2")}, nil)
 		des.MatchIdentityReturns(nil)
 
 		action := &actions.TransferAction{
@@ -341,6 +342,7 @@ func TestTransferService(t *testing.T) {
 		des := &mock.Deserializer{}
 		s := v1.NewTransferService(logger, ppm, ws, tl, des)
 		ppm.PublicParametersReturns(&setup.PublicParams{QuantityPrecision: 64})
+		des.RecipientsReturns([]driver.Identity{[]byte("owner2")}, nil)
 		des.MatchIdentityReturns(nil)
 
 		action := &actions.TransferAction{
@@ -370,6 +372,7 @@ func TestTransferService(t *testing.T) {
 		des := &mock.Deserializer{}
 		s := v1.NewTransferService(logger, ppm, ws, tl, des)
 		ppm.PublicParametersReturns(&setup.PublicParams{QuantityPrecision: 64})
+		des.RecipientsReturns([]driver.Identity{[]byte("owner2")}, nil)
 		des.MatchIdentityReturns(nil)
 
 		action := &actions.TransferAction{
@@ -454,6 +457,7 @@ func TestTransferService(t *testing.T) {
 		des := &mock.Deserializer{}
 		s := v1.NewTransferService(logger, ppm, ws, tl, des)
 		ppm.PublicParametersReturns(&setup.PublicParams{QuantityPrecision: 64})
+		des.RecipientsReturns([]driver.Identity{[]byte("owner2")}, nil)
 		des.MatchIdentityReturns(errors.New("audit info mismatch"))
 
 		action := &actions.TransferAction{

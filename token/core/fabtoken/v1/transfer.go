@@ -15,6 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
@@ -25,6 +26,8 @@ type TransferService struct {
 	WalletService           driver.WalletService
 	TokenLoader             TokenLoader
 	Deserializer            driver.Deserializer
+	// Limits, if non-nil, overrides the default resource limits enforced by DeserializeTransferAction.
+	Limits *utils.ResourceLimits
 }
 
 func NewTransferService(
@@ -119,7 +122,11 @@ func (s *TransferService) Transfer(
 	}
 
 	if isRedeem {
-		issuer, err := common.SelectIssuerForRedeem(s.PublicParametersManager.PublicParameters().Issuers(), opts)
+		redeemOpts := opts
+		if redeemOpts == nil {
+			redeemOpts = &driver.TransferOptions{}
+		}
+		issuer, err := common.SelectIssuerForRedeem(s.PublicParametersManager.PublicParameters().Issuers(), redeemOpts)
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "failed to select issuer for redeem")
 		}
@@ -198,7 +205,7 @@ func (s *TransferService) outputReceivers(ctx context.Context, output *actions.O
 		var err error
 		outputAudiInfo, err = s.Deserializer.GetAuditInfo(ctx, output.Owner, ws)
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "failed getting audit info for sender identity [%s]", driver.Identity(output.Owner).String())
+			return nil, nil, errors.Wrapf(err, "failed getting audit info for output owner identity [%s]", driver.Identity(output.Owner).String())
 		}
 		recipients, err := s.Deserializer.Recipients(output.Owner)
 		if err != nil {
@@ -260,7 +267,7 @@ func (s *TransferService) VerifyTransfer(ctx context.Context, tr driver.Transfer
 		return errors.Errorf("input sum [%v] does not match output sum [%v]", inputSum, outputSum)
 	}
 
-	if action.IsRedeem() && len(action.GetIssuer()) == 0 {
+	if action.IsRedeem() && len(s.PublicParametersManager.PublicParameters().Issuers()) > 0 && len(action.GetIssuer()) == 0 {
 		return errors.Errorf("transfer action redeems tokens but does not carry an issuer identity")
 	}
 
@@ -313,10 +320,8 @@ func (s *TransferService) verifyTransferOutput(ctx context.Context, i int, out *
 	if out.IsRedeem() || om == nil || len(om.Receivers) == 0 {
 		return outputSum, nil
 	}
-	for _, receiver := range om.Receivers {
-		if err := s.Deserializer.MatchIdentity(ctx, receiver.Identity, receiver.AuditInfo); err != nil {
-			return nil, errors.Wrapf(err, "failed matching audit info for receiver of output [%d]", i)
-		}
+	if err := verifyOutputReceivers(ctx, s.Deserializer, i, out.Owner, om.Receivers); err != nil {
+		return nil, err
 	}
 
 	return outputSum, nil
@@ -326,6 +331,9 @@ func (s *TransferService) verifyTransferOutput(ctx context.Context, i int, out *
 // DeserializeTransferAction returns an error, if the un-marshalling fails.
 func (s *TransferService) DeserializeTransferAction(raw []byte) (driver.TransferAction, error) {
 	t := &actions.TransferAction{}
+	if s.Limits != nil {
+		t.SetLimits(*s.Limits)
+	}
 	if err := t.Deserialize(raw); err != nil {
 		return nil, errors.Wrap(err, "failed deserializing transfer action")
 	}
