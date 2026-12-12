@@ -31,8 +31,9 @@ The per-TMS clone is the address nodes are configured with. An `EndorsementVerif
 - [Foundry](https://book.getfoundry.sh/) (`forge`), and the vendored `forge-std` submodule fetched
   once with `git submodule update --init` (see [the contracts README](../../x/token/services/network/evm/contracts/README.md)).
 - A funded deployer account. It pays for the deployment only; it holds no authority afterwards.
-- The endorser set: one secp256k1 key per endorsing node, and the threshold. Both are fixed in the
-  `EndorsementVerifier` at construction, so decide them before you deploy.
+- The endorser set: one secp256k1 key per endorsing node, and the threshold. Both are seeded in the
+  `EndorsementVerifier` at construction and can later be rotated only with a quorum of the current
+  endorsers (see [Rotating endorsers](#rotating-endorsers)).
 - The initial public parameters (`pp0`) for the token driver you are using, as produced by
   `tokengen`.
 

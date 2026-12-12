@@ -408,11 +408,12 @@ ref is a serial number that simply must not have been seen before, which reveals
 output is being consumed. One TMS runs one token driver, so the mode is chosen at deployment and never
 changes.
 
-#### The six files, and what each one is
+#### The seven files, and what each one is
 
-`contracts/src` holds six files, but only four of them become contracts at an address. The other two are
-libraries whose functions are all `internal`, which the Solidity compiler inlines into whoever calls them,
-so they never get deployed on their own.
+`contracts/src` holds seven files, but only four of them become contracts at an address. Two are
+libraries whose functions are all `internal`, and `AccessControl.sol` is an abstract contract inherited
+by `TokenState`, so the Solidity compiler compiles them into their callers/subclasses and none of them
+gets deployed on its own.
 
 ```mermaid
 flowchart TB
@@ -424,9 +425,10 @@ flowchart TB
         FAC["TokenStateFactory.sol<br/>deploy time only"]
     end
 
-    subgraph inl ["Libraries, inlined into the caller"]
+    subgraph inl ["Libraries & base contracts, compiled into the caller"]
         direction TB
-        E712["EIP712.sol<br/>compiled into TokenState"]
+        AC["AccessControl.sol<br/>inherited by TokenState"]
+        E712["EIP712.sol<br/>compiled into TokenState &amp; EndorsementVerifier"]
         CL["Clones.sol<br/>compiled into TokenStateFactory"]
     end
 
@@ -546,7 +548,7 @@ sequenceDiagram
     D->>N: eth_sendRawTransaction
     N->>TS: applyStateDelta(delta, signatures)
 
-    TS->>TS: cheap rejects first:<br/>initialized, anchor unseen, lists aligned
+    TS->>TS: cheap rejects first:<br/>initialized, not paused, anchor unseen, lists aligned
     TS->>TS: recompute the EIP-712 digest<br/>from the delta in calldata
 
     TS->>EV: verify(digest, signatures)
@@ -582,13 +584,14 @@ transaction, so state is either fully applied or completely untouched.
 
 ```mermaid
 flowchart TB
-    G1["1 - contract is initialized"] --> G2["2 - anchor has never been processed"]
-    G2 --> G3["3 - metadata keys and values are the same length"]
-    G3 --> G4["4 - endorser quorum verifies against the digest"]
-    G4 --> G5["5 - public parameters are still current"]
-    G5 --> G6{"isSetup?"}
-    G6 -->|"yes"| S["store new parameters<br/>bump the version"]
-    G6 -->|"no"| T["consume spentRefs<br/>write outputs<br/>write metadata"]
+    G1["1 - contract is initialized"] --> G2["2 - contract is not paused"]
+    G2 --> G3["3 - anchor has never been processed"]
+    G3 --> G4["4 - metadata keys and values are the same length"]
+    G4 --> G5["5 - endorser quorum verifies against the digest"]
+    G5 --> G6["6 - public parameters are still current"]
+    G6 --> G7{"isSetup?"}
+    G7 -->|"yes"| S["store new parameters<br/>bump the version"]
+    G7 -->|"no"| T["consume spentRefs<br/>write outputs<br/>write metadata"]
     S --> Z["record the request hash<br/>mark the anchor processed<br/>emit StateCommitted"]
     T --> Z
 

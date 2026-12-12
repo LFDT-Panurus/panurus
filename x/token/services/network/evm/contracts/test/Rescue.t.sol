@@ -132,10 +132,26 @@ contract RescueTest is Test {
 
     function test_RescueETH_ForcedBalance() public {
         vm.deal(address(ts), 1 ether); // stands in for selfdestruct or a coinbase reward
+        vm.expectEmit(address(ts));
+        emit TokenState.Rescued(address(0), owner, 0.4 ether);
         vm.prank(admin);
         ts.rescueETH(payable(owner), 0.4 ether);
         assertEq(owner.balance, 0.4 ether);
         assertEq(address(ts).balance, 0.6 ether);
+    }
+
+    function test_RescueETH_ToZero_Reverts() public {
+        vm.deal(address(ts), 1 ether);
+        vm.prank(admin);
+        vm.expectRevert(TokenState.RescueToZeroAddress.selector);
+        ts.rescueETH(payable(address(0)), 0.1 ether);
+    }
+
+    function test_RescueETH_OverBalance_Reverts() public {
+        vm.deal(address(ts), 1 ether);
+        vm.prank(admin);
+        vm.expectRevert(abi.encodeWithSelector(TokenState.RescueFailed.selector, address(0)));
+        ts.rescueETH(payable(owner), 2 ether);
     }
 
     function test_RescueETH_RecipientRefuses_Reverts() public {

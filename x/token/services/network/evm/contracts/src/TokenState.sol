@@ -152,8 +152,9 @@ contract TokenState is AccessControl {
     ///         from any token holder. Works with tokens that return no value from `transfer`.
     function rescueERC20(address token, address to, uint256 amount) external onlyRole(RESCUER_ROLE) {
         if (to == address(0)) revert RescueToZeroAddress();
+        if (token.code.length == 0) revert RescueFailed(token);
         (bool ok, bytes memory ret) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount)); // transfer
-        if (!ok || token.code.length == 0 || (ret.length != 0 && (ret.length < 32 || !abi.decode(ret, (bool))))) {
+        if (!ok || (ret.length != 0 && (ret.length < 32 || !abi.decode(ret, (bool))))) {
             revert RescueFailed(token);
         }
         emit Rescued(token, to, amount);

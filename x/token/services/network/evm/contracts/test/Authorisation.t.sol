@@ -259,4 +259,22 @@ contract AuthorisationTest is Test {
         assertEq(verifier.getThreshold(), 2);
         assertEq(verifier.getRotationNonce(), 0);
     }
+
+    /// @dev Cross-check `endorserSetUpdateDigest` against an independent EIP-712 vector (computed
+    ///      with `cast wallet sign --data` over domain Panurus/1, chainId 31337, nonce 0) so the
+    ///      rotation tests do not rely solely on the contract's own digest helper.
+    function test_Rotation_DigestMatchesEIP712Vector() public {
+        address target = address(0x1111111111111111111111111111111111111111);
+        vm.etch(target, address(verifier).code);
+        vm.chainId(31337);
+
+        address[] memory next = new address[](2);
+        next[0] = address(0x1000000000000000000000000000000000000001);
+        next[1] = address(0x2000000000000000000000000000000000000002);
+
+        assertEq(
+            EndorsementVerifier(target).endorserSetUpdateDigest(next, 2),
+            0xda78aaf5b4bd62350038d6ef38f709a3e9397b3cdfe41fc20afcb3f2db641b0a
+        );
+    }
 }
