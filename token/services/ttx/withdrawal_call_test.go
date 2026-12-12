@@ -216,6 +216,19 @@ func TestRequestWithdrawalView_Call(t *testing.T) {
 		assert.Equal(t, uint64(10), wr.Amount)
 		assert.Same(t, session, out[1])
 		require.Equal(t, 2, session.SendCallCount())
+
+		w, werr := ws.OwnerWallet(t.Context(), "local-wallet")
+		require.NoError(t, werr)
+		s, serr := w.GetSigner(t.Context(), recipientIdentity)
+		require.NoError(t, serr)
+		signer := s.(*driver_mock.Signer)
+		require.Equal(t, 1, signer.SignCallCount())
+		expected, berr := ttx.BuildAttestationMessage(
+			ttx.AttestationScope{Tag: ttx.TagWithdrawal, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("issuer_node")},
+			wr.TMSID, nil, recipientIdentity, false, "", []byte("a-fresh-nonce"), "a_session", ctx.ID(),
+		)
+		require.NoError(t, berr)
+		assert.Equal(t, expected, signer.SignArgsForCall(0))
 	})
 
 	t.Run("success external wallet", func(t *testing.T) {
@@ -239,8 +252,17 @@ func TestRequestWithdrawalView_Call(t *testing.T) {
 
 		require.NoError(t, err)
 		out := result.([]any)
-		assert.Equal(t, *recipientData, out[0].(*ttx.WithdrawalRequest).RecipientData)
+		wr := out[0].(*ttx.WithdrawalRequest)
+		assert.Equal(t, *recipientData, wr.RecipientData)
 		require.Equal(t, 1, externalSigner.SignCallCount())
+		id, msg := externalSigner.SignArgsForCall(0)
+		assert.Equal(t, view.Identity(recipientIdentity), id)
+		expected, berr := ttx.BuildAttestationMessage(
+			ttx.AttestationScope{Tag: ttx.TagWithdrawal, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("issuer_node")},
+			wr.TMSID, nil, recipientIdentity, false, "", []byte("a-fresh-nonce"), "a_session", ctx.ID(),
+		)
+		require.NoError(t, berr)
+		assert.Equal(t, expected, msg)
 	})
 
 	t.Run("wallet not found", func(t *testing.T) {

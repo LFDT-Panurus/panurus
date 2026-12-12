@@ -82,6 +82,7 @@ func TestUpgradeResponder_RejectsMissingSignature(t *testing.T) {
 	assert.Contains(t, err.Error(), "empty signature")
 	assert.Equal(t, 0, f.ws.RegisterRecipientIdentityCallCount(), "must not register")
 	assert.Equal(t, 0, f.store.PutBindingsCallCount(), "must not bind")
+	assert.Equal(t, 0, f.store.ReplaceBindingCallCount(), "must not replace bind")
 }
 
 func TestUpgradeResponder_RejectsBadSignature(t *testing.T) {
@@ -93,6 +94,7 @@ func TestUpgradeResponder_RejectsBadSignature(t *testing.T) {
 	assert.Contains(t, err.Error(), "attestation failed")
 	assert.Equal(t, 0, f.ws.RegisterRecipientIdentityCallCount(), "must not register")
 	assert.Equal(t, 0, f.store.PutBindingsCallCount(), "must not bind")
+	assert.Equal(t, 0, f.store.ReplaceBindingCallCount(), "must not replace bind")
 }
 
 func TestUpgradeResponder_ValidAttestationBinds(t *testing.T) {
@@ -104,7 +106,10 @@ func TestUpgradeResponder_ValidAttestationBinds(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, req.RecipientData.Identity, out.(*ttx.UpgradeTokensRequest).RecipientData.Identity)
 	assert.Equal(t, 1, f.ws.RegisterRecipientIdentityCallCount())
-	assert.Equal(t, 1, f.store.ReplaceBindingCallCount())
+	require.Equal(t, 1, f.store.ReplaceBindingCallCount())
+	_, longTerm, ephemeral := f.store.ReplaceBindingArgsForCall(0)
+	assert.Equal(t, view.Identity("a_caller"), longTerm)
+	assert.Equal(t, view.Identity(req.RecipientData.Identity), ephemeral)
 
 	// the verified message is bound to the scope, challenge the issuer sampled, the session and the context
 	require.Equal(t, 1, f.verifier.VerifyCallCount())
@@ -204,4 +209,18 @@ func TestUpgradeInitiator_ExternalRecipientNeedsSigner(t *testing.T) {
 		require.NoError(t, berr)
 		assert.Equal(t, expected, msg)
 	})
+}
+
+func TestUpgradeInitiator_RejectsEmptyChallenge(t *testing.T) {
+	ws := &driver_mock.WalletService{}
+	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws})
+	ch := make(chan *view.Message, 1)
+	ch <- upgradeEnvelope(t, ttx.TypeUpgradeAgreement, &ttx.UpgradeTokensAgreement{Challenge: nil})
+	session.ReceiveReturns(ch)
+
+	v := ttx.NewRequestTokensUpgradeView(view.Identity("issuer"), "w", nil, false)
+	_, err := v.Call(ctx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing challenge")
+	assert.Equal(t, 1, session.SendCallCount(), "must not send upgrade request on empty challenge")
 }

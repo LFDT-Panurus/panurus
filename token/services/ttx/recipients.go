@@ -1221,7 +1221,7 @@ type attestationScope struct {
 // they reconstruct identical bytes independently. It fails if the scope or the
 // session is incomplete.
 func buildAttestationMessage(scope attestationScope, tmsID token.TMSID, walletID []byte, identity token.Identity, multiSig bool, policy string, nonce []byte, sessionID, contextID string) ([]byte, error) {
-	if len(scope.Tag) == 0 || len(scope.SignerNode) == 0 || len(scope.VerifierNode) == 0 || len(sessionID) == 0 {
+	if len(scope.Tag) == 0 || len(scope.SignerNode) == 0 || len(scope.VerifierNode) == 0 || len(sessionID) == 0 || len(identity) == 0 || len(nonce) == 0 {
 		return nil, errors.New("incomplete attestation scope")
 	}
 

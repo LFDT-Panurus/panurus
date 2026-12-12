@@ -7,7 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/asn1"
+	"encoding/pem"
+	"math/big"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -179,4 +185,38 @@ func TestBuildAttestationMessage_RejectsIncompleteScope(t *testing.T) {
 	}
 	_, err := buildAttestationMessage(full, tmsID, nil, token.Identity("id"), false, "", []byte("n"), "", "c")
 	require.Error(t, err, "no session")
+	_, err = buildAttestationMessage(full, tmsID, nil, nil, false, "", []byte("n"), "s", "c")
+	require.Error(t, err, "no identity")
+	_, err = buildAttestationMessage(full, tmsID, nil, token.Identity("id"), false, "", nil, "s", "c")
+	require.Error(t, err, "no nonce")
+}
+
+func TestBuildAttestationMessage_CanonicalizesPEMNodeIdentities(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(1)}, &x509.Certificate{SerialNumber: big.NewInt(1)}, &key.PublicKey, key)
+	require.NoError(t, err)
+
+	bare := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	withHeaders := pem.EncodeToMemory(&pem.Block{
+		Type:    "CERTIFICATE",
+		Headers: map[string]string{"Comment": "extra"},
+		Bytes:   der,
+	})
+	wrapped := append([]byte("\n# leading comment\n"), withHeaders...)
+	wrapped = append(wrapped, []byte("\ntrailing text\n")...)
+	require.NotEqual(t, bare, wrapped)
+
+	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
+	a, err := buildAttestationMessage(
+		attestationScope{Tag: tagRequestReply, SignerNode: view.Identity(bare), VerifierNode: view.Identity(bare)},
+		tmsID, nil, token.Identity("id"), false, "", []byte("n"), "s", "c",
+	)
+	require.NoError(t, err)
+	b, err := buildAttestationMessage(
+		attestationScope{Tag: tagRequestReply, SignerNode: view.Identity(wrapped), VerifierNode: view.Identity(wrapped)},
+		tmsID, nil, token.Identity("id"), false, "", []byte("n"), "s", "c",
+	)
+	require.NoError(t, err)
+	assert.Equal(t, a, b, "differently formatted PEM encodings of the same node certificate must produce identical signing bytes")
 }
