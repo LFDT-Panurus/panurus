@@ -1449,9 +1449,6 @@ github.com/LFDT-Panurus/panurus/token/services/storage/auditdb.Wallet
 github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker.DeduplicateAndSort
 github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/memory.Locker
 github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/postgres.Locker
-github.com/LFDT-Panurus/panurus/token/services/storage/db/common.AsNamedChecker
-github.com/LFDT-Panurus/panurus/token/services/storage/db/common.AsNamedFindingChecker
-github.com/LFDT-Panurus/panurus/token/services/storage/db/common.Checker
 github.com/LFDT-Panurus/panurus/token/services/storage/db/common.CheckerLocalCompleteness
 github.com/LFDT-Panurus/panurus/token/services/storage/db/common.CheckerOption
 github.com/LFDT-Panurus/panurus/token/services/storage/db/common.CheckerTokenSpendability
@@ -1471,7 +1468,6 @@ github.com/LFDT-Panurus/panurus/token/services/storage/db/common.DefaultCheckers
 github.com/LFDT-Panurus/panurus/token/services/storage/db/common.FindingChecker
 github.com/LFDT-Panurus/panurus/token/services/storage/db/common.FindingFromMessage
 github.com/LFDT-Panurus/panurus/token/services/storage/db/common.FindingsService
-github.com/LFDT-Panurus/panurus/token/services/storage/db/common.NamedFindingChecker
 github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest.ABC
 github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest.EValidationFailureRecords
 github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest.EValidationRecordQueries
@@ -1845,7 +1841,6 @@ github.com/LFDT-Panurus/panurus/token/services/ttx.RequestWithdrawalView
 github.com/LFDT-Panurus/panurus/token/services/ttx.RespondExchangeRecipientIdentitiesView
 github.com/LFDT-Panurus/panurus/token/services/ttx.RespondRequestRecipientIdentityView
 github.com/LFDT-Panurus/panurus/token/services/ttx.Service
-github.com/LFDT-Panurus/panurus/token/services/ttx.SigFanOutTimeout
 github.com/LFDT-Panurus/panurus/token/services/ttx.SigRequest
 github.com/LFDT-Panurus/panurus/token/services/ttx.SigResponseTimeout
 github.com/LFDT-Panurus/panurus/token/services/ttx.SignResponse

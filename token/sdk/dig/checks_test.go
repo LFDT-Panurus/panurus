@@ -24,9 +24,9 @@ import (
 func TestNewAuditorCheckServiceProvider(t *testing.T) {
 	tmsProvider := &mock.TokenManagementServiceProvider{}
 	networkProvider := &mock.NetworkProvider{}
-	checkers := []common.NamedChecker{
-		{Name: "checker1", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
-		{Name: "checker2", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
+	checkers := []common.NamedFindingChecker{
+		{Name: "checker1", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
+		{Name: "checker2", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
 	}
 
 	input := struct {
@@ -35,7 +35,7 @@ func TestNewAuditorCheckServiceProvider(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"auditdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"auditdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     tmsProvider,
@@ -59,12 +59,12 @@ func TestNewAuditorCheckServiceProvider_EmptyCheckers(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"auditdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"auditdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     tmsProvider,
 		NetworkProvider: networkProvider,
-		Checkers:        []common.NamedChecker{},
+		Checkers:        []common.NamedFindingChecker{},
 	}
 
 	provider := NewAuditorCheckServiceProvider(input)
@@ -76,10 +76,10 @@ func TestNewAuditorCheckServiceProvider_EmptyCheckers(t *testing.T) {
 func TestNewAuditorCheckServiceProvider_MultipleCheckers(t *testing.T) {
 	tmsProvider := &mock.TokenManagementServiceProvider{}
 	networkProvider := &mock.NetworkProvider{}
-	checkers := []common.NamedChecker{
-		{Name: "checker1", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
-		{Name: "checker2", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
-		{Name: "checker3", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
+	checkers := []common.NamedFindingChecker{
+		{Name: "checker1", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
+		{Name: "checker2", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
+		{Name: "checker3", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
 	}
 
 	input := struct {
@@ -88,7 +88,7 @@ func TestNewAuditorCheckServiceProvider_MultipleCheckers(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"auditdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"auditdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     tmsProvider,
@@ -105,9 +105,9 @@ func TestNewAuditorCheckServiceProvider_MultipleCheckers(t *testing.T) {
 func TestNewOwnerCheckServiceProvider(t *testing.T) {
 	tmsProvider := &mock.TokenManagementServiceProvider{}
 	networkProvider := &mock.NetworkProvider{}
-	checkers := []common.NamedChecker{
-		{Name: "checker1", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
-		{Name: "checker2", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
+	checkers := []common.NamedFindingChecker{
+		{Name: "checker1", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
+		{Name: "checker2", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
 	}
 
 	input := struct {
@@ -116,7 +116,7 @@ func TestNewOwnerCheckServiceProvider(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"ttxdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"ttxdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     tmsProvider,
@@ -140,12 +140,12 @@ func TestNewOwnerCheckServiceProvider_EmptyCheckers(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"ttxdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"ttxdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     tmsProvider,
 		NetworkProvider: networkProvider,
-		Checkers:        []common.NamedChecker{},
+		Checkers:        []common.NamedFindingChecker{},
 	}
 
 	provider := NewOwnerCheckServiceProvider(input)
@@ -157,10 +157,10 @@ func TestNewOwnerCheckServiceProvider_EmptyCheckers(t *testing.T) {
 func TestNewOwnerCheckServiceProvider_MultipleCheckers(t *testing.T) {
 	tmsProvider := &mock.TokenManagementServiceProvider{}
 	networkProvider := &mock.NetworkProvider{}
-	checkers := []common.NamedChecker{
-		{Name: "checker1", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
-		{Name: "checker2", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
-		{Name: "checker3", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
+	checkers := []common.NamedFindingChecker{
+		{Name: "checker1", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
+		{Name: "checker2", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
+		{Name: "checker3", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
 	}
 
 	input := struct {
@@ -169,7 +169,7 @@ func TestNewOwnerCheckServiceProvider_MultipleCheckers(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"ttxdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"ttxdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     tmsProvider,
@@ -184,8 +184,8 @@ func TestNewOwnerCheckServiceProvider_MultipleCheckers(t *testing.T) {
 }
 
 func TestNewAuditorCheckServiceProvider_WithNilProviders(t *testing.T) {
-	checkers := []common.NamedChecker{
-		{Name: "checker1", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
+	checkers := []common.NamedFindingChecker{
+		{Name: "checker1", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
 	}
 
 	input := struct {
@@ -194,7 +194,7 @@ func TestNewAuditorCheckServiceProvider_WithNilProviders(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"auditdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"auditdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     nil,
@@ -209,8 +209,8 @@ func TestNewAuditorCheckServiceProvider_WithNilProviders(t *testing.T) {
 }
 
 func TestNewOwnerCheckServiceProvider_WithNilProviders(t *testing.T) {
-	checkers := []common.NamedChecker{
-		{Name: "checker1", Checker: func(ctx context.Context) ([]string, error) { return nil, nil }},
+	checkers := []common.NamedFindingChecker{
+		{Name: "checker1", Checker: func(ctx context.Context) ([]common.Finding, error) { return nil, nil }},
 	}
 
 	input := struct {
@@ -219,7 +219,7 @@ func TestNewOwnerCheckServiceProvider_WithNilProviders(t *testing.T) {
 		NetworkProvider common.NetworkProvider
 		Configuration   checks.Configuration
 		MetricsProvider metrics.Provider
-		Checkers        []common.NamedChecker `group:"ttxdb-checkers"`
+		Checkers        []common.NamedFindingChecker `group:"ttxdb-checkers"`
 		Policy          guard.Policy
 	}{
 		TMSProvider:     nil,
