@@ -11,13 +11,16 @@ import (
 	"encoding/base64"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	dauditor "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	view3 "github.com/LFDT-Panurus/panurus/token/services/utils/view"
@@ -87,7 +90,7 @@ func (a *Auditor) Release(ctx context.Context, tx *Transaction) {
 }
 
 // Transactions returns an iterator of transaction records filtered by the given params.
-func (a *Auditor) Transactions(ctx context.Context, params db.QueryTransactionsParams, pagination db.Pagination) (*db.PageTransactionsIterator, error) {
+func (a *Auditor) Transactions(ctx context.Context, params ttxdb.QueryTransactionsParams, pagination cdriver.Pagination) (*cdriver.PageIterator[*dbdriver.TransactionRecord], error) {
 	return a.StoreService.Transactions(ctx, params, pagination)
 }
 

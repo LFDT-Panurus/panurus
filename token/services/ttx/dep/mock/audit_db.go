@@ -6,22 +6,22 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 )
 
 type AuditDB struct {
-	AddStatusListenerStub        func(string, chan db.TransactionStatusEvent)
+	AddStatusListenerStub        func(string, chan common.StatusEvent)
 	addStatusListenerMutex       sync.RWMutex
 	addStatusListenerArgsForCall []struct {
 		arg1 string
-		arg2 chan db.TransactionStatusEvent
+		arg2 chan common.StatusEvent
 	}
-	DeleteStatusListenerStub        func(string, chan db.TransactionStatusEvent)
+	DeleteStatusListenerStub        func(string, chan common.StatusEvent)
 	deleteStatusListenerMutex       sync.RWMutex
 	deleteStatusListenerArgsForCall []struct {
 		arg1 string
-		arg2 chan db.TransactionStatusEvent
+		arg2 chan common.StatusEvent
 	}
 	GetStatusStub        func(context.Context, string) (token.TxStatus, string, error)
 	getStatusMutex       sync.RWMutex
@@ -75,11 +75,11 @@ type AuditDB struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *AuditDB) AddStatusListener(arg1 string, arg2 chan db.TransactionStatusEvent) {
+func (fake *AuditDB) AddStatusListener(arg1 string, arg2 chan common.StatusEvent) {
 	fake.addStatusListenerMutex.Lock()
 	fake.addStatusListenerArgsForCall = append(fake.addStatusListenerArgsForCall, struct {
 		arg1 string
-		arg2 chan db.TransactionStatusEvent
+		arg2 chan common.StatusEvent
 	}{arg1, arg2})
 	stub := fake.AddStatusListenerStub
 	fake.recordInvocation("AddStatusListener", []interface{}{arg1, arg2})
@@ -95,24 +95,24 @@ func (fake *AuditDB) AddStatusListenerCallCount() int {
 	return len(fake.addStatusListenerArgsForCall)
 }
 
-func (fake *AuditDB) AddStatusListenerCalls(stub func(string, chan db.TransactionStatusEvent)) {
+func (fake *AuditDB) AddStatusListenerCalls(stub func(string, chan common.StatusEvent)) {
 	fake.addStatusListenerMutex.Lock()
 	defer fake.addStatusListenerMutex.Unlock()
 	fake.AddStatusListenerStub = stub
 }
 
-func (fake *AuditDB) AddStatusListenerArgsForCall(i int) (string, chan db.TransactionStatusEvent) {
+func (fake *AuditDB) AddStatusListenerArgsForCall(i int) (string, chan common.StatusEvent) {
 	fake.addStatusListenerMutex.RLock()
 	defer fake.addStatusListenerMutex.RUnlock()
 	argsForCall := fake.addStatusListenerArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *AuditDB) DeleteStatusListener(arg1 string, arg2 chan db.TransactionStatusEvent) {
+func (fake *AuditDB) DeleteStatusListener(arg1 string, arg2 chan common.StatusEvent) {
 	fake.deleteStatusListenerMutex.Lock()
 	fake.deleteStatusListenerArgsForCall = append(fake.deleteStatusListenerArgsForCall, struct {
 		arg1 string
-		arg2 chan db.TransactionStatusEvent
+		arg2 chan common.StatusEvent
 	}{arg1, arg2})
 	stub := fake.DeleteStatusListenerStub
 	fake.recordInvocation("DeleteStatusListener", []interface{}{arg1, arg2})
@@ -128,13 +128,13 @@ func (fake *AuditDB) DeleteStatusListenerCallCount() int {
 	return len(fake.deleteStatusListenerArgsForCall)
 }
 
-func (fake *AuditDB) DeleteStatusListenerCalls(stub func(string, chan db.TransactionStatusEvent)) {
+func (fake *AuditDB) DeleteStatusListenerCalls(stub func(string, chan common.StatusEvent)) {
 	fake.deleteStatusListenerMutex.Lock()
 	defer fake.deleteStatusListenerMutex.Unlock()
 	fake.DeleteStatusListenerStub = stub
 }
 
-func (fake *AuditDB) DeleteStatusListenerArgsForCall(i int) (string, chan db.TransactionStatusEvent) {
+func (fake *AuditDB) DeleteStatusListenerArgsForCall(i int) (string, chan common.StatusEvent) {
 	fake.deleteStatusListenerMutex.RLock()
 	defer fake.deleteStatusListenerMutex.RUnlock()
 	argsForCall := fake.deleteStatusListenerArgsForCall[i]

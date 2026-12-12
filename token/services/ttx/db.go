@@ -9,13 +9,14 @@ package ttx
 import (
 	"context"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
@@ -29,7 +30,7 @@ type (
 	// a transaction record is created for each unique enrollment ID found in the outputs.
 	// The transaction record contains the total amount of the token type that was transferred to/from that enrollment ID
 	// in that action.
-	TransactionRecord = db.TransactionRecord
+	TransactionRecord = dbdriver.TransactionRecord
 )
 
 const txIdLabel tracing.LabelName = "tx_id"

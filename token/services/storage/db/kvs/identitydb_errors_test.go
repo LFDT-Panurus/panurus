@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,7 +79,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func TestIdentityStoreReadsDoNotSwallowErrors(t *testing.T) {
 	tmsID := token.TMSID{Network: "errs", Channel: "errs", Namespace: "errs"}
 	id := tdriver.Identity("alice")
-	conf := storage.IdentityConfiguration{ID: "alice", Type: "core", URL: "/msp/alice", Config: []byte("c")}
+	conf := dbdriver.IdentityConfiguration{ID: "alice", Type: "core", URL: "/msp/alice", Config: []byte("c")}
 
 	// lookup runs one IdentityStore read and reports whether it found the entry.
 	type lookup struct {
@@ -275,7 +276,7 @@ func TestIdentityStoreReadsDoNotSwallowErrors(t *testing.T) {
 func TestIdentityStoreWritesDoNotSwallowLookupErrors(t *testing.T) {
 	tmsID := token.TMSID{Network: "errs", Channel: "errs", Namespace: "errs"}
 	id := tdriver.Identity("alice")
-	conf := storage.IdentityConfiguration{ID: "alice", Type: "core", URL: "/msp/alice", Config: []byte("c")}
+	conf := dbdriver.IdentityConfiguration{ID: "alice", Type: "core", URL: "/msp/alice", Config: []byte("c")}
 	failing := func() *scriptedKVS {
 		return &scriptedKVS{getErr: errors.Wrapf(context.Canceled, "failed retrieving state [ns,id]")}
 	}

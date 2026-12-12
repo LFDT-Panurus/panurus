@@ -9,8 +9,9 @@ package kvs
 import (
 	"testing"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +40,7 @@ func TestIdentityStoreGetConfigurationID(t *testing.T) {
 
 	// a separator inside two fields: the shape whose conf_id changed when field escaping was
 	// introduced, so the shape that must survive a round-trip through the store unchanged
-	stored := storage.IdentityConfiguration{
+	stored := dbdriver.IdentityConfiguration{
 		ID:     "alice@org1",
 		Type:   "Owner",
 		URL:    "/msp/alice@org1",
@@ -53,7 +54,7 @@ func TestIdentityStoreGetConfigurationID(t *testing.T) {
 	assert.Equal(t, stored.UniqueID(), confID)
 
 	// plain misses
-	for _, missing := range []storage.IdentityConfiguration{
+	for _, missing := range []dbdriver.IdentityConfiguration{
 		{ID: "non-existent", Type: stored.Type, URL: stored.URL},
 		{ID: stored.ID, Type: "non-existent", URL: stored.URL},
 		{ID: stored.ID, Type: stored.Type, URL: "non-existent"},
@@ -65,8 +66,8 @@ func TestIdentityStoreGetConfigurationID(t *testing.T) {
 
 	// a configuration that collides with a stored one on base64(id||url) must still report no
 	// conf_id, never the stored configuration's
-	first := storage.IdentityConfiguration{ID: "bob", Type: stored.Type, URL: "/msp/alice", Config: []byte("config")}
-	colliding := storage.IdentityConfiguration{ID: "bob/msp", Type: stored.Type, URL: "/alice"}
+	first := dbdriver.IdentityConfiguration{ID: "bob", Type: stored.Type, URL: "/msp/alice", Config: []byte("config")}
+	colliding := dbdriver.IdentityConfiguration{ID: "bob/msp", Type: stored.Type, URL: "/alice"}
 	require.Equal(t, mergeIDURL(first.ID, first.URL), mergeIDURL(colliding.ID, colliding.URL),
 		"precondition: the two configurations must share a row key, otherwise this test proves nothing")
 	require.NoError(t, db.AddConfiguration(ctx, first))
@@ -94,5 +95,5 @@ func TestIdentityStoreGetConfigurationID(t *testing.T) {
 
 	all, err := db.ConfigurationsByID(ctx, first.ID, first.Type)
 	require.NoError(t, err)
-	assert.Equal(t, []storage.IdentityConfiguration{first}, all)
+	assert.Equal(t, []dbdriver.IdentityConfiguration{first}, all)
 }

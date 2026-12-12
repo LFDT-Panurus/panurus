@@ -15,7 +15,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
@@ -141,9 +140,9 @@ func TestFinalityView(t *testing.T) {
 			prepare: func(c *testFinalityViewContext) {
 				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
 				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
-				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan db.TransactionStatusEvent) {
+				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan common.StatusEvent) {
 					go func() {
-						ch <- db.TransactionStatusEvent{
+						ch <- common.StatusEvent{
 							TxID:           txID,
 							ValidationCode: ttxdb.Confirmed,
 							Ctx:            t.Context(),
@@ -158,9 +157,9 @@ func TestFinalityView(t *testing.T) {
 			prepare: func(c *testFinalityViewContext) {
 				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
 				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
-				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan db.TransactionStatusEvent) {
+				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan common.StatusEvent) {
 					go func() {
-						ch <- db.TransactionStatusEvent{
+						ch <- common.StatusEvent{
 							TxID:           txID,
 							ValidationCode: ttxdb.Deleted,
 							Ctx:            t.Context(),

@@ -11,9 +11,10 @@ import (
 	"slices"
 	"strconv"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
@@ -63,7 +64,7 @@ func NewWalletStore(kvs KVS, tmsID token.TMSID) *WalletStore {
 // that fails part-way therefore leaves the identity reported as *not* stored, and repeating
 // the call rewrites the same values and completes the binding. A partially applied sequence is
 // never reported as a complete one.
-func (s *WalletStore) StoreIdentity(ctx context.Context, identity driver2.Identity, eID string, wID storage.WalletID, roleID int, meta []byte, confID string) error {
+func (s *WalletStore) StoreIdentity(ctx context.Context, identity driver2.Identity, eID string, wID dbdriver.WalletID, roleID int, meta []byte, confID string) error {
 	idHash := identity.UniqueID()
 	tmsID := s.tmsID.String()
 	role := strconv.Itoa(roleID)
@@ -127,14 +128,14 @@ func (s *WalletStore) StoreIdentity(ctx context.Context, identity driver2.Identi
 // empty value means "not bound". An empty wallet id is not representable in this store
 // anyway — GetWalletID already reserves "" for "no binding".
 // TODO(#2063): replace isNotFoundErr message-matching with the FSC sentinel once it lands.
-func (s *WalletStore) IdentityExists(ctx context.Context, identity driver2.Identity, wID storage.WalletID, roleID int) (bool, error) {
+func (s *WalletStore) IdentityExists(ctx context.Context, identity driver2.Identity, wID dbdriver.WalletID, roleID int) (bool, error) {
 	idHash := identity.UniqueID()
 	k, err := kvs.CreateCompositeKey(walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID), idHash, wID})
 	if err != nil {
 		return false, errors.Wrapf(err, "failed to create key")
 	}
 
-	var storedWID storage.WalletID
+	var storedWID dbdriver.WalletID
 	if err := s.kvs.Get(ctx, k, &storedWID); err != nil {
 		if isNotFoundErr(err) {
 			return false, nil
@@ -149,7 +150,7 @@ func (s *WalletStore) IdentityExists(ctx context.Context, identity driver2.Ident
 // GetWalletID returns the wallet id the passed identity is bound to under the passed role, or
 // ("", nil) when it is not bound to any. An error means the lookup itself failed and the
 // answer is unknown; it must not be read as "not bound".
-func (s *WalletStore) GetWalletID(ctx context.Context, identity driver2.Identity, roleID int) (storage.WalletID, error) {
+func (s *WalletStore) GetWalletID(ctx context.Context, identity driver2.Identity, roleID int) (dbdriver.WalletID, error) {
 	idHash := identity.UniqueID()
 	k, err := kvs.CreateCompositeKey(walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID), idHash})
 	if err != nil {
@@ -167,7 +168,7 @@ func (s *WalletStore) GetWalletID(ctx context.Context, identity driver2.Identity
 	// error-returning Exists/GetIfExists or kvs.ErrNotFound), we call Get and classify only the
 	// "not found" case as an authoritative miss, propagating every other error.
 	// TODO(#2063): replace isNotFoundErr message-matching with the FSC sentinel once it lands.
-	var wID storage.WalletID
+	var wID dbdriver.WalletID
 	if err := s.kvs.Get(ctx, k, &wID); err != nil {
 		if isNotFoundErr(err) {
 			return "", nil
@@ -191,7 +192,7 @@ func (s *WalletStore) GetWalletID(ctx context.Context, identity driver2.Identity
 // The ids are sorted so the result is deterministic: they are collected into a set, whose
 // iteration order is randomized, and callers (and the shared WalletStore suite) compare the
 // slice by position.
-func (s *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]storage.WalletID, error) {
+func (s *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]dbdriver.WalletID, error) {
 	it, err := s.kvs.GetByPartialCompositeID(ctx, walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID)})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get wallets iterator")
@@ -260,7 +261,7 @@ func (s *WalletStore) GetConfID(ctx context.Context, identity driver2.Identity) 
 
 // LoadMeta returns the metadata StoreIdentity recorded for the passed identity-wallet-role
 // binding, or nil when none was stored.
-func (s *WalletStore) LoadMeta(ctx context.Context, identity driver2.Identity, wID storage.WalletID, roleID int) ([]byte, error) {
+func (s *WalletStore) LoadMeta(ctx context.Context, identity driver2.Identity, wID dbdriver.WalletID, roleID int) ([]byte, error) {
 	idHash := identity.UniqueID()
 	k, err := kvs.CreateCompositeKey(walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID), idHash, wID, metaSuffix})
 	if err != nil {

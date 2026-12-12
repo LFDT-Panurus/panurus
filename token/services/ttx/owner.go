@@ -9,10 +9,12 @@ package ttx
 import (
 	"context"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
@@ -46,7 +48,7 @@ func (a *TxOwner) Append(ctx context.Context, tx *Transaction) error {
 }
 
 // Transactions returns an iterators of transaction records filtered by the given params.
-func (a *TxOwner) Transactions(ctx context.Context, params db.QueryTransactionsParams, pagination driver2.Pagination) (*driver2.PageIterator[*storage.TransactionRecord], error) {
+func (a *TxOwner) Transactions(ctx context.Context, params ttxdb.QueryTransactionsParams, pagination driver2.Pagination) (*driver2.PageIterator[*dbdriver.TransactionRecord], error) {
 	return a.owner.ttxStoreService.Transactions(ctx, params, pagination)
 }
 

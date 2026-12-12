@@ -5,10 +5,13 @@ import (
 	"context"
 	"sync"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 )
 
 type AuditStoreService struct {
@@ -46,19 +49,19 @@ type AuditStoreService struct {
 	setStatusReturnsOnCall map[int]struct {
 		result1 error
 	}
-	TransactionsStub        func(context.Context, db.QueryTransactionsParams, db.Pagination) (*db.PageTransactionsIterator, error)
+	TransactionsStub        func(context.Context, ttxdb.QueryTransactionsParams, cdriver.Pagination) (*cdriver.PageIterator[*dbdriver.TransactionRecord], error)
 	transactionsMutex       sync.RWMutex
 	transactionsArgsForCall []struct {
 		arg1 context.Context
-		arg2 db.QueryTransactionsParams
-		arg3 db.Pagination
+		arg2 ttxdb.QueryTransactionsParams
+		arg3 cdriver.Pagination
 	}
 	transactionsReturns struct {
-		result1 *db.PageTransactionsIterator
+		result1 *cdriver.PageIterator[*dbdriver.TransactionRecord]
 		result2 error
 	}
 	transactionsReturnsOnCall map[int]struct {
-		result1 *db.PageTransactionsIterator
+		result1 *cdriver.PageIterator[*dbdriver.TransactionRecord]
 		result2 error
 	}
 	invocations      map[string][][]interface{}
@@ -235,13 +238,13 @@ func (fake *AuditStoreService) SetStatusReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
-func (fake *AuditStoreService) Transactions(arg1 context.Context, arg2 db.QueryTransactionsParams, arg3 db.Pagination) (*db.PageTransactionsIterator, error) {
+func (fake *AuditStoreService) Transactions(arg1 context.Context, arg2 ttxdb.QueryTransactionsParams, arg3 cdriver.Pagination) (*cdriver.PageIterator[*dbdriver.TransactionRecord], error) {
 	fake.transactionsMutex.Lock()
 	ret, specificReturn := fake.transactionsReturnsOnCall[len(fake.transactionsArgsForCall)]
 	fake.transactionsArgsForCall = append(fake.transactionsArgsForCall, struct {
 		arg1 context.Context
-		arg2 db.QueryTransactionsParams
-		arg3 db.Pagination
+		arg2 ttxdb.QueryTransactionsParams
+		arg3 cdriver.Pagination
 	}{arg1, arg2, arg3})
 	stub := fake.TransactionsStub
 	fakeReturns := fake.transactionsReturns
@@ -262,41 +265,41 @@ func (fake *AuditStoreService) TransactionsCallCount() int {
 	return len(fake.transactionsArgsForCall)
 }
 
-func (fake *AuditStoreService) TransactionsCalls(stub func(context.Context, db.QueryTransactionsParams, db.Pagination) (*db.PageTransactionsIterator, error)) {
+func (fake *AuditStoreService) TransactionsCalls(stub func(context.Context, ttxdb.QueryTransactionsParams, cdriver.Pagination) (*cdriver.PageIterator[*dbdriver.TransactionRecord], error)) {
 	fake.transactionsMutex.Lock()
 	defer fake.transactionsMutex.Unlock()
 	fake.TransactionsStub = stub
 }
 
-func (fake *AuditStoreService) TransactionsArgsForCall(i int) (context.Context, db.QueryTransactionsParams, db.Pagination) {
+func (fake *AuditStoreService) TransactionsArgsForCall(i int) (context.Context, ttxdb.QueryTransactionsParams, cdriver.Pagination) {
 	fake.transactionsMutex.RLock()
 	defer fake.transactionsMutex.RUnlock()
 	argsForCall := fake.transactionsArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
-func (fake *AuditStoreService) TransactionsReturns(result1 *db.PageTransactionsIterator, result2 error) {
+func (fake *AuditStoreService) TransactionsReturns(result1 *cdriver.PageIterator[*dbdriver.TransactionRecord], result2 error) {
 	fake.transactionsMutex.Lock()
 	defer fake.transactionsMutex.Unlock()
 	fake.TransactionsStub = nil
 	fake.transactionsReturns = struct {
-		result1 *db.PageTransactionsIterator
+		result1 *cdriver.PageIterator[*dbdriver.TransactionRecord]
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *AuditStoreService) TransactionsReturnsOnCall(i int, result1 *db.PageTransactionsIterator, result2 error) {
+func (fake *AuditStoreService) TransactionsReturnsOnCall(i int, result1 *cdriver.PageIterator[*dbdriver.TransactionRecord], result2 error) {
 	fake.transactionsMutex.Lock()
 	defer fake.transactionsMutex.Unlock()
 	fake.TransactionsStub = nil
 	if fake.transactionsReturnsOnCall == nil {
 		fake.transactionsReturnsOnCall = make(map[int]struct {
-			result1 *db.PageTransactionsIterator
+			result1 *cdriver.PageIterator[*dbdriver.TransactionRecord]
 			result2 error
 		})
 	}
 	fake.transactionsReturnsOnCall[i] = struct {
-		result1 *db.PageTransactionsIterator
+		result1 *cdriver.PageIterator[*dbdriver.TransactionRecord]
 		result2 error
 	}{result1, result2}
 }

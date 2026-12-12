@@ -18,11 +18,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/internal/skistest"
 	idemixcrypto "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
 	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
@@ -73,7 +74,7 @@ func idemixRaw(t *testing.T, signer *idemixconfig.IdemixSignerConfig) []byte {
 	return raw
 }
 
-func newDB(t *testing.T, rows ...storage.IdentityConfiguration) *skistest.DB {
+func newDB(t *testing.T, rows ...dbdriver.IdentityConfiguration) *skistest.DB {
 	t.Helper()
 	db := skistest.NewDB(t)
 	require.NoError(t, db.Identity.CreateSchema())
@@ -87,9 +88,9 @@ func newDB(t *testing.T, rows ...storage.IdentityConfiguration) *skistest.DB {
 func TestCmd_ListsAllTypes(t *testing.T) {
 	x509raw, x509ski := x509Raw(t)
 	db := newDB(t,
-		storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw},
-		storage.IdentityConfiguration{ID: "bob", Type: "issuer", URL: "/b", Raw: x509raw},
-		storage.IdentityConfiguration{ID: "carol", Type: "owner", URL: "/c", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Ski: []byte{0xca, 0xfe}})},
+		dbdriver.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw},
+		dbdriver.IdentityConfiguration{ID: "bob", Type: "issuer", URL: "/b", Raw: x509raw},
+		dbdriver.IdentityConfiguration{ID: "carol", Type: "owner", URL: "/c", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Ski: []byte{0xca, 0xfe}})},
 	)
 
 	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath)
@@ -105,10 +106,10 @@ func TestCmd_ListsAllTypes(t *testing.T) {
 func TestCmd_EmptyListAndBadRowsDoNotStop(t *testing.T) {
 	x509raw, x509ski := x509Raw(t)
 	db := newDB(t,
-		storage.IdentityConfiguration{ID: "a-empty", Type: "owner", URL: "/1", Raw: nil},
-		storage.IdentityConfiguration{ID: "b-garbage", Type: "owner", URL: "/2", Raw: []byte{0xff, 0x01, 0x02}},
-		storage.IdentityConfiguration{ID: "c-noski", Type: "owner", URL: "/3", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Sk: []byte("sk")})},
-		storage.IdentityConfiguration{ID: "d-ok", Type: "auditor", URL: "/4", Raw: x509raw},
+		dbdriver.IdentityConfiguration{ID: "a-empty", Type: "owner", URL: "/1", Raw: nil},
+		dbdriver.IdentityConfiguration{ID: "b-garbage", Type: "owner", URL: "/2", Raw: []byte{0xff, 0x01, 0x02}},
+		dbdriver.IdentityConfiguration{ID: "c-noski", Type: "owner", URL: "/3", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Sk: []byte("sk")})},
+		dbdriver.IdentityConfiguration{ID: "d-ok", Type: "auditor", URL: "/4", Raw: x509raw},
 	)
 
 	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath)
@@ -129,10 +130,10 @@ func TestCmd_EmptyListAndBadRowsDoNotStop(t *testing.T) {
 func TestCmd_SKIsOnly(t *testing.T) {
 	x509raw, x509ski := x509Raw(t)
 	db := newDB(t,
-		storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1", Raw: x509raw},
-		storage.IdentityConfiguration{ID: "b", Type: "issuer", URL: "/2", Raw: x509raw},
-		storage.IdentityConfiguration{ID: "c", Type: "owner", URL: "/3", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Ski: []byte{0x00, 0x01}})},
-		storage.IdentityConfiguration{ID: "d", Type: "owner", URL: "/4", Raw: []byte{0xff}},
+		dbdriver.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1", Raw: x509raw},
+		dbdriver.IdentityConfiguration{ID: "b", Type: "issuer", URL: "/2", Raw: x509raw},
+		dbdriver.IdentityConfiguration{ID: "c", Type: "owner", URL: "/3", Raw: idemixRaw(t, &idemixconfig.IdemixSignerConfig{Ski: []byte{0x00, 0x01}})},
+		dbdriver.IdentityConfiguration{ID: "d", Type: "owner", URL: "/4", Raw: []byte{0xff}},
 	)
 
 	stdout, stderr, err := execCmd(t, "--config", db.ConfigPath, "--skis-only")
@@ -161,7 +162,7 @@ func TestCmd_MissingConfigFlag(t *testing.T) {
 }
 
 func TestCmd_ReadOnly(t *testing.T) {
-	db := newDB(t, storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1", Raw: []byte{0xff}})
+	db := newDB(t, dbdriver.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1", Raw: []byte{0xff}})
 	_, _, err := execCmd(t, "--config", db.ConfigPath)
 	require.NoError(t, err)
 
@@ -176,10 +177,10 @@ func TestCmd_ReadOnly(t *testing.T) {
 
 func TestCmd_OrderedByIDTypeURL(t *testing.T) {
 	db := newDB(t,
-		storage.IdentityConfiguration{ID: "b", Type: "owner", URL: "/1"},
-		storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/2"},
-		storage.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1"},
-		storage.IdentityConfiguration{ID: "a", Type: "issuer", URL: "/9"},
+		dbdriver.IdentityConfiguration{ID: "b", Type: "owner", URL: "/1"},
+		dbdriver.IdentityConfiguration{ID: "a", Type: "owner", URL: "/2"},
+		dbdriver.IdentityConfiguration{ID: "a", Type: "owner", URL: "/1"},
+		dbdriver.IdentityConfiguration{ID: "a", Type: "issuer", URL: "/9"},
 	)
 
 	stdout, _, err := execCmd(t, "--config", db.ConfigPath)
@@ -220,7 +221,7 @@ func TestCmd_IterationErrorFails(t *testing.T) {
 
 func TestCmd_OutputFileMatchesStdout(t *testing.T) {
 	x509raw, _ := x509Raw(t)
-	db := newDB(t, storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
+	db := newDB(t, dbdriver.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
 	out := filepath.Join(t.TempDir(), "configs.txt")
 
 	stdout, _, err := execCmd(t, "--config", db.ConfigPath, "--output", out)
@@ -237,7 +238,7 @@ func TestCmd_OutputFileMatchesStdout(t *testing.T) {
 
 func TestCmd_OutputFileSKIsOnly(t *testing.T) {
 	x509raw, x509ski := x509Raw(t)
-	db := newDB(t, storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
+	db := newDB(t, dbdriver.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
 	out := filepath.Join(t.TempDir(), "skis.txt")
 
 	_, _, err := execCmd(t, "--config", db.ConfigPath, "--skis-only", "--output", out)
@@ -285,7 +286,7 @@ func TestCmd_OutputDashRejected(t *testing.T) {
 
 func TestCmd_FileWriteFailsAfterStdout(t *testing.T) {
 	x509raw, _ := x509Raw(t)
-	db := newDB(t, storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
+	db := newDB(t, dbdriver.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a", Raw: x509raw})
 	out := filepath.Join(t.TempDir(), "missing", "configs.txt")
 
 	stdout, _, err := execCmd(t, "--config", db.ConfigPath, "--output", out)
@@ -358,7 +359,7 @@ func TestCmd_TableNameOverride(t *testing.T) {
 	store, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(t, err)
 	require.NoError(t, store.CreateSchema())
-	require.NoError(t, store.AddConfiguration(t.Context(), storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a"}))
+	require.NoError(t, store.AddConfiguration(t.Context(), dbdriver.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a"}))
 
 	stdout, _, err := execCmd(t, "--config", configPath)
 	require.NoError(t, err)

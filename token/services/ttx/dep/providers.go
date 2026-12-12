@@ -10,9 +10,10 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -163,8 +164,8 @@ func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvid
 type TransactionDB interface {
 	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
 	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
-	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
-	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
+	AddStatusListener(txID string, ch chan common.StatusEvent)
+	DeleteStatusListener(txID string, ch chan common.StatusEvent)
 	ListenerTxIDs() []string
 	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
 }
@@ -198,8 +199,8 @@ func GetTransactionDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionD
 type AuditDB interface {
 	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
 	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
-	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
-	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
+	AddStatusListener(txID string, ch chan common.StatusEvent)
+	DeleteStatusListener(txID string, ch chan common.StatusEvent)
 	ListenerTxIDs() []string
 	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
 }
