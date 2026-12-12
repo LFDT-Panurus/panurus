@@ -97,12 +97,6 @@ func (s *EndorseView) Call(context view.Context) (any, error) {
 	return s.tx, nil
 }
 
-// SigFanOutTimeout bounded how long the endorser waited for each signature request.
-//
-// Deprecated: EndorseView no longer uses it. Signature collection is bounded by
-// DefaultReceiveTransactionTimeout.
-const SigFanOutTimeout = 1 * time.Minute
-
 // handleSignatureRequests processes the signature requests for the transaction this view has been constructed with.
 // It expects to deal with messages coming from CollectEndorsementsView.
 func (s *EndorseView) handleSignatureRequests(context view.Context) error {

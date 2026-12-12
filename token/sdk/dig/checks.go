@@ -23,7 +23,7 @@ func NewAuditorCheckServiceProvider(in struct {
 	NetworkProvider common.NetworkProvider
 	Configuration   checks.Configuration
 	MetricsProvider metrics.Provider
-	Checkers        []common.NamedChecker `group:"auditdb-checkers"`
+	Checkers        []common.NamedFindingChecker `group:"auditdb-checkers"`
 	Policy          guard.Policy
 }) *db.AuditorCheckServiceProvider {
 	provider := db.NewAuditorCheckServiceProvider(in.TMSProvider, in.NetworkProvider, in.Checkers, in.Configuration, in.MetricsProvider)
@@ -40,7 +40,7 @@ func NewOwnerCheckServiceProvider(in struct {
 	NetworkProvider common.NetworkProvider
 	Configuration   checks.Configuration
 	MetricsProvider metrics.Provider
-	Checkers        []common.NamedChecker `group:"ttxdb-checkers"`
+	Checkers        []common.NamedFindingChecker `group:"ttxdb-checkers"`
 	Policy          guard.Policy
 }) *db.OwnerCheckServiceProvider {
 	provider := db.NewOwnerCheckServiceProvider(in.TMSProvider, in.NetworkProvider, in.Checkers, in.Configuration, in.MetricsProvider)
