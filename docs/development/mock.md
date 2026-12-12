@@ -38,7 +38,7 @@ package. Do not create a `mock` package for it.
 - The interface is in another package: put the directive in the consumer package, for
   example at the top of the test file that uses the fake, and give the full import path.
   ```
-  //go:generate counterfeiter -test -o fake_service_test.go -fake-name AuditService github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor.Service
+  //go:generate counterfeiter -test -o fake_service_test.go -fake-name AuditService github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor.Service
   ```
 
 Name the generated files `fake_<name>_test.go`.

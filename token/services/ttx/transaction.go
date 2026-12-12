@@ -10,10 +10,10 @@ import (
 	"bytes"
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
@@ -43,7 +43,7 @@ type Payload struct {
 type Transaction struct {
 	*Payload
 
-	TMS              dep.TokenManagementServiceWithExtensions
+	TMS              TokenManagementServiceWithExtensions
 	NetworkProvider  GetNetworkFunc
 	Opts             *TxOptions
 	EndpointResolver *endpoint.Service
@@ -408,7 +408,7 @@ func (t *Transaction) Release() {
 }
 
 // TokenService returns the token management service associated to this transaction.
-func (t *Transaction) TokenService() dep.TokenManagementServiceWithExtensions {
+func (t *Transaction) TokenService() TokenManagementServiceWithExtensions {
 	return t.TMS
 }
 

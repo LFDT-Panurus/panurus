@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/internal/mock"
+	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
@@ -22,7 +23,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/internal/tokenapi"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	mock2 "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"

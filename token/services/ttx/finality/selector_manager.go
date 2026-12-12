@@ -7,8 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package finality
 
 import (
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -22,7 +22,7 @@ type SelectorManagerProvider struct {
 }
 
 // NewSelectorManagerProvider returns a SelectorManagerProvider bound to tmsID.
-func NewSelectorManagerProvider(tmsProvider dep.TokenManagementServiceProvider, tmsID token.TMSID) *SelectorManagerProvider {
+func NewSelectorManagerProvider(tmsProvider TokenManagementServiceProvider, tmsID token.TMSID) *SelectorManagerProvider {
 	return &SelectorManagerProvider{
 		tmsProvider: tmsProvider,
 		tmsID:       tmsID,

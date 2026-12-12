@@ -14,6 +14,7 @@ import (
 	"time"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
+	depmock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	commondrivermock "github.com/LFDT-Panurus/panurus/token/core/common/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -28,7 +29,6 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	depmock "github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"

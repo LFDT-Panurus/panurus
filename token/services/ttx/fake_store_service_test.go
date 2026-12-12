@@ -5,10 +5,10 @@ import (
 	"context"
 	"sync"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 )
 
 type AuditStoreService struct {

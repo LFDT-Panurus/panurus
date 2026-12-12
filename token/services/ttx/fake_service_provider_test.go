@@ -4,8 +4,8 @@ package ttx_test
 import (
 	"sync"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/auditor"
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/auditor"
 )
 
 type AuditServiceProvider struct {

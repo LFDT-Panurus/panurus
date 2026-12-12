@@ -9,22 +9,21 @@ package ttx
 import (
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type TxOwner struct {
-	tms                     dep.TokenManagementService
+	tms                     TokenManagementService
 	owner                   *Service
 	transactionInfoProvider *TransactionInfoProvider
 }
 
 // NewOwner returns a new owner service.
-func NewOwner(sp token.ServiceProvider, tms dep.TokenManagementService) *TxOwner {
+func NewOwner(sp token.ServiceProvider, tms TokenManagementService) *TxOwner {
 	backend := Get(sp, tms)
 
 	return NewTxOwner(tms, backend)
@@ -32,7 +31,7 @@ func NewOwner(sp token.ServiceProvider, tms dep.TokenManagementService) *TxOwner
 
 // NewTxOwner creates a new TxOwner with the given token management service and backend service.
 // This is a lower-level constructor used internally when the backend service is already available.
-func NewTxOwner(tms dep.TokenManagementService, backend *Service) *TxOwner {
+func NewTxOwner(tms TokenManagementService, backend *Service) *TxOwner {
 	return &TxOwner{
 		tms:                     tms,
 		owner:                   backend,

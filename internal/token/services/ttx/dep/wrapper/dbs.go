@@ -9,13 +9,13 @@ package wrapper
 import (
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 )
 
@@ -34,8 +34,8 @@ type statusStore interface {
 // batchingStatusDB wraps a transaction/audit store service so that
 // single-tx GetStatus lookups issued by concurrent finality views are
 // coalesced into one batched GetStatuses query per batch window. It
-// implements both dep.TransactionDB and dep.AuditDB. The status message is
-// not part of the batched query and is returned empty; the interfaces' only
+// implements dep.TransactionDB, for both stores. The status message is
+// not part of the batched query and is returned empty; the interface's only
 // consumer (the ttx finality view) discards it.
 type batchingStatusDB struct {
 	store   statusStore
@@ -111,6 +111,6 @@ func NewAuditDBProvider(storeServiceManager auditdb.StoreServiceManager) *AuditD
 	})}
 }
 
-func (t *AuditDBProvider) AuditDB(tmsID token.TMSID) (dep.AuditDB, error) {
+func (t *AuditDBProvider) AuditDB(tmsID token.TMSID) (dep.TransactionDB, error) {
 	return t.dbs.Get(tmsID)
 }

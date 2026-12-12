@@ -145,12 +145,14 @@ linters:
         - github.com/LFDT-Panurus/panurus/token/token.Quantity
         - github.com/LFDT-Panurus/panurus/token/core/common/metrics.Gauge
         - github.com/LFDT-Panurus/panurus/token/core/common/metrics.Histogram
-        # services/ttx/dep (and its auditor sub-package) exists purely to give ttx a dependency
+        # internal/token/services/ttx/dep (and its auditor sub-package) exists purely to give ttx a dependency
         # inversion seam onto storage/network/tms internals, mirroring the third-party interfaces
         # allowed above. \b anchors the match to a path boundary (a following "." or "/"): without
         # it this also matches the unrelated services/ttx/deps package (counterfeiter mocks), since
         # "ttx/dep" is a literal prefix of "ttx/deps".
-        - github.com/LFDT-Panurus/panurus/token/services/ttx/dep\b
+        - github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep\b
+        # ttx re-exports that seam's types as aliases, which ireturn reports by the alias name.
+        - github.com/LFDT-Panurus/panurus/token/services/ttx.TokenManagementServiceWithExtensions
         - github.com/LFDT-Panurus/panurus/token/services/ttx.CheckService
         - github.com/LFDT-Panurus/panurus/token/services/ttx.Storage
         - github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.Node
