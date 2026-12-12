@@ -48,7 +48,15 @@ TMS public parameters report through `CertificationDriver()`, looking it up in a
 registry (`token/services/utils/drivers.Holder`).
 
 **No driver registers itself today, so certification is inactive.** The `dummy` and `interactive`
-drivers implement the interface but nothing adds them to the registry: the `init()`-based
+drivers implement the interface but nothing adds them to the registry. Because nothing uses them,
+they live under `x/`, apart from the `token/` packages
+([`x/token/services/certifier/dummy`](../../x/token/services/certifier/dummy) and
+[`x/token/services/certifier/interactive`](../../x/token/services/certifier/interactive), #3013);
+their metric and logger names are unchanged
+(see [Names of moved packages](../development/metrics.md#names-of-moved-packages)). The driver
+interface (`token/services/certifier/driver`), the client and service constructors
+(`token/services/certifier`) and the registration view (`token/services/certifier/views`) stay where
+they were. The drivers are not registered: the `init()`-based
 self-registration was removed in `df071e82f` (a dependency cleanup), and the exported `Register`
 hook it used went in `3f367bb20`. Both constructors therefore return
 `certifier driver [...] not found`. Nothing reaches that error in practice, because

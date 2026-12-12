@@ -28,7 +28,7 @@ func replaceLongestFirst(s string, replacements map[string]string) string {
 }
 
 // TestNameReplacementsKeepMovedPackageNames checks that a package moved under token/internal
-// keeps the metric, tracer and logger names of its old path, and that the other packages
+// or x/ keeps the metric, tracer and logger names of its old path, and that the other packages
 // keep the plain "panurus" prefix.
 func TestNameReplacementsKeepMovedPackageNames(t *testing.T) {
 	cases := []struct {
@@ -37,6 +37,7 @@ func TestNameReplacementsKeepMovedPackageNames(t *testing.T) {
 	}{
 		{"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock", "panurus/services/selector/sherdlock"},
 		{"github.com/LFDT-Panurus/panurus/token/internal/selector/simple/inmemory", "panurus/services/selector/simple/inmemory"},
+		{"github.com/LFDT-Panurus/panurus/x/token/services/certifier/interactive", "panurus/services/certifier/interactive"},
 		{"github.com/LFDT-Panurus/panurus/token/internal/util", "panurus/internal/util"},
 		{"github.com/LFDT-Panurus/panurus/token/services/ttx", "panurus/services/ttx"},
 	}
