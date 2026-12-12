@@ -9,13 +9,14 @@ package auditor
 import (
 	"reflect"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
+	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
@@ -56,7 +57,7 @@ func NewServiceManager(
 	networkProvider NetworkProvider,
 	auditStoreServiceManager StoreServiceManager,
 	tokensServiceManager TokensServiceManager,
-	tmsProvider dep.TokenManagementServiceProvider,
+	tmsProvider finality.TokenManagementServiceProvider,
 	tracerProvider trace.TracerProvider,
 	metricsProvider metrics.Provider,
 	checkServiceProvider CheckServiceProvider,

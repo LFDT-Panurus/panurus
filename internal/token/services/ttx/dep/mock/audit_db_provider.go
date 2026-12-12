@@ -4,29 +4,29 @@ package mock
 import (
 	"sync"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
 )
 
 type AuditDBProvider struct {
-	AuditDBStub        func(token.TMSID) (dep.AuditDB, error)
+	AuditDBStub        func(token.TMSID) (dep.TransactionDB, error)
 	auditDBMutex       sync.RWMutex
 	auditDBArgsForCall []struct {
 		arg1 token.TMSID
 	}
 	auditDBReturns struct {
-		result1 dep.AuditDB
+		result1 dep.TransactionDB
 		result2 error
 	}
 	auditDBReturnsOnCall map[int]struct {
-		result1 dep.AuditDB
+		result1 dep.TransactionDB
 		result2 error
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *AuditDBProvider) AuditDB(arg1 token.TMSID) (dep.AuditDB, error) {
+func (fake *AuditDBProvider) AuditDB(arg1 token.TMSID) (dep.TransactionDB, error) {
 	fake.auditDBMutex.Lock()
 	ret, specificReturn := fake.auditDBReturnsOnCall[len(fake.auditDBArgsForCall)]
 	fake.auditDBArgsForCall = append(fake.auditDBArgsForCall, struct {
@@ -51,7 +51,7 @@ func (fake *AuditDBProvider) AuditDBCallCount() int {
 	return len(fake.auditDBArgsForCall)
 }
 
-func (fake *AuditDBProvider) AuditDBCalls(stub func(token.TMSID) (dep.AuditDB, error)) {
+func (fake *AuditDBProvider) AuditDBCalls(stub func(token.TMSID) (dep.TransactionDB, error)) {
 	fake.auditDBMutex.Lock()
 	defer fake.auditDBMutex.Unlock()
 	fake.AuditDBStub = stub
@@ -64,28 +64,28 @@ func (fake *AuditDBProvider) AuditDBArgsForCall(i int) token.TMSID {
 	return argsForCall.arg1
 }
 
-func (fake *AuditDBProvider) AuditDBReturns(result1 dep.AuditDB, result2 error) {
+func (fake *AuditDBProvider) AuditDBReturns(result1 dep.TransactionDB, result2 error) {
 	fake.auditDBMutex.Lock()
 	defer fake.auditDBMutex.Unlock()
 	fake.AuditDBStub = nil
 	fake.auditDBReturns = struct {
-		result1 dep.AuditDB
+		result1 dep.TransactionDB
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *AuditDBProvider) AuditDBReturnsOnCall(i int, result1 dep.AuditDB, result2 error) {
+func (fake *AuditDBProvider) AuditDBReturnsOnCall(i int, result1 dep.TransactionDB, result2 error) {
 	fake.auditDBMutex.Lock()
 	defer fake.auditDBMutex.Unlock()
 	fake.AuditDBStub = nil
 	if fake.auditDBReturnsOnCall == nil {
 		fake.auditDBReturnsOnCall = make(map[int]struct {
-			result1 dep.AuditDB
+			result1 dep.TransactionDB
 			result2 error
 		})
 	}
 	fake.auditDBReturnsOnCall[i] = struct {
-		result1 dep.AuditDB
+		result1 dep.TransactionDB
 		result2 error
 	}{result1, result2}
 }

@@ -44,7 +44,7 @@ type distributionListEntry struct {
 	Auditor bool
 }
 
-//go:generate counterfeiter -o dep/mock/external_wallet_signer.go -fake-name ExternalWalletSigner . ExternalWalletSigner
+//go:generate counterfeiter -o ../../../internal/token/services/ttx/dep/mock/external_wallet_signer.go -fake-name ExternalWalletSigner . ExternalWalletSigner
 
 // ExternalWalletSigner defines the interface for signing with external wallets
 // that are not managed by the local node.

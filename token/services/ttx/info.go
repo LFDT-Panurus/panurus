@@ -9,11 +9,12 @@ package ttx
 import (
 	"context"
 
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-type TokenTransactionDB interface {
+// tokenTransactionDB is the subset of the transaction store that TransactionInfoProvider reads.
+type tokenTransactionDB interface {
 	GetTokenRequest(ctx context.Context, txID string) ([]byte, error)
 	GetTransactionEndorsementAcks(ctx context.Context, id string) (map[string][]byte, error)
 }
@@ -31,10 +32,10 @@ type TransactionInfo struct {
 // TransactionInfoProvider allows the retrieval of the transaction info
 type TransactionInfoProvider struct {
 	tms   dep.TokenManagementService
-	ttxDB TokenTransactionDB
+	ttxDB tokenTransactionDB
 }
 
-func newTransactionInfoProvider(tms dep.TokenManagementService, ttxDB TokenTransactionDB) *TransactionInfoProvider {
+func newTransactionInfoProvider(tms dep.TokenManagementService, ttxDB tokenTransactionDB) *TransactionInfoProvider {
 	return &TransactionInfoProvider{tms: tms, ttxDB: ttxDB}
 }
 

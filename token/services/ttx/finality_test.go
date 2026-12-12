@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/db"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,7 +36,7 @@ type testFinalityViewContext struct {
 	transactionDBProvider *mock.TransactionDBProvider
 	transactionDB         *mock.TransactionDB
 	auditDBProvider       *mock.AuditDBProvider
-	auditDB               *mock.AuditDB
+	auditDB               *mock.TransactionDB
 }
 
 func newTestFinalityViewContext(t *testing.T) *testFinalityViewContext {
@@ -58,7 +58,7 @@ func newTestFinalityViewContext(t *testing.T) *testFinalityViewContext {
 	transactionDBProvider := &mock.TransactionDBProvider{}
 	transactionDBProvider.TransactionDBReturns(transactionDB, nil)
 
-	auditDB := &mock.AuditDB{}
+	auditDB := &mock.TransactionDB{}
 	auditDBSupport := common.NewStatusSupport()
 	auditDB.AddStatusListenerStub = auditDBSupport.AddStatusListener
 	auditDB.DeleteStatusListenerStub = auditDBSupport.DeleteStatusListener
