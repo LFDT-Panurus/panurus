@@ -33,7 +33,7 @@ contract TokenStateTest is Test {
         pp0 = "pp-v0";
         impl = new TokenState();
         ts = TokenState(Clones.clone(address(impl))); // per-TMS clone, as in production
-        ts.initialize(address(verifier), address(this), pp0, false); // graph-revealing
+        ts.initialize(address(verifier), address(this), address(0), pp0, false); // graph-revealing
     }
 
     // --- key derivations (mirror x/.../evm/keys) ---------------------------------------------------
@@ -325,7 +325,7 @@ contract TokenStateTest is Test {
 
     function test_GraphHiding_SpendBySerial() public {
         TokenState gh = TokenState(Clones.clone(address(impl)));
-        gh.initialize(address(verifier), address(this), pp0, true);
+        gh.initialize(address(verifier), address(this), address(0), pp0, true);
 
         bytes32 serial = keccak256("serial-1");
         StateDelta memory d;
@@ -352,7 +352,7 @@ contract TokenStateTest is Test {
 
     function test_GraphHiding_NeverDeletesTokens() public {
         TokenState gh = TokenState(Clones.clone(address(impl)));
-        gh.initialize(address(verifier), address(this), pp0, true);
+        gh.initialize(address(verifier), address(this), address(0), pp0, true);
 
         bytes32 a1 = keccak256("gh-issue");
         StateDelta memory issue = _issue(a1, "tok-A");
@@ -373,7 +373,7 @@ contract TokenStateTest is Test {
 
     function test_GraphHiding_IsSpentQueriesRevert() public {
         TokenState gh = TokenState(Clones.clone(address(impl)));
-        gh.initialize(address(verifier), address(this), pp0, true);
+        gh.initialize(address(verifier), address(this), address(0), pp0, true);
 
         bytes32[] memory ids = new bytes32[](1);
         ids[0] = keccak256("whatever");
@@ -389,13 +389,13 @@ contract TokenStateTest is Test {
 
     function test_DoubleInitialize_Reverts() public {
         vm.expectRevert(TokenState.AlreadyInitialized.selector);
-        ts.initialize(address(verifier), address(this), pp0, false);
+        ts.initialize(address(verifier), address(this), address(0), pp0, false);
     }
 
     function test_ImplementationIsLocked() public {
         // the shared implementation is locked in its constructor; only clones can be initialized
         vm.expectRevert(TokenState.AlreadyInitialized.selector);
-        impl.initialize(address(verifier), address(this), pp0, false);
+        impl.initialize(address(verifier), address(this), address(0), pp0, false);
     }
 
     function test_Uninitialized_Reverts() public {

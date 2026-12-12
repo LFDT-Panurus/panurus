@@ -3,6 +3,7 @@ pragma solidity 0.8.24;
 
 import {StateDelta, OutputToken} from "./StateDelta.sol";
 import {EIP712} from "./EIP712.sol";
+import {AccessControl} from "./AccessControl.sol";
 
 /// @notice The signature-verification surface TokenState depends on (see EndorsementVerifier).
 interface IEndorsementVerifier {
@@ -21,7 +22,19 @@ interface IEndorsementVerifier {
 ///. The implementation is meant to be cloned; the clone's `initialize` seeds the
 ///         initial public parameters (version 0), the verifier, and the graphHiding mode, and computes
 ///         the EIP-712 domain separator over `address(this)`.
-contract TokenState {
+///
+///         Authorisation. The endorser quorum decides every state transition. A small set of controls
+///         sits outside it, so that they hold even when the endorsers do not: an admin
+///         (DEFAULT_ADMIN_ROLE) that grants and revokes roles, PAUSER_ROLE, which can halt
+///         `applyStateDelta` in an emergency, and RESCUER_ROLE, which can return ERC-20 tokens or ETH
+///         that were sent to the clone by mistake. The roles are seeded at `initialize`; a clone initialized
+///         with a zero admin has no roles at all and keeps the quorum-only model.
+contract TokenState is AccessControl {
+    /// @notice May pause and unpause `applyStateDelta`.
+    bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
+    /// @notice May move ERC-20 balances and ETH held by this contract (see rescueERC20, rescueETH).
+    bytes32 public constant RESCUER_ROLE = keccak256("RESCUER_ROLE");
+
     // --- token state -------------------------------------------------------------------------------
 
     /// @dev tokenID => serialized token bytes (addressable by anchor,index for queries). Graph-revealing
@@ -55,6 +68,7 @@ contract TokenState {
     address public deployer;
     bytes32 private domainSeparator; // EIP-712 domain, bound to chainId + address(this)
     bool private initialized;
+    bool public paused; // while true, applyStateDelta reverts with EnforcedPause
 
     // --- errors ------------------------------------------------------------------------------------
 
@@ -71,9 +85,16 @@ contract TokenState {
     error MalformedSetupDelta();
     error MalformedTransferDelta();
     error UnsupportedForGraphHiding();
+    error EnforcedPause();
+    error ExpectedPause();
+    error RescueToZeroAddress();
+    error RescueFailed(address asset);
 
     event StateCommitted(bytes32 indexed anchor, bool success, string message);
     event PublicParametersUpdated(bytes32 indexed paramsHash, uint64 version);
+    event Paused(address account);
+    event Unpaused(address account);
+    event Rescued(address indexed asset, address indexed to, uint256 amount);
 
     /// @dev Locks the shared implementation so only EIP-1167 clones (which have their own fresh storage)
     ///      can be initialized. The implementation contract itself can never be initialized or used.
@@ -81,10 +102,14 @@ contract TokenState {
         initialized = true;
     }
 
-    /// @notice Seeds this clone: verifier, deployer, public parameters at version 0, and the graphHiding
-    ///         mode. Can be called once. Public parameters thereafter change only through an endorsed
-    ///         setup delta.
-    function initialize(address verifier, address deployer_, bytes calldata pp0, bool graphHiding_) external {
+    /// @notice Seeds this clone: verifier, deployer, admin, public parameters at version 0, and the
+    ///         graphHiding mode. Can be called once. Public parameters thereafter change only through an
+    ///         endorsed setup delta.
+    /// @param  admin receives DEFAULT_ADMIN_ROLE, PAUSER_ROLE and RESCUER_ROLE, and can hand them on.
+    ///         address(0) leaves the clone with no roles at all, for ever.
+    function initialize(address verifier, address deployer_, address admin, bytes calldata pp0, bool graphHiding_)
+        external
+    {
         if (initialized) revert AlreadyInitialized();
         if (verifier == address(0)) revert ZeroVerifier();
         initialized = true;
@@ -95,7 +120,55 @@ contract TokenState {
         publicParamsHash = sha256(pp0);
         publicParamsVersion = 0;
         domainSeparator = EIP712.domainSeparator(block.chainid, address(this));
+        if (admin != address(0)) {
+            _grantRole(DEFAULT_ADMIN_ROLE, admin);
+            _grantRole(PAUSER_ROLE, admin);
+            _grantRole(RESCUER_ROLE, admin);
+        }
         emit PublicParametersUpdated(publicParamsHash, 0);
+    }
+
+    // --- administration ----------------------------------------------------------------------------
+
+    /// @notice Halts `applyStateDelta`, setup deltas included, until `unpause`. Nothing else changes:
+    ///         queries keep working, and a delta endorsed while paused can still be submitted after.
+    function pause() external onlyRole(PAUSER_ROLE) {
+        if (paused) revert EnforcedPause();
+        paused = true;
+        emit Paused(msg.sender);
+    }
+
+    /// @notice Resumes `applyStateDelta`.
+    function unpause() external onlyRole(PAUSER_ROLE) {
+        if (!paused) revert ExpectedPause();
+        paused = false;
+        emit Unpaused(msg.sender);
+    }
+
+    /// @notice Sends `amount` of the ERC-20 `token` held by this contract to `to`.
+    /// @dev    TokenState never holds ERC-20 balances by design: tokens are records in `tokens`, not
+    ///         balances. Anything an ERC-20 contract says this address owns was sent here by mistake
+    ///         (an ERC-20 transfer needs no consent from the recipient), so moving it out takes nothing
+    ///         from any token holder. Works with tokens that return no value from `transfer`.
+    function rescueERC20(address token, address to, uint256 amount) external onlyRole(RESCUER_ROLE) {
+        if (to == address(0)) revert RescueToZeroAddress();
+        if (token.code.length == 0) revert RescueFailed(token);
+        (bool ok, bytes memory ret) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount)); // transfer
+        if (!ok || (ret.length != 0 && (ret.length < 32 || !abi.decode(ret, (bool))))) {
+            revert RescueFailed(token);
+        }
+        emit Rescued(token, to, amount);
+    }
+
+    /// @notice Sends `amount` wei held by this contract to `to`.
+    /// @dev    The contract accepts no ETH (it has no receive, fallback or payable function), but ETH can
+    ///         still be forced in: by selfdestruct, as a coinbase reward, or sent to the address before
+    ///         the clone existed. This is the only way it can leave again.
+    function rescueETH(address payable to, uint256 amount) external onlyRole(RESCUER_ROLE) {
+        if (to == address(0)) revert RescueToZeroAddress();
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert RescueFailed(address(0));
+        emit Rescued(address(0), to, amount);
     }
 
     /// @notice Verifies the endorser quorum over the EIP-712 digest of `delta`, enforces the checks
@@ -103,6 +176,7 @@ contract TokenState {
     ///         on any failure; the finality layer maps the revert to Invalid via the receipt status.
     function applyStateDelta(StateDelta calldata delta, bytes[] calldata signatures) external returns (bool) {
         if (!initialized) revert NotInitialized();
+        if (paused) revert EnforcedPause();
         if (processedAnchor[delta.anchor]) revert AnchorAlreadyProcessed(delta.anchor);
         if (delta.metadataKeys.length != delta.metadataVals.length) revert MetadataLengthMismatch();
 

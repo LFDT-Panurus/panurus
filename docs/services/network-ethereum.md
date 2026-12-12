@@ -408,11 +408,12 @@ ref is a serial number that simply must not have been seen before, which reveals
 output is being consumed. One TMS runs one token driver, so the mode is chosen at deployment and never
 changes.
 
-#### The six files, and what each one is
+#### The seven files, and what each one is
 
-`contracts/src` holds six files, but only four of them become contracts at an address. The other two are
-libraries whose functions are all `internal`, which the Solidity compiler inlines into whoever calls them,
-so they never get deployed on their own.
+`contracts/src` holds seven files, but only four of them become contracts at an address. Two are
+libraries whose functions are all `internal`, and `AccessControl.sol` is an abstract contract inherited
+by `TokenState`, so the Solidity compiler compiles them into their callers/subclasses and none of them
+gets deployed on its own.
 
 ```mermaid
 flowchart TB
@@ -424,9 +425,10 @@ flowchart TB
         FAC["TokenStateFactory.sol<br/>deploy time only"]
     end
 
-    subgraph inl ["Libraries, inlined into the caller"]
+    subgraph inl ["Libraries & base contracts, compiled into the caller"]
         direction TB
-        E712["EIP712.sol<br/>compiled into TokenState"]
+        AC["AccessControl.sol<br/>inherited by TokenState"]
+        E712["EIP712.sol<br/>compiled into TokenState &amp; EndorsementVerifier"]
         CL["Clones.sol<br/>compiled into TokenStateFactory"]
     end
 
@@ -468,9 +470,9 @@ sequenceDiagram
     Note over I: locks itself in its constructor,<br/>so only a clone can be initialized
     S->>F: new TokenStateFactory(implementation)
 
-    S->>F: create(verifier, deployer, pp0, graphHiding)
+    S->>F: create(verifier, deployer, admin, pp0, graphHiding)
     F->>C: Clones.clone deploys an EIP-1167 proxy
-    F->>C: initialize(verifier, deployer, pp0, graphHiding)
+    F->>C: initialize(verifier, deployer, admin, pp0, graphHiding)
     Note over F,C: both in one transaction, so an<br/>uninitialized clone is never reachable
     F-->>S: clone address
 
@@ -546,7 +548,7 @@ sequenceDiagram
     D->>N: eth_sendRawTransaction
     N->>TS: applyStateDelta(delta, signatures)
 
-    TS->>TS: cheap rejects first:<br/>initialized, anchor unseen, lists aligned
+    TS->>TS: cheap rejects first:<br/>initialized, not paused, anchor unseen, lists aligned
     TS->>TS: recompute the EIP-712 digest<br/>from the delta in calldata
 
     TS->>EV: verify(digest, signatures)
@@ -582,13 +584,14 @@ transaction, so state is either fully applied or completely untouched.
 
 ```mermaid
 flowchart TB
-    G1["1 - contract is initialized"] --> G2["2 - anchor has never been processed"]
-    G2 --> G3["3 - metadata keys and values are the same length"]
-    G3 --> G4["4 - endorser quorum verifies against the digest"]
-    G4 --> G5["5 - public parameters are still current"]
-    G5 --> G6{"isSetup?"}
-    G6 -->|"yes"| S["store new parameters<br/>bump the version"]
-    G6 -->|"no"| T["consume spentRefs<br/>write outputs<br/>write metadata"]
+    G1["1 - contract is initialized"] --> G2["2 - contract is not paused"]
+    G2 --> G3["3 - anchor has never been processed"]
+    G3 --> G4["4 - metadata keys and values are the same length"]
+    G4 --> G5["5 - endorser quorum verifies against the digest"]
+    G5 --> G6["6 - public parameters are still current"]
+    G6 --> G7{"isSetup?"}
+    G7 -->|"yes"| S["store new parameters<br/>bump the version"]
+    G7 -->|"no"| T["consume spentRefs<br/>write outputs<br/>write metadata"]
     S --> Z["record the request hash<br/>mark the anchor processed<br/>emit StateCommitted"]
     T --> Z
 
@@ -618,6 +621,7 @@ the table to reach for when a transaction reverts.
 | `MetadataKeyOccupied` | A metadata key was already written | A reused key, for example an HTLC claim seen twice |
 | `MalformedSetupDelta` | A setup delta carried spends, outputs or metadata, or no parameters | A driver bug; setup deltas carry only new parameters |
 | `MalformedTransferDelta` | A transfer delta carried setup parameters | A driver bug |
+| `EnforcedPause` | The clone is paused | An admin stopped state changes; resubmit after `unpause` |
 | `UnsupportedForGraphHiding` | `isSpent`/`areTokensSpent` called on a graph-hiding clone | Spend state there is keyed by serial number, not token ID; use `isSerialUsed` instead |
 
 Metadata keys being write-once is worth calling out. A reused key reverts rather than overwriting, which
@@ -675,11 +679,63 @@ interface IEndorsementVerifier {
 ```
 
 There is deliberately no `setPublicParameters(address admin)`: parameters update through an endorsed
-setup delta, gated by the same threshold as any other state change (see "Phase 2" above). There is also
-no `addEndorser`/`removeEndorser`/`setThreshold` in v1 — the endorser set and threshold are fixed at
-construction. Runtime endorser-set changes are a quorum-gated feature for a later version, not a
-deployer privilege; none of the v1 flows (issue, transfer, redeem, parameters update) need to mutate the
-endorser set.
+setup delta, gated by the same threshold as any other state change (see "Phase 2" above).
+
+#### Authorisation outside the quorum
+
+The quorum decides every state transition, but a couple of controls have to hold when the quorum does
+not. TokenState carries a small role table (`AccessControl.sol`); `DEFAULT_ADMIN_ROLE` grants and
+revokes every role. The roles are seeded from the optional `admin` argument at deployment.
+
+| Contract | Role | Allows |
+|---|---|---|
+| TokenState | `PAUSER_ROLE` | `pause()` / `unpause()`: while paused, `applyStateDelta` reverts with `EnforcedPause` |
+| TokenState | `RESCUER_ROLE` | `rescueERC20(token, to, amount)` / `rescueETH(to, amount)`: returns assets sent to the clone by mistake |
+
+TokenState holds no ERC-20 balances and accepts no ETH by design; its tokens are records, not balances.
+An ERC-20 transfer needs no consent from the recipient, though, and ETH can be forced in by `selfdestruct`
+or a coinbase reward, so assets can still land on a clone by mistake. The rescue functions are the only
+way out, and since nothing the clone legitimately owns is a balance, they cannot take anything from a
+token holder. `rescueERC20` accepts tokens whose `transfer` returns nothing.
+
+None of these touch token state: an admin cannot issue, move or burn a token, or change the public
+parameters. A zero `admin` leaves the clone with no roles, which is the quorum-only model.
+`deployer` stays a record and grants nothing.
+
+The endorser set deliberately has no admin. TokenState does no token validation of its own and accepts
+whatever the verifier's quorum signs, so whoever can name the endorsers controls every token. The set
+therefore changes only through `updateEndorsers`, approved by a quorum of the current endorsers over an
+EIP-712 `EndorserSetUpdate(address[] endorsers,uint256 threshold,uint256 nonce)`, signed under the
+verifier's own domain (`verifyingContract` is the verifier, so a delta signature can never serve as a
+rotation approval). The nonce makes each approval single-use. This gives no new power to anyone: the
+quorum could already move every token. What it adds is a way to retire one bad key while the rest of
+the quorum is honest.
+
+```solidity
+// TokenState
+function pause() external;      // PAUSER_ROLE
+function unpause() external;    // PAUSER_ROLE
+function paused() external view returns (bool);
+event Paused(address account);
+event Unpaused(address account);
+function rescueERC20(address token, address to, uint256 amount) external; // RESCUER_ROLE
+function rescueETH(address payable to, uint256 amount) external;          // RESCUER_ROLE
+event Rescued(address indexed asset, address indexed to, uint256 amount); // asset 0 = ETH
+
+// EndorsementVerifier: no roles; a quorum of the current set approves a rotation
+function updateEndorsers(address[] calldata endorsers, uint256 threshold, bytes[] calldata signatures) external;
+function endorserSetUpdateDigest(address[] calldata endorsers, uint256 threshold) external view returns (bytes32);
+function getRotationNonce() external view returns (uint256);
+event EndorserSetUpdated(address[] endorsers, uint256 threshold);
+
+// TokenState role management
+function hasRole(bytes32 role, address account) external view returns (bool);
+function grantRole(bytes32 role, address account) external;   // DEFAULT_ADMIN_ROLE
+function revokeRole(bytes32 role, address account) external;  // DEFAULT_ADMIN_ROLE
+function renounceRole(bytes32 role, address callerConfirmation) external;
+```
+
+The operator side is in the [deployment guide](network-ethereum-deployment.md#administration).
 
 ### The endorsement flow (driver side)
 
@@ -786,9 +842,9 @@ bundle as an unauthorized signer.
 Only a contradiction the driver actually observed is fatal. If the verifier cannot be read at all — the
 contract is not deployed yet, or the node is briefly unhappy — the check is logged and skipped rather
 than refusing the connection. These reads use the `latest` block tag rather than the configured one:
-the endorser set and threshold are immutable after the verifier is constructed, so there is nothing a
-later block can change, and reading at `finalized` would leave a freshly deployed network unable to see
-its own verifier for the whole finalization window.
+the endorser set and threshold change only by an explicit quorum-approved rotation, which also needs every node
+reconfigured and restarted, and reading at `finalized` would leave a freshly deployed network unable to
+see its own verifier for the whole finalization window.
 
 A third check runs once, when the driver builds the network rather than per TMS: every TMS declaring the
 same `network` name has to agree on `endpoint` and `chainID`. One `network` name means one JSON-RPC

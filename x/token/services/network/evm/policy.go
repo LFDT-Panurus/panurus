@@ -44,10 +44,10 @@ const (
 // all, is what a failed read falls back to.
 //
 // The reads are at the latest block rather than the configured tag on purpose. The endorser set and
-// threshold are immutable after the verifier's construction, so there is no value here that a later
-// block can change and no reorg exposure to speak of; reading at "finalized" instead would leave a
-// freshly deployed network unable to see its own verifier for the whole finalization window, turning
-// the common case into the one that gets no checking.
+// threshold change only through a quorum-approved rotation (EndorsementVerifier.updateEndorsers), after which every
+// node is reconfigured and restarted anyway, so there is little reorg exposure to speak of; reading at
+// "finalized" instead would leave a freshly deployed network unable to see its own verifier for the
+// whole finalization window, turning the common case into the one that gets no checking.
 func (n *Network) verifyEndorsementPolicy(ctx context.Context, nsBinding *namespaceBinding) error {
 	verifier, ok := n.endorsementVerifierAddress(ctx, nsBinding)
 	if !ok {

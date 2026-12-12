@@ -17,12 +17,14 @@ import {EndorsementVerifier} from "../src/EndorsementVerifier.sol";
 ///           EVM_THRESHOLD      signature threshold
 ///           EVM_PP0            initial public parameters, hex-encoded bytes
 ///           EVM_GRAPH_HIDING   true for a graph-hiding driver (default false)
+///           EVM_ADMIN          admin of the clone: pause and rescue only (default: none)
 contract Deploy is Script {
     function run() external returns (address verifier, address implementation, address tokenState) {
         address[] memory endorsers = vm.envAddress("EVM_ENDORSERS", ",");
         uint256 threshold = vm.envUint("EVM_THRESHOLD");
         bytes memory pp0 = vm.envBytes("EVM_PP0");
         bool graphHiding = vm.envOr("EVM_GRAPH_HIDING", false);
+        address admin = vm.envOr("EVM_ADMIN", address(0));
 
         vm.startBroadcast();
 
@@ -31,7 +33,7 @@ contract Deploy is Script {
         // The clone is created and seeded by the factory in one transaction, so there is no window in
         // which an uninitialized clone is reachable.
         TokenStateFactory factory = new TokenStateFactory(address(impl));
-        TokenState ts = TokenState(factory.create(address(v), msg.sender, pp0, graphHiding));
+        TokenState ts = TokenState(factory.create(address(v), msg.sender, admin, pp0, graphHiding));
 
         vm.stopBroadcast();
 
@@ -43,6 +45,9 @@ contract Deploy is Script {
         require(ts.getPublicParamsVersion() == 0, "Deploy: public parameters are not at version 0");
         require(ts.graphHiding() == graphHiding, "Deploy: graphHiding was not applied");
         require(ts.deployer() == msg.sender, "Deploy: deployer not recorded on the clone");
+        if (admin != address(0)) {
+            require(ts.hasRole(ts.DEFAULT_ADMIN_ROLE(), admin), "Deploy: admin not granted on the clone");
+        }
 
         verifier = address(v);
         implementation = address(impl);
@@ -52,5 +57,6 @@ contract Deploy is Script {
         console2.log("TokenState impl:", implementation);
         console2.log("TokenStateFactory:", address(factory));
         console2.log("TokenState clone:", tokenState);
+        console2.log("Admin:", admin);
     }
 }
