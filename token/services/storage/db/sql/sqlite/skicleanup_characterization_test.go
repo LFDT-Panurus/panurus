@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,18 +21,18 @@ import (
 
 // Characterization tests for the store behaviour the SKI cleanup relies on.
 
-func newCharTokenStore(t *testing.T) *TokenStore {
+func newCharTokenStore(t *testing.T) *sqlcommon.TokenStore {
 	t.Helper()
 	db, err := NewDriver(sqliteCfg(t.TempDir(), "char")).NewToken("")
 	require.NoError(t, err)
-	store, ok := db.(*TokenStore)
+	store, ok := db.(*sqlcommon.TokenStore)
 	require.True(t, ok, "unexpected token store type [%T]", db)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 
 	return store
 }
 
-func storeOwnedToken(t *testing.T, ctx context.Context, db *TokenStore, txID, ownerType string, ownerIdentity []byte) {
+func storeOwnedToken(t *testing.T, ctx context.Context, db *sqlcommon.TokenStore, txID, ownerType string, ownerIdentity []byte) {
 	t.Helper()
 	require.NoError(t, db.StoreToken(ctx, driver.TokenRecord{
 		TxID:           txID,
@@ -52,7 +53,7 @@ func storeOwnedToken(t *testing.T, ctx context.Context, db *TokenStore, txID, ow
 func TestKeystoreDeleteMissingKeyReturnsNil(t *testing.T) {
 	ks, err := NewDriver(sqliteCfg(t.TempDir(), "char")).NewKeyStore("", "char")
 	require.NoError(t, err)
-	store, ok := ks.(*KeystoreStore)
+	store, ok := ks.(*sqlcommon.KeystoreStore)
 	require.True(t, ok, "unexpected keystore type [%T]", ks)
 	t.Cleanup(func() { require.NoError(t, store.Close()) })
 

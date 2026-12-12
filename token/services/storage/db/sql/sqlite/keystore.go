@@ -13,8 +13,7 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-type KeystoreStore = common3.KeystoreStore
-
-func NewKeystoreStore(dbs *common2.RWDB, tableNames common3.TableNames) (*KeystoreStore, error) {
-	return common3.NewKeystoreStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, common3.QueryTimeout(dbs.QueryTimeout))
+// newKeystoreStore returns the SQLite keystore store for the given RWDB and table names.
+func newKeystoreStore(dbs *common2.RWDB, tableNames common3.TableNames) (*common3.KeystoreStore, error) {
+	return common3.NewKeystoreStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, common3.QueryTimeout(dbs.QueryTimeout))
 }

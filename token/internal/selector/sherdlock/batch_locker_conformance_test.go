@@ -10,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokenlockdb"
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,13 +21,28 @@ import (
 // BatchLocker is an optional capability, discovered at runtime (see asBatchLocker). A failed
 // discovery is not an error: the selector falls back to the single-token Lock path, which is
 // exactly right for the backends that cannot batch - and exactly wrong, silently, for the one
-// that can. postgres.TokenLockStore is that one, and the only one (#2395, mechanism 6).
+// that can. The Postgres token lock store is that one, and the only one (#2395, mechanism 6).
 //
-// This compile-time assertion pins the driver side: a signature drift between the store and the
-// interface would otherwise take batch locking out of every Postgres deployment without failing
-// a build. It is not sufficient on its own, though - see
+// TestPostgresTokenLockStoreIsABatchLocker pins the driver side: a signature drift between the
+// store and the interface would otherwise take batch locking out of every Postgres deployment
+// without failing a test. It is not sufficient on its own, though - see
 // TestAsBatchLocker_SeesThroughTheStoreServiceWrapper for why.
-var _ BatchLocker = (*postgres.TokenLockStore)(nil)
+func TestPostgresTokenLockStoreIsABatchLocker(t *testing.T) {
+	_, ok := postgresTokenLockStore(t).(BatchLocker)
+	require.True(t, ok, "the Postgres token lock store must implement BatchLocker")
+}
+
+// postgresTokenLockStore returns a Postgres token lock store over no database: building one
+// opens no connection, and the capability checks below call none of its methods.
+func postgresTokenLockStore(t *testing.T) driver.TokenLockStore {
+	t.Helper()
+	tables, err := sqlcommon.GetTableNames("test")
+	require.NoError(t, err)
+	store, err := postgres.NewTokenLockStore(&scommon.RWDB{}, tables)
+	require.NoError(t, err)
+
+	return store
+}
 
 // nonBatchTokenLockStore is a driver store with no batch capability, standing in for the
 // sqlite and in-memory backends without pulling their construction into this test.
@@ -40,12 +57,12 @@ type nonBatchTokenLockStore struct{ driver.TokenLockStore }
 // interface declares LockBatch - deliberately, since not every backend can batch - so
 // *StoreService never satisfies BatchLocker however capable the store inside it is. A plain
 // assertion on the wrapper therefore reported "no batch support" for Postgres too, and the
-// compile-time assertion above could not catch it: it names a type the selector is never handed.
+// conformance test above could not catch it: it checks a store the selector is never handed.
 //
 // Discovery must look through the wrapper, and must still report absence truthfully for a
 // backend that genuinely cannot batch - otherwise the fallback breaks instead.
 func TestAsBatchLocker_SeesThroughTheStoreServiceWrapper(t *testing.T) {
-	batchCapable := &tokenlockdb.StoreService{TokenLockStore: &postgres.TokenLockStore{}}
+	batchCapable := &tokenlockdb.StoreService{TokenLockStore: postgresTokenLockStore(t)}
 
 	bl, ok := asBatchLocker(batchCapable)
 	require.True(t, ok,

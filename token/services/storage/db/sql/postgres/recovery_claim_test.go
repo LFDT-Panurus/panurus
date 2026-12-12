@@ -30,12 +30,12 @@ func TestClaimPendingTransactions_Atomic(t *testing.T) {
 
 	store1Interface, err := driver1.NewOwnerTransaction("test", "claim_atomic_test")
 	require.NoError(t, err)
-	store1, ok := store1Interface.(*TransactionStore)
+	store1, ok := store1Interface.(*transactionStore)
 	require.True(t, ok)
 
 	store2Interface, err := driver2.NewOwnerTransaction("test", "claim_atomic_test")
 	require.NoError(t, err)
-	store2, ok := store2Interface.(*TransactionStore)
+	store2, ok := store2Interface.(*transactionStore)
 	require.True(t, ok)
 
 	// Create schema
@@ -102,7 +102,7 @@ func TestClaimPendingTransactions_Lease(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "claim_lease_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "claim_lease_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()
@@ -173,7 +173,7 @@ func TestClaimPendingTransactions_SubSecondLease(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "claim_subsecond_lease_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "claim_subsecond_lease_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()
@@ -233,7 +233,7 @@ func TestClaimPendingTransactions_Idempotent(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "claim_idempotent_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "claim_idempotent_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()
@@ -293,7 +293,7 @@ func TestClaimPendingTransactions_Limit(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "claim_limit_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "claim_limit_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()
@@ -360,7 +360,7 @@ func TestReleaseRecoveryClaim(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "release_claim_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "release_claim_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()
@@ -425,7 +425,7 @@ func TestReleaseRecoveryClaim_WrongOwner(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "release_wrong_owner_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "release_wrong_owner_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()
@@ -489,7 +489,7 @@ func TestCleanupExpiredClaims(t *testing.T) {
 	driver := NewDriver(postgresCfg(pgConnStr, "cleanup_test"))
 	storeInterface, err := driver.NewOwnerTransaction("test", "cleanup_test")
 	require.NoError(t, err)
-	store, ok := storeInterface.(*TransactionStore)
+	store, ok := storeInterface.(*transactionStore)
 	require.True(t, ok)
 
 	err = store.CreateSchema()

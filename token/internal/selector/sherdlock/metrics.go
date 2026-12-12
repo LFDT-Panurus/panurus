@@ -67,7 +67,7 @@ type Metrics struct {
 	//
 	// Both lock paths increment it. A batch-capable backend reports the candidates it
 	// refused as no longer spendable alongside the ones it won
-	// (dbdriver.BatchLockOutcome, implemented by postgres.TokenLockStore.LockBatch),
+	// (dbdriver.BatchLockOutcome, implemented by the Postgres LockBatch),
 	// which is what keeps this counter meaningful on a batch-capable deployment rather
 	// than pinned at zero with the drops folded into LockConflicts. A backend that
 	// wins or does not win a candidate without saying why is still permitted, and on

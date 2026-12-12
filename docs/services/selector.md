@@ -399,8 +399,8 @@ than "reduces lock contention" might suggest:**
     `insert`'s error-surfacing single-token `Lock` path is therefore not on `sherdlock`'s
     hot path at all; it only matters for a `Locker` implementation that does not satisfy
     `BatchLocker` (a custom or older backend, or a rolling deploy where some replicas have
-    not yet upgraded). This is the case `postgres.TokenLockStore.RoundTrips()` and
-    `.UniqueViolations()` are instrumented to measure directly, rather than being inferred
+    not yet upgraded). This is the case the `RoundTrips()` and `UniqueViolations()` counters
+    of the Postgres token lock store are instrumented to measure directly, rather than being inferred
     from a conflict-rate benchmark, which cannot see it.
 *   **`FOR UPDATE SKIP LOCKED` only helps against a genuinely simultaneous holder, not
     against an already-committed lock — the dominant conflict mode under load.** It lets a

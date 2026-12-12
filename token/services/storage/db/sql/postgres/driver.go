@@ -67,14 +67,14 @@ type Driver struct {
 	tableNamesConfig common3.TableNamesConfig
 
 	// Lazy providers for various store types to ensure they are initialized only when needed.
-	TokenLock lazy.Provider[fscPostgres.Config, *TokenLockStore]
-	Wallet    lazy.Provider[fscPostgres.Config, *WalletStore]
-	Identity  lazy.Provider[fscPostgres.Config, *IdentityStore]
-	Token     lazy.Provider[fscPostgres.Config, *TokenStore]
-	AuditTx   lazy.Provider[fscPostgres.Config, *AuditTransactionStore]
-	OwnerTx   lazy.Provider[fscPostgres.Config, *TransactionStore]
-	Endorser  lazy.Provider[fscPostgres.Config, *EndorserStore]
-	KeyStore  lazy.Provider[fscPostgres.Config, *KeystoreStore]
+	tokenLocks lazy.Provider[fscPostgres.Config, *tokenLockStore]
+	wallets    lazy.Provider[fscPostgres.Config, *walletStore]
+	identities lazy.Provider[fscPostgres.Config, *identityStore]
+	tokens     lazy.Provider[fscPostgres.Config, *tokenStore]
+	auditTxs   lazy.Provider[fscPostgres.Config, *auditTransactionStore]
+	ownerTxs   lazy.Provider[fscPostgres.Config, *transactionStore]
+	endorsers  lazy.Provider[fscPostgres.Config, *endorserStore]
+	keyStores  lazy.Provider[fscPostgres.Config, *keystoreStore]
 }
 
 // NewNamedDriver returns a NamedDriver for Postgres. sampler, when non-nil, is
@@ -118,23 +118,23 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 		tableNamesConfig: tableNamesConfig,
 	}
 
-	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, func(dbs *common.RWDB, tableNames common3.TableNames) (*TokenLockStore, error) {
+	d.tokenLocks = newProviderWithKeyMapper(d.cp, dbProvider, func(dbs *common.RWDB, tableNames common3.TableNames) (*tokenLockStore, error) {
 		return newTokenLockStoreWithStrategy(dbs, tableNames, storageConfig.LockStrategy)
 	}, "tokenlock", tableNamesConfig, limits)
-	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.Wallet = newWalletStoreProvider(d, dbProvider, tableNamesConfig, limits)
-	d.Token = newTokenStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.AuditTx = newAuditTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.OwnerTx = newTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.Endorser = newEndorserStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, "keystore", tableNamesConfig, limits)
+	d.identities = newIdentityStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.wallets = newWalletStoreProvider(d, dbProvider, tableNamesConfig, limits)
+	d.tokens = newTokenStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.auditTxs = newAuditTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.ownerTxs = newTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.endorsers = newEndorserStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
+	d.keyStores = newProviderWithKeyMapper(d.cp, dbProvider, newKeystoreStore, "keystore", tableNamesConfig, limits)
 
 	return d
 }
 
 // newTokenStoreProvider returns a lazy provider for TokenStore.
-func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TokenStore] {
-	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TokenStore, error) {
+func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *tokenStore] {
+	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*tokenStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
@@ -153,7 +153,7 @@ func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider,
 		notifier.skipSchemaManagement()
 
 		// db
-		p, err := NewTokenStoreWithNotifier(dbs, tableNames, notifier)
+		p, err := newTokenStoreWithNotifier(dbs, tableNames, notifier)
 		if err != nil {
 			return nil, err
 		}
@@ -168,8 +168,8 @@ func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider,
 
 // newAuditTransactionStoreProvider returns a lazy provider for AuditTransactionStore.
 // The store records o.SkipCreateTable so the auditor locker can honour it too.
-func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *AuditTransactionStore] {
-	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*AuditTransactionStore, error) {
+func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *auditTransactionStore] {
+	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*auditTransactionStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
@@ -178,7 +178,7 @@ func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.
 		if err != nil {
 			return nil, err
 		}
-		p, err := NewAuditTransactionStore(dbs, tableNames)
+		p, err := newAuditTransactionStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}
@@ -198,8 +198,8 @@ func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.
 }
 
 // newIdentityStoreProvider returns a lazy provider for IdentityStore.
-func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *IdentityStore] {
-	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*IdentityStore, error) {
+func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *identityStore] {
+	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*identityStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
@@ -210,7 +210,7 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 		}
 
 		// Create identity store with notifier (includes advisory lock)
-		p, err := NewIdentityStore(dbs, tableNames, o.DataSource)
+		p, err := newIdentityStore(dbs, tableNames, o.DataSource)
 		if err != nil {
 			return nil, err
 		}
@@ -226,8 +226,8 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 }
 
 // newTransactionStoreProvider returns a lazy provider for TransactionStore with notifier support.
-func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TransactionStore] {
-	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TransactionStore, error) {
+func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *transactionStore] {
+	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*transactionStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
@@ -246,7 +246,7 @@ func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbPro
 		notifier.skipSchemaManagement()
 
 		// db
-		p, err := NewTransactionStoreWithNotifier(dbs, tableNames, notifier)
+		p, err := newTransactionStoreWithNotifier(dbs, tableNames, notifier)
 		if err != nil {
 			return nil, err
 		}
@@ -262,10 +262,10 @@ func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbPro
 // newWalletStoreProvider returns a lazy provider for WalletStore. Wallets carries a hard
 // FOREIGN KEY to IdentityConfigurations (conf_id), so its schema must be created after the
 // Identity store's — lazy providers otherwise offer no ordering guarantee across stores.
-func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *WalletStore] {
-	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*WalletStore, error) {
+func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *walletStore] {
+	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*walletStore, error) {
 		// Ensure IdentityConfigurations exists before creating Wallets' schema.
-		if _, err := d.Identity.Get(o); err != nil {
+		if _, err := d.identities.Get(o); err != nil {
 			return nil, err
 		}
 
@@ -277,7 +277,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableN
 		if err != nil {
 			return nil, err
 		}
-		p, err := NewWalletStore(dbs, tableNames)
+		p, err := newWalletStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}
@@ -297,7 +297,7 @@ func (d *Driver) NewTokenLock(name driver2.PersistenceName, params ...string) (d
 		return nil, err
 	}
 
-	return d.TokenLock.Get(*opts)
+	return d.tokenLocks.Get(*opts)
 }
 
 // NewWallet returns a new WalletStore.
@@ -307,7 +307,7 @@ func (d *Driver) NewWallet(name driver2.PersistenceName, params ...string) (driv
 		return nil, err
 	}
 
-	return d.Wallet.Get(*opts)
+	return d.wallets.Get(*opts)
 }
 
 // NewIdentity returns a new IdentityStore.
@@ -317,7 +317,7 @@ func (d *Driver) NewIdentity(name driver2.PersistenceName, params ...string) (dr
 		return nil, err
 	}
 
-	return d.Identity.Get(*opts)
+	return d.identities.Get(*opts)
 }
 
 // NewKeyStore returns a new KeyStoreStore.
@@ -327,7 +327,7 @@ func (d *Driver) NewKeyStore(name driver2.PersistenceName, params ...string) (dr
 		return nil, err
 	}
 
-	return d.KeyStore.Get(*opts)
+	return d.keyStores.Get(*opts)
 }
 
 // NewToken returns a new TokenStore.
@@ -337,7 +337,7 @@ func (d *Driver) NewToken(name driver2.PersistenceName, params ...string) (drive
 		return nil, err
 	}
 
-	return d.Token.Get(*opts)
+	return d.tokens.Get(*opts)
 }
 
 // NewAuditTransaction returns a new AuditTransactionStore.
@@ -347,7 +347,7 @@ func (d *Driver) NewAuditTransaction(name driver2.PersistenceName, params ...str
 		return nil, err
 	}
 
-	return d.AuditTx.Get(*opts)
+	return d.auditTxs.Get(*opts)
 }
 
 // NewOwnerTransaction returns a new TokenTransactionStore.
@@ -357,7 +357,7 @@ func (d *Driver) NewOwnerTransaction(name driver2.PersistenceName, params ...str
 		return nil, err
 	}
 
-	return d.OwnerTx.Get(*opts)
+	return d.ownerTxs.Get(*opts)
 }
 
 // NewEndorser returns a new EndorserStore.
@@ -367,12 +367,12 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 		return nil, err
 	}
 
-	return d.Endorser.Get(*opts)
+	return d.endorsers.Get(*opts)
 }
 
 // newEndorserStoreProvider returns a lazy provider for EndorserStore.
-func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *EndorserStore] {
-	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*EndorserStore, error) {
+func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, tableNamesConfig common3.TableNamesConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *endorserStore] {
+	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*endorserStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
@@ -383,7 +383,7 @@ func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 		}
 
 		// Create endorser store (reuses validation table from transaction store)
-		p, err := NewEndorserStore(dbs, tableNames)
+		p, err := newEndorserStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}

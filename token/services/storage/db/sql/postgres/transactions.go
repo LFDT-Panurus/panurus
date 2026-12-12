@@ -25,8 +25,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 )
 
-// AuditTransactionStore wraps common.TransactionStore to add advisory lock to schema creation
-type AuditTransactionStore struct {
+// auditTransactionStore wraps common.TransactionStore to add advisory lock to schema creation
+type auditTransactionStore struct {
 	*sqlcommon.TransactionStore
 	writeDB *sql.DB
 	lockID  int64
@@ -42,54 +42,67 @@ type AuditTransactionStore struct {
 	migrateOptions []migrate.Option
 }
 
+// The auditor distributed locker (token/services/storage/auditdb/locker) finds these methods of
+// the audit store by type assertion, through its WriteDBProvider, SkipCreateTableProvider,
+// QueryTimeoutProvider, MigrationProvider and ExternalSchemaProvider interfaces. The assertion
+// keeps a signature drift from silently disabling the postgres locker backend.
+var _ interface {
+	WriteDB() *sql.DB
+	SkipCreateTable() bool
+	QueryTimeout() time.Duration
+	TablePrefix() string
+	MigrateOptions() []migrate.Option
+	ExternalSchema() bool
+} = (*auditTransactionStore)(nil)
+
 // TablePrefix returns the table prefix of the persistence this store was built from. It names the
 // versions table, so the auditor distributed locker versions its lease table in the same one.
-func (s *AuditTransactionStore) TablePrefix() string { return s.tablePrefix }
+func (s *auditTransactionStore) TablePrefix() string { return s.tablePrefix }
 
 // MigrateOptions returns the migration options of the persistence this store was built from,
 // without the one that skipCreateTable adds.
-func (s *AuditTransactionStore) MigrateOptions() []migrate.Option { return s.migrateOptions }
+func (s *auditTransactionStore) MigrateOptions() []migrate.Option { return s.migrateOptions }
 
 // ExternalSchema reports whether the DDL is managed outside Panurus. The auditor distributed
 // locker reads it so its lease table follows the same rule.
-func (s *AuditTransactionStore) ExternalSchema() bool { return s.externalSchema }
+func (s *auditTransactionStore) ExternalSchema() bool { return s.externalSchema }
 
 // WriteDB returns the underlying write *sql.DB.
 // Used by the auditor distributed locker to share the connection pool.
-func (s *AuditTransactionStore) WriteDB() *sql.DB { return s.writeDB }
+func (s *auditTransactionStore) WriteDB() *sql.DB { return s.writeDB }
 
 // QueryTimeout returns the queryTimeout of the persistence this store was built from; zero means
 // none. The auditor distributed locker reads it so its statements follow the same bound.
-func (s *AuditTransactionStore) QueryTimeout() time.Duration { return time.Duration(s.claims.timeout) }
+func (s *auditTransactionStore) QueryTimeout() time.Duration { return time.Duration(s.claims.timeout) }
 
 // SkipCreateTable reports whether the persistence config this store was built
 // from disables schema creation. The auditor distributed locker reads it so its
 // lease table follows the same rule.
-func (s *AuditTransactionStore) SkipCreateTable() bool { return s.skipCreateTable }
+func (s *auditTransactionStore) SkipCreateTable() bool { return s.skipCreateTable }
 
 // GetSchema overrides the base GetSchema to prefix with advisory lock
-func (s *AuditTransactionStore) GetSchema() string {
+func (s *auditTransactionStore) GetSchema() string {
 	baseSchema := s.TransactionStore.GetSchema()
 
 	return prefixSchemaWithLock(baseSchema, s.lockID)
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *AuditTransactionStore) CreateSchema() error {
+func (s *auditTransactionStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
 // AcquireLeadership overrides the base no-op to take a real PostgreSQL advisory
 // lock for lockID, independent of the recovery lock bound at construction.
-func (s *AuditTransactionStore) AcquireLeadership(ctx context.Context, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
+func (s *auditTransactionStore) AcquireLeadership(ctx context.Context, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
 	ctx, cancel := s.claims.timeout.Context(ctx)
 	defer cancel()
 
 	return acquireLeadership(ctx, s.writeDB, lockID)
 }
 
-// TransactionStore extends the common TransactionStore with PostgreSQL-specific atomic claim operations.
-type TransactionStore struct {
+// transactionStore extends the common TransactionStore with PostgreSQL-specific atomic claim operations.
+type transactionStore struct {
 	*sqlcommon.TransactionStore
 	writeDB *sql.DB
 	lockID  int64
@@ -100,7 +113,7 @@ type TransactionStore struct {
 
 // Steps returns the schema steps of the store: those of the base store, then the one that installs
 // the notification trigger of the Requests table.
-func (s *TransactionStore) Steps() []migrate.Step {
+func (s *transactionStore) Steps() []migrate.Step {
 	steps := s.TransactionStore.Steps()
 	if s.notifier == nil {
 		return steps
@@ -136,17 +149,17 @@ func newRecoveryClaimStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) *
 }
 
 // ClaimPendingTransactions atomically claims a batch of pending transactions.
-func (db *TransactionStore) ClaimPendingTransactions(ctx context.Context, params tokensdriver.RecoveryClaimParams) ([]*tokensdriver.RecoveryClaim, error) {
+func (db *transactionStore) ClaimPendingTransactions(ctx context.Context, params tokensdriver.RecoveryClaimParams) ([]*tokensdriver.RecoveryClaim, error) {
 	return db.claims.claimPending(ctx, params)
 }
 
 // ReleaseRecoveryClaim releases the recovery claim on a transaction.
-func (db *TransactionStore) ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, message string) error {
+func (db *transactionStore) ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, message string) error {
 	return db.claims.releaseClaim(ctx, txID, owner, message)
 }
 
 // CleanupExpiredClaims removes expired recovery claims. Returns the number of claims cleaned up.
-func (db *TransactionStore) CleanupExpiredClaims(ctx context.Context) (int, error) {
+func (db *transactionStore) CleanupExpiredClaims(ctx context.Context) (int, error) {
 	return db.claims.cleanupExpired(ctx)
 }
 
@@ -156,7 +169,7 @@ func (db *TransactionStore) CleanupExpiredClaims(ctx context.Context) (int, erro
 // sqlcommon.TransactionStore, which persists no claim at all: every replica selects the
 // same pending rows on every sweep and processes all of them. The owner path has had the
 // atomic claim since it was introduced; audit was simply never given it.
-func (s *AuditTransactionStore) ClaimPendingTransactions(ctx context.Context, params tokensdriver.RecoveryClaimParams) ([]*tokensdriver.RecoveryClaim, error) {
+func (s *auditTransactionStore) ClaimPendingTransactions(ctx context.Context, params tokensdriver.RecoveryClaimParams) ([]*tokensdriver.RecoveryClaim, error) {
 	return s.claims.claimPending(ctx, params)
 }
 
@@ -174,33 +187,33 @@ func (s *AuditTransactionStore) ClaimPendingTransactions(ctx context.Context, pa
 // rejection reason with "recovered successfully", and would do so on every still-pending row
 // on every sweep, exactly what an audit trail must not do. The owner path keeps forwarding
 // the bookkeeping message; that behavior predates this PR and is unchanged here.
-func (s *AuditTransactionStore) ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, _ string) error {
+func (s *auditTransactionStore) ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, _ string) error {
 	return s.claims.releaseClaim(ctx, txID, owner, "")
 }
 
 // GetSchema overrides the base GetSchema to prefix with advisory lock
-func (s *TransactionStore) GetSchema() string {
+func (s *transactionStore) GetSchema() string {
 	baseSchema := s.TransactionStore.GetSchema()
 
 	return prefixSchemaWithLock(baseSchema, s.lockID)
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *TransactionStore) CreateSchema() error {
+func (s *transactionStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
 // AcquireLeadership overrides the base no-op to take a real PostgreSQL advisory
 // lock for lockID, independent of the recovery lock bound at construction.
-func (s *TransactionStore) AcquireLeadership(ctx context.Context, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
+func (s *transactionStore) AcquireLeadership(ctx context.Context, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
 	ctx, cancel := s.claims.timeout.Context(ctx)
 	defer cancel()
 
 	return acquireLeadership(ctx, s.writeDB, lockID)
 }
 
-// NewTransactionStoreWithNotifier creates a new TransactionStore with the provided notifier and recovery support.
-func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TransactionNotifier) (*TransactionStore, error) {
+// newTransactionStoreWithNotifier creates a new transactionStore with the provided notifier and recovery support.
+func newTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TransactionNotifier) (*transactionStore, error) {
 	// Derive the recovery lock id from the fully qualified requests table name, which already
 	// carries the network, channel and namespace that tell one TMS from another. Deriving it from
 	// the table prefix would not be enough: several TMSes normally share one persistence
@@ -222,7 +235,7 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 		return nil, err
 	}
 
-	return &TransactionStore{
+	return &transactionStore{
 		TransactionStore: commonStore,
 		writeDB:          dbs.WriteDB,
 		lockID:           createTableLockID("transactions"),
@@ -231,17 +244,17 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 	}, nil
 }
 
-// NewAuditTransactionStore creates a new AuditTransactionStore.
-func NewAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) (*AuditTransactionStore, error) {
+// newAuditTransactionStore creates a new auditTransactionStore.
+func newAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) (*auditTransactionStore, error) {
 	// Wire the same PostgreSQL advisory-lock leadership the owner store gets from
-	// NewTransactionStoreWithNotifier, rather than going through
+	// newTransactionStoreWithNotifier, rather than going through
 	// sqlcommon.NewAuditTransactionStore, which leaves recoveryLeaderFactory nil.
 	// Without a real factory, AcquireRecoveryLeadership falls back to a no-op that
 	// always "wins" (see TransactionStore.AcquireRecoveryLeadership), so every
 	// replica sharing this database runs the audit store's recovery and checks
 	// sweeps in full instead of just one of them, multiplying ledger traffic and
 	// letting a slower replica's ResolveFindingsNotSeenSince race a faster one's. The lock id is
-	// derived the same way NewTransactionStoreWithNotifier derives the owner store's, from this
+	// derived the same way newTransactionStoreWithNotifier derives the owner store's, from this
 	// store's own requests table name, so the two stores never collide on the same lock.
 	recoveryLeaderFactory := NewAdvisoryLockFactoryForID(recoveryLockID(tableNames))
 
@@ -259,7 +272,7 @@ func NewAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames
 		return nil, err
 	}
 
-	return &AuditTransactionStore{
+	return &auditTransactionStore{
 		TransactionStore: baseStore,
 		writeDB:          dbs.WriteDB,
 		lockID:           createTableLockID("audittx"),

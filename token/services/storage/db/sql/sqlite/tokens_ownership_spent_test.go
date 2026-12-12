@@ -29,7 +29,7 @@ func TestOwnershipSpentLifecycleAndQueries(t *testing.T) {
 
 	store, err := NewDriver(sqliteCfg(dir, name)).NewToken("", name)
 	require.NoError(t, err)
-	tokenDB, ok := store.(*TokenStore)
+	tokenDB, ok := store.(*common2.TokenStore)
 	require.True(t, ok)
 	t.Cleanup(func() { assert.NoError(t, tokenDB.Close()) })
 
@@ -209,7 +209,7 @@ func TestDeleteTokensRetriesOnSQLiteBusy(t *testing.T) {
 	}, []string{"bob"}))
 
 	// Hold an IMMEDIATE write lock on holder so DeleteTokens's transaction hits SQLITE_BUSY,
-	// then release it while BusyRetryWriteDB.ExecTx is retrying.
+	// then release it while busyRetryWriteDB.ExecTx is retrying.
 	lockTx, err := holder.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	_, err = lockTx.ExecContext(ctx, "UPDATE "+tables.Tokens+" SET spent_by = 'noop' WHERE tx_id = 'missing'") //nolint:gosec // table name comes from GetTableNames

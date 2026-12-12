@@ -49,9 +49,9 @@ func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T
 	// AcquireCleanupLeadership takes a dedicated connection (session)
 	// internally, so this exercises real pg_try_advisory_lock contention,
 	// not just two calls on one session.
-	replicaA, err := NewTokenLockStore(rwdb, tables)
+	replicaA, err := newTokenLockStore(rwdb, tables)
 	require.NoError(t, err)
-	replicaB, err := NewTokenLockStore(rwdb, tables)
+	replicaB, err := newTokenLockStore(rwdb, tables)
 	require.NoError(t, err)
 	require.NoError(t, replicaA.CreateSchema())
 
@@ -64,7 +64,7 @@ func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T
 	leaderships := make([]interface{ Close() error }, 2)
 	errs := make([]error, 2)
 
-	acquire := func(i int, store *TokenLockStore) {
+	acquire := func(i int, store *tokenLockStore) {
 		defer wg.Done()
 		l, acquired, err := store.AcquireCleanupLeadership(context.Background())
 		results[i] = acquired
@@ -127,10 +127,10 @@ func TestTokenLockStore_AcquireCleanupLeadership_DistinctTMS(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, tokenStoreB.CreateSchema())
 
-	tmsA, err := NewTokenLockStore(rwdb, tablesA)
+	tmsA, err := newTokenLockStore(rwdb, tablesA)
 	require.NoError(t, err)
 	require.NoError(t, tmsA.CreateSchema())
-	tmsB, err := NewTokenLockStore(rwdb, tablesB)
+	tmsB, err := newTokenLockStore(rwdb, tablesB)
 	require.NoError(t, err)
 	require.NoError(t, tmsB.CreateSchema())
 

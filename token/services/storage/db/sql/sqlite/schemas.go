@@ -28,16 +28,16 @@ func Schemas() []migrate.Schema {
 
 	return []migrate.Schema{
 		migrate.NewSchema("panurus-tokens", migrate.SQLite, func() (migrate.Versioned, error) { return NewTokenStore(dbs, tables()) }),
-		migrate.NewSchema("panurus-owner-transactions", migrate.SQLite, func() (migrate.Versioned, error) { return NewTransactionStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-owner-transactions", migrate.SQLite, func() (migrate.Versioned, error) { return newTransactionStore(dbs, tables()) }),
 		migrate.NewSchema("panurus-audit-transactions", migrate.SQLite, func() (migrate.Versioned, error) {
-			return NewAuditTransactionStore(dbs, tables("aud"))
+			return newAuditTransactionStore(dbs, tables("aud"))
 		}),
 		migrate.NewSchema("panurus-identity", migrate.SQLite, func() (migrate.Versioned, error) {
-			return common.NewNoCacheIdentityStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tables(), NewConditionInterpreter(), nil, 0)
+			return common.NewNoCacheIdentityStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tables(), NewConditionInterpreter(), nil, 0)
 		}),
-		migrate.NewSchema("panurus-wallet", migrate.SQLite, func() (migrate.Versioned, error) { return NewWalletStore(dbs, tables()) }),
-		migrate.NewSchema("panurus-keystore", migrate.SQLite, func() (migrate.Versioned, error) { return NewKeystoreStore(dbs, tables()) }),
-		migrate.NewSchema("panurus-token-lock", migrate.SQLite, func() (migrate.Versioned, error) { return NewTokenLockStore(dbs, tables()) }),
-		migrate.NewSchema("panurus-endorser", migrate.SQLite, func() (migrate.Versioned, error) { return NewEndorserStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-wallet", migrate.SQLite, func() (migrate.Versioned, error) { return newWalletStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-keystore", migrate.SQLite, func() (migrate.Versioned, error) { return newKeystoreStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-token-lock", migrate.SQLite, func() (migrate.Versioned, error) { return newTokenLockStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-endorser", migrate.SQLite, func() (migrate.Versioned, error) { return newEndorserStore(dbs, tables()) }),
 	}
 }
