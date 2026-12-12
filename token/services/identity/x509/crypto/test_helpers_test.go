@@ -74,5 +74,7 @@ func MLDSAKeyPEM(tb testing.TB, c *TestCertificate) []byte {
 }
 
 func NewTestCRL(tb testing.TB, issuer *TestCertificate, number int64, thisUpdate, nextUpdate time.Time, revoked ...*x509.Certificate) []byte {
+	tb.Helper()
+
 	return x509test.NewTestCRL(tb, issuer, number, thisUpdate, nextUpdate, revoked...)
 }
