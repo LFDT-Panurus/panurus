@@ -155,7 +155,11 @@ func TestBuildAttestationMessage_DirectionAndProtocol(t *testing.T) {
 	}
 
 	reply := build(attestationScope{Tag: tagRequestReply, SignerNode: a, VerifierNode: b})
-	assert.NotEqual(t, reply, build(attestationScope{Tag: tagWithdrawal, SignerNode: a, VerifierNode: b}), "cross-protocol")
+	assert.NotEqual(t, reply, build(attestationScope{Tag: tagWithdrawal, SignerNode: a, VerifierNode: b}), "cross-protocol withdrawal")
+	assert.NotEqual(t, reply, build(attestationScope{Tag: tagUpgrade, SignerNode: a, VerifierNode: b}), "cross-protocol upgrade")
+	assert.NotEqual(t,
+		build(attestationScope{Tag: tagWithdrawal, SignerNode: a, VerifierNode: b}),
+		build(attestationScope{Tag: tagUpgrade, SignerNode: a, VerifierNode: b}), "withdrawal vs upgrade")
 	assert.NotEqual(t, reply, build(attestationScope{Tag: tagRequestReply, SignerNode: b, VerifierNode: a}), "swapped nodes")
 	assert.NotEqual(t,
 		build(attestationScope{Tag: tagExchangeRequest, SignerNode: a, VerifierNode: b}),
