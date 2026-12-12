@@ -246,6 +246,42 @@ func TestRequestRecipientIdentityView_BindProvenOnlyWhenSigned(t *testing.T) {
 	})
 }
 
+func TestRespondRequestRecipientIdentityView_SignsTagRequestReplyScope(t *testing.T) {
+	responderID := driver.Identity("responder-id")
+	nonce := []byte("request-nonce")
+
+	wallet := &driver_mock.OwnerWallet{}
+	wallet.GetRecipientDataReturns(&driver.RecipientData{Identity: responderID, AuditInfo: []byte("audit")}, nil)
+	signer := &driver_mock.Signer{}
+	signer.SignReturns([]byte("reply-sig"), nil)
+	wallet.GetSignerReturns(signer, nil)
+	ws := &driver_mock.WalletService{}
+	ws.OwnerWalletReturns(wallet, nil)
+	store := &endpointmock.BindingStore{}
+
+	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, BindingStore: store})
+	ch := make(chan *view.Message, 1)
+	ch <- withdrawalEnvelope(t, ttx.TypeRecipientRequest, &ttx.RecipientRequest{
+		TMSID:    token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"},
+		WalletID: []byte("responder-wallet"),
+		Nonce:    nonce,
+	})
+	session.ReceiveReturns(ch)
+
+	_, err := (&ttx.RespondRequestRecipientIdentityView{}).Call(ctx)
+	require.NoError(t, err)
+
+	require.Equal(t, 1, signer.SignCallCount())
+	expected, berr := ttx.BuildAttestationMessage(
+		ttx.AttestationScope{Tag: ttx.TagRequestReply, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("a_caller")},
+		token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}, []byte("responder-wallet"), responderID, false, "", nonce, "a_session", "",
+	)
+	require.NoError(t, berr)
+	assert.Equal(t, expected, signer.SignArgsForCall(0))
+	assert.Equal(t, 1, store.PutBindingsCallCount())
+	assert.Zero(t, store.ReplaceBindingCallCount())
+}
+
 func TestPeerNode(t *testing.T) {
 	es, err := endpoint.NewService(&endpointmock.BindingStore{})
 	require.NoError(t, err)

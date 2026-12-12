@@ -132,6 +132,9 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 	if err := s.ReceiveTypedWithTimeout(TypeUpgradeAgreement, agreement, 1*time.Minute); err != nil {
 		return nil, errors.Wrapf(err, "failed to receive upgrade agreement")
 	}
+	if len(agreement.Challenge) == 0 {
+		return nil, errors.New("upgrade agreement missing challenge")
+	}
 
 	// prepare request
 	logger.DebugfContext(context.Context(), "Send upgrade request")
