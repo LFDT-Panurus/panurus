@@ -9,7 +9,6 @@ package role
 import (
 	"bytes"
 	"context"
-	"encoding/asn1"
 	"math/big"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
@@ -17,6 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/marshal"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/wallet"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -194,7 +194,7 @@ func (w *IssuerWallet) GetSigner(ctx context.Context, identity Identity) (Signer
 // match the provided listing options. It filters by token type and verifies
 // that tokens belong to this wallet's issuer identity.
 func (w *IssuerWallet) HistoryTokens(ctx context.Context, opts *driver.ListTokensOptions) (*token.IssuedTokens, error) {
-	w.Logger.DebugfContext(ctx, "issuer wallet [%s]: history tokens, type [%d]", w.ID(), opts.TokenType)
+	w.Logger.DebugfContext(ctx, "issuer wallet [%s]: history tokens, type [%s]", w.ID(), opts.TokenType)
 	it, err := w.TokenVault.ListHistoryIssuedTokens(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "token selection failed")
@@ -328,7 +328,7 @@ func (w *CertifierWallet) GetCertifierIdentity() (Identity, error) {
 // this wallet. Returns an error otherwise.
 func (w *CertifierWallet) GetSigner(ctx context.Context, identity Identity) (Signer, error) {
 	if !w.Contains(ctx, identity) {
-		return nil, errors.Errorf("identity does not belong to this AnonymousOwnerWallet [%s]", identity)
+		return nil, errors.Errorf("identity does not belong to this CertifierWallet [%s]", identity)
 	}
 
 	return w.Signer, nil
@@ -535,7 +535,7 @@ func (w *LongTermOwnerWallet) isMemberPolicyRecipient(ctx context.Context, data 
 		return false
 	}
 	pi := &policyIdentityWire{}
-	if rest, err := asn1.Unmarshal(ti.Identity, pi); err != nil || len(rest) > 0 {
+	if err := marshal.UnmarshalCanonicalDER(ti.Identity, pi); err != nil {
 		return false
 	}
 	if len(pi.Policy) == 0 {

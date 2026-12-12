@@ -309,6 +309,19 @@ func TestIdentity_Verify(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "verification failed")
 	})
+
+	t.Run("Verify returns false with nil error", func(t *testing.T) {
+		mockBCCSP.VerifyReturns(false, nil)
+
+		require.Error(t, identity.Verify(msg, sig))
+
+		nsv := &NymSignatureVerifier{
+			CSP:   mockBCCSP,
+			IPK:   mockIPK,
+			NymPK: mockNymPK,
+		}
+		require.Error(t, nsv.Verify(msg, sig))
+	})
 }
 
 // Test serialization of Idemix id that fails due to bad Nym PK

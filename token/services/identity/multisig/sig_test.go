@@ -238,3 +238,14 @@ func TestVerifier_Verify_SignatureCountMismatch(t *testing.T) {
 	assert.Equal(t, 0, verifier1.VerifyCallCount())
 	assert.Equal(t, 0, verifier2.VerifyCallCount())
 }
+
+func TestVerifier_Verify_NilMemberVerifier(t *testing.T) {
+	multiSig := &MultiSignature{Signatures: [][]byte{[]byte("sig1")}}
+	multiSigBytes, err := multiSig.Bytes()
+	require.NoError(t, err)
+
+	verifier := &Verifier{Verifiers: []driver.Verifier{nil}}
+	err = verifier.Verify([]byte("msg"), multiSigBytes)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "verifier at index [0] is nil")
+}

@@ -66,9 +66,18 @@ jobs:
           - name: identity-idemix-audit-info-deserializer
             pkg: ./token/services/identity/idemix/crypto
             func: FuzzDeserializeAuditInfoNoPanic
+          - name: identity-idemix-deserialize-against-nym-eid
+            pkg: ./token/services/identity/idemix/crypto
+            func: FuzzDeserializeAgainstNymEIDNoPanic
+          - name: identity-idemix-ski-from-identity
+            pkg: ./token/services/identity/idemix/crypto
+            func: FuzzSKIFromIdentityNoPanic
           - name: identity-idemixnym-audit-info-deserializer
             pkg: ./token/services/identity/idemixnym/nym
             func: FuzzDeserializeAuditInfoNoPanic
+          - name: identity-idemixnym-verifier-verify
+            pkg: ./token/services/identity/idemixnym/nym
+            func: FuzzVerifierVerifyNoPanic
           - name: identity-idemixnym-combine-nym-eids
             pkg: ./token/services/identity/idemixnym
             func: FuzzCombineNymEIDs
@@ -219,6 +228,12 @@ jobs:
           - name: identity-htlc-metadata-claim-key-check
             pkg: ./token/services/identity/interop/htlc
             func: FuzzMetadataClaimKeyCheckNoPanic
+          - name: identity-htlc-audit-deserializer
+            pkg: ./token/services/identity/interop/htlc
+            func: FuzzAuditDeserializerDeserializeAuditInfoNoPanic
+          - name: identity-htlc-typed-deserializer
+            pkg: ./token/services/identity/interop/htlc
+            func: FuzzTypedIdentityDeserializerNoPanic
           - name: interop-htlc-claim-verifier-verify
             pkg: ./token/services/interop/htlc
             func: FuzzClaimVerifierVerifyNoPanic

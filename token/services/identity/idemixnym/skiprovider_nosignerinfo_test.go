@@ -13,8 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Documents a gap: with no signer info stored (GetSignerInfo returns nil, nil), e.g. a counterparty
-// component, GetSKIsFromIdentity errors instead of returning no SKIs, so runtime cleanup fails and retries.
+// Verifies that with no signer info stored (GetSignerInfo returns nil, nil), GetSKIsFromIdentity
+// returns an error rather than silently returning no SKIs. Callers that build keep-lists (such as
+// skicleanup) rely on this strictness to distinguish missing rows (via SignerInfoExists) from
+// presence-marker rows with nil info, and to reject top-level idemixnym owners without signer info.
 func TestSKIProvider_NoSignerInfoErrors(t *testing.T) {
 	store := &FakeIdentityStoreService{}
 	store.GetSignerInfoReturns(nil, nil)

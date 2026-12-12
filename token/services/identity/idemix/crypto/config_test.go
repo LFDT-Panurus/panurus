@@ -414,14 +414,19 @@ func TestNewConfigWithIPK(t *testing.T) {
 	})
 
 	t.Run("Valid config with extra path element", func(t *testing.T) {
-		// Create directory structure with msp subdirectory
-		userDir := filepath.Join(tmpDir, "with-extra", ExtraPathElement, "user")
-		err := os.MkdirAll(userDir, 0750)
+		// Create directory structure with msp subdirectory containing a real SignerConfig
+		mspUserDir := filepath.Join(tmpDir, "with-extra", ExtraPathElement, "user")
+		err := os.MkdirAll(mspUserDir, 0750)
 		require.NoError(t, err)
+		signerBytes, err := os.ReadFile("../testdata/bls12_381_bbs_gurvy/idemix/user/SignerConfig")
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(mspUserDir, "SignerConfig"), signerBytes, 0600)) //nolint:gosec // test temp dir
 
 		result, err := NewConfigWithIPK(issuerPublicKey, filepath.Join(tmpDir, "with-extra"), false)
 		require.NoError(t, err)
-		assert.NotNil(t, result)
+		require.NotNil(t, result)
+		require.NotNil(t, result.Signer, "expected NewConfigWithIPK to fall back to <dir>/msp/user/SignerConfig")
+		assert.NotEmpty(t, result.Signer.EnrollmentId)
 	})
 }
 

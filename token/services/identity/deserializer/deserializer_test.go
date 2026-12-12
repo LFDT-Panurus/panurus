@@ -351,7 +351,7 @@ func TestTypedSignerDeserializerMultiplex(t *testing.T) {
 		_, err := multiplex.DeserializeSigner(context.Background(), typedID)
 
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to deserialize verifier")
+		assert.Contains(t, err.Error(), "failed to deserialize signer")
 		assert.Equal(t, 1, mockDeserializer1.DeserializeSignerCallCount())
 		assert.Equal(t, 1, mockDeserializer2.DeserializeSignerCallCount())
 	})
@@ -482,7 +482,7 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		_, err := multiplex.Recipients(typedID)
 
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to deserializer recipients")
+		assert.Contains(t, err.Error(), "failed to deserialize recipients")
 		assert.Equal(t, 1, mockDeserializer.RecipientsCallCount())
 	})
 

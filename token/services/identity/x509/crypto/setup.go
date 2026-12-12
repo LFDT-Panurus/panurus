@@ -12,7 +12,11 @@ import (
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 )
 
+// SerializeIdentity serializes the public signing identity from conf.
 func SerializeIdentity(conf *Config) ([]byte, error) {
+	if conf == nil {
+		return nil, errors.New("nil config")
+	}
 	factory, err := getIdentityFactory(conf, nil, nil)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get identity factory")
@@ -28,6 +32,9 @@ func SerializeIdentity(conf *Config) ([]byte, error) {
 // GetSigningIdentity retrieves a signing identity from the passed arguments.
 // If keyStorePath is empty, then it is assumed that the key is at configPath/keystore
 func GetSigningIdentity(conf *Config, bccspConfig *BCCSP, keyStore bccsp.KeyStore) (driver.FullIdentity, error) {
+	if conf == nil {
+		return nil, errors.New("nil config")
+	}
 	factory, err := getIdentityFactory(conf, bccspConfig, keyStore)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get identity factory")
@@ -57,8 +64,11 @@ func DeserializeIdentity(raw []byte, bccspConfig *BCCSP, keyStore bccsp.KeyStore
 	return signingIdentity, nil
 }
 
-// getIdentityFactory instantiate a new IdentityFactory for the passed parameters
+// getIdentityFactory instantiates a new IdentityFactory for the passed parameters.
 func getIdentityFactory(conf *Config, bccspConfig *BCCSP, keyStore bccsp.KeyStore) (*IdentityFactory, error) {
+	if conf == nil || conf.CryptoConfig == nil {
+		return nil, errors.New("missing crypto config")
+	}
 	csp, err := GetBCCSPFromConf(bccspConfig, keyStore)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get bccsp from config [%v]", bccspConfig)

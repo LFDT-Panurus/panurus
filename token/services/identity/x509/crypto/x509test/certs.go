@@ -4,7 +4,10 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-package crypto
+// Package x509test provides X.509 certificate generation helpers for tests across modules.
+// Keeping these helpers out of the production x509/crypto package prevents linking the
+// testing and testify packages into production binaries.
+package x509test
 
 import (
 	"crypto"
@@ -22,9 +25,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// generateTestCertWithCNAndKey is the base helper that generates a test certificate with a given CommonName
-// and returns both the PEM-encoded certificate and the matching private key.
-func generateTestCertWithCNAndKey(t *testing.T, cn string) ([]byte, *ecdsa.PrivateKey) {
+// GenerateTestCertWithCN generates a self-signed test certificate with the given CommonName
+// and returns its PEM encoding.
+func GenerateTestCertWithCN(t *testing.T, cn string) []byte {
 	t.Helper()
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -42,28 +45,7 @@ func generateTestCertWithCNAndKey(t *testing.T, cn string) ([]byte, *ecdsa.Priva
 	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
 	require.NoError(t, err)
 
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
-
-	return certPEM, priv
-}
-
-// GenerateTestCertWithCN generates a test certificate with a given CommonName.
-// Returns only the PEM-encoded certificate (without the private key).
-// This is a convenience wrapper for tests that only need the certificate.
-func GenerateTestCertWithCN(t *testing.T, cn string) []byte {
-	t.Helper()
-	certPEM, _ := generateTestCertWithCNAndKey(t, cn)
-
-	return certPEM
-}
-
-// generateTestCert generates a test certificate with a default CommonName and returns both
-// the PEM-encoded certificate and the matching private key.
-// This is a convenience wrapper for tests that need both the certificate and key.
-func GenerateTestCert(t *testing.T) ([]byte, *ecdsa.PrivateKey) {
-	t.Helper()
-
-	return generateTestCertWithCNAndKey(t, "test.example.com")
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
 }
 
 // TestCertificate is a test certificate with its key and PEM encoding.
@@ -100,7 +82,7 @@ func NewTestLeafTemplate(cn string) *x509.Certificate {
 }
 
 // NewTestCertificate creates a certificate from template with a fresh P-256 key and a random serial.
-// It is signed by parent, or self-signed if parent is nil.
+// It is signed by parent (which may be an ECDSA or ML-DSA certificate), or self-signed if parent is nil.
 func NewTestCertificate(tb testing.TB, template *x509.Certificate, parent *TestCertificate) *TestCertificate {
 	tb.Helper()
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -110,9 +92,9 @@ func NewTestCertificate(tb testing.TB, template *x509.Certificate, parent *TestC
 	tmpl := *template
 	tmpl.SerialNumber = serial
 
-	issuer, signer := &tmpl, priv
+	issuer, signer := &tmpl, crypto.Signer(priv)
 	if parent != nil {
-		issuer, signer = parent.Cert, parent.Key
+		issuer, signer = parent.Cert, parent.Signer
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, issuer, &priv.PublicKey, signer)
 	require.NoError(tb, err)
@@ -152,15 +134,6 @@ func NewTestMLDSACertificate(tb testing.TB, params mldsa.Parameters, template *x
 		Signer: priv,
 		PEM:    pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
 	}
-}
-
-// MLDSAKeyPEM returns the PKCS#8 PEM encoding of the ML-DSA private key of c.
-func MLDSAKeyPEM(tb testing.TB, c *TestCertificate) []byte {
-	tb.Helper()
-	der, err := x509.MarshalPKCS8PrivateKey(c.Signer)
-	require.NoError(tb, err)
-
-	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
 
 // NewTestCRL creates a PEM-encoded X.509 v2 CRL signed by issuer revoking the passed certificates.

@@ -77,8 +77,11 @@ func (v *Verifier) Verify(msg, raw []byte) error {
 		return errors.Errorf("invalid multisig: expect [%d] signatures, but received [%d]", len(v.Verifiers), len(sig.Signatures))
 	}
 	for k, ver := range v.Verifiers {
+		if ver == nil {
+			return errors.Errorf("invalid multisig: verifier at index [%d] is nil", k)
+		}
 		if err = ver.Verify(msg, sig.Signatures[k]); err != nil {
-			return errors.Errorf("invalid multisig: signature at index [%d] does not verify", k)
+			return errors.Wrapf(err, "invalid multisig: signature at index [%d] does not verify", k)
 		}
 	}
 

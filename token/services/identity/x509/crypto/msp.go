@@ -134,9 +134,9 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 	}
 
 	// Find the matching private key in the BCCSP keystore
-	_, err = f.bccsp.GetKey(pubKey.SKI())
-	// Less Secure: Attempt to import Private Key from KeyInfo, if BCCSP was not able to find the key
-	if err != nil {
+	key, err := f.bccsp.GetKey(pubKey.SKI())
+	// Less Secure: Attempt to import Private Key from KeyInfo, if BCCSP was not able to find a private key
+	if err != nil || key == nil || !key.Private() {
 		if sidInfo.PrivateSigner == nil || sidInfo.PrivateSigner.KeyMaterial == nil {
 			return nil, errors.New("key material not found in SigningIdentityInfo")
 		}
@@ -144,21 +144,28 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 		if pemKey == nil {
 			return nil, errors.Errorf("%s: wrong PEM encoding", sidInfo.PrivateSigner.KeyIdentifier)
 		}
-		var importOpts bccsp.KeyImportOpts
+		defer clear(pemKey.Bytes)
+		var tempOpts, persistOpts bccsp.KeyImportOpts
 		switch cryptoPK.(type) {
 		case *ecdsa.PublicKey:
-			importOpts = &bccsp.ECDSAPrivateKeyImportOpts{}
+			tempOpts = &bccsp.ECDSAPrivateKeyImportOpts{Temporary: true}
+			persistOpts = &bccsp.ECDSAPrivateKeyImportOpts{Temporary: false}
 		case *mldsa.PublicKey:
-			importOpts = &bccsp.MLDSAPrivateKeyImportOpts{}
+			tempOpts = &bccsp.MLDSAPrivateKeyImportOpts{Temporary: true}
+			persistOpts = &bccsp.MLDSAPrivateKeyImportOpts{Temporary: false}
 		default:
 			return nil, errors.Errorf("unsupported public key type [%T]", cryptoPK)
 		}
-		imported, err := f.bccsp.KeyImport(pemKey.Bytes, importOpts)
+		// Import temporarily first to verify the SKI matches the certificate before persisting.
+		imported, err := f.bccsp.KeyImport(pemKey.Bytes, tempOpts)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed to import private key")
 		}
 		if !bytes.Equal(imported.SKI(), pubKey.SKI()) {
 			return nil, errors.New("private key does not match the certificate public key")
+		}
+		if _, err := f.bccsp.KeyImport(pemKey.Bytes, persistOpts); err != nil {
+			return nil, errors.WithMessagef(err, "failed to persist private key")
 		}
 	}
 
@@ -191,9 +198,12 @@ func (f *IdentityFactory) DeserializeFullIdentity(raw []byte) (*fullIdentity, er
 	}
 
 	// Find the matching private key in the BCCSP keystore
-	_, err = f.bccsp.GetKey(pubKey.SKI())
+	key, err := f.bccsp.GetKey(pubKey.SKI())
 	if err != nil {
 		return nil, err
+	}
+	if key == nil || !key.Private() {
+		return nil, errors.New("matching key in keystore is not a private key")
 	}
 
 	// get the peer signer

@@ -16,6 +16,7 @@ import (
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	idrivermock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,7 +70,7 @@ func TestIdentityDeserializer(t *testing.T) {
 	// Test success in creating an id based on a certificate
 	// and then deserializing it to extract a verifier
 	t.Run("Valid Identity", func(t *testing.T) {
-		certPEM := crypto.GenerateTestCertWithCN(t, "test.example.com")
+		certPEM := x509test.GenerateTestCertWithCN(t, "test.example.com")
 		verifier, err := des.DeserializeVerifier(ctx, driver.Identity(certPEM))
 		require.NoError(t, err)
 		assert.NotNil(t, verifier)
@@ -99,7 +100,7 @@ func TestAuditMatcherDeserializer(t *testing.T) {
 		assert.NotNil(t, matcher)
 
 		// A certificate with the same EID but another key does not match the revocation handle.
-		certPEM := crypto.GenerateTestCertWithCN(t, "user123")
+		certPEM := x509test.GenerateTestCertWithCN(t, "user123")
 		err = matcher.Match(ctx, certPEM)
 		require.ErrorContains(t, err, "revocation handle mismatch")
 
@@ -126,7 +127,7 @@ func TestAuditInfoMatcher(t *testing.T) {
 	// Test success when matching an id based on a certificate with a given common name
 	// against AuditInfo with the same EID
 	t.Run("Matching EnrollmentID", func(t *testing.T) {
-		certPEM := crypto.GenerateTestCertWithCN(t, "user123")
+		certPEM := x509test.GenerateTestCertWithCN(t, "user123")
 		rh, err := crypto.GetRevocationHandle(certPEM)
 		require.NoError(t, err)
 		matcher := &AuditInfoMatcher{
@@ -139,14 +140,14 @@ func TestAuditInfoMatcher(t *testing.T) {
 
 	// Test failure when the EID matches but the revocation handle belongs to another key
 	t.Run("Non-Matching RevocationHandle", func(t *testing.T) {
-		other := crypto.GenerateTestCertWithCN(t, "user123")
+		other := x509test.GenerateTestCertWithCN(t, "user123")
 		rh, err := crypto.GetRevocationHandle(other)
 		require.NoError(t, err)
 		matcher := &AuditInfoMatcher{
 			EnrollmentID:     "user123",
 			revocationHandle: string(rh),
 		}
-		certPEM := crypto.GenerateTestCertWithCN(t, "user123")
+		certPEM := x509test.GenerateTestCertWithCN(t, "user123")
 		err = matcher.Match(ctx, certPEM)
 		require.ErrorContains(t, err, "revocation handle mismatch for enrollment ID [user123]")
 	})
@@ -157,7 +158,7 @@ func TestAuditInfoMatcher(t *testing.T) {
 		matcher := &AuditInfoMatcher{
 			EnrollmentID: "user123",
 		}
-		certPEM := crypto.GenerateTestCertWithCN(t, "user456")
+		certPEM := x509test.GenerateTestCertWithCN(t, "user456")
 		err := matcher.Match(ctx, certPEM)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "expected [user123], got [user456]")
@@ -262,7 +263,7 @@ func TestKeyManager_DeserializeVerifier(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := context.Background()
-	certPEM := crypto.GenerateTestCertWithCN(t, "test")
+	certPEM := x509test.GenerateTestCertWithCN(t, "test")
 
 	verifier, err := km.DeserializeVerifier(ctx, certPEM)
 	require.NoError(t, err)
@@ -303,7 +304,7 @@ func TestKeyManager_Info(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := context.Background()
-	certPEM := crypto.GenerateTestCertWithCN(t, "test.example.com")
+	certPEM := x509test.GenerateTestCertWithCN(t, "test.example.com")
 
 	info, err := km.Info(ctx, certPEM, nil)
 	require.NoError(t, err)
@@ -630,11 +631,12 @@ func TestNewSigningKeyManager(t *testing.T) {
 		conf, err := crypto.LoadConfig("./testdata/msp", "")
 		require.NoError(t, err)
 
-		km, err := newSigningKeyManager(conf, nil, keyStore)
+		km, strippedConf, err := newSigningKeyManager(conf, nil, keyStore)
 		require.NoError(t, err)
 		assert.NotNil(t, km)
 		assert.False(t, km.IsRemote())
 		assert.NotNil(t, km.SigningIdentity())
+		assert.Nil(t, strippedConf.SigningIdentity.PrivateSigner, "private key material must be stripped from returned config")
 		// Verify the enrollment ID matches the expected value
 		assert.Equal(t, "auditor.org1.example.com", km.EnrollmentID())
 	})
@@ -650,7 +652,7 @@ func TestNewSigningKeyManager(t *testing.T) {
 			},
 		}
 
-		_, err := newSigningKeyManager(conf, nil, keyStore)
+		_, _, err := newSigningKeyManager(conf, nil, keyStore)
 		require.Error(t, err)
 	})
 }

@@ -282,4 +282,12 @@ func testAuditInfoMatchErrorPaths(t *testing.T, configPath string, curveID math.
 	// test Match with mismatched nym (should fail)
 	err = nymAuditInfo.Match(context.Background(), nymEID2)
 	require.Error(t, err)
+
+	// test Bytes() preserves IdemixSignature across round-trip
+	raw, err := nymAuditInfo.Bytes()
+	require.NoError(t, err)
+	roundTripped, err := DeserializeAuditInfo(raw)
+	require.NoError(t, err)
+	require.Equal(t, nymAuditInfo.IdemixSignature, roundTripped.IdemixSignature)
+	require.Equal(t, nymAuditInfo.EnrollmentID(), roundTripped.EnrollmentID())
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,17 +20,17 @@ import (
 // through the checked AuditInfoDeserializer and AuditInfoMatcher.
 // Whatever they accept is bound to a certificate issued by the owner root.
 func FuzzAuditInfoDeserializerWithRootsNoPanic(f *testing.F) {
-	root := crypto.NewTestCertificate(f, crypto.NewTestCATemplate("root"), nil)
-	legit := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("victim"), root)
-	revoked := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("victim"), root)
-	forged := crypto.NewTestCertificate(f, crypto.NewTestLeafTemplate("victim"), nil)
-	crl := crypto.NewTestCRL(f, root, 1, time.Time{}, time.Time{}, revoked.Cert)
+	root := x509test.NewTestCertificate(f, x509test.NewTestCATemplate("root"), nil)
+	legit := x509test.NewTestCertificate(f, x509test.NewTestLeafTemplate("victim"), root)
+	revoked := x509test.NewTestCertificate(f, x509test.NewTestLeafTemplate("victim"), root)
+	forged := x509test.NewTestCertificate(f, x509test.NewTestLeafTemplate("victim"), nil)
+	crl := x509test.NewTestCRL(f, root, 1, time.Time{}, time.Time{}, revoked.Cert)
 	checker, err := NewOwnerChainChecker([][]byte{root.PEM}, nil, [][]byte{crl}, nil)
 	require.NoError(f, err)
 	des := &AuditInfoDeserializer{Checker: checker}
 	matchers := &AuditMatcherDeserializer{Checker: checker}
 
-	auditInfo := func(c *crypto.TestCertificate) []byte {
+	auditInfo := func(c *x509test.TestCertificate) []byte {
 		rh, err := crypto.RevocationHandleFromCert(c.Cert)
 		require.NoError(f, err)
 		raw, err := (&AuditInfo{EID: "victim", RH: rh}).Bytes()
@@ -37,7 +38,7 @@ func FuzzAuditInfoDeserializerWithRootsNoPanic(f *testing.F) {
 
 		return raw
 	}
-	pqLegit := crypto.NewTestMLDSACertificate(f, mldsa.MLDSA65(), crypto.NewTestLeafTemplate("victim"), root)
+	pqLegit := x509test.NewTestMLDSACertificate(f, mldsa.MLDSA65(), x509test.NewTestLeafTemplate("victim"), root)
 	f.Add(legit.PEM, auditInfo(legit))
 	f.Add(revoked.PEM, auditInfo(revoked))
 	f.Add(pqLegit.PEM, auditInfo(pqLegit))

@@ -286,8 +286,8 @@ Three consequences worth knowing:
 
 | Metric | Type | Labels | Purpose |
 |:-------|:-----|:-------|:--------|
-| `identity_signer_resolutions_total` | Counter | `network`, `channel`, `namespace`, `outcome` = `cache` \| `routed` \| `fallback` | How each `GetSigner` call was ultimately resolved. |
-| `identity_get_signer_duration_seconds` | Histogram | `network`, `channel`, `namespace`, `path` = `cache` \| `routed` \| `fallback` | `GetSigner` wall-clock time by resolution path; compares the latency saved by skipping the probe. |
+| `identity_signer_resolutions_total` | Counter | `network`, `channel`, `namespace`, `outcome` = `ephemeral` \| `routed` \| `fallback` | How each `GetSigner` call was ultimately resolved. |
+| `identity_get_signer_duration_seconds` | Histogram | `network`, `channel`, `namespace`, `path` = `ephemeral` \| `routed` \| `fallback` | `GetSigner` wall-clock time by resolution path; compares the latency saved by skipping the probe. |
 | `identity_signer_router_registrations_total` | Counter | `network`, `channel`, `namespace` | `conf_id`→`KeyManager` bindings registered with the `SignerRouter`. A near-zero count in production means routing is never populated and every call falls back. |
 | `identity_signer_router_no_probe_errors_total` | Counter | `network`, `channel`, `namespace` | Failures of the probe-free deserialization path — since that path skips the cryptographic check, a non-zero count is worth investigating as a `conf_id` routing bug. |
 

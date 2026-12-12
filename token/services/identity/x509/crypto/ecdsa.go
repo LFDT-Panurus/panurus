@@ -16,6 +16,7 @@ import (
 	"encoding/pem"
 	"math/big"
 
+	"github.com/LFDT-Panurus/panurus/token/services/identity/marshal"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -45,21 +46,15 @@ func NewECDSAVerifier(pk *ecdsa.PublicKey) *ecdsaVerifier {
 }
 
 func (d *ecdsaVerifier) Verify(message, sigma []byte) error {
+	if d == nil || d.pk == nil {
+		return errors.New("ecdsa verifier has nil public key")
+	}
 	signature := &ECDSASignature{}
-	_, err := asn1.Unmarshal(sigma, signature)
-	if err != nil {
+	if err := marshal.UnmarshalCanonicalDER(sigma, signature); err != nil {
 		return err
 	}
 
-	hash := sha256.New()
-	n, err := hash.Write(message)
-	if n != len(message) {
-		return errors.Errorf("hash failure")
-	}
-	if err != nil {
-		return err
-	}
-	digest := hash.Sum(nil)
+	digest := sha256.Sum256(message)
 
 	lowS, err := IsLowS(d.pk, signature.S)
 	if err != nil {
@@ -69,7 +64,7 @@ func (d *ecdsaVerifier) Verify(message, sigma []byte) error {
 		return errors.New("signature is not in lowS")
 	}
 
-	valid := ecdsa.Verify(d.pk, digest, signature.R, signature.S)
+	valid := ecdsa.Verify(d.pk, digest[:], signature.R, signature.S)
 	if !valid {
 		return errors.Errorf("signature not valid")
 	}
@@ -81,6 +76,9 @@ type ecdsaSigner struct {
 	sk *ecdsa.PrivateKey
 }
 
+// NewEcdsaSigner returns an in-memory ECDSA signer holding sk directly.
+// Intended for tests and benchmarks only: production code must use SKIBasedSigner so private
+// keys are not cached in memory (see docs/services/identity.md#key-handling).
 func NewEcdsaSigner(sk *ecdsa.PrivateKey) *ecdsaSigner {
 	return &ecdsaSigner{sk: sk}
 }
@@ -103,9 +101,12 @@ func (d *ecdsaSigner) Sign(message []byte) ([]byte, error) {
 
 // IsLowS checks that s is a low-S
 func IsLowS(k *ecdsa.PublicKey, s *big.Int) (bool, error) {
+	if k == nil || s == nil {
+		return false, errors.New("nil public key or signature component")
+	}
 	halfOrder, ok := curveHalfOrders[k.Curve]
 	if !ok {
-		return false, errors.Errorf("curve not recognized [%s]", k.Curve)
+		return false, errors.Errorf("curve not recognized [%v]", k.Curve)
 	}
 
 	return s.Cmp(halfOrder) != 1, nil

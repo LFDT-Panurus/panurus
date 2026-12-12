@@ -26,7 +26,7 @@ type (
 func UnmarshalConfig(data []byte) (*Config, error) {
 	config := &Config{}
 	if err := proto.Unmarshal(data, config); err != nil {
-		return nil, errors.Wrapf(err, "failed to unamrshal config")
+		return nil, errors.Wrapf(err, "failed to unmarshal config")
 	}
 
 	return config, nil
@@ -109,7 +109,11 @@ func ToBCCSPOpts(boxed any) (*BCCSP, error) {
 	return opts.BCCSP, err
 }
 
+// ToPKCS11OptsOpts converts a *PKCS11 configuration into a *pkcs11.PKCS11Opts.
 func ToPKCS11OptsOpts(o *PKCS11) *pkcs11.PKCS11Opts {
+	if o == nil {
+		return &pkcs11.PKCS11Opts{}
+	}
 	res := &pkcs11.PKCS11Opts{
 		Security:         o.Security,
 		Hash:             o.Hash,
@@ -148,7 +152,7 @@ func BCCSPOpts(defaultProvider string) (*BCCSP, error) {
 	if defaultProvider == "PKCS11" {
 		lib, pin, label, err := pkcs11.FindPKCS11Lib()
 		if err != nil {
-			return nil, errors.Wrapf(err, "faild to find PKCS11 lib [%s]", defaultProvider)
+			return nil, errors.Wrapf(err, "failed to find PKCS11 lib [%s]", defaultProvider)
 		}
 		bccsp.PKCS11.Pin = pin
 		bccsp.PKCS11.Label = label

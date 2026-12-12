@@ -11,6 +11,7 @@ package pkcs11
 import (
 	"fmt"
 
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 )
 
@@ -44,14 +45,12 @@ func (o PKCS11Opts) String() string {
 	)
 }
 
+// NewProvider returns an error when the binary was built without the pkcs11 build tag.
 func NewProvider(opts any, ks bccsp.KeyStore, mapper func(ski []byte) []byte) (bccsp.BCCSP, error) {
-	panic("pkcs11 not included in build. Use: go build -tags pkcs11")
+	return nil, errors.New("pkcs11 not included in build. Use: go build -tags pkcs11")
 }
 
-func ToPKCS11OptsOpts(o any) *PKCS11Opts {
-	panic("pkcs11 not included in build. Use: go build -tags pkcs11")
-}
-
+// FindPKCS11Lib returns an error when the binary was built without the pkcs11 build tag.
 func FindPKCS11Lib() (lib, pin, label string, err error) {
-	panic("pkcs11 not included in build. Use: go build -tags pkcs11")
+	return "", "", "", errors.New("pkcs11 not included in build. Use: go build -tags pkcs11")
 }

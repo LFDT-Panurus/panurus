@@ -164,6 +164,9 @@ func (e *InfoMatcher) Match(ctx context.Context, raw []byte) error {
 	if err := pi.Deserialize(raw); err != nil {
 		return err
 	}
+	if len(e.AuditInfoMatcher) == 0 {
+		return errors.Join(ErrMismatch, errors.New("policy audit info matcher has no members"))
+	}
 	if len(e.AuditInfoMatcher) != len(pi.Identities) {
 		return errors.Join(ErrMismatch, errors.Errorf("expected [%d] identities, received [%d]",
 			len(e.AuditInfoMatcher), len(pi.Identities)))
@@ -191,6 +194,9 @@ func (e *InfoMatcher) Match(ctx context.Context, raw []byte) error {
 // depth bound enforced in deserializer.go does not by itself bound the total
 // amount of recursive work.
 func validateComponentIdentities(ids [][]byte, maxComponents int) error {
+	if len(ids) == 0 {
+		return errors.New("policy identity has no components")
+	}
 	if len(ids) > maxComponents {
 		return errors.Wrapf(driver.ErrTooManyIdentityComponents, "got %d component identities, the maximum is %d", len(ids), maxComponents)
 	}
@@ -217,6 +223,9 @@ func WrapPolicyIdentity(policy string, ids ...token.Identity) (token.Identity, e
 	}
 	if policy == "" {
 		return nil, errors.New("policy expression must not be empty")
+	}
+	if _, err := Parse(policy); err != nil {
+		return nil, errors.Wrapf(err, "invalid policy expression [%s]", policy)
 	}
 
 	raw2D := make([][]byte, len(ids))

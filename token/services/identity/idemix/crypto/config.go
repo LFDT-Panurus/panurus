@@ -109,6 +109,16 @@ func NewConfigWithIPK(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet
 		if err2 != nil {
 			return nil, errors.Wrapf(errors.Join(err, err2), "failed reading idemix configuration from [%s] and with extra path element", dir)
 		}
+
+		return conf, nil
+	}
+
+	// If no signer config was found directly under dir, also probe <dir>/msp so the documented
+	// <dir>/msp/user/SignerConfig layout resolves instead of returning a signer-less config.
+	if conf.Signer == nil {
+		if conf2, err2 := newConfigWithIPK(issuerPublicKey, filepath.Join(dir, ExtraPathElement), ignoreVerifyOnlyWallet); err2 == nil && conf2.Signer != nil {
+			return conf2, nil
+		}
 	}
 
 	return conf, nil
@@ -143,14 +153,15 @@ func NewIdemixConfig(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet 
 		}
 	}
 	var signer *config.IdemixSignerConfig
-	signerBytes, err := os.ReadFile(signerConfigPath)
-	if err == nil {
+	signerBytes, err := readOptionalFile(signerConfigPath)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to read signer config at [%s]", signerConfigPath)
+	}
+	if len(signerBytes) != 0 {
 		signer, err = unmarshalIdemixSignerConfig(signerBytes)
 		if err != nil {
 			return nil, err
 		}
-	} else {
-		logger.Debugf("cannot read the signer config file [%s]: [%s]", signerConfigPath, err)
 	}
 
 	revocationPKPath := filepath.Join(dir, idemixmsp.IdemixConfigDirMsp, idemixmsp.IdemixConfigFileRevocationPublicKey)

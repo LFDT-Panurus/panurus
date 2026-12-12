@@ -20,6 +20,7 @@ import (
 	idemixcrypto "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
 	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,7 +61,7 @@ func idemixRaw(tb testing.TB, conf *idemixconfig.IdemixConfig) []byte {
 func TestSKIsFromConfigurationMLDSA(t *testing.T) {
 	for name, params := range map[string]mldsa.Parameters{"44": mldsa.MLDSA44(), "65": mldsa.MLDSA65(), "87": mldsa.MLDSA87()} {
 		t.Run(name, func(t *testing.T) {
-			c := x509crypto.NewTestMLDSACertificate(t, params, x509crypto.NewTestLeafTemplate("pq"), nil)
+			c := x509test.NewTestMLDSACertificate(t, params, x509test.NewTestLeafTemplate("pq"), nil)
 			raw, err := x509crypto.MarshalConfig(&x509crypto.Config{
 				Version:         1,
 				SigningIdentity: &x509crypto.SigningIdentityInfo{PublicSigner: c.PEM},

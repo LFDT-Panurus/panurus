@@ -101,3 +101,50 @@ func TestSignedDataWithoutCertificate(t *testing.T) {
 		require.Len(t, d, 32) // digest: the ECDSA mode
 	})
 }
+
+func TestGetFullIdentityMismatchedKeyNotPersisted(t *testing.T) {
+	certA := NewTestCertificate(t, NewTestLeafTemplate("alice"), nil)
+	certB := NewTestCertificate(t, NewTestLeafTemplate("bob"), nil)
+	keyBDER, err := x509.MarshalECPrivateKey(certB.Key)
+	require.NoError(t, err)
+	keyBPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBDER})
+
+	ks := &FakeKeyStore{}
+	ks.GetKeyReturns(nil, errors.New("not found"))
+	ks.StoreKeyReturns(nil)
+	base, err := GetDefaultBCCSP(ks)
+	require.NoError(t, err)
+
+	factory := NewIdentityFactory(base, bccsp.SHA2)
+	_, err = factory.GetFullIdentity(&SigningIdentityInfo{
+		PublicSigner:  certA.PEM,
+		PrivateSigner: &KeyInfo{KeyIdentifier: "wrong", KeyMaterial: keyBPEM},
+	})
+	require.ErrorContains(t, err, "private key does not match")
+	require.Equal(t, 0, ks.StoreKeyCallCount(), "mismatched private key must not be persisted to keystore")
+}
+
+func TestDeserializeFullIdentityRejectsNonPrivateKey(t *testing.T) {
+	cert := NewTestCertificate(t, NewTestLeafTemplate("alice"), nil)
+	ks := &FakeKeyStore{}
+	ks.GetKeyReturns(stubKey{}, nil)
+	base, err := GetDefaultBCCSP(ks)
+	require.NoError(t, err)
+
+	factory := NewIdentityFactory(base, bccsp.SHA2)
+	_, err = factory.DeserializeFullIdentity(cert.PEM)
+	require.ErrorContains(t, err, "not a private key")
+}
+
+func TestECDSAVerifierRejectsTrailingBytes(t *testing.T) {
+	certPEM, priv := GenerateTestCert(t)
+	_ = certPEM
+	signer := NewEcdsaSigner(priv)
+	verifier := NewECDSAVerifier(&priv.PublicKey)
+
+	msg := []byte("canonical-check")
+	sig, err := signer.Sign(msg)
+	require.NoError(t, err)
+	require.NoError(t, verifier.Verify(msg, sig))
+	require.Error(t, verifier.Verify(msg, append(sig, 0x00)))
+}

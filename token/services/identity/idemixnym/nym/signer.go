@@ -10,20 +10,24 @@ import (
 	"encoding/asn1"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/marshal"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
+// Signature carries the creator's Idemix identity alongside the pseudonym signature.
 type Signature struct {
 	Creator   []byte
 	Signature []byte
 }
 
+// Signer signs messages using an underlying Idemix pseudonym signer and wraps the creator identity.
 type Signer struct {
 	Creator []byte
 	Signer  driver.Signer
 }
 
+// Sign signs message and encodes the creator identity and signature in ASN.1 DER.
 func (s *Signer) Sign(message []byte) ([]byte, error) {
 	signature, err := s.Signer.Sign(message)
 	if err != nil {
@@ -42,10 +46,16 @@ type Verifier struct {
 	Backed backedDeserializer
 }
 
+// Verify verifies sigma over message against the verifier's NymEID commitment.
 func (v *Verifier) Verify(message, sigma []byte) error {
+	if len(v.NymEID) == 0 {
+		return errors.New("cannot verify idemix-plus signature: empty nym EID")
+	}
+	if v.Backed == nil {
+		return errors.New("cannot verify idemix-plus signature: nil backend deserializer")
+	}
 	sig := &Signature{}
-	_, err := asn1.Unmarshal(sigma, sig)
-	if err != nil {
+	if err := marshal.UnmarshalCanonicalDER(sigma, sig); err != nil {
 		return errors.Wrapf(
 			err,
 			"failed to verify idemix-plus signature [len=%d][%s]",

@@ -59,8 +59,11 @@ func (r *SignerRouter) SetConfIDResolver(resolver ConfIDResolver) {
 }
 
 // Register binds confID to the deserializer (KeyManager) that originated it. A later
-// registration for the same confID replaces the earlier one.
+// registration for the same confID replaces the earlier one. Nil deserializers are ignored.
 func (r *SignerRouter) Register(confID string, deserializer idriver.SignerDeserializer) {
+	if deserializer == nil {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.byConfID[confID] = deserializer

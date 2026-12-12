@@ -12,7 +12,7 @@ import (
 	"time"
 
 	fabpp "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/pp"
-	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
+	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,10 +30,10 @@ func newTestPP(t *testing.T) *PublicParams {
 }
 
 func TestPublicParams_X509OwnerCertificatesRoundTrip(t *testing.T) {
-	root := x509crypto.NewTestCertificate(t, x509crypto.NewTestCATemplate("root"), nil)
-	intermediate := x509crypto.NewTestCertificate(t, x509crypto.NewTestCATemplate("int"), root)
-	leaf := x509crypto.NewTestCertificate(t, x509crypto.NewTestLeafTemplate("alice"), intermediate)
-	crl := x509crypto.NewTestCRL(t, intermediate, 1, time.Time{}, time.Time{}, leaf.Cert)
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("root"), nil)
+	intermediate := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("int"), root)
+	leaf := x509test.NewTestCertificate(t, x509test.NewTestLeafTemplate("alice"), intermediate)
+	crl := x509test.NewTestCRL(t, intermediate, 1, time.Time{}, time.Time{}, leaf.Cert)
 
 	pp := newTestPP(t)
 	pp.X509OwnerRoots = [][]byte{root.PEM}
@@ -103,11 +103,11 @@ func TestPublicParams_BytesWithoutX509OwnerCertificatesUnchanged(t *testing.T) {
 }
 
 func TestPublicParams_ValidateX509OwnerCertificates(t *testing.T) {
-	root := x509crypto.NewTestCertificate(t, x509crypto.NewTestCATemplate("root"), nil)
-	foreign := x509crypto.NewTestCertificate(t, x509crypto.NewTestCATemplate("foreign"), nil)
-	foreignInt := x509crypto.NewTestCertificate(t, x509crypto.NewTestCATemplate("foreign-int"), foreign)
-	rootCRL := x509crypto.NewTestCRL(t, root, 1, time.Time{}, time.Time{})
-	foreignCRL := x509crypto.NewTestCRL(t, foreign, 1, time.Time{}, time.Time{})
+	root := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("root"), nil)
+	foreign := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("foreign"), nil)
+	foreignInt := x509test.NewTestCertificate(t, x509test.NewTestCATemplate("foreign-int"), foreign)
+	rootCRL := x509test.NewTestCRL(t, root, 1, time.Time{}, time.Time{})
+	foreignCRL := x509test.NewTestCRL(t, foreign, 1, time.Time{}, time.Time{})
 
 	tests := []struct {
 		name          string

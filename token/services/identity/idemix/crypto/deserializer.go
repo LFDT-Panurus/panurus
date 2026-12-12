@@ -94,7 +94,9 @@ func (d *Deserializer) DeserializeAgainstNymEID(identity []byte, nymEID []byte) 
 			Epoch:           d.Epoch,
 			VerType:         d.VerType,
 			NymEID:          nymEID,
+			RhNym:           d.RhNym,
 			SchemaManager:   d.SchemaManager,
+			Schema:          d.Schema,
 		}
 	}
 

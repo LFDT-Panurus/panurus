@@ -98,7 +98,7 @@ func (ks *KVSStore) StoreKey(k bccsp.Key) error {
 
 	ser, ok := k.(serializer)
 	if !ok {
-		return errors.Errorf("key type not supported [%s]", k)
+		return errors.Errorf("key type not supported [%T]", k)
 	}
 
 	switch key := k.(type) {
@@ -106,7 +106,7 @@ func (ks *KVSStore) StoreKey(k bccsp.Key) error {
 		value.KeyType = "ecdsaPrivateKey"
 		pk, err := k.PublicKey()
 		if err != nil {
-			return errors.Errorf("could not get public version for key [%s]", k.SKI())
+			return errors.Errorf("could not get public version for key [%x]", k.SKI())
 		}
 		id = hex.EncodeToString(pk.SKI())
 	case *ecdsaPublicKey:
@@ -116,7 +116,7 @@ func (ks *KVSStore) StoreKey(k bccsp.Key) error {
 		value.KeyType = "mldsaPrivateKey"
 		pk, err := k.PublicKey()
 		if err != nil {
-			return errors.Errorf("could not get public version for key [%s]", k.SKI())
+			return errors.Errorf("could not get public version for key [%x]", k.SKI())
 		}
 		id = hex.EncodeToString(pk.SKI())
 	case *mldsaPublicKey:

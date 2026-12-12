@@ -178,13 +178,10 @@ func TestInfoMatcher_Match_ZeroMatchers(t *testing.T) {
 
 	infoMatcher := &InfoMatcher{AuditInfoMatcher: []driver.Matcher{}}
 
-	// Both lengths are zero: count-equality passes, loop body never runs.
-	// The function returns nil — document this as a known limitation that is
-	// mitigated at the upstream deserialization boundary (DeserializeVerifier rejects
-	// empty MultiIdentity before an InfoMatcher with zero members can be constructed
-	// via the normal flow).
+	// Zero-member InfoMatcher must be rejected rather than vacuously matching.
 	err = infoMatcher.Match(context.Background(), serialized)
-	require.NoError(t, err)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no members")
 }
 
 // Test failure to unwrap an invalid wrapped multi-identity
