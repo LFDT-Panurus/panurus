@@ -136,15 +136,6 @@ func NewTestMLDSACertificate(tb testing.TB, params mldsa.Parameters, template *x
 	}
 }
 
-// MLDSAKeyPEM returns the PKCS#8 PEM encoding of the ML-DSA private key of c.
-func MLDSAKeyPEM(tb testing.TB, c *TestCertificate) []byte {
-	tb.Helper()
-	der, err := x509.MarshalPKCS8PrivateKey(c.Signer)
-	require.NoError(tb, err)
-
-	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-}
-
 // NewTestCRL creates a PEM-encoded X.509 v2 CRL signed by issuer revoking the passed certificates.
 // If thisUpdate or nextUpdate is zero, a default validity window around now is used.
 func NewTestCRL(tb testing.TB, issuer *TestCertificate, number int64, thisUpdate, nextUpdate time.Time, revoked ...*x509.Certificate) []byte {
