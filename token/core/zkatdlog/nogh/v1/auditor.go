@@ -30,7 +30,7 @@ type AuditorService struct {
 
 	// AuditTokensNumRetries and AuditTokensRetryDelay control how AuditorCheck's
 	// token lookup tolerates the pending-transaction read-timing race (issue #2105).
-	// They default to common.DefaultAuditTokensNumRetries / DefaultAuditTokensRetryDelay
+	// They default to 3 retries and 3s (see common.LoadAuditRetryConfig)
 	// and can be tuned per TMS.
 	AuditTokensNumRetries int
 	AuditTokensRetryDelay time.Duration

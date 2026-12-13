@@ -86,9 +86,9 @@ func TestTMSProvider(t *testing.T) {
 	assert.NotNil(t, p)
 
 	expectedLabels := []string{
-		NetworkLabel, "my-network",
-		ChannelLabel, "my-channel",
-		NamespaceLabel, "my-namespace",
+		networkLabel, "my-network",
+		channelLabel, "my-channel",
+		namespaceLabel, "my-namespace",
 	}
 
 	t.Run("Counter", func(t *testing.T) {

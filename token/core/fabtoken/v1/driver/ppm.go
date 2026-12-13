@@ -14,19 +14,19 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// PPMFactory contains the static logic of the fabtoken driver.
-type PPMFactory struct{ ValidatorDriver }
+// ppmFactory contains the static logic of the fabtoken driver.
+type ppmFactory struct{ validatorDriver }
 
 // NewPPMFactory returns a new factory for the fabtoken public parameters manager.
 func NewPPMFactory() core.NamedFactory[driver.PPMFactory] {
 	return core.NamedFactory[driver.PPMFactory]{
 		Name:   core.DriverIdentifier(v1.FabTokenDriverName, v1.ProtocolV1),
-		Driver: &PPMFactory{},
+		Driver: &ppmFactory{},
 	}
 }
 
 // NewPublicParametersManager returns a new fabtoken public parameters manager for the passed public parameters.
-func (d *PPMFactory) NewPublicParametersManager(params driver.PublicParameters) (driver.PublicParamsManager, error) {
+func (d *ppmFactory) NewPublicParametersManager(params driver.PublicParameters) (driver.PublicParamsManager, error) {
 	pp, ok := params.(*v1.PublicParams)
 	if !ok {
 		return nil, errors.Errorf("invalid public parameters type [%T]", params)

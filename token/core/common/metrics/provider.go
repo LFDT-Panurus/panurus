@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	NetworkLabel   MetricLabel = "network"
-	ChannelLabel   MetricLabel = "channel"
-	NamespaceLabel MetricLabel = "namespace"
+	networkLabel   MetricLabel = "network"
+	channelLabel   MetricLabel = "channel"
+	namespaceLabel MetricLabel = "namespace"
 )
 
 type tmsProvider struct {
@@ -34,9 +34,9 @@ func NewTMSProvider(tmsID token.TMSID, provider Provider) Provider {
 
 	return &tmsProvider{
 		tmsLabels: []string{
-			NetworkLabel, tmsID.Network,
-			ChannelLabel, tmsID.Channel,
-			NamespaceLabel, tmsID.Namespace,
+			networkLabel, tmsID.Network,
+			channelLabel, tmsID.Channel,
+			namespaceLabel, tmsID.Namespace,
 		},
 		provider: provider,
 	}

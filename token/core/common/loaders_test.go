@@ -108,48 +108,6 @@ func TestVaultLedgerTokenAndMetadataLoaderWithCounterfeiter(t *testing.T) {
 	})
 }
 
-func TestVaultTokenInfoLoaderWithCounterfeiter(t *testing.T) {
-	ids := []*token.ID{{TxId: "tx1", Index: 0}}
-	ctx := context.Background()
-
-	t.Run("GetTokenInfos_Success", func(t *testing.T) {
-		qe := &dmock.QueryEngine{}
-		deserializer := &dmock.MetadataDeserializer[string]{}
-		loader := NewVaultTokenInfoLoader[string](qe, deserializer)
-		metadata := [][]byte{[]byte("meta1")}
-		qe.GetTokenMetadataReturns(metadata, nil)
-		deserializer.DeserializeMetadataReturns("meta1-des", nil)
-
-		res, err := loader.GetTokenInfos(ctx, ids)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"meta1-des"}, res)
-	})
-
-	t.Run("GetTokenInfos_QueryError", func(t *testing.T) {
-		qe := &dmock.QueryEngine{}
-		deserializer := &dmock.MetadataDeserializer[string]{}
-		loader := NewVaultTokenInfoLoader[string](qe, deserializer)
-		qe.GetTokenMetadataReturns(nil, errors.New("query error"))
-		res, err := loader.GetTokenInfos(ctx, ids)
-		require.Error(t, err)
-		assert.Equal(t, "query error", err.Error())
-		assert.Nil(t, res)
-	})
-
-	t.Run("GetTokenInfos_DeserializeError", func(t *testing.T) {
-		qe := &dmock.QueryEngine{}
-		deserializer := &dmock.MetadataDeserializer[string]{}
-		loader := NewVaultTokenInfoLoader[string](qe, deserializer)
-		metadata := [][]byte{[]byte("meta1")}
-		qe.GetTokenMetadataReturns(metadata, nil)
-		deserializer.DeserializeMetadataReturns("", errors.New("bad meta"))
-
-		_, err := loader.GetTokenInfos(ctx, ids)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "bad meta")
-	})
-}
-
 func TestVaultTokenLoaderWithCounterfeiter(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 	ctx := context.Background()
@@ -163,28 +121,6 @@ func TestVaultTokenLoaderWithCounterfeiter(t *testing.T) {
 		res, err := loader.GetTokens(ctx, ids)
 		require.NoError(t, err)
 		assert.Equal(t, tokens, res)
-	})
-}
-
-func TestVaultTokenCertificationLoaderWithCounterfeiter(t *testing.T) {
-	ids := []*token.ID{{TxId: "tx1", Index: 0}}
-	ctx := context.Background()
-
-	t.Run("GetCertifications_Success", func(t *testing.T) {
-		storage := &dmock.TokenCertificationStorage{}
-		loader := &VaultTokenCertificationLoader{TokenCertificationStorage: storage}
-		certs := [][]byte{[]byte("cert1")}
-		storage.GetCertificationsReturns(certs, nil)
-
-		res, err := loader.GetCertifications(ctx, ids)
-		require.NoError(t, err)
-		assert.Equal(t, certs, res)
-
-		storage.GetCertificationsReturns(nil, errors.New("cert error"))
-		res, err = loader.GetCertifications(ctx, ids)
-		require.Error(t, err)
-		assert.Equal(t, "cert error", err.Error())
-		assert.Nil(t, res)
 	})
 }
 

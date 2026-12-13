@@ -34,7 +34,7 @@ func TestActionMetadata(t *testing.T) {
 	issue := IssueActionMetadata(attrs)
 	assert.Equal(t, expectedIssue, issue)
 
-	// Test ActionMetadata directly with a custom prefix
+	// Test actionMetadata directly with a custom prefix
 	attrs2 := map[string]any{
 		"CustomPrefixkey": []byte("val"),
 		"CustomPrefixx":   []byte("y"),
@@ -44,10 +44,10 @@ func TestActionMetadata(t *testing.T) {
 		"key": []byte("val"),
 		"x":   []byte("y"),
 	}
-	custom := ActionMetadata(attrs2, "CustomPrefix")
+	custom := actionMetadata(attrs2, "CustomPrefix")
 	assert.Equal(t, expectedCustom, custom)
 
 	// Test empty attrs
-	empty := ActionMetadata(map[string]any{}, "AnyPrefix")
+	empty := actionMetadata(map[string]any{}, "AnyPrefix")
 	assert.Empty(t, empty)
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func buildHonestIssueAuditContext(t *testing.T) (*AuditContext, *mock.Deserializer) {
+func buildHonestIssueAuditContext(t *testing.T) (*auditContext, *mock.Deserializer) {
 	t.Helper()
 
 	issuer := driver.Identity("issuer1")
@@ -47,7 +47,7 @@ func buildHonestIssueAuditContext(t *testing.T) (*AuditContext, *mock.Deserializ
 	pp := &setup.PublicParams{QuantityPrecision: 64}
 	pp.AddIssuer(issuer)
 
-	return &AuditContext{
+	return &auditContext{
 		PP:                   pp,
 		TokenRequestMetadata: &driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{IssueMetadata: metadata}}},
 		Deserializer:         des,
@@ -57,7 +57,7 @@ func buildHonestIssueAuditContext(t *testing.T) (*AuditContext, *mock.Deserializ
 }
 
 func TestIssueAuditValidate_IssuerAndOutputBinding(t *testing.T) {
-	validate := IssueAuditValidate()
+	validate := issueAuditValidate()
 
 	t.Run("honest issue is accepted", func(t *testing.T) {
 		ctx, _ := buildHonestIssueAuditContext(t)
@@ -120,7 +120,7 @@ func TestIssueAuditValidate_IssuerAndOutputBinding(t *testing.T) {
 }
 
 func TestTransferAuditValidate_OutputReceiverBinding(t *testing.T) {
-	validate := TransferAuditValidate()
+	validate := transferAuditValidate()
 
 	t.Run("spoofed output receiver is rejected", func(t *testing.T) {
 		ctx, _ := buildInputSenderAuditContext(t)

@@ -21,11 +21,11 @@ type ValidateIssueFunc = common.ValidateIssueFunc[*setup.PublicParams, *actions.
 
 type ValidateAuditingFunc = common.ValidateAuditingFunc[*setup.PublicParams, *actions.Output, *actions.TransferAction, *actions.IssueAction, driver.Deserializer]
 
-type ActionDeserializer struct {
+type actionDeserializer struct {
 	Limits utils.ResourceLimits
 }
 
-func (a *ActionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*actions.IssueAction, []*actions.TransferAction, error) {
+func (a *actionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*actions.IssueAction, []*actions.TransferAction, error) {
 	issues := tr.GetIssues()
 	issueActions := make([]*actions.IssueAction, len(issues))
 	for i := range issues {
@@ -65,16 +65,16 @@ func NewValidator(
 	extraAuditorValidators []ValidateAuditingFunc,
 ) *Validator {
 	transferValidators := []ValidateTransferFunc{
-		TransferActionValidate,
+		transferActionValidate,
 		TransferSignatureValidate,
-		TransferBalanceValidate,
-		TransferHTLCValidate,
+		transferBalanceValidate,
+		transferHTLCValidate,
 		common.TransferApplicationDataValidate[*setup.PublicParams, *actions.Output, *actions.TransferAction, *actions.IssueAction, driver.Deserializer],
 	}
 	transferValidators = append(transferValidators, extraTransferValidators...)
 
 	issueValidators := []ValidateIssueFunc{
-		IssueValidate,
+		issueValidate,
 		common.IssueApplicationDataValidate[*setup.PublicParams, *actions.Output, *actions.TransferAction, *actions.IssueAction, driver.Deserializer],
 	}
 	issueValidators = append(issueValidators, extraIssuerValidators...)
@@ -89,7 +89,7 @@ func NewValidator(
 		pp,
 		deserializer,
 		limits,
-		&ActionDeserializer{Limits: limits},
+		&actionDeserializer{Limits: limits},
 		transferValidators,
 		issueValidators,
 		auditingValidators,

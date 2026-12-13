@@ -167,7 +167,7 @@ func TestRetrieveAuditTokens(t *testing.T) {
 
 	// testNumRetries mirrors the production default; testRetryDelay is tiny so the
 	// pending-status retry path can be exercised without real sleeps.
-	const testNumRetries = DefaultAuditTokensNumRetries
+	const testNumRetries = defaultAuditTokensNumRetries
 	const testRetryDelay = time.Millisecond
 
 	t.Run("EmptyTokenIDs", func(t *testing.T) {
@@ -369,7 +369,7 @@ func BenchmarkRetrieveAuditTokens(b *testing.B) {
 
 		b.ReportAllocs()
 		for range b.N {
-			if _, err := RetrieveAuditTokens(ctx, logger, qe, tokenIDs, anchor, DefaultAuditTokensNumRetries, time.Millisecond); err != nil {
+			if _, err := RetrieveAuditTokens(ctx, logger, qe, tokenIDs, anchor, defaultAuditTokensNumRetries, time.Millisecond); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -392,7 +392,7 @@ func BenchmarkRetrieveAuditTokens(b *testing.B) {
 
 		b.ReportAllocs()
 		for range b.N {
-			if _, err := RetrieveAuditTokens(ctx, logger, qe, tokenIDs, anchor, DefaultAuditTokensNumRetries, time.Millisecond); err != nil {
+			if _, err := RetrieveAuditTokens(ctx, logger, qe, tokenIDs, anchor, defaultAuditTokensNumRetries, time.Millisecond); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -418,7 +418,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.NoError(t, err)
 	})
 
@@ -438,7 +438,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.NoError(t, err)
 	})
 
@@ -456,7 +456,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "action count mismatch")
 	})
@@ -472,7 +472,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "action at index [0] is nil")
 	})
@@ -488,7 +488,7 @@ func TestValidateStructure(t *testing.T) {
 			Actions: []*driver.ActionMetadataEntry{nil},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "metadata at index [0] is nil")
 	})
@@ -509,7 +509,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "incorrect ActionID")
 	})
@@ -527,7 +527,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "has no IssueMetadata")
 	})
@@ -549,7 +549,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "also has TransferMetadata")
 	})
@@ -567,7 +567,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "has no TransferMetadata")
 	})
@@ -589,7 +589,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "also has IssueMetadata")
 	})
@@ -607,7 +607,7 @@ func TestValidateStructure(t *testing.T) {
 			},
 		}
 
-		err := ValidateStructure(tr, metadata, txID)
+		err := validateStructure(tr, metadata, txID)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "unknown type")
 	})

@@ -42,8 +42,8 @@ type ConfigService interface {
 	ConfigurationFor(network string, channel string, namespace string) (driver.Configuration, error)
 }
 
-// PublicParameters represents the configuration for public parameters path.
-type PublicParameters struct {
+// publicParameters represents the configuration for public parameters path.
+type publicParameters struct {
 	// Path is the filesystem path to the public parameters.
 	Path string `yaml:"path"`
 }
@@ -418,7 +418,7 @@ func (m *TMSProvider) ppFromConfig(opts *driver.ServiceOptions) ([]byte, error) 
 	if tmsConfig == nil {
 		return nil, errors.Errorf("no configuration found for [%s]", opts)
 	}
-	cPP := &PublicParameters{}
+	cPP := &publicParameters{}
 	if err := tmsConfig.UnmarshalKey("publicParameters", cPP); err != nil {
 		return nil, errors.WithMessagef(err, "failed to unmarshal public parameters")
 	}

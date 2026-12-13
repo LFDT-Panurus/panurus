@@ -28,12 +28,12 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 )
 
-type BaseWalletServiceFactory struct {
+type baseWalletServiceFactory struct {
 	PublicParametersDeserializer
 }
 
 // newWalletService returns a new wallet service for the passed configuration and parameters.
-func (d BaseWalletServiceFactory) newWalletService(
+func (d baseWalletServiceFactory) newWalletService(
 	tmsConfig core.Config,
 	binder identity.NetworkBinderService,
 	storageProvider identity.StorageProvider,
@@ -141,7 +141,7 @@ func (d BaseWalletServiceFactory) newWalletService(
 // ownerRootsWarningRole covers the identities registered later.
 // The check runs before SignerRouter.SetConfIDResolver: the resolver serves signer lookups only.
 // x509 owners are not anonymous, so IdentityInfo.Get returns the identity cached at load: no storage write, no bind.
-func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *EIDRHDeserializer) {
+func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *eidrhDeserializer) {
 	ids, err := owners.IdentityIDs()
 	if err != nil {
 		logger.Warnf("failed to list local owner identities: %v", err)
@@ -152,7 +152,7 @@ func warnUntrustedOwners(ctx context.Context, logger logging.Logger, owners idri
 }
 
 // warnUntrustedOwnerIDs logs a warning for each passed owner identity that fails the x509 owner checks of eidrh.
-func warnUntrustedOwnerIDs(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *EIDRHDeserializer, ids []string) {
+func warnUntrustedOwnerIDs(ctx context.Context, logger logging.Logger, owners idriver.Role, eidrh *eidrhDeserializer, ids []string) {
 	for _, id := range ids {
 		info, err := owners.GetIdentityInfo(ctx, id)
 		if err != nil {
@@ -178,7 +178,7 @@ type ownerRootsWarningRole struct {
 	idriver.Role
 
 	logger logging.Logger
-	eidrh  *EIDRHDeserializer
+	eidrh  *eidrhDeserializer
 	// mu serializes RegisterIdentity, so that concurrent registrations do not see each other's identities.
 	mu sync.Mutex
 }
@@ -220,9 +220,9 @@ func (r *ownerRootsWarningRole) RegisterIdentity(ctx context.Context, config idr
 	return nil
 }
 
-// WalletServiceFactory is a factory for fabtoken wallet services.
-type WalletServiceFactory struct {
-	BaseWalletServiceFactory
+// walletServiceFactory is a factory for fabtoken wallet services.
+type walletServiceFactory struct {
+	baseWalletServiceFactory
 
 	storageProvider identity.StorageProvider
 }
@@ -231,12 +231,12 @@ type WalletServiceFactory struct {
 func NewWalletServiceFactory(storageProvider identity.StorageProvider) core.NamedFactory[driver.WalletServiceFactory] {
 	return core.NamedFactory[driver.WalletServiceFactory]{
 		Name:   core.DriverIdentifier(v1.FabTokenDriverName, v1.ProtocolV1),
-		Driver: &WalletServiceFactory{storageProvider: storageProvider},
+		Driver: &walletServiceFactory{storageProvider: storageProvider},
 	}
 }
 
 // NewWalletService returns a new fabtoken wallet service for the passed configuration and parameters.
-func (d *WalletServiceFactory) NewWalletService(tmsConfig driver.Configuration, params driver.PublicParameters) (driver.WalletService, error) {
+func (d *walletServiceFactory) NewWalletService(tmsConfig driver.Configuration, params driver.PublicParameters) (driver.WalletService, error) {
 	tmsID := tmsConfig.ID()
 	logger := logging.DriverLogger("panurus.driver.fabtoken", tmsID.Network, tmsID.Channel, tmsID.Namespace)
 
@@ -257,7 +257,7 @@ func (d *WalletServiceFactory) NewWalletService(tmsConfig driver.Configuration, 
 	}
 
 	// Decorate with circuit breaker protection loaded from the TMS configuration.
-	// A disabled.Provider is passed because the standalone WalletServiceFactory does
+	// A disabled.Provider is passed because the standalone walletServiceFactory does
 	// not have access to TMS-scoped metrics from the container.
 	cbConfig := observability.LoadCircuitBreakerConfig(tmsConfig)
 

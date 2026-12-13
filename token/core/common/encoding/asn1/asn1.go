@@ -25,13 +25,13 @@ type element interface {
 	Bytes() []byte
 }
 
-// Values represents a list of serialized values.
-type Values struct {
+// serializedValues represents a list of serialized values.
+type serializedValues struct {
 	Values [][]byte
 }
 
-// Element represents a serialized element with a curve ID.
-type Element struct {
+// serializedElement represents a serialized element with a curve ID.
+type serializedElement struct {
 	CurveID int
 	Raw     []byte
 }
@@ -43,7 +43,7 @@ func MarshalStd(a any) ([]byte, error) {
 
 // Marshal marshals the passed serializers into a single byte slice.
 func Marshal[S Serializer](values ...S) ([]byte, error) {
-	v := Values{
+	v := serializedValues{
 		Values: make([][]byte, len(values)),
 	}
 	for i, value := range values {
@@ -62,7 +62,7 @@ func Marshal[S Serializer](values ...S) ([]byte, error) {
 
 // Unmarshal unmarshals the passed byte slice into the provided serializers.
 func Unmarshal[S Serializer](data []byte, values ...S) error {
-	v := &Values{}
+	v := &serializedValues{}
 	_, err := asn1.Unmarshal(data, v)
 	if err != nil {
 		return errors.Wrapf(err, "failed to unmarshal values")
@@ -83,9 +83,9 @@ func Unmarshal[S Serializer](data []byte, values ...S) error {
 	return nil
 }
 
-// UnmarshalTo unmarshals the passed byte slice into a slice of serializers created by the provided function.
-func UnmarshalTo[S Serializer](data []byte, newFunction func() S) ([]S, error) {
-	v := &Values{}
+// unmarshalTo unmarshals the passed byte slice into a slice of serializers created by the provided function.
+func unmarshalTo[S Serializer](data []byte, newFunction func() S) ([]S, error) {
+	v := &serializedValues{}
 	_, err := asn1.Unmarshal(data, v)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to unmarshal values")
@@ -107,9 +107,9 @@ func MarshalMath(values ...element) ([]byte, error) {
 	if len(values) == 0 {
 		return nil, errors.New("cannot marshal empty values")
 	}
-	v := Values{}
+	v := serializedValues{}
 	for _, value := range values {
-		e := Element{
+		e := serializedElement{
 			CurveID: int(value.CurveID()),
 			Raw:     value.Bytes(),
 		}
@@ -124,13 +124,13 @@ func MarshalMath(values ...element) ([]byte, error) {
 }
 
 type unmarshaller struct {
-	v     *Values
+	v     *serializedValues
 	index int
 }
 
 // NewUnmarshaller returns a new unmarshaller for the passed byte slice.
 func NewUnmarshaller(raw []byte) (*unmarshaller, error) {
-	v := &Values{}
+	v := &serializedValues{}
 	_, err := asn1.Unmarshal(raw, v)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to unmarshal values")
@@ -140,7 +140,7 @@ func NewUnmarshaller(raw []byte) (*unmarshaller, error) {
 }
 
 // curveAt returns the curve registered under id, or an error if id is
-// out of range. Element.CurveID is decoded directly from untrusted wire
+// out of range. serializedElement.CurveID is decoded directly from untrusted wire
 // bytes, so it must never be used to index math.Curves without this check.
 func curveAt(id int) (*math.Curve, error) {
 	if id < 0 || id >= len(math.Curves) {
@@ -202,12 +202,12 @@ func (u *unmarshaller) NextG2() (*math.G2, error) {
 }
 
 // Next returns the next element from the unmarshaller.
-func (u *unmarshaller) Next() (*Element, error) {
+func (u *unmarshaller) Next() (*serializedElement, error) {
 	// check index
 	if u.index >= len(u.v.Values) {
 		return nil, nil
 	}
-	e := &Element{}
+	e := &serializedElement{}
 	rest, err := asn1.Unmarshal(u.v.Values[u.index], e)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to unmarshal element")
@@ -230,7 +230,7 @@ func (u *unmarshaller) NextZrArray() ([]*math.Zr, error) {
 		return nil, nil
 	}
 
-	v := &Values{}
+	v := &serializedValues{}
 	rest, err := asn1.Unmarshal(e.Raw, v)
 	if err != nil {
 		return nil, errors.Wrapf(err, `failed to serialize element`)
@@ -261,7 +261,7 @@ func (u *unmarshaller) NextG1Array() ([]*math.G1, error) {
 		return nil, nil
 	}
 
-	v := &Values{}
+	v := &serializedValues{}
 	rest, err := asn1.Unmarshal(e.Raw, v)
 	if err != nil {
 		return nil, errors.Wrapf(err, `failed to deserialize element`)
@@ -294,7 +294,7 @@ func newElementArray[E element](elements ...E) (*elementArray, error) {
 	if len(elements) == 0 {
 		return nil, errors.New("elements cannot be empty")
 	}
-	v := Values{
+	v := serializedValues{
 		Values: make([][]byte, len(elements)),
 	}
 	for i, element := range elements {
@@ -335,7 +335,7 @@ func (a *array[S]) Serialize() ([]byte, error) {
 
 func (a *array[S]) Deserialize(bytes []byte) error {
 	var err error
-	a.Values, err = UnmarshalTo[S](bytes, a.newFunction)
+	a.Values, err = unmarshalTo[S](bytes, a.newFunction)
 
 	return err
 }

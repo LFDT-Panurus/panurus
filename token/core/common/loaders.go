@@ -72,36 +72,6 @@ func (s *VaultLedgerTokenAndMetadataLoader[T, M]) LoadTokens(ctx context.Context
 	return result, nil
 }
 
-// VaultTokenInfoLoader loads token metadata from the vault.
-type VaultTokenInfoLoader[M any] struct {
-	TokenVault   driver.QueryEngine
-	Deserializer driver.MetadataDeserializer[M]
-}
-
-// NewVaultTokenInfoLoader returns a new VaultTokenInfoLoader instance.
-func NewVaultTokenInfoLoader[M any](tokenVault driver.QueryEngine, deserializer driver.MetadataDeserializer[M]) *VaultTokenInfoLoader[M] {
-	return &VaultTokenInfoLoader[M]{TokenVault: tokenVault, Deserializer: deserializer}
-}
-
-// GetTokenInfos takes an array of token identifiers (txID, index) and returns the corresponding token metadata.
-func (s *VaultTokenInfoLoader[M]) GetTokenInfos(ctx context.Context, ids []*token.ID) ([]M, error) {
-	infos, err := s.TokenVault.GetTokenMetadata(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-
-	inputInf := make([]M, len(ids))
-	for i, bytes := range infos {
-		ti, err := s.Deserializer.DeserializeMetadata(bytes)
-		if err != nil {
-			return nil, errors.Wrapf(err, "failed deserializeing token info for id [%v]", ids[i])
-		}
-		inputInf[i] = ti
-	}
-
-	return inputInf, nil
-}
-
 // VaultTokenLoader loads tokens from the vault.
 type VaultTokenLoader struct {
 	TokenVault driver.QueryEngine
@@ -115,16 +85,6 @@ func NewVaultTokenLoader(tokenVault driver.QueryEngine) *VaultTokenLoader {
 // GetTokens takes an array of token identifiers (txID, index) and returns the tokens from the vault.
 func (s *VaultTokenLoader) GetTokens(ctx context.Context, ids []*token.ID) ([]*token.Token, error) {
 	return s.TokenVault.GetTokens(ctx, ids...)
-}
-
-// VaultTokenCertificationLoader loads token certifications.
-type VaultTokenCertificationLoader struct {
-	TokenCertificationStorage driver.TokenCertificationStorage
-}
-
-// GetCertifications returns certifications for the passed token IDs.
-func (s *VaultTokenCertificationLoader) GetCertifications(ctx context.Context, ids []*token.ID) ([][]byte, error) {
-	return s.TokenCertificationStorage.GetCertifications(ctx, ids)
 }
 
 // IdentityTokenAndMetadataDeserializer is a deserializer that returns the input bytes as is.

@@ -18,7 +18,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// DefaultAuditTokensNumRetries and DefaultAuditTokensRetryDelay are the default
+// defaultAuditTokensNumRetries and defaultAuditTokensRetryDelay are the default
 // retry budget and backoff used by RetrieveAuditTokens to tolerate the read-timing
 // race in which a referenced token's producing transaction is still pending, so its
 // outputs have not yet been persisted to the token store by the asynchronous
@@ -26,8 +26,8 @@ import (
 // token.QueryEngine audit path (see token/vault.go). Per-instance tuning is done via
 // the AuditorService fields that default to these values, not by mutating a global.
 const (
-	DefaultAuditTokensNumRetries = 3
-	DefaultAuditTokensRetryDelay = 3 * time.Second
+	defaultAuditTokensNumRetries = 3
+	defaultAuditTokensRetryDelay = 3 * time.Second
 )
 
 // AuditContext contains the context for token request auditing.
@@ -104,7 +104,7 @@ func (a *Auditor[P, IA, TA, DS]) Check(
 	}
 
 	// Validate structural correspondence between request and metadata
-	if err := ValidateStructure(tokenRequest, tokenRequestMetadata, txID); err != nil {
+	if err := validateStructure(tokenRequest, tokenRequestMetadata, txID); err != nil {
 		return errors.Wrapf(err, "structural validation failed for [%s]", txID)
 	}
 
@@ -315,7 +315,7 @@ func ExtractTokenIDsAndCheckDuplicates(
 // validation logic can distinguish between "no tokens requested" and "tokens not found".
 //
 // numRetries and retryDelay control the tolerance for the pending-transaction
-// read-timing race (see DefaultAuditTokensNumRetries / DefaultAuditTokensRetryDelay).
+// read-timing race (see defaultAuditTokensNumRetries / defaultAuditTokensRetryDelay).
 // A numRetries <= 0 is clamped to a single attempt.
 func RetrieveAuditTokens(
 	ctx context.Context,
@@ -456,7 +456,7 @@ func anyTokenPending(
 	return false, nil
 }
 
-// ValidateStructure ensures complete structural correspondence between TokenRequest and TokenRequestMetadata.
+// validateStructure ensures complete structural correspondence between TokenRequest and TokenRequestMetadata.
 // It validates that:
 // - Action counts match between request and metadata
 // - Each action has corresponding metadata with correct type
@@ -465,7 +465,7 @@ func anyTokenPending(
 //
 // This validation ensures that the request and metadata are structurally consistent before
 // performing deeper semantic validation.
-func ValidateStructure(
+func validateStructure(
 	tokenRequest *driver.TokenRequest,
 	tokenRequestMetadata *driver.TokenRequestMetadata,
 	txID driver.TokenRequestAnchor,
@@ -682,7 +682,7 @@ func checkTransferInputTokenType(
 // - The audit tokens for those inputs all have the same token type
 //
 // Output token type validation and input/output value conservation are handled committer-side in each
-// driver's validation path (fabtoken: TransferBalanceValidate in
+// driver's validation path (fabtoken: transferBalanceValidate in
 // token/core/fabtoken/v1/validator/validator_transfer.go, which sums ledger-state input tokens;
 // zkatdlog: the transfer proof's TypeAndSumVerifier), not by this function and not by
 // TransferMetadata.Match.

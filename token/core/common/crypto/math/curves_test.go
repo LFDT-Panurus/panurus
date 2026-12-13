@@ -16,7 +16,7 @@ import (
 )
 
 func TestCurveWithFastRNG(t *testing.T) {
-	c := NewCurveWithFastRNG(bls12381.NewBBSCurve())
+	c := newCurveWithFastRNG(bls12381.NewBBSCurve())
 	assert.NotNil(t, c)
 	r, err := c.Rand()
 	require.NoError(t, err)

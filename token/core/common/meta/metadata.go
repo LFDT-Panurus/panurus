@@ -24,18 +24,18 @@ const (
 // TransferActionMetadata extracts the transfer metadata from the passed attributes and
 // sets them to the passed metadata
 func TransferActionMetadata(attrs map[string]any) map[string][]byte {
-	return ActionMetadata(attrs, TransferMetadataPrefix)
+	return actionMetadata(attrs, TransferMetadataPrefix)
 }
 
 // IssueActionMetadata extracts the transfer metadata from the passed attributes and
 // sets them to the passed metadata
 func IssueActionMetadata(attrs map[string]any) map[string][]byte {
-	return ActionMetadata(attrs, IssueMetadataPrefix)
+	return actionMetadata(attrs, IssueMetadataPrefix)
 }
 
-// ActionMetadata extracts the metadata that has the passed prefix from the passed attributes and
+// actionMetadata extracts the metadata that has the passed prefix from the passed attributes and
 // sets them to the passed metadata
-func ActionMetadata(attrs map[string]any, prefix string) map[string][]byte {
+func actionMetadata(attrs map[string]any, prefix string) map[string][]byte {
 	metadata := map[string][]byte{}
 	for key, value := range attrs {
 		v, ok := value.([]byte)

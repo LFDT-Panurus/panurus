@@ -37,8 +37,8 @@ func (s *stubAuditConfigProvider) UnmarshalKey(key string, rawVal any) error {
 
 func TestDefaultAuditRetryConfig(t *testing.T) {
 	cfg := DefaultAuditRetryConfig()
-	assert.Equal(t, DefaultAuditTokensNumRetries, cfg.NumRetries)
-	assert.Equal(t, DefaultAuditTokensRetryDelay, cfg.RetryDelay)
+	assert.Equal(t, defaultAuditTokensNumRetries, cfg.NumRetries)
+	assert.Equal(t, defaultAuditTokensRetryDelay, cfg.RetryDelay)
 }
 
 func TestLoadAuditRetryConfig(t *testing.T) {
@@ -57,7 +57,7 @@ func TestLoadAuditRetryConfig(t *testing.T) {
 	t.Run("UsesConfiguredKey", func(t *testing.T) {
 		cp := &stubAuditConfigProvider{set: true}
 		LoadAuditRetryConfig(cp)
-		assert.Equal(t, AuditRetryConfigKey, cp.lastKey)
+		assert.Equal(t, auditRetryConfigKey, cp.lastKey)
 	})
 
 	t.Run("OverridesBothFields", func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestLoadAuditRetryConfig(t *testing.T) {
 			return nil
 		}}
 		cfg := LoadAuditRetryConfig(cp)
-		assert.Equal(t, DefaultAuditTokensNumRetries, cfg.NumRetries)
+		assert.Equal(t, defaultAuditTokensNumRetries, cfg.NumRetries)
 		assert.Equal(t, 2*time.Second, cfg.RetryDelay)
 	})
 
@@ -104,7 +104,7 @@ func TestLoadAuditRetryConfig(t *testing.T) {
 		}}
 		cfg := LoadAuditRetryConfig(cp)
 		assert.Equal(t, 5, cfg.NumRetries)
-		assert.Equal(t, DefaultAuditTokensRetryDelay, cfg.RetryDelay)
+		assert.Equal(t, defaultAuditTokensRetryDelay, cfg.RetryDelay)
 	})
 
 	t.Run("NonPositiveRetryDelayKeepsDefault", func(t *testing.T) {
@@ -115,7 +115,7 @@ func TestLoadAuditRetryConfig(t *testing.T) {
 			return nil
 		}}
 		cfg := LoadAuditRetryConfig(cp)
-		assert.Equal(t, DefaultAuditTokensRetryDelay, cfg.RetryDelay)
+		assert.Equal(t, defaultAuditTokensRetryDelay, cfg.RetryDelay)
 	})
 
 	t.Run("EmptyRetryDelayKeepsDefault", func(t *testing.T) {
@@ -127,6 +127,6 @@ func TestLoadAuditRetryConfig(t *testing.T) {
 		}}
 		cfg := LoadAuditRetryConfig(cp)
 		assert.Equal(t, 4, cfg.NumRetries)
-		assert.Equal(t, DefaultAuditTokensRetryDelay, cfg.RetryDelay)
+		assert.Equal(t, defaultAuditTokensRetryDelay, cfg.RetryDelay)
 	})
 }

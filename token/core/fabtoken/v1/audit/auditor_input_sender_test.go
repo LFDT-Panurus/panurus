@@ -21,7 +21,7 @@ import (
 
 // buildInputSenderAuditContext returns an honest two-input transfer: each input's metadata
 // names one sender equal to the token owner, with that owner's audit info.
-func buildInputSenderAuditContext(t *testing.T) (*AuditContext, *mock.Deserializer) {
+func buildInputSenderAuditContext(t *testing.T) (*auditContext, *mock.Deserializer) {
 	t.Helper()
 
 	des := &mock.Deserializer{}
@@ -52,7 +52,7 @@ func buildInputSenderAuditContext(t *testing.T) (*AuditContext, *mock.Deserializ
 		})
 	}
 
-	return &AuditContext{
+	return &auditContext{
 		PP:                   &setup.PublicParams{QuantityPrecision: 64},
 		TokenRequestMetadata: &driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{TransferMetadata: metadata}}},
 		Deserializer:         des,
@@ -64,43 +64,43 @@ func buildInputSenderAuditContext(t *testing.T) (*AuditContext, *mock.Deserializ
 // TestTransferAuditValidate_InputSenderBinding covers #2842: the sender audit info of a spent
 // input must be bound to the spent token's owner before the auditor accepts the transfer.
 func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
-	inputMD := func(c *AuditContext, i int) *driver.TransferInputMetadata {
+	inputMD := func(c *auditContext, i int) *driver.TransferInputMetadata {
 		return c.TokenRequestMetadata.Actions[0].TransferMetadata.Inputs[i]
 	}
 
 	tests := []struct {
 		name    string
-		mutate  func(c *AuditContext, des *mock.Deserializer)
+		mutate  func(c *auditContext, des *mock.Deserializer)
 		wantErr string
 	}{
 		{
 			name:   "honest inputs are accepted",
-			mutate: func(*AuditContext, *mock.Deserializer) {},
+			mutate: func(*auditContext, *mock.Deserializer) {},
 		},
 		{
 			name: "sender that is not the token owner is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				inputMD(c, 0).Senders[0] = &driver.AuditableIdentity{Identity: []byte("mallory"), AuditInfo: []byte("mallory-audit-info")}
 			},
 			wantErr: "sender identity at index [0] does not match token owner",
 		},
 		{
 			name: "audit info that does not match the owner is rejected",
-			mutate: func(_ *AuditContext, des *mock.Deserializer) {
+			mutate: func(_ *auditContext, des *mock.Deserializer) {
 				des.MatchIdentityReturns(errors.New("no match"))
 			},
 			wantErr: "sender audit info at index [0] does not match token owner",
 		},
 		{
 			name: "zero senders are rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				inputMD(c, 0).Senders = nil
 			},
 			wantErr: "must have exactly one sender, found [0]",
 		},
 		{
 			name: "two senders are rejected even if the first is the owner",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				md := inputMD(c, 0)
 				md.Senders = append(md.Senders, &driver.AuditableIdentity{Identity: []byte("mallory"), AuditInfo: []byte("mallory-audit-info")})
 			},
@@ -108,28 +108,28 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 		},
 		{
 			name: "nil sender is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				inputMD(c, 0).Senders[0] = nil
 			},
 			wantErr: "sender at index [0] is nil",
 		},
 		{
 			name: "empty sender identity is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				inputMD(c, 0).Senders[0].Identity = nil
 			},
 			wantErr: "sender identity at index [0] does not match token owner",
 		},
 		{
 			name: "empty audit info is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				inputMD(c, 0).Senders[0].AuditInfo = nil
 			},
 			wantErr: "sender at index [0] has empty audit info",
 		},
 		{
 			name: "metadata token ID that differs from the action input ID is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				// Both IDs exist in the audit tokens, so only the ID binding catches it.
 				inputMD(c, 0).TokenID = &token.ID{TxId: "tx1", Index: 1}
 			},
@@ -137,7 +137,7 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 		},
 		{
 			name: "action owner and sender that differ from the stored token owner are rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				victim := []byte("victim")
 				c.TransferAction.Inputs[0].Input.Owner = victim
 				inputMD(c, 0).Senders[0] = &driver.AuditableIdentity{Identity: victim, AuditInfo: []byte("victim-audit-info")}
@@ -146,34 +146,34 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 		},
 		{
 			name: "input type that differs from the stored token type is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				c.TransferAction.Inputs[0].Input.Type = "EUR"
 			},
 			wantErr: "token type at index [0] does not match the stored token type",
 		},
 		{
 			name: "input quantity that differs from the stored token quantity is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				c.TransferAction.Inputs[0].Input.Quantity = "0x64"
 			},
 			wantErr: "token quantity at index [0] does not match the stored token quantity",
 		},
 		{
 			name: "same quantity in a different encoding is accepted",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				c.TransferAction.Inputs[0].Input.Quantity = "1"
 			},
 		},
 		{
 			name: "invalid input quantity is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				c.TransferAction.Inputs[0].Input.Quantity = "not-a-number"
 			},
 			wantErr: "invalid quantity for input at index [0]",
 		},
 		{
 			name: "invalid stored quantity is rejected",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				c.AuditTokens[c.TransferAction.Inputs[0].ID.String()].Quantity = "not-a-number"
 				c.TransferAction.Inputs[0].Input.Quantity = "0x1"
 			},
@@ -181,14 +181,14 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 		},
 		{
 			name: "nil deserializer returns an error",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				c.Deserializer = nil
 			},
 			wantErr: "deserializer is nil",
 		},
 		{
 			name: "bad second input is reported at index 1",
-			mutate: func(c *AuditContext, _ *mock.Deserializer) {
+			mutate: func(c *auditContext, _ *mock.Deserializer) {
 				inputMD(c, 1).Senders[0].Identity = []byte("mallory")
 			},
 			wantErr: "sender identity at index [1] does not match token owner",
@@ -200,7 +200,7 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 			c, des := buildInputSenderAuditContext(t)
 			tc.mutate(c, des)
 
-			err := TransferAuditValidate()(t.Context(), c)
+			err := transferAuditValidate()(t.Context(), c)
 			if tc.wantErr != "" {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tc.wantErr)

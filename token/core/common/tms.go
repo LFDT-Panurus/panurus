@@ -11,9 +11,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 )
 
-// ValidatorFactory is a function that returns a driver.Validator instance.
-type ValidatorFactory = func() (driver.Validator, error)
-
 // PublicParametersManager defines an interface for managing public parameters.
 type PublicParametersManager[T driver.PublicParameters] interface {
 	driver.PublicParamsManager

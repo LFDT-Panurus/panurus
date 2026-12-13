@@ -916,7 +916,7 @@ Register it in `common.NewStandardAuthorization` (`token/core/common/authorizati
 ```go
 // token/core/common/authorization.go
 func NewStandardAuthorization(logger logging.Logger, publicParameters driver.PublicParameters, walletService driver.WalletService) *AuthorizationMultiplexer {
-	return NewAuthorizationMultiplexer(
+	return newAuthorizationMultiplexer(
 		htlc.NewScriptAuth(walletService),
 		multisig.NewEscrowAuth(walletService),
 		boolpolicy.NewEscrowAuth(walletService),

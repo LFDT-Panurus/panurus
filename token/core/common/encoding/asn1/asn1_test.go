@@ -199,7 +199,7 @@ func TestMarshal(t *testing.T) {
 	require.Error(t, err)
 	require.EqualError(t, err,
 		"failed to unmarshal values: asn1: structure error: tags don't match (16 vs {class:0 tag:0 length:1 isCompound:false}) "+
-			"{optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} Values @2")
+			"{optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} serializedValues @2")
 	err = Unmarshal[Serializer](raw, a1)
 	require.Error(t, err)
 	require.EqualError(t, err, "number of values does not match number of values")
@@ -230,7 +230,7 @@ func TestUnmarshaller(t *testing.T) {
 	require.Error(t, err)
 	require.EqualError(t, err,
 		"failed to deserialize: failed to unmarshal values: asn1: structure error: tags don't match (16 vs {class:0 tag:0 length:1 isCompound:false}) "+
-			"{optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} Values @2")
+			"{optional:false explicit:false application:false private:false defaultValue:<nil> tag:<nil> stringType:0 timeType:0 set:false omitEmpty:false} serializedValues @2")
 	// success
 	err = p1.Deserialize(raw)
 	require.NoError(t, err)
@@ -260,16 +260,16 @@ func TestArray(t *testing.T) {
 }
 
 func TestASN1Errors(t *testing.T) {
-	// UnmarshalTo error - invalid asn1
-	_, err := UnmarshalTo[Serializer]([]byte{0, 1, 2}, func() Serializer { return &Rectangle{} })
+	// unmarshalTo error - invalid asn1
+	_, err := unmarshalTo[Serializer]([]byte{0, 1, 2}, func() Serializer { return &Rectangle{} })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to unmarshal values")
 
-	// UnmarshalTo error - deserialize failure
-	v := Values{Values: [][]byte{{0, 1, 2}}}
+	// unmarshalTo error - deserialize failure
+	v := serializedValues{Values: [][]byte{{0, 1, 2}}}
 	raw, err := asn1.Marshal(v)
 	require.NoError(t, err)
-	_, err = UnmarshalTo[Serializer](raw, func() Serializer { return &Failure{} })
+	_, err = unmarshalTo[Serializer](raw, func() Serializer { return &Failure{} })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to deserialize value")
 
@@ -284,7 +284,7 @@ func TestASN1Errors(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to unmarshal values")
 
 	// Next error - invalid element
-	v = Values{Values: [][]byte{{0, 1, 2}}}
+	v = serializedValues{Values: [][]byte{{0, 1, 2}}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 
@@ -319,12 +319,12 @@ func TestASN1Errors(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to unmarshal element")
 
 	// Next error - trailing bytes
-	// Create a valid Element then append some bytes
-	e := Element{CurveID: 1, Raw: []byte{1, 2, 3}}
+	// Create a valid serializedElement then append some bytes
+	e := serializedElement{CurveID: 1, Raw: []byte{1, 2, 3}}
 	eRaw, err := asn1.Marshal(e)
 	require.NoError(t, err)
 	eRaw = append(eRaw, 0, 0)
-	v = Values{Values: [][]byte{eRaw}}
+	v = serializedValues{Values: [][]byte{eRaw}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err = NewUnmarshaller(raw)
@@ -333,11 +333,11 @@ func TestASN1Errors(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "values should not have trailing bytes")
 
-	// NextZrArray error - invalid Raw (not Values)
-	e = Element{CurveID: 1, Raw: []byte{0, 1, 2}}
+	// NextZrArray error - invalid Raw (not serializedValues)
+	e = serializedElement{CurveID: 1, Raw: []byte{0, 1, 2}}
 	eRaw, err = asn1.Marshal(e)
 	require.NoError(t, err)
-	v = Values{Values: [][]byte{eRaw}}
+	v = serializedValues{Values: [][]byte{eRaw}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err = NewUnmarshaller(raw)
@@ -347,14 +347,14 @@ func TestASN1Errors(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to serialize element")
 
 	// NextZrArray error - trailing bytes in Raw
-	vArray := Values{Values: [][]byte{{1, 2, 3}}}
+	vArray := serializedValues{Values: [][]byte{{1, 2, 3}}}
 	vArrayRaw, err := asn1.Marshal(vArray)
 	require.NoError(t, err)
 	vArrayRaw = append(vArrayRaw, 0, 0)
-	e = Element{CurveID: 1, Raw: vArrayRaw}
+	e = serializedElement{CurveID: 1, Raw: vArrayRaw}
 	eRaw, err = asn1.Marshal(e)
 	require.NoError(t, err)
-	v = Values{Values: [][]byte{eRaw}}
+	v = serializedValues{Values: [][]byte{eRaw}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err = NewUnmarshaller(raw)
@@ -363,11 +363,11 @@ func TestASN1Errors(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "values should not have trailing bytes")
 
-	// NextG1Array error - invalid Raw (not Values)
-	e = Element{CurveID: int(math.BN254), Raw: []byte{0, 1, 2}}
+	// NextG1Array error - invalid Raw (not serializedValues)
+	e = serializedElement{CurveID: int(math.BN254), Raw: []byte{0, 1, 2}}
 	eRaw, err = asn1.Marshal(e)
 	require.NoError(t, err)
-	v = Values{Values: [][]byte{eRaw}}
+	v = serializedValues{Values: [][]byte{eRaw}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err = NewUnmarshaller(raw)
@@ -377,14 +377,14 @@ func TestASN1Errors(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to deserialize element")
 
 	// NextG1Array error - trailing bytes in Raw
-	vArray = Values{Values: [][]byte{{1, 2, 3}}}
+	vArray = serializedValues{Values: [][]byte{{1, 2, 3}}}
 	vArrayRaw, err = asn1.Marshal(vArray)
 	require.NoError(t, err)
 	vArrayRaw = append(vArrayRaw, 0, 0)
-	e = Element{CurveID: int(math.BN254), Raw: vArrayRaw}
+	e = serializedElement{CurveID: int(math.BN254), Raw: vArrayRaw}
 	eRaw, err = asn1.Marshal(e)
 	require.NoError(t, err)
-	v = Values{Values: [][]byte{eRaw}}
+	v = serializedValues{Values: [][]byte{eRaw}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err = NewUnmarshaller(raw)
@@ -394,13 +394,13 @@ func TestASN1Errors(t *testing.T) {
 	assert.Contains(t, err.Error(), "values should not have trailing bytes")
 
 	// NextG1Array error - NewG1FromBytes failure
-	vArray = Values{Values: [][]byte{{1, 2, 3}}} // Invalid G1 bytes
+	vArray = serializedValues{Values: [][]byte{{1, 2, 3}}} // Invalid G1 bytes
 	vArrayRaw, err = asn1.Marshal(vArray)
 	require.NoError(t, err)
-	e = Element{CurveID: int(math.BN254), Raw: vArrayRaw}
+	e = serializedElement{CurveID: int(math.BN254), Raw: vArrayRaw}
 	eRaw, err = asn1.Marshal(e)
 	require.NoError(t, err)
-	v = Values{Values: [][]byte{eRaw}}
+	v = serializedValues{Values: [][]byte{eRaw}}
 	raw, err = asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err = NewUnmarshaller(raw)
@@ -416,7 +416,7 @@ func TestASN1Errors(t *testing.T) {
 }
 
 // TestOutOfRangeCurveID reproduces the panic previously triggered by an
-// attacker-controlled Element.CurveID (decoded straight from untrusted
+// attacker-controlled serializedElement.CurveID (decoded straight from untrusted
 // wire bytes) being used to index math.Curves without a bounds check.
 // Before the fix, each of these sub-tests panicked with an
 // "index out of range" runtime error instead of returning a clean error.
@@ -447,7 +447,7 @@ func TestOutOfRangeCurveID(t *testing.T) {
 		})
 
 		t.Run("NextZrArray", func(t *testing.T) {
-			vArray := Values{Values: [][]byte{{1, 2, 3}}}
+			vArray := serializedValues{Values: [][]byte{{1, 2, 3}}}
 			vArrayRaw, err := asn1.Marshal(vArray)
 			require.NoError(t, err)
 			u := unmarshallerWithCurveID(t, curveID, vArrayRaw)
@@ -458,7 +458,7 @@ func TestOutOfRangeCurveID(t *testing.T) {
 		})
 
 		t.Run("NextG1Array", func(t *testing.T) {
-			vArray := Values{Values: [][]byte{{1, 2, 3}}}
+			vArray := serializedValues{Values: [][]byte{{1, 2, 3}}}
 			vArrayRaw, err := asn1.Marshal(vArray)
 			require.NoError(t, err)
 			u := unmarshallerWithCurveID(t, curveID, vArrayRaw)
@@ -470,15 +470,15 @@ func TestOutOfRangeCurveID(t *testing.T) {
 	}
 }
 
-// unmarshallerWithCurveID builds a single-element unmarshaller whose Element
+// unmarshallerWithCurveID builds a single-element unmarshaller whose serializedElement
 // carries the given (possibly out-of-range) CurveID and raw payload.
 func unmarshallerWithCurveID(t *testing.T, curveID int, raw []byte) *unmarshaller {
 	t.Helper()
 
-	e := Element{CurveID: curveID, Raw: raw}
+	e := serializedElement{CurveID: curveID, Raw: raw}
 	eRaw, err := asn1.Marshal(e)
 	require.NoError(t, err)
-	v := Values{Values: [][]byte{eRaw}}
+	v := serializedValues{Values: [][]byte{eRaw}}
 	vRaw, err := asn1.Marshal(v)
 	require.NoError(t, err)
 	u, err := NewUnmarshaller(vRaw)
@@ -489,7 +489,7 @@ func unmarshallerWithCurveID(t *testing.T, curveID int, raw []byte) *unmarshalle
 
 // FuzzUnmarshallerNoPanic fuzzes the unmarshaller entry point used to
 // deserialize every zkatdlog proof type (TypeAndSum, SameType, Bulletproof
-// and CSP range proofs). Element.CurveID is decoded straight from these
+// and CSP range proofs). serializedElement.CurveID is decoded straight from these
 // bytes and was, prior to the curveAt bounds check, used to index
 // math.Curves unchecked - the exact class of bug this fuzzer targets.
 //
@@ -506,13 +506,13 @@ func FuzzUnmarshallerNoPanic(f *testing.F) {
 	f.Add([]byte("malformed"))
 	f.Add(validRaw[:len(validRaw)/2])
 
-	// Historical edge case: an Element with an out-of-range CurveID,
-	// embedded as the first value of an otherwise well-formed Values blob.
+	// Historical edge case: a serializedElement with an out-of-range CurveID,
+	// embedded as the first value of an otherwise well-formed serializedValues blob.
 	for _, curveID := range []int{-1, len(math.Curves), 999999} {
-		e := Element{CurveID: curveID, Raw: []byte{1, 2, 3}}
+		e := serializedElement{CurveID: curveID, Raw: []byte{1, 2, 3}}
 		eRaw, err := asn1.Marshal(e)
 		require.NoError(f, err)
-		v := Values{Values: [][]byte{eRaw}}
+		v := serializedValues{Values: [][]byte{eRaw}}
 		vRaw, err := asn1.Marshal(v)
 		require.NoError(f, err)
 		f.Add(vRaw)

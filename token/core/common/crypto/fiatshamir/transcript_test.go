@@ -140,7 +140,7 @@ func TestNewSystemTranscriptBindsPPHash(t *testing.T) {
 	require.Equal(t, a1, a2, "same pp hash must give the same challenge")
 	require.NotEqual(t, a1, b, "different pp hash must give a different challenge")
 
-	seed := sha256.Sum256([]byte(SystemDomain))
+	seed := sha256.Sum256([]byte(systemDomain))
 	plain := &Transcript{fsState: seed[:], Curve: math.Curves[0], seeded: true}
 	plain.Absorb(testPPHash)
 	require.NotEqual(t, a1, squeezeBytes(t, plain), "pp hash must be absorbed labelled, not raw")

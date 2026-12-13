@@ -23,7 +23,7 @@ func init() {
 	math.Curves = append(
 		math.Curves,
 		math.NewCurve(
-			NewCurveWithFastRNG(bls12381.NewBBSCurve()),
+			newCurveWithFastRNG(bls12381.NewBBSCurve()),
 			math.NewG1(bls12381.NewBBSCurve().GenG1(), BLS12_381_BBS_GURVY_FAST_RNG),
 			math.NewG2(bls12381.NewBBSCurve().GenG2(), BLS12_381_BBS_GURVY_FAST_RNG),
 			math.NewGt(bls12381.NewBBSCurve().GenGt(), BLS12_381_BBS_GURVY_FAST_RNG),
@@ -39,19 +39,19 @@ func init() {
 	)
 }
 
-// CurveWithFastRNG represents a curve with a fast random number generator.
-type CurveWithFastRNG struct {
+// curveWithFastRNG represents a curve with a fast random number generator.
+type curveWithFastRNG struct {
 	mathdriver.Curve
 	rng *rng.SecureRNG
 }
 
-// NewCurveWithFastRNG returns a new CurveWithFastRNG instance for the passed curve.
-func NewCurveWithFastRNG(c mathdriver.Curve) *CurveWithFastRNG {
-	return &CurveWithFastRNG{Curve: c, rng: rng.NewSecureRNG()}
+// newCurveWithFastRNG returns a new curveWithFastRNG instance for the passed curve.
+func newCurveWithFastRNG(c mathdriver.Curve) *curveWithFastRNG {
+	return &curveWithFastRNG{Curve: c, rng: rng.NewSecureRNG()}
 }
 
 // Rand returns the random number generator associated with the curve.
-func (c *CurveWithFastRNG) Rand() (io.Reader, error) {
+func (c *curveWithFastRNG) Rand() (io.Reader, error) {
 	return c.rng, nil
 }
 

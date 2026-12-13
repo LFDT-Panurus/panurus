@@ -20,8 +20,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// Authorization defines an interface for checking the ownership, issuance, and auditor status of tokens.
-type Authorization interface {
+// authorization defines an interface for checking the ownership, issuance, and auditor status of tokens.
+type authorization interface {
 	// IsMine returns true if the passed token is owned by an owner wallet.
 	// It returns the ID of the owner wallet and any additional owner identifier, if supported.
 	// It is possible that the wallet ID is empty and the additional owner identifier list is not.
@@ -85,11 +85,11 @@ func (w *WalletBasedAuthorization) Issued(ctx context.Context, issuer token.Iden
 
 // AuthorizationMultiplexer iterates over multiple authorization checker
 type AuthorizationMultiplexer struct {
-	authorizations []Authorization
+	authorizations []authorization
 }
 
-// NewAuthorizationMultiplexer returns a new AuthorizationMultiplexer for the passed ownership checkers
-func NewAuthorizationMultiplexer(ownerships ...Authorization) *AuthorizationMultiplexer {
+// newAuthorizationMultiplexer returns a new AuthorizationMultiplexer for the passed ownership checkers
+func newAuthorizationMultiplexer(ownerships ...authorization) *AuthorizationMultiplexer {
 	return &AuthorizationMultiplexer{authorizations: ownerships}
 }
 
@@ -98,7 +98,7 @@ func NewAuthorizationMultiplexer(ownerships ...Authorization) *AuthorizationMult
 // any identity bound to a wallet, so it would claim escrow-typed tokens under
 // the wrong wallet id and drop their ownership entries.
 func NewStandardAuthorization(logger logging.Logger, publicParameters driver.PublicParameters, walletService driver.WalletService) *AuthorizationMultiplexer {
-	return NewAuthorizationMultiplexer(
+	return newAuthorizationMultiplexer(
 		htlc.NewScriptAuth(walletService),
 		multisig.NewEscrowAuth(walletService),
 		boolpolicy.NewEscrowAuth(walletService),

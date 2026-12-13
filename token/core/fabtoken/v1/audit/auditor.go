@@ -22,24 +22,24 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// ValidateIssueAuditFunc is a function type for validating issue actions during audit.
-type ValidateIssueAuditFunc = common.ValidateIssueAuditFunc[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer]
+// validateIssueAuditFunc is a function type for validating issue actions during audit.
+type validateIssueAuditFunc = common.ValidateIssueAuditFunc[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer]
 
-// ValidateTransferAuditFunc is a function type for validating transfer actions during audit.
-type ValidateTransferAuditFunc = common.ValidateTransferAuditFunc[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer]
+// validateTransferAuditFunc is a function type for validating transfer actions during audit.
+type validateTransferAuditFunc = common.ValidateTransferAuditFunc[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer]
 
-// AuditContext is the context for fabtoken auditing operations.
-type AuditContext = common.AuditContext[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer]
+// auditContext is the context for fabtoken auditing operations.
+type auditContext = common.AuditContext[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer]
 
-// ActionDeserializer deserializes fabtoken actions.
-type ActionDeserializer struct {
+// actionDeserializer deserializes fabtoken actions.
+type actionDeserializer struct {
 	// Limits are the configured resource limits stamped onto each action before
 	// deserialization, so the audit path enforces the same policy as the validator.
 	Limits utils.ResourceLimits
 }
 
 // DeserializeActions deserializes issue and transfer actions from a token request.
-func (a *ActionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*actions.IssueAction, []*actions.TransferAction, error) {
+func (a *actionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*actions.IssueAction, []*actions.TransferAction, error) {
 	issues := tr.GetIssues()
 	issueActions := make([]*actions.IssueAction, len(issues))
 	for i := range issues {
@@ -71,15 +71,15 @@ type Auditor = common.Auditor[*setup.PublicParams, *actions.IssueAction, *action
 // NewAuditor creates a new Auditor for fabtoken validation.
 //
 // limits are the configured resource limits; they are threaded into the
-// ActionDeserializer and applied to each action before deserialization so the
+// actionDeserializer and applied to each action before deserialization so the
 // audit path enforces the same policy as the validator (see validator.go).
 func NewAuditor(logger logging.Logger, tracer trace.Tracer, deserializer driver.Deserializer, pp *setup.PublicParams, limits utils.ResourceLimits) *Auditor {
-	issueValidators := []ValidateIssueAuditFunc{
-		IssueAuditValidate(),
+	issueValidators := []validateIssueAuditFunc{
+		issueAuditValidate(),
 	}
 
-	transferValidators := []ValidateTransferAuditFunc{
-		TransferAuditValidate(),
+	transferValidators := []validateTransferAuditFunc{
+		transferAuditValidate(),
 	}
 
 	return common.NewAuditor[*setup.PublicParams, *actions.IssueAction, *actions.TransferAction, driver.Deserializer](
@@ -87,15 +87,15 @@ func NewAuditor(logger logging.Logger, tracer trace.Tracer, deserializer driver.
 		tracer,
 		pp,
 		deserializer,
-		&ActionDeserializer{Limits: limits},
+		&actionDeserializer{Limits: limits},
 		issueValidators,
 		transferValidators,
 	)
 }
 
-// IssueAuditValidate returns a validation function for issue actions.
-func IssueAuditValidate() ValidateIssueAuditFunc {
-	return func(ctx context.Context, auditCtx *AuditContext) error {
+// issueAuditValidate returns a validation function for issue actions.
+func issueAuditValidate() validateIssueAuditFunc {
+	return func(ctx context.Context, auditCtx *auditContext) error {
 		// Get the issue action and metadata
 		action := auditCtx.IssueAction
 		if action == nil {
@@ -150,9 +150,9 @@ func IssueAuditValidate() ValidateIssueAuditFunc {
 	}
 }
 
-// TransferAuditValidate returns a validation function for transfer actions.
-func TransferAuditValidate() ValidateTransferAuditFunc {
-	return func(ctx context.Context, auditCtx *AuditContext) error {
+// transferAuditValidate returns a validation function for transfer actions.
+func transferAuditValidate() validateTransferAuditFunc {
+	return func(ctx context.Context, auditCtx *auditContext) error {
 		// Get the transfer action and metadata
 		action := auditCtx.TransferAction
 		if action == nil {
@@ -179,7 +179,7 @@ func TransferAuditValidate() ValidateTransferAuditFunc {
 		// Validate that all inputs have the same token type.
 		// For fabtoken, output types and input/output value conservation are enforced committer-side,
 		// not here and not by Match() (which only checks structural correspondence). Two distinct
-		// layers are involved: TransferBalanceValidate in
+		// layers are involved: transferBalanceValidate in
 		// token/core/fabtoken/v1/validator/validator_transfer.go sums the action's own declared inputs
 		// (ctx.InputTokens, populated at validator_transfer.go from the input token values the action's
 		// author embedded) - it does not read ledger state. The binding of those declared inputs to

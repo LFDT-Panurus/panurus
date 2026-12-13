@@ -117,7 +117,7 @@ func TestAuthorizationMultiplexer(t *testing.T) {
 	auth1 := &mockAuth{isMineBool: false, amIAnAuditor: false, issued: false}
 	auth2 := &mockAuth{isMineWalletID: "w2", isMineIDs: []string{"id2"}, isMineBool: true, amIAnAuditor: true, issued: true}
 
-	mux := NewAuthorizationMultiplexer(auth1, auth2)
+	mux := newAuthorizationMultiplexer(auth1, auth2)
 
 	t.Run("IsMine", func(t *testing.T) {
 		walletID, ids, mine := mux.IsMine(context.Background(), &token2.Token{})
@@ -125,7 +125,7 @@ func TestAuthorizationMultiplexer(t *testing.T) {
 		assert.Equal(t, "w2", walletID)
 		assert.Equal(t, []string{"id2"}, ids)
 
-		muxEmpty := NewAuthorizationMultiplexer(auth1)
+		muxEmpty := newAuthorizationMultiplexer(auth1)
 		_, _, mine = muxEmpty.IsMine(context.Background(), &token2.Token{})
 		assert.False(t, mine)
 	})
@@ -133,14 +133,14 @@ func TestAuthorizationMultiplexer(t *testing.T) {
 	t.Run("AmIAnAuditor", func(t *testing.T) {
 		assert.True(t, mux.AmIAnAuditor())
 
-		muxEmpty := NewAuthorizationMultiplexer(auth1)
+		muxEmpty := newAuthorizationMultiplexer(auth1)
 		assert.False(t, muxEmpty.AmIAnAuditor())
 	})
 
 	t.Run("Issued", func(t *testing.T) {
 		assert.True(t, mux.Issued(context.Background(), nil, &token2.Token{}))
 
-		muxEmpty := NewAuthorizationMultiplexer(auth1)
+		muxEmpty := newAuthorizationMultiplexer(auth1)
 		assert.False(t, muxEmpty.Issued(context.Background(), nil, &token2.Token{}))
 	})
 

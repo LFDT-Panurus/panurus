@@ -23,9 +23,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// Driver contains the non-static logic of the fabtoken driver (including services).
-type Driver struct {
-	BaseWalletServiceFactory
+// tokenDriver contains the non-static logic of the fabtoken driver (including services).
+type tokenDriver struct {
+	baseWalletServiceFactory
 	metricsProvider        cdriver.MetricsProvider
 	tracerProvider         cdriver.TracerProvider
 	configService          cdriver.ConfigService
@@ -75,8 +75,8 @@ func newTokenDriver(
 	networkProvider cdriver.NetworkProvider,
 	vaultProvider cdriver.VaultProvider,
 	resourceLimitsProvider utils.ResourceLimitsProvider,
-) *Driver {
-	return &Driver{
+) *tokenDriver {
+	return &tokenDriver{
 		metricsProvider:        metricsProvider,
 		tracerProvider:         tracerProvider,
 		configService:          configService,
@@ -90,7 +90,7 @@ func newTokenDriver(
 }
 
 // NewTokenService returns a new fabtoken token manager service for the passed TMS ID and public parameters.
-func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (driver.TokenManagerService, error) {
+func (d *tokenDriver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (driver.TokenManagerService, error) {
 	logger := logging.DriverLogger("panurus.driver.fabtoken", tmsID.Network, tmsID.Channel, tmsID.Namespace)
 
 	logger.Debugf("creating new token service with public parameters [%s]", utils.Hashable(publicParams))
@@ -117,7 +117,7 @@ func (d *Driver) NewTokenService(tmsID driver.TMSID, publicParams []byte) (drive
 	}
 
 	publicParamsManager, err := common.NewPublicParamsManager[*v1setup.PublicParams](
-		&PublicParamsDeserializer{},
+		&publicParamsDeserializer{},
 		v1setup.FabTokenDriverName,
 		v1setup.ProtocolV1,
 		publicParams,

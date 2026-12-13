@@ -17,12 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// buildRedeemAuditContext assembles the minimal AuditContext needed to exercise
-// TransferAuditValidate's redeem-issuer membership check: a single input, a single
+// buildRedeemauditContext assembles the minimal AuditContext needed to exercise
+// transferAuditValidate's redeem-issuer membership check: a single input, a single
 // redeem (empty-owner) output, and transfer metadata whose Issuer matches the
 // action's. issuers is what the public parameters list as authorized; approvingIssuer
 // is who actually signed the redeem as approver.
-func buildRedeemAuditContext(t *testing.T, issuers []driver.Identity, approvingIssuer driver.Identity) *AuditContext {
+func buildRedeemAuditContext(t *testing.T, issuers []driver.Identity, approvingIssuer driver.Identity) *auditContext {
 	t.Helper()
 
 	tokenID := &token.ID{TxId: "tx1", Index: 0}
@@ -51,7 +51,7 @@ func buildRedeemAuditContext(t *testing.T, issuers []driver.Identity, approvingI
 	pp := &setup.PublicParams{QuantityPrecision: 64}
 	pp.SetIssuers(issuers)
 
-	return &AuditContext{
+	return &auditContext{
 		PP:                   pp,
 		TokenRequestMetadata: &driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{ActionID: 0, TransferMetadata: metadata}}},
 		Deserializer:         &mock.Deserializer{},
@@ -71,7 +71,7 @@ func buildRedeemAuditContext(t *testing.T, issuers []driver.Identity, approvingI
 // on-chain rejection leaves that Pending record to be reconciled only once the
 // recovery manager's NotFoundGracePeriod elapses.
 func TestTransferAuditValidate_RedeemIssuerMembership(t *testing.T) {
-	validate := TransferAuditValidate()
+	validate := transferAuditValidate()
 
 	t.Run("redeem approved by a recognized issuer is accepted", func(t *testing.T) {
 		issuer := driver.Identity("issuer")

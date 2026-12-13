@@ -75,7 +75,7 @@ func TestActionDeserializer_AppliesConfiguredLimits(t *testing.T) {
 	custom := utils.DefaultResourceLimits()
 	custom.MaxOutputs = 2
 	custom.MaxInputs = 2
-	d := &ActionDeserializer{Limits: custom}
+	d := &actionDeserializer{Limits: custom}
 
 	t.Run("issue within limit", func(t *testing.T) {
 		_, _, err := d.DeserializeActions(issueRequest(marshalIssueAction(t, 2)))

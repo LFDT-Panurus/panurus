@@ -37,8 +37,8 @@ type SecureRNG struct {
 	ReseedVolume uint64
 }
 
-// CipherWrapper holds the state for a single ChaCha20 stream.
-type CipherWrapper struct {
+// cipherWrapper holds the state for a single ChaCha20 stream.
+type cipherWrapper struct {
 	cipher     *chacha20.Cipher
 	bytesRead  atomic.Uint64 // Atomic to prevent data races on counter
 	createTime time.Time
@@ -46,11 +46,11 @@ type CipherWrapper struct {
 
 // NewSecureRNG initializes a new RNG with safe defaults (1 Minute / 32GB).
 func NewSecureRNG() *SecureRNG {
-	return NewSecureRNGWith(1*time.Minute, 32*1024*1024*1024)
+	return newSecureRNGWith(1*time.Minute, 32*1024*1024*1024)
 }
 
-// NewSecureRNGWith allows custom reseed parameters.
-func NewSecureRNGWith(interval time.Duration, volume uint64) *SecureRNG {
+// newSecureRNGWith allows custom reseed parameters.
+func newSecureRNGWith(interval time.Duration, volume uint64) *SecureRNG {
 	return &SecureRNG{
 		ReseedInterval: interval,
 		ReseedVolume:   volume,
@@ -68,7 +68,7 @@ func NewSecureRNGWith(interval time.Duration, volume uint64) *SecureRNG {
 	}
 }
 
-func newCipherWrapper() (*CipherWrapper, error) {
+func newCipherWrapper() (*cipherWrapper, error) {
 	var key [32]byte
 	if _, err := rand.Reader.Read(key[:]); err != nil {
 		return nil, fmt.Errorf("RNG seed failed: %w", err)
@@ -82,7 +82,7 @@ func newCipherWrapper() (*CipherWrapper, error) {
 		return nil, err
 	}
 
-	return &CipherWrapper{
+	return &cipherWrapper{
 		cipher:     c,
 		createTime: time.Now(),
 	}, nil
@@ -92,7 +92,7 @@ func newCipherWrapper() (*CipherWrapper, error) {
 func (r *SecureRNG) Read(p []byte) (int, error) {
 	item := r.Pool.Get()
 
-	var w *CipherWrapper
+	var w *cipherWrapper
 	var err error
 
 	if item == nil {
@@ -102,7 +102,7 @@ func (r *SecureRNG) Read(p []byte) (int, error) {
 			return 0, err
 		}
 	} else {
-		w = item.(*CipherWrapper)
+		w = item.(*cipherWrapper)
 	}
 
 	// Check reseed conditions (Time or Volume)

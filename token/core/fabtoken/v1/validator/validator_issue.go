@@ -17,7 +17,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-func IssueValidate(c context.Context, ctx *Context) error {
+func issueValidate(c context.Context, ctx *Context) error {
 	action := ctx.IssueAction
 
 	if err := action.Validate(); err != nil {

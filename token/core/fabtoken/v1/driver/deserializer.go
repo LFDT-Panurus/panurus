@@ -56,25 +56,19 @@ func newOwnerChainChecker(pp *v1.PublicParams) (*x509.OwnerChainChecker, error) 
 	return checker, nil
 }
 
-// PublicParamsDeserializer deserializes fabtoken public parameters.
-type PublicParamsDeserializer struct{}
+// publicParamsDeserializer deserializes fabtoken public parameters.
+type publicParamsDeserializer struct{}
 
 // DeserializePublicParams deserializes the passed bytes into fabtoken public parameters.
-func (p *PublicParamsDeserializer) DeserializePublicParams(raw []byte, name driver.TokenDriverName, version driver.TokenDriverVersion) (*v1.PublicParams, error) {
+func (p *publicParamsDeserializer) DeserializePublicParams(raw []byte, name driver.TokenDriverName, version driver.TokenDriverVersion) (*v1.PublicParams, error) {
 	return v1.NewPublicParamsFromBytes(raw, name, version)
 }
 
-// EIDRHDeserializer returns enrollment ID and revocation handle behind the owners of token.
-type EIDRHDeserializer = deserializer.EIDRHDeserializer
+// eidrhDeserializer returns enrollment ID and revocation handle behind the owners of token.
+type eidrhDeserializer = deserializer.EIDRHDeserializer
 
-// NewEIDRHDeserializer returns a new EIDRHDeserializer for fabtoken.
-// It does not check x509 owners against the x509 owner roots of the public parameters.
-func NewEIDRHDeserializer() *EIDRHDeserializer {
-	return newEIDRHDeserializer(nil)
-}
-
-// newEIDRHDeserializer returns a new EIDRHDeserializer whose x509 audit info deserializer uses checker, if not nil.
-func newEIDRHDeserializer(checker *x509.OwnerChainChecker) *EIDRHDeserializer {
+// newEIDRHDeserializer returns a new eidrhDeserializer whose x509 audit info deserializer uses checker, if not nil.
+func newEIDRHDeserializer(checker *x509.OwnerChainChecker) *eidrhDeserializer {
 	d := deserializer.NewEIDRHDeserializer()
 	d.AddDeserializer(x509.IdentityType, &x509.AuditInfoDeserializer{Checker: checker})
 	d.AddDeserializer(htlc2.ScriptType, htlc.NewAuditDeserializer(d))

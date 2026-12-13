@@ -23,8 +23,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// TransferActionValidate validates the transfer action
-func TransferActionValidate(c context.Context, ctx *Context) error {
+// transferActionValidate validates the transfer action
+func transferActionValidate(c context.Context, ctx *Context) error {
 	return ctx.TransferAction.Validate()
 }
 
@@ -36,7 +36,7 @@ func TransferActionValidate(c context.Context, ctx *Context) error {
 // Redeem issuer requirement: when PP.IssuerIDs is empty, no issuer signature is required for a
 // redeem (open policy). When PP.IssuerIDs is populated, a redeem must carry an Issuer that is a
 // member of PP.Issuers() and must be signed by it; an issuer identity outside that list is
-// rejected with ErrIssuerNotAuthorized, mirroring the membership check IssueValidate performs for
+// rejected with ErrIssuerNotAuthorized, mirroring the membership check issueValidate performs for
 // issuance.
 func TransferSignatureValidate(c context.Context, ctx *Context) error {
 	if len(ctx.TransferAction.Inputs) == 0 {
@@ -158,8 +158,8 @@ func redeemIssuerSignature(c context.Context, ctx *Context) ([]byte, bool, error
 	return sigma, true, nil
 }
 
-// TransferBalanceValidate checks that the sum of the inputs is equal to the sum of the outputs
-func TransferBalanceValidate(c context.Context, ctx *Context) error {
+// transferBalanceValidate checks that the sum of the inputs is equal to the sum of the outputs
+func transferBalanceValidate(c context.Context, ctx *Context) error {
 	if ctx.TransferAction.NumOutputs() == 0 {
 		return errors.New("there is no output")
 	}
@@ -239,14 +239,14 @@ func sumOutputs(ctx *Context, typ token.Type) (token.Quantity, error) {
 	return outputSum, nil
 }
 
-// TransferHTLCValidate checks the validity of the HTLC scripts, if any.
+// transferHTLCValidate checks the validity of the HTLC scripts, if any.
 // An HTLC-owned input may only be spent by a 1-to-1 transfer of ownership: exactly one
 // input and exactly one output. Every check below is performed against the input being
 // iterated (`in`), never against a fixed index, so no input can escape validation.
 // A nil input token, a nil output or a signature missing at the index of an HTLC-owned
 // input yields a validation error rather than a panic, regardless of the order in which
 // the validation steps of the pipeline are executed.
-func TransferHTLCValidate(c context.Context, ctx *Context) error {
+func transferHTLCValidate(c context.Context, ctx *Context) error {
 	now := htlc.ValidationTime(c)
 	outputs := ctx.TransferAction.GetOutputs()
 

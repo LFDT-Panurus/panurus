@@ -12,10 +12,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 )
 
-// AuditRetryConfigKey is the per-TMS configuration key (relative to the TMS
+// auditRetryConfigKey is the per-TMS configuration key (relative to the TMS
 // configuration block) holding the audit-token retry/backoff settings consumed by
 // AuditorCheck's RetrieveAuditTokens call.
-const AuditRetryConfigKey = "auditor.auditTokensRetry"
+const auditRetryConfigKey = "auditor.auditTokensRetry"
 
 // AuditRetryConfig holds the retry budget and backoff used by RetrieveAuditTokens
 // to tolerate the pending-transaction read-timing race (issue #2105).
@@ -31,8 +31,8 @@ type AuditRetryConfig struct {
 // package default constants.
 func DefaultAuditRetryConfig() AuditRetryConfig {
 	return AuditRetryConfig{
-		NumRetries: DefaultAuditTokensNumRetries,
-		RetryDelay: DefaultAuditTokensRetryDelay,
+		NumRetries: defaultAuditTokensNumRetries,
+		RetryDelay: defaultAuditTokensRetryDelay,
 	}
 }
 
@@ -46,7 +46,7 @@ type AuditConfigProvider interface {
 	UnmarshalKey(key string, rawVal any) error
 }
 
-// auditRetryConfigRaw is the yaml-facing shape of AuditRetryConfigKey. RetryDelay
+// auditRetryConfigRaw is the yaml-facing shape of auditRetryConfigKey. RetryDelay
 // is decoded as a duration string (e.g. "3s") so operators can express it in
 // human-readable units.
 type auditRetryConfigRaw struct {
@@ -62,13 +62,13 @@ type auditRetryConfigRaw struct {
 func LoadAuditRetryConfig(cp AuditConfigProvider) AuditRetryConfig {
 	cfg := DefaultAuditRetryConfig()
 
-	if cp == nil || !cp.IsSet(AuditRetryConfigKey) {
+	if cp == nil || !cp.IsSet(auditRetryConfigKey) {
 		return cfg
 	}
 
 	var raw auditRetryConfigRaw
-	if err := cp.UnmarshalKey(AuditRetryConfigKey, &raw); err != nil {
-		logging.MustGetLogger().Warnf("failed to unmarshal audit-token retry configuration [%s], using defaults: %v", AuditRetryConfigKey, err)
+	if err := cp.UnmarshalKey(auditRetryConfigKey, &raw); err != nil {
+		logging.MustGetLogger().Warnf("failed to unmarshal audit-token retry configuration [%s], using defaults: %v", auditRetryConfigKey, err)
 
 		return cfg
 	}
@@ -85,7 +85,7 @@ func LoadAuditRetryConfig(cp AuditConfigProvider) AuditRetryConfig {
 		if duration, err := time.ParseDuration(raw.RetryDelay); err == nil && duration > 0 {
 			cfg.RetryDelay = duration
 		} else {
-			logging.MustGetLogger().Warnf("invalid retryDelay value [%s] for key [%s], using default", raw.RetryDelay, AuditRetryConfigKey)
+			logging.MustGetLogger().Warnf("invalid retryDelay value [%s] for key [%s], using default", raw.RetryDelay, auditRetryConfigKey)
 		}
 	}
 

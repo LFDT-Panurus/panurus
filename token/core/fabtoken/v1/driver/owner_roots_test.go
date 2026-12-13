@@ -78,7 +78,7 @@ func newOwnerRootsFixture(t *testing.T) *ownerRootsFixture {
 	}
 }
 
-func (f *ownerRootsFixture) deserializers(t *testing.T, pp *setup.PublicParams) (*Deserializer, *EIDRHDeserializer) {
+func (f *ownerRootsFixture) deserializers(t *testing.T, pp *setup.PublicParams) (*Deserializer, *eidrhDeserializer) {
 	t.Helper()
 	checker, err := newOwnerChainChecker(pp)
 	require.NoError(t, err)

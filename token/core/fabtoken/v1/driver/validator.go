@@ -18,8 +18,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// ValidatorDriver is the implementation of the ValidatorDriver
-type ValidatorDriver struct {
+// validatorDriver is the implementation of driver.ValidatorDriver.
+type validatorDriver struct {
 	PublicParametersDeserializer
 }
 
@@ -27,11 +27,11 @@ type ValidatorDriver struct {
 func NewValidatorDriver() core.NamedFactory[driver.ValidatorDriver] {
 	return core.NamedFactory[driver.ValidatorDriver]{
 		Name:   core.DriverIdentifier(v1.FabTokenDriverName, v1.ProtocolV1),
-		Driver: ValidatorDriver{},
+		Driver: validatorDriver{},
 	}
 }
 
-func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
+func (d validatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
 	if pp == nil {
 		return nil, errors.New("public parameters cannot be nil")
 	}

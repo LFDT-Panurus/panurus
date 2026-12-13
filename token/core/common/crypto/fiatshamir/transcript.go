@@ -17,9 +17,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// SystemDomain is the domain separator that seeds every root transcript created
+// systemDomain is the domain separator that seeds every root transcript created
 // by NewSystemTranscript.
-const SystemDomain = "panurus-fs-v1"
+const systemDomain = "panurus-fs-v1"
 
 // labelPP is the label under which NewSystemTranscript absorbs the public-parameters hash.
 const labelPP = "pp"
@@ -59,7 +59,7 @@ type Transcript struct {
 }
 
 // NewSystemTranscript returns a root transcript. It is seeded with the fixed
-// SystemDomain and then absorbs ppHash, the hash of the components of the public
+// systemDomain and then absorbs ppHash, the hash of the components of the public
 // parameters that the proofs use, under the label "pp". Every hash of the
 // transcript, and of its clones, uses suite. A nil suite selects hashsuite.SHA2_256().
 //
@@ -89,7 +89,7 @@ func NewSystemTranscript(c *mathlib.Curve, ppHash []byte, suite hashsuite.Suite)
 		return nil, ErrEmptyPPHash
 	}
 	tr := &Transcript{Curve: c, seeded: true, suite: suite}
-	tr.fsState = tr.sum([]byte(SystemDomain))
+	tr.fsState = tr.sum([]byte(systemDomain))
 	tr.AbsorbLabeled(labelPP, ppHash)
 
 	return tr, nil
