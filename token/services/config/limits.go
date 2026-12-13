@@ -12,11 +12,11 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 )
 
-// ResourceLimitsPath is the configuration key holding the process-wide validator resource
+// resourceLimitsPath is the configuration key holding the process-wide validator resource
 // limits. It is deliberately not scoped under a TMS (unlike TMSPath): the composition roots that
 // need it (the validator driver service used both by the FSC/DI runtime and by the standalone
 // Fabric chaincode process) only ever have public parameters in scope, never a TMS identifier.
-var ResourceLimitsPath = config.Join(RootKey, "validation", "limits")
+var resourceLimitsPath = config.Join(rootKey, "validation", "limits")
 
 // resourceLimitsConfig is the yaml-facing shape of ResourceLimitsPath. Any field left unset (its
 // zero value) is replaced by the corresponding driver.DefaultResourceLimits() value.
@@ -77,9 +77,9 @@ func NewResourceLimitsProvider(cp Provider) *ResourceLimitsProvider {
 // ResourceLimits implements driver.ResourceLimitsProvider.
 func (p *ResourceLimitsProvider) ResourceLimits() (utils.ResourceLimits, error) {
 	c := resourceLimitsConfig{}
-	if p.cp.IsSet(ResourceLimitsPath) {
-		if err := p.cp.UnmarshalKey(ResourceLimitsPath, &c); err != nil {
-			return utils.ResourceLimits{}, errors.Wrapf(err, "invalid configuration for key [%s]", ResourceLimitsPath)
+	if p.cp.IsSet(resourceLimitsPath) {
+		if err := p.cp.UnmarshalKey(resourceLimitsPath, &c); err != nil {
+			return utils.ResourceLimits{}, errors.Wrapf(err, "invalid configuration for key [%s]", resourceLimitsPath)
 		}
 	}
 

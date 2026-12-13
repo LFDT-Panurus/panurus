@@ -90,7 +90,7 @@ func TestGoldenSetupDigest(t *testing.T) {
 	delta := fixtureSetupDelta()
 	require.NoError(t, delta.Validate())
 
-	hs := HashStruct(delta)
+	hs := hashStruct(delta)
 	assert.Equal(t, "aef849354e919674c879039b642d9c01720e23c7e971f403a79aa330580d08dc", hex.EncodeToString(hs[:]))
 
 	dig := Digest(fixtureDomain(t), delta)

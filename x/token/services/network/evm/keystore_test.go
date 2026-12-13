@@ -42,7 +42,7 @@ func TestLoadKeyAcceptsTheCommonFormats(t *testing.T) {
 		"surrounded":       "  0x" + testKeyHex + "  \n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			key, err := LoadKey(writeKey(t, content))
+			key, err := loadKey(writeKey(t, content))
 			require.NoError(t, err)
 			assert.Equal(t, testKeyAddress, eip712.PubKeyToAddress(key.PubKey()).Hex())
 		})
@@ -51,27 +51,27 @@ func TestLoadKeyAcceptsTheCommonFormats(t *testing.T) {
 
 func TestLoadKeyRejectsBadMaterial(t *testing.T) {
 	t.Run("missing file", func(t *testing.T) {
-		_, err := LoadKey(filepath.Join(t.TempDir(), "absent"))
+		_, err := loadKey(filepath.Join(t.TempDir(), "absent"))
 		require.Error(t, err)
 	})
 
 	t.Run("empty path", func(t *testing.T) {
-		_, err := LoadKey("   ")
+		_, err := loadKey("   ")
 		require.Error(t, err)
 	})
 
 	t.Run("not hex", func(t *testing.T) {
-		_, err := LoadKey(writeKey(t, "not a key"))
+		_, err := loadKey(writeKey(t, "not a key"))
 		require.Error(t, err)
 	})
 
 	t.Run("wrong length", func(t *testing.T) {
-		_, err := LoadKey(writeKey(t, "0011223344"))
+		_, err := loadKey(writeKey(t, "0011223344"))
 		require.Error(t, err)
 	})
 
 	t.Run("zero scalar", func(t *testing.T) {
-		_, err := LoadKey(writeKey(t, "00000000000000000000000000000000000000000000000000000000000000"+"00"))
+		_, err := loadKey(writeKey(t, "00000000000000000000000000000000000000000000000000000000000000"+"00"))
 		require.Error(t, err, "the zero scalar has no valid public key")
 	})
 
@@ -79,7 +79,7 @@ func TestLoadKeyRejectsBadMaterial(t *testing.T) {
 		// Must be rejected outright, not silently reduced modulo the curve order into a different,
 		// unrelated key that the rest of the file's hex bytes gave no hint of.
 		overflowing := "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-		_, err := LoadKey(writeKey(t, overflowing))
+		_, err := loadKey(writeKey(t, overflowing))
 		require.Error(t, err, "a scalar at or above the curve order must be rejected")
 	})
 }

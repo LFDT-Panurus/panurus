@@ -16,14 +16,14 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
 )
 
-// Envelope is the EVM network envelope. It carries the token-request anchor (the SDK transaction
+// envelope is the EVM network envelope. It carries the token-request anchor (the SDK transaction
 // id), the endorsed StateDelta and the collected endorsements produced by RequestApproval, and, once
 // broadcast, the signed raw transaction and its Ethereum hash.
 //
 // The lifecycle is two stages. RequestApproval fills Delta and Endorsements: the delta every endorser
 // signed and the quorum of signatures over its EIP-712 digest. Broadcast ABI-encodes
 // applyStateDelta(Delta, Endorsements) into a signed transaction and fills RawTx and EthTxHash.
-type Envelope struct {
+type envelope struct {
 	Anchor string `json:"anchor"`
 	// Namespace is the TMS this envelope belongs to. Broadcast has no namespace argument of its own
 	// (driver.Network.Broadcast takes only the envelope), so this is the only way it can tell which
@@ -37,9 +37,9 @@ type Envelope struct {
 }
 
 // Compile-time assertion that Envelope satisfies the driver contract.
-var _ driver.Envelope = (*Envelope)(nil)
+var _ driver.Envelope = (*envelope)(nil)
 
-// NewApprovedEnvelope builds the envelope RequestApproval and SetupPublicParams return once
+// newApprovedEnvelope builds the envelope RequestApproval and SetupPublicParams return once
 // endorsement has assembled a quorum: the anchor, the TMS namespace, the endorsed delta, and the
 // signatures over its digest. RawTx and EthTxHash stay empty until Broadcast submits it. Kept in
 // primitive terms so the root package does not depend on the endorsement package; the driver maps an
@@ -47,12 +47,12 @@ var _ driver.Envelope = (*Envelope)(nil)
 //
 // namespace must be set: Broadcast has no namespace argument of its own, so an envelope built without
 // one cannot be broadcast (see Envelope.Namespace's doc comment).
-func NewApprovedEnvelope(anchor, namespace string, delta *statedelta.StateDelta, endorsements [][]byte) *Envelope {
-	return &Envelope{Anchor: anchor, Namespace: namespace, Delta: delta, Endorsements: endorsements}
+func newApprovedEnvelope(anchor, namespace string, delta *statedelta.StateDelta, endorsements [][]byte) *envelope {
+	return &envelope{Anchor: anchor, Namespace: namespace, Delta: delta, Endorsements: endorsements}
 }
 
 // Bytes marshals the envelope to bytes.
-func (e *Envelope) Bytes() ([]byte, error) {
+func (e *envelope) Bytes() ([]byte, error) {
 	raw, err := json.Marshal(e)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to marshal evm envelope")
@@ -62,7 +62,7 @@ func (e *Envelope) Bytes() ([]byte, error) {
 }
 
 // FromBytes unmarshals the envelope from bytes.
-func (e *Envelope) FromBytes(raw []byte) error {
+func (e *envelope) FromBytes(raw []byte) error {
 	if err := json.Unmarshal(raw, e); err != nil {
 		return errors.Wrapf(err, "failed to unmarshal evm envelope")
 	}
@@ -71,9 +71,9 @@ func (e *Envelope) FromBytes(raw []byte) error {
 }
 
 // TxID returns the token-request anchor identifying this envelope.
-func (e *Envelope) TxID() string { return e.Anchor }
+func (e *envelope) TxID() string { return e.Anchor }
 
 // String returns a human-readable representation of the envelope.
-func (e *Envelope) String() string {
+func (e *envelope) String() string {
 	return fmt.Sprintf("evm-envelope[anchor=%s, ethTx=%s]", e.Anchor, e.EthTxHash)
 }

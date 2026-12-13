@@ -34,7 +34,7 @@ type Submitter struct {
 	tokenState client.Address
 	chainID    *big.Int
 	gas        GasConfig
-	nonces     *NonceManager
+	nonces     *nonceManager
 }
 
 // NewSubmitter assembles a Submitter for one TMS, with a nonce sequence of its own.
@@ -56,7 +56,7 @@ func buildSubmitter(
 	tokenState client.Address,
 	chainID *big.Int,
 	gas GasConfig,
-	nonces *NonceManager,
+	nonces *nonceManager,
 ) (*Submitter, error) {
 	if evmClient == nil {
 		return nil, errors.New("submitter: nil evm client")
@@ -69,7 +69,7 @@ func buildSubmitter(
 	}
 	address := eip712.PubKeyToAddress(key.PubKey())
 	if nonces == nil {
-		nonces = NewNonceManager(evmClient, address)
+		nonces = newNonceManager(evmClient, address)
 	}
 
 	return &Submitter{
@@ -170,7 +170,7 @@ func (s *Submitter) Submit(
 // applying the configured safety margin (state can change between estimation and execution, so the
 // bare estimate is not enough).
 func (s *Submitter) gasLimit(ctx context.Context, data []byte) (uint64, error) {
-	if s.gas.Strategy == GasStrategyFixed {
+	if s.gas.Strategy == gasStrategyFixed {
 		if s.gas.Limit == 0 {
 			return 0, errors.New("submitter: fixed gas strategy with no limit configured")
 		}
@@ -200,7 +200,7 @@ func (s *Submitter) gasLimit(ctx context.Context, data []byte) (uint64, error) {
 
 	multiplier := s.gas.Multiplier
 	if multiplier < 1 {
-		multiplier = DefaultGasMultiplier
+		multiplier = defaultGasMultiplier
 	}
 	scaled := math.Ceil(float64(estimate) * multiplier)
 	if scaled > math.MaxInt64 {

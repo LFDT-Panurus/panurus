@@ -67,7 +67,7 @@ func testSubmitter(t *testing.T, evm client.EVMClient, gas GasConfig) *Submitter
 }
 
 func estimateGas() GasConfig {
-	return GasConfig{Strategy: GasStrategyEstimate, Multiplier: DefaultGasMultiplier}
+	return GasConfig{Strategy: gasStrategyEstimate, Multiplier: defaultGasMultiplier}
 }
 
 // TestSubmitSendsSignedApplyStateDelta checks the whole write path: the endorsed delta is encoded as
@@ -98,7 +98,7 @@ func TestSubmitSendsSignedApplyStateDelta(t *testing.T) {
 func TestSubmitAppliesGasMultiplier(t *testing.T) {
 	evm := readySubmitterClient()
 	evm.EstimateGasReturns(100_000, nil)
-	s := testSubmitter(t, evm, GasConfig{Strategy: GasStrategyEstimate, Multiplier: 1.5})
+	s := testSubmitter(t, evm, GasConfig{Strategy: gasStrategyEstimate, Multiplier: 1.5})
 
 	limit, err := s.gasLimit(t.Context(), []byte{0x01})
 	require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestSubmitAppliesGasMultiplier(t *testing.T) {
 
 func TestSubmitFixedGasStrategy(t *testing.T) {
 	evm := readySubmitterClient()
-	s := testSubmitter(t, evm, GasConfig{Strategy: GasStrategyFixed, Limit: 250_000})
+	s := testSubmitter(t, evm, GasConfig{Strategy: gasStrategyFixed, Limit: 250_000})
 
 	limit, err := s.gasLimit(t.Context(), []byte{0x01})
 	require.NoError(t, err)

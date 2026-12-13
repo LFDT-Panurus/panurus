@@ -15,9 +15,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// DefaultAnswersCollectorTimeout is applied by NewAnswersCollector when the caller
+// defaultAnswersCollectorTimeout is applied by NewAnswersCollector when the caller
 // passes a non-positive timeout, so a collector is never accidentally unbounded.
-const DefaultAnswersCollectorTimeout = 30 * time.Second
+const defaultAnswersCollectorTimeout = 30 * time.Second
 
 // ErrAnswersCollectorTimeout is returned (wrapped) by Collect when the timeout
 // elapses before all expected answers arrive.
@@ -52,7 +52,7 @@ type AnswersCollector[K comparable, T any] struct {
 // senders. If timeout is <= 0, DefaultAnswersCollectorTimeout is used instead.
 func NewAnswersCollector[K comparable, T any](capacity int, timeout time.Duration) *AnswersCollector[K, T] {
 	if timeout <= 0 {
-		timeout = DefaultAnswersCollectorTimeout
+		timeout = defaultAnswersCollectorTimeout
 	}
 
 	return &AnswersCollector[K, T]{

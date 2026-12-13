@@ -100,7 +100,7 @@ func (r *crossTMSResolver) ConfigurationFor(tmsID token2.TMSID) (*config.Configu
 // through the resolver, newSubmitter, NewNetwork, installEndorsement, watchPublicParams, the
 // recovery-starter wiring -- is copied unchanged from New, and it is exactly that part the test
 // exercises; only the transport, which the cross-TMS routing bug has nothing to do with, differs.
-func driverNewWithClient(d *Driver, network, channel string, evmClient client.EVMClient) (*Network, error) {
+func driverNewWithClient(d *Driver, network, channel string, evmClient client.EVMClient) (*network, error) {
 	if !d.resolver.IsEVMNetwork(network, channel) {
 		return nil, errors.Errorf("evm: no evm network configuration for [%s:%s]", network, channel)
 	}
@@ -114,7 +114,7 @@ func driverNewWithClient(d *Driver, network, channel string, evmClient client.EV
 		return nil, err
 	}
 
-	namespaces := make([]NamespaceConfig, 0, len(tmsIDs))
+	namespaces := make([]namespaceConfig, 0, len(tmsIDs))
 	for _, tmsID := range tmsIDs {
 		tmsConfig, err := d.resolver.ConfigForTMS(tmsID)
 		if err != nil {
@@ -127,10 +127,10 @@ func driverNewWithClient(d *Driver, network, channel string, evmClient client.EV
 		if err != nil {
 			return nil, err
 		}
-		namespaces = append(namespaces, NamespaceConfig{Namespace: tmsID.Namespace, Config: tmsConfig, Submitter: submitter})
+		namespaces = append(namespaces, namespaceConfig{Namespace: tmsID.Namespace, Config: tmsConfig, Submitter: submitter})
 	}
 
-	n, err := NewNetwork(network, evmClient, namespaces, nil, d.membership)
+	n, err := newNetwork(network, evmClient, namespaces, nil, d.membership)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ func driverNewWithClient(d *Driver, network, channel string, evmClient client.EV
 // production code is touched or needs to be -- used because endorsement.Service.domain has no
 // exported accessor and the point of this test is to observe the actual object the driver built for
 // each TMS, not to re-derive what it "should" contain.
-func extractDomain(t *testing.T, svc EndorsementService) eip712.Domain {
+func extractDomain(t *testing.T, svc endorsementService) eip712.Domain {
 	t.Helper()
 	v := reflect.ValueOf(svc)
 	require.Equal(t, reflect.Pointer, v.Kind(), "expected a pointer-backed *endorsement.Service")
@@ -291,7 +291,7 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 	}, nil)
 	evmClient.SendRawTransactionReturns(client.Hash{}, nil)
 
-	env := &Envelope{
+	env := &envelope{
 		Anchor:       anchorHex(0xA1),
 		Namespace:    tmsB.Namespace,
 		Delta:        testDelta(),

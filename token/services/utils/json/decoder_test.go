@@ -44,7 +44,7 @@ func TestUnmarshalWithDisallowUnknownFields(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var result TestStruct
-			err := UnmarshalWithDisallowUnknownFields(tt.jsonData, &result)
+			err := unmarshalWithDisallowUnknownFields(tt.jsonData, &result)
 
 			if (err != nil) != tt.wantErr {
 				t.Errorf("UnmarshalWithDisallowUnknownFields() error = %v, wantErr %v", err, tt.wantErr)
@@ -64,7 +64,7 @@ func BenchmarkUnmarshal(b *testing.B) {
 	b.Run("With DisallowUnknownFields", func(b *testing.B) {
 		for range b.N {
 			var result TestStruct
-			err := UnmarshalWithDisallowUnknownFields(jsonData, &result)
+			err := unmarshalWithDisallowUnknownFields(jsonData, &result)
 			if err != nil {
 				b.Fatal(err)
 			}

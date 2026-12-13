@@ -18,7 +18,7 @@ func GetAny[V any](v []V) V {
 	return v[0]
 }
 
-func GetFirst[V any](v []V) V {
+func getFirst[V any](v []V) V {
 	return v[0]
 }
 

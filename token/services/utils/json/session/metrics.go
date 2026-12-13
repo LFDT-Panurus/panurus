@@ -65,10 +65,10 @@ func NewEnvelopeMetrics(p metrics.Provider) *EnvelopeMetrics {
 
 var envelopeMetricsType = reflect.TypeFor[*EnvelopeMetrics]()
 
-// GetEnvelopeMetrics resolves the *EnvelopeMetrics registered in the service
+// getEnvelopeMetrics resolves the *EnvelopeMetrics registered in the service
 // provider. It returns an error when no metrics are registered (e.g. in
 // lightweight test contexts), in which case callers treat metrics as disabled.
-func GetEnvelopeMetrics(sp token.ServiceProvider) (*EnvelopeMetrics, error) {
+func getEnvelopeMetrics(sp token.ServiceProvider) (*EnvelopeMetrics, error) {
 	s, err := sp.GetService(envelopeMetricsType)
 	if err != nil {
 		return nil, err

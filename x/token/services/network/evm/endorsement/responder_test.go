@@ -118,11 +118,11 @@ func validSetupRequest() *EndorseRequest {
 	}
 }
 
-func newResponder(t *testing.T, v RequestValidator, pp *fakePP, signer EndorserSigner) *Responder {
+func newResponder(t *testing.T, v requestValidator, pp *fakePP, signer EndorserSigner) *Responder {
 	t.Helper()
 	auth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
 	require.NoError(t, err)
-	factory := NewDeltaFactory(v, pp, pp, &mock.EVMClient{}, addr(0xAA), "")
+	factory := newDeltaFactory(v, pp, pp, &mock.EVMClient{}, addr(0xAA), "")
 
 	return NewResponder(
 		fixedAuthorizer(auth),
@@ -156,7 +156,7 @@ func newResponderWithSetup(t *testing.T, ppValidator PublicParamsValidator, curr
 	t.Helper()
 	auth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
 	require.NoError(t, err)
-	factory := NewSetupDeltaFactory(ppValidator, current)
+	factory := newSetupDeltaFactory(ppValidator, current)
 
 	return NewResponder(
 		fixedAuthorizer(auth),
@@ -248,7 +248,7 @@ func TestResponderRejectsUnauthorizedCaller(t *testing.T) {
 func TestResponderHidesWhichTMSsItServes(t *testing.T) {
 	auth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
 	require.NoError(t, err)
-	factory := NewDeltaFactory(&fakeValidator{}, &fakePP{}, &fakePP{}, &mock.EVMClient{}, addr(0xAA), "")
+	factory := newDeltaFactory(&fakeValidator{}, &fakePP{}, &fakePP{}, &mock.EVMClient{}, addr(0xAA), "")
 	r := NewResponder(
 		func(tmsID token2.TMSID) (*Authorizer, error) {
 			if tmsID == testTMSID() {

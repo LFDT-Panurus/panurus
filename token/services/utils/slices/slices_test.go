@@ -54,7 +54,7 @@ func TestGetAny(t *testing.T) {
 func TestGetFirst(t *testing.T) {
 	t.Run("string slice", func(t *testing.T) {
 		slice := []string{"alpha", "beta", "gamma"}
-		result := GetFirst(slice)
+		result := getFirst(slice)
 		assert.Equal(t, "alpha", result)
 	})
 
@@ -63,7 +63,7 @@ func TestGetFirst(t *testing.T) {
 			Value int
 		}
 		slice := []TestStruct{{Value: 1}, {Value: 2}}
-		result := GetFirst(slice)
+		result := getFirst(slice)
 		assert.Equal(t, TestStruct{Value: 1}, result)
 	})
 }

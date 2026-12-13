@@ -13,8 +13,8 @@ import (
 	"encoding/json"
 )
 
-// UnmarshalWithDisallowUnknownFields is json.Unmarshal with unknown fields disallowed.
-func UnmarshalWithDisallowUnknownFields(data []byte, v any) error {
+// unmarshalWithDisallowUnknownFields is json.Unmarshal with unknown fields disallowed.
+func unmarshalWithDisallowUnknownFields(data []byte, v any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 

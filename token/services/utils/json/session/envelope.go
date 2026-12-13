@@ -69,15 +69,15 @@ func (e *VersionError) Is(target error) bool {
 	return target == ErrVersionMismatch
 }
 
-// VersionCompatibility defines which protocol versions can communicate.
+// versionCompatibility defines which protocol versions can communicate.
 // For v1, only same-version communication is supported.
-var VersionCompatibility = map[uint32][]uint32{
+var versionCompatibility = map[uint32][]uint32{
 	1: {1},
 }
 
 // IsCompatible returns true if local and remote versions can interoperate.
 func IsCompatible(local, remote uint32) bool {
-	compatible, ok := VersionCompatibility[local]
+	compatible, ok := versionCompatibility[local]
 	if !ok {
 		return false
 	}
@@ -139,11 +139,11 @@ func UnwrapBody(raw []byte, expectedType string, dst any) error {
 // SendTyped wraps v in a versioned envelope with the given message type and
 // sends it over the session. Use TypedSession.SendTyped to also record metrics.
 func SendTyped(s *session.S, ctx context.Context, v any, msgType string) error {
-	return SendTypedWithMetrics(s, ctx, v, msgType, nil)
+	return sendTypedWithMetrics(s, ctx, v, msgType, nil)
 }
 
-// SendTypedWithMetrics is like SendTyped but also records envelope metrics.
-func SendTypedWithMetrics(s *session.S, ctx context.Context, v any, msgType string, m *EnvelopeMetrics) error {
+// sendTypedWithMetrics is like SendTyped but also records envelope metrics.
+func sendTypedWithMetrics(s *session.S, ctx context.Context, v any, msgType string, m *EnvelopeMetrics) error {
 	env, err := WrapEnvelope(v, msgType)
 	if err != nil {
 		return err
@@ -161,12 +161,12 @@ func ReceiveTyped(s *session.S, expectedType string, dst any) error {
 
 // ReceiveTypedWithTimeout is like ReceiveTyped but with an explicit timeout.
 func ReceiveTypedWithTimeout(s *session.S, expectedType string, dst any, d time.Duration) error {
-	return ReceiveTypedWithTimeoutAndMetrics(s, expectedType, dst, d, nil)
+	return receiveTypedWithTimeoutAndMetrics(s, expectedType, dst, d, nil)
 }
 
-// ReceiveTypedWithTimeoutAndMetrics is like ReceiveTypedWithTimeout but also
+// receiveTypedWithTimeoutAndMetrics is like ReceiveTypedWithTimeout but also
 // records envelope metrics.
-func ReceiveTypedWithTimeoutAndMetrics(s *session.S, expectedType string, dst any, d time.Duration, m *EnvelopeMetrics) error {
+func receiveTypedWithTimeoutAndMetrics(s *session.S, expectedType string, dst any, d time.Duration, m *EnvelopeMetrics) error {
 	raw, err := s.ReceiveRawWithTimeout(d)
 	if err != nil {
 		return err
@@ -227,7 +227,7 @@ type TypedSession struct {
 // NewTypedSession wraps the given view.Session, resolving the envelope metrics
 // once from the view context. Metrics are disabled when none are registered.
 func NewTypedSession(viewCtx view.Context, sess view.Session) *TypedSession {
-	return &TypedSession{S: NewFromSession(viewCtx, sess), metrics: resolveEnvelopeMetrics(viewCtx)}
+	return &TypedSession{S: newFromSession(viewCtx, sess), metrics: resolveEnvelopeMetrics(viewCtx)}
 }
 
 // NewTypedSessionFromContext wraps the view context's own session.
@@ -258,7 +258,7 @@ func NewTypedSessionForCaller(viewCtx view.Context, caller view.View, party view
 }
 
 func resolveEnvelopeMetrics(viewCtx view.Context) *EnvelopeMetrics {
-	m, err := GetEnvelopeMetrics(viewCtx)
+	m, err := getEnvelopeMetrics(viewCtx)
 	if err != nil {
 		return nil
 	}
@@ -268,17 +268,17 @@ func resolveEnvelopeMetrics(viewCtx view.Context) *EnvelopeMetrics {
 
 // SendTyped wraps v in a versioned envelope and sends it, recording metrics.
 func (t *TypedSession) SendTyped(ctx context.Context, v any, msgType string) error {
-	return SendTypedWithMetrics(t.S, ctx, v, msgType, t.metrics)
+	return sendTypedWithMetrics(t.S, ctx, v, msgType, t.metrics)
 }
 
 // ReceiveTyped receives a versioned envelope into dst, recording metrics.
 func (t *TypedSession) ReceiveTyped(expectedType string, dst any) error {
-	return ReceiveTypedWithTimeoutAndMetrics(t.S, expectedType, dst, session.DefaultReceiveTimeout, t.metrics)
+	return receiveTypedWithTimeoutAndMetrics(t.S, expectedType, dst, session.DefaultReceiveTimeout, t.metrics)
 }
 
 // ReceiveTypedWithTimeout receives a versioned envelope into dst with an explicit timeout, recording metrics.
 func (t *TypedSession) ReceiveTypedWithTimeout(expectedType string, dst any, d time.Duration) error {
-	return ReceiveTypedWithTimeoutAndMetrics(t.S, expectedType, dst, d, t.metrics)
+	return receiveTypedWithTimeoutAndMetrics(t.S, expectedType, dst, d, t.metrics)
 }
 
 // ReceiveOneOfTyped receives an envelope whose type is one of allowed, recording metrics.

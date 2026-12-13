@@ -67,7 +67,7 @@ func TestSignTxGoldenVector(t *testing.T) {
 	rawTx, err := SignTx(tx, testKey(1))
 	require.NoError(t, err)
 	assert.Equal(t, wantRawTx, hex.EncodeToString(rawTx), "raw transaction diverges from the golden vector")
-	assert.Equal(t, wantTxHash, TxHash(rawTx).Hex())
+	assert.Equal(t, wantTxHash, txHash(rawTx).Hex())
 }
 
 // TestSignTxIsDeterministic pins RFC 6979 determinism: the same key and transaction always produce

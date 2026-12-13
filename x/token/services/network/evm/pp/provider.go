@@ -42,7 +42,7 @@ type ChainProvider struct {
 	client     client.EVMClient
 	tokenState client.Address
 	blockTag   string
-	versions   *VersionKeeper
+	versions   *versionKeeper
 }
 
 // NewChainProvider returns a provider reading the given TokenState clone at blockTag. An empty
@@ -71,7 +71,7 @@ func NewChainProvider(evmClient client.EVMClient, tokenState client.Address, blo
 		client:     evmClient,
 		tokenState: tokenState,
 		blockTag:   blockTag,
-		versions:   NewVersionKeeper(evmClient, tokenState, blockTag),
+		versions:   newVersionKeeper(evmClient, tokenState, blockTag),
 	}
 }
 

@@ -110,7 +110,7 @@ type Driver struct {
 	// Ethereum nonces are per account: two independent counters for it hand out the same nonce and
 	// whichever transaction is sent second fails "nonce too low".
 	noncesMu sync.Mutex
-	nonces   map[string]*NonceManager
+	nonces   map[string]*nonceManager
 }
 
 // Compile-time assertion that Driver satisfies the factory contract.
@@ -152,7 +152,7 @@ func NewDriver(
 		metricsProvider: metricsProvider,
 		watchers:        map[string]*pp.Watcher{},
 		recoveries:      map[string][]*recovery.Manager{},
-		nonces:          map[string]*NonceManager{},
+		nonces:          map[string]*nonceManager{},
 	}
 }
 
@@ -187,7 +187,7 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 		return nil, errors.Wrapf(err, "evm: failed to create a client for [%s:%s]", network, channel)
 	}
 
-	namespaces := make([]NamespaceConfig, 0, len(tmsIDs))
+	namespaces := make([]namespaceConfig, 0, len(tmsIDs))
 	for _, tmsID := range tmsIDs {
 		tmsConfig, err := d.resolver.ConfigForTMS(tmsID)
 		if err != nil {
@@ -210,14 +210,14 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 		if err != nil {
 			return nil, err
 		}
-		namespaces = append(namespaces, NamespaceConfig{
+		namespaces = append(namespaces, namespaceConfig{
 			Namespace: tmsID.Namespace,
 			Config:    tmsConfig,
 			Submitter: submitter,
 		})
 	}
 
-	n, err := NewNetwork(network, evmClient, namespaces, nil, d.membership)
+	n, err := newNetwork(network, evmClient, namespaces, nil, d.membership)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 // network (as if they all watched the same contract) would push one TMS's parameters into another
 // TMS's store the moment their contracts diverge. Two TMS that do happen to point at the very same
 // contract are grouped together and correctly share one watcher and one fan-out.
-func (d *Driver) watchPublicParams(network, channel string, namespaces []NamespaceConfig, evmClient client.EVMClient) {
+func (d *Driver) watchPublicParams(network, channel string, namespaces []namespaceConfig, evmClient client.EVMClient) {
 	if d.tmsProvider == nil {
 		logger.Debugf("no token management service provider; this node cannot reload public parameters")
 
@@ -370,7 +370,7 @@ func (d *Driver) applyPublicParams(ctx context.Context, tmsIDs []token2.TMSID, r
 // TMS's own registry, threshold, domain and TokenState (Register) instead of one set shared by the
 // whole network, and what is installed on the network is a resolver that asks the factory for the
 // right one when it is given a TMS to approve for.
-func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, evmClient client.EVMClient, network, channel string) error {
+func (d *Driver) installEndorsement(n *network, namespaces []namespaceConfig, evmClient client.EVMClient, network, channel string) error {
 	if d.viewManager == nil {
 		logger.Debugf("no view manager available; this node cannot collect endorsements")
 
@@ -443,7 +443,7 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 		}
 	}
 
-	n.SetEndorsementFactory(func(tms *token2.ManagementService) (EndorsementService, error) {
+	n.SetEndorsementFactory(func(tms *token2.ManagementService) (endorsementService, error) {
 		if tms == nil {
 			return nil, errors.New("evm: nil token management service")
 		}
@@ -454,7 +454,7 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 	})
 	// SetupPublicParams goes through this instead: it may run before any management service exists for
 	// the TMS (first-time setup), so it only ever has the id, never the wrapper above requires.
-	n.SetEndorsementFactoryByID(func(tmsID token2.TMSID) (EndorsementService, error) {
+	n.SetEndorsementFactoryByID(func(tmsID token2.TMSID) (endorsementService, error) {
 		return factory.ForTMS(tmsID)
 	})
 
@@ -502,16 +502,16 @@ func (d *Driver) newSubmitter(config *Config, evmClient client.EVMClient) (*Subm
 // keying on the client too would bring back two counters for one account, which is the collision this
 // exists to prevent. The client given on first use is the one the manager recovers the pending nonce
 // through, and any endpoint serving that chain answers the same.
-func (d *Driver) nonceManager(chainID int64, account client.Address, evmClient client.EVMClient) *NonceManager {
+func (d *Driver) nonceManager(chainID int64, account client.Address, evmClient client.EVMClient) *nonceManager {
 	d.noncesMu.Lock()
 	defer d.noncesMu.Unlock()
 	if d.nonces == nil {
-		d.nonces = map[string]*NonceManager{}
+		d.nonces = map[string]*nonceManager{}
 	}
 	key := strconv.FormatInt(chainID, 10) + ":" + account.Hex()
 	manager, ok := d.nonces[key]
 	if !ok {
-		manager = NewNonceManager(evmClient, account)
+		manager = newNonceManager(evmClient, account)
 		d.nonces[key] = manager
 	}
 

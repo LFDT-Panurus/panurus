@@ -21,7 +21,7 @@ import (
 // token id to its stored bytes.
 const getTokenMethod = "getToken(bytes32)" // #nosec G101 -- ABI method signature, not a credential
 
-// Ledger is the read-only view of on-chain token state the endorser's validator reads through. The
+// ledger is the read-only view of on-chain token state the endorser's validator reads through. The
 // SDK validator is stateless: it validates the input tokens a request carries against the ledger's
 // record of what exists, calling GetState for each consumed token id. On the EVM backend that record
 // lives in the TokenState contract, so GetState resolves a token.ID to its addressable on-chain id
@@ -31,9 +31,9 @@ const getTokenMethod = "getToken(bytes32)" // #nosec G101 -- ABI method signatur
 // state and reorg handling stays out of v1. It captures a context at construction because the SDK's
 // ledger contract (driver.GetStateFnc) carries none.
 //
-// Ledger satisfies token.Ledger, so it can be passed straight to
+// ledger satisfies token.ledger, so it can be passed straight to
 // Validator.UnmarshallAndVerifyWithMetadata.
-type Ledger struct {
+type ledger struct {
 	// GetState takes no context (driver.GetStateFnc has none), so the one to read the chain with is
 	// captured here. A Ledger is built per request and used only for it, so it stays short-lived.
 	ctx        context.Context //nolint:containedctx
@@ -42,19 +42,19 @@ type Ledger struct {
 	blockTag   string
 }
 
-// DefaultBlockTag is the block tag the ledger reads at when none is configured. It aliases the
+// defaultBlockTag is the block tag the ledger reads at when none is configured. It aliases the
 // canonical value in the client package so the endorsers' ledger, the version keeper and the driver
 // can never drift onto different views of the chain.
-const DefaultBlockTag = client.BlockTagFinalized
+const defaultBlockTag = client.BlockTagFinalized
 
-// NewLedger returns a Ledger reading the TokenState contract through the EVM client. An empty
+// newLedger returns a Ledger reading the TokenState contract through the EVM client. An empty
 // blockTag defaults to DefaultBlockTag.
-func NewLedger(ctx context.Context, evmClient client.EVMClient, tokenState client.Address, blockTag string) *Ledger {
+func newLedger(ctx context.Context, evmClient client.EVMClient, tokenState client.Address, blockTag string) *ledger {
 	if blockTag == "" {
-		blockTag = DefaultBlockTag
+		blockTag = defaultBlockTag
 	}
 
-	return &Ledger{ctx: ctx, client: evmClient, tokenState: tokenState, blockTag: blockTag}
+	return &ledger{ctx: ctx, client: evmClient, tokenState: tokenState, blockTag: blockTag}
 }
 
 // GetState returns the on-chain token bytes stored for id, or an empty slice if no token exists at
@@ -62,7 +62,7 @@ func NewLedger(ctx context.Context, evmClient client.EVMClient, tokenState clien
 // exactly as the Fabric ledger returns nil for a missing key). It resolves id to its addressable
 // on-chain id (keccak256(abi.encode(anchor, index))) the same way the translator and the contract
 // do, so a token created by one endorser is found by another.
-func (l *Ledger) GetState(id token.ID) ([]byte, error) {
+func (l *ledger) GetState(id token.ID) ([]byte, error) {
 	anchor, err := keys.AnchorFromTxID(id.TxId)
 	if err != nil {
 		return nil, errors.Wrapf(err, "ledger: invalid token anchor [%s]", id.TxId)

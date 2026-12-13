@@ -39,7 +39,7 @@ func TestSyncReadsAndCaches(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.CallReturns(uint64Return(3), nil)
 
-	k := NewVersionKeeper(evm, testAddress(0xAA), "")
+	k := newVersionKeeper(evm, testAddress(0xAA), "")
 	got, err := k.Sync(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, uint64(3), got)
@@ -61,7 +61,7 @@ func TestSyncReadsAndCaches(t *testing.T) {
 func TestGetVersionSyncsOnceThenServesCache(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.CallReturns(uint64Return(7), nil)
-	k := NewVersionKeeper(evm, testAddress(0xAA), "finalized")
+	k := newVersionKeeper(evm, testAddress(0xAA), "finalized")
 
 	for range 5 {
 		got, err := k.GetVersion(context.Background())
@@ -77,7 +77,7 @@ func TestInvalidateForcesResync(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.CallReturnsOnCall(0, uint64Return(1), nil)
 	evm.CallReturnsOnCall(1, uint64Return(2), nil)
-	k := NewVersionKeeper(evm, testAddress(0xAA), "finalized")
+	k := newVersionKeeper(evm, testAddress(0xAA), "finalized")
 
 	first, err := k.GetVersion(context.Background())
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestInvalidateForcesResync(t *testing.T) {
 }
 
 func TestCachedBeforeAnySync(t *testing.T) {
-	k := NewVersionKeeper(&mock.EVMClient{}, testAddress(0xAA), "finalized")
+	k := newVersionKeeper(&mock.EVMClient{}, testAddress(0xAA), "finalized")
 	version, ok := k.Cached()
 	assert.False(t, ok, "the keeper starts uninitialized")
 	assert.Zero(t, version)
@@ -101,7 +101,7 @@ func TestSyncSurfacesErrors(t *testing.T) {
 	t.Run("call failure", func(t *testing.T) {
 		evm := &mock.EVMClient{}
 		evm.CallReturns(nil, assert.AnError)
-		k := NewVersionKeeper(evm, testAddress(0xAA), "finalized")
+		k := newVersionKeeper(evm, testAddress(0xAA), "finalized")
 		_, err := k.Sync(context.Background())
 		require.Error(t, err)
 
@@ -112,7 +112,7 @@ func TestSyncSurfacesErrors(t *testing.T) {
 	t.Run("undecodable result", func(t *testing.T) {
 		evm := &mock.EVMClient{}
 		evm.CallReturns([]byte{0x01}, nil) // too short for a uint64 word
-		k := NewVersionKeeper(evm, testAddress(0xAA), "finalized")
+		k := newVersionKeeper(evm, testAddress(0xAA), "finalized")
 		_, err := k.Sync(context.Background())
 		require.Error(t, err)
 	})
@@ -123,7 +123,7 @@ func TestSyncSurfacesErrors(t *testing.T) {
 func TestConcurrentAccess(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.CallReturns(uint64Return(5), nil)
-	k := NewVersionKeeper(evm, testAddress(0xAA), "finalized")
+	k := newVersionKeeper(evm, testAddress(0xAA), "finalized")
 
 	// Failures are collected rather than asserted inside the goroutines: a failed assertion there
 	// would call FailNow off the test goroutine, which is not allowed.

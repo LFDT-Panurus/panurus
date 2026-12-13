@@ -122,8 +122,8 @@ func TestAnswersCollector_DefaultTimeoutApplied(t *testing.T) {
 	t.Parallel()
 
 	c := NewAnswersCollector[string, int](1, 0)
-	assert.Equal(t, DefaultAnswersCollectorTimeout, c.timeout)
+	assert.Equal(t, defaultAnswersCollectorTimeout, c.timeout)
 
 	c = NewAnswersCollector[string, int](1, -5*time.Second)
-	assert.Equal(t, DefaultAnswersCollectorTimeout, c.timeout)
+	assert.Equal(t, defaultAnswersCollectorTimeout, c.timeout)
 }

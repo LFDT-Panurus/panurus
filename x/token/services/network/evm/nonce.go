@@ -26,7 +26,7 @@ import (
 // carry this.
 var ErrNonceMayBeConsumed = errors.New("the nonce may have been consumed on chain")
 
-// NonceManager hands out the submitter account's Ethereum transaction nonces. Ethereum requires them
+// nonceManager hands out the submitter account's Ethereum transaction nonces. Ethereum requires them
 // to be strictly sequential per account, so two broadcasts must never collide: WithNonce holds a lock
 // across the whole allocate-and-use step, not just the allocation, so nothing else can be mid-flight
 // when a failed attempt needs the sequence walked back.
@@ -43,7 +43,7 @@ var ErrNonceMayBeConsumed = errors.New("the nonce may have been consumed on chai
 // and if it stays below the cached one for gapGrace the sequence goes back to fill the hole (see
 // checkGap). The interval keeps a busy submitter at about one extra read per interval, not one per
 // transaction.
-type NonceManager struct {
+type nonceManager struct {
 	client        client.EVMClient
 	submitter     client.Address
 	gapGrace      time.Duration
@@ -64,28 +64,28 @@ type NonceManager struct {
 	refill bool
 }
 
-// DefaultNonceGapGrace is how long the node's pending nonce must stay below the local sequence before
+// defaultNonceGapGrace is how long the node's pending nonce must stay below the local sequence before
 // the sequence is treated as having a hole. A node behind a load balancer can briefly answer from a
 // replica that has not seen the latest broadcast yet, and reusing that nonce would replace a live
 // transaction.
-const DefaultNonceGapGrace = 30 * time.Second
+const defaultNonceGapGrace = 30 * time.Second
 
-// DefaultNonceGapCheckInterval is the least time between two reads of the pending nonce made only to
+// defaultNonceGapCheckInterval is the least time between two reads of the pending nonce made only to
 // look for a gap.
-const DefaultNonceGapCheckInterval = 10 * time.Second
+const defaultNonceGapCheckInterval = 10 * time.Second
 
-// DefaultNonceReadTimeout bounds each read of the pending nonce. The read runs under the manager's
+// defaultNonceReadTimeout bounds each read of the pending nonce. The read runs under the manager's
 // lock, so a node that never answers would otherwise block every submitter on the account.
-const DefaultNonceReadTimeout = 5 * time.Second
+const defaultNonceReadTimeout = 5 * time.Second
 
-// NewNonceManager returns a manager for the submitter account.
-func NewNonceManager(evmClient client.EVMClient, submitter client.Address) *NonceManager {
-	return &NonceManager{
+// newNonceManager returns a manager for the submitter account.
+func newNonceManager(evmClient client.EVMClient, submitter client.Address) *nonceManager {
+	return &nonceManager{
 		client:        evmClient,
 		submitter:     submitter,
-		gapGrace:      DefaultNonceGapGrace,
-		gapCheckEvery: DefaultNonceGapCheckInterval,
-		readTimeout:   DefaultNonceReadTimeout,
+		gapGrace:      defaultNonceGapGrace,
+		gapCheckEvery: defaultNonceGapCheckInterval,
+		readTimeout:   defaultNonceReadTimeout,
 		now:           time.Now,
 	}
 }
@@ -102,7 +102,7 @@ func NewNonceManager(evmClient client.EVMClient, submitter client.Address) *Nonc
 // A nonce handed out twice used to happen exactly in the gap between those two things: one call's
 // failure re-derived the whole sequence from the chain's current mempool view, which does not yet
 // include a nonce a different, still in-flight call already holds and has not broadcast yet.
-func (n *NonceManager) WithNonce(ctx context.Context, use func(nonce uint64) error) error {
+func (n *nonceManager) WithNonce(ctx context.Context, use func(nonce uint64) error) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
@@ -160,7 +160,7 @@ func (n *NonceManager) WithNonce(ctx context.Context, use func(nonce uint64) err
 // fills the hole, the queued transactions become minable again, and the manager re-reads the chain
 // rather than reissue their nonces (see WithNonce). A failed read changes nothing: the broadcast goes
 // ahead with the cached nonce, as it would have without the check.
-func (n *NonceManager) checkGap(ctx context.Context) {
+func (n *nonceManager) checkGap(ctx context.Context) {
 	if n.now().Sub(n.lastRead) < n.gapCheckEvery {
 		return
 	}
@@ -193,7 +193,7 @@ func (n *NonceManager) checkGap(ctx context.Context) {
 }
 
 // readPending reads the node's pending nonce, bounded by readTimeout since the lock is held.
-func (n *NonceManager) readPending(ctx context.Context) (uint64, error) {
+func (n *nonceManager) readPending(ctx context.Context) (uint64, error) {
 	ctx, cancel := context.WithTimeout(ctx, n.readTimeout)
 	defer cancel()
 
@@ -202,7 +202,7 @@ func (n *NonceManager) readPending(ctx context.Context) (uint64, error) {
 
 // Cached returns the next nonce the manager would hand out and whether it has been initialized,
 // without contacting the node. It exists for diagnostics and tests.
-func (n *NonceManager) Cached() (uint64, bool) {
+func (n *nonceManager) Cached() (uint64, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 

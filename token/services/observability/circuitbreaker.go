@@ -152,8 +152,8 @@ func LoadCircuitBreakerConfig(cp ConfigProvider) CircuitBreakerConfig {
 	return cfg
 }
 
-// CircuitBreaker guards service execution by detecting error bursts and fast-failing calls.
-type CircuitBreaker struct {
+// circuitBreaker guards service execution by detecting error bursts and fast-failing calls.
+type circuitBreaker struct {
 	mu                  sync.RWMutex
 	disabled            bool
 	state               State
@@ -167,7 +167,7 @@ type CircuitBreaker struct {
 }
 
 // NewCircuitBreaker creates a new CircuitBreaker with the provided configuration.
-func NewCircuitBreaker(cfg CircuitBreakerConfig) *CircuitBreaker {
+func NewCircuitBreaker(cfg CircuitBreakerConfig) *circuitBreaker {
 	if cfg.MaxConsecutiveFailures == 0 {
 		cfg.MaxConsecutiveFailures = 5
 	}
@@ -182,7 +182,7 @@ func NewCircuitBreaker(cfg CircuitBreakerConfig) *CircuitBreaker {
 		isFailure = defaultIsFailure
 	}
 
-	return &CircuitBreaker{
+	return &circuitBreaker{
 		disabled:        cfg.Disabled,
 		state:           StateClosed,
 		maxFailures:     cfg.MaxConsecutiveFailures,
@@ -195,7 +195,7 @@ func NewCircuitBreaker(cfg CircuitBreakerConfig) *CircuitBreaker {
 
 // State returns the current State of the CircuitBreaker.
 // It is a pure read-only query using an RLock that does not mutate internal state.
-func (cb *CircuitBreaker) State() State {
+func (cb *circuitBreaker) State() State {
 	cb.mu.RLock()
 	defer cb.mu.RUnlock()
 
@@ -208,7 +208,7 @@ func (cb *CircuitBreaker) State() State {
 
 // Allow checks whether a call is permitted to execute. Returns ErrCircuitOpen if blocked.
 // Allow is the authoritative gating call for request execution.
-func (cb *CircuitBreaker) Allow() error {
+func (cb *circuitBreaker) Allow() error {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()
 
@@ -250,7 +250,7 @@ func (cb *CircuitBreaker) Allow() error {
 }
 
 // RecordResult updates the breaker state based on whether the call succeeded or failed.
-func (cb *CircuitBreaker) RecordResult(err error) {
+func (cb *circuitBreaker) RecordResult(err error) {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()
 
@@ -297,7 +297,7 @@ func (cb *CircuitBreaker) RecordResult(err error) {
 // Execute wraps a function execution with circuit breaker check and result recording.
 // It ensures RecordResult is always invoked even if fn panics, preventing halfOpenInFlight
 // or failure state from being wedged.
-func (cb *CircuitBreaker) Execute(fn func() error) (err error) {
+func (cb *circuitBreaker) Execute(fn func() error) (err error) {
 	if err := cb.Allow(); err != nil {
 		return err
 	}

@@ -19,10 +19,10 @@ import (
 
 var logger = logging.MustGetLogger()
 
-// DefaultWatchInterval is how often a Watcher asks the contract for its parameters version when no
+// defaultWatchInterval is how often a Watcher asks the contract for its parameters version when no
 // interval is configured. Public parameters change rarely, so this trades a negligible amount of
 // polling for nodes that notice an update within a second or so of it landing.
-const DefaultWatchInterval = time.Second
+const defaultWatchInterval = time.Second
 
 // UpdateHandler is called when the on-chain public parameters have changed, with the new parameters
 // and the version they were stored at. It is called from the watcher's own goroutine, one call at a
@@ -46,7 +46,7 @@ type UpdateHandler func(ctx context.Context, raw []byte, version uint64) error
 // nothing to reconcile if the chain reorganises: whatever the contract says now is the answer.
 type Watcher struct {
 	provider *ChainProvider
-	versions *VersionKeeper
+	versions *versionKeeper
 	interval time.Duration
 	handler  UpdateHandler
 
@@ -88,12 +88,12 @@ func NewWatcher(
 		return nil, errors.New("pp watcher: nil update handler")
 	}
 	if interval <= 0 {
-		interval = DefaultWatchInterval
+		interval = defaultWatchInterval
 	}
 
 	return &Watcher{
 		provider: NewChainProvider(evmClient, tokenState, blockTag),
-		versions: NewVersionKeeper(evmClient, tokenState, blockTag),
+		versions: newVersionKeeper(evmClient, tokenState, blockTag),
 		interval: interval,
 		handler:  handler,
 	}, nil

@@ -46,7 +46,7 @@ func FuzzRecoverAddress(f *testing.F) {
 	f.Add(digest[:], valid[:len(valid)-1])          // truncated
 	f.Add(digest[:], append(valid, 0x00))           // over-long
 	f.Add(digest[:], flipRecoveryID(valid))         // v outside {27,28}
-	f.Add(digest[:], make([]byte, SignatureLength)) // all zeroes: a well-formed length, nothing else
+	f.Add(digest[:], make([]byte, signatureLength)) // all zeroes: a well-formed length, nothing else
 
 	f.Fuzz(func(t *testing.T, digestRaw, sig []byte) {
 		var d [32]byte
@@ -114,8 +114,8 @@ func FuzzHashStructNoPanic(f *testing.F) {
 			return
 		}
 
-		got := HashStruct(&d)
-		again := HashStruct(&d)
+		got := hashStruct(&d)
+		again := hashStruct(&d)
 		if got != again {
 			t.Fatalf("HashStruct is not deterministic for the same delta: %x then %x", got, again)
 		}
@@ -139,7 +139,7 @@ func testScalar(low byte) []byte {
 func flipRecoveryID(sig []byte) []byte {
 	out := make([]byte, len(sig))
 	copy(out, sig)
-	if len(out) == SignatureLength {
+	if len(out) == signatureLength {
 		out[64] = 0x07
 	}
 

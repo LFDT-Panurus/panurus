@@ -25,7 +25,7 @@ import (
 func TestNonceRecoversFromChain(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(42, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	var got uint64
 	err := n.WithNonce(t.Context(), func(nonce uint64) error {
@@ -43,7 +43,7 @@ func TestNonceRecoversFromChain(t *testing.T) {
 func TestNonceIsSequentialWithoutRefetching(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(7, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	for want := uint64(7); want < 12; want++ {
 		err := n.WithNonce(t.Context(), func(nonce uint64) error {
@@ -66,7 +66,7 @@ func TestNonceIsSequentialWithoutRefetching(t *testing.T) {
 func TestNonceIsNotAdvancedOnFailure(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(5, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	err := n.WithNonce(t.Context(), func(nonce uint64) error {
 		assert.Equal(t, uint64(5), nonce)
@@ -91,7 +91,7 @@ func TestNonceIsNotAdvancedOnFailure(t *testing.T) {
 func TestNonceSurfacesRecoveryFailure(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(0, errors.New("node unavailable"))
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	called := false
 	err := n.WithNonce(t.Context(), func(uint64) error {
@@ -111,7 +111,7 @@ func TestNonceSurfacesRecoveryFailure(t *testing.T) {
 func TestNonceConcurrentAllocationIsUnique(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(100, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	const callers = 50
 	var (
@@ -143,7 +143,7 @@ func TestNonceConcurrentAllocationIsUnique(t *testing.T) {
 func TestNonceHandlesConcurrentFailuresWithoutDuplicating(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(0, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	const callers = 200
 	var (
@@ -184,7 +184,7 @@ func TestNonceHandlesConcurrentFailuresWithoutDuplicating(t *testing.T) {
 func TestNonceReReadsAfterAnAmbiguousBroadcast(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(5, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	// The broadcast fails, but the chain took the transaction: its pending nonce has moved on.
 	err := n.WithNonce(t.Context(), func(nonce uint64) error {
@@ -214,7 +214,7 @@ func TestNonceReReadsAfterAnAmbiguousBroadcast(t *testing.T) {
 func TestNonceKeepsItsSequenceWhenTheChainDidNotTakeIt(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.PendingNonceAtReturns(5, nil)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 
 	err := n.WithNonce(t.Context(), func(uint64) error {
 		return errors.Wrapf(ErrNonceMayBeConsumed, "the reply was lost")
@@ -236,15 +236,15 @@ type fakeClock struct{ t time.Time }
 func (c *fakeClock) now() time.Time          { return c.t }
 func (c *fakeClock) advance(d time.Duration) { c.t = c.t.Add(d) }
 
-func gapTestManager(evm *mock.EVMClient) (*NonceManager, *fakeClock) {
+func gapTestManager(evm *mock.EVMClient) (*nonceManager, *fakeClock) {
 	clock := &fakeClock{t: time.Unix(1_000_000, 0)}
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 	n.now = clock.now
 
 	return n, clock
 }
 
-func allocate(t *testing.T, n *NonceManager) uint64 {
+func allocate(t *testing.T, n *nonceManager) uint64 {
 	t.Helper()
 	var got uint64
 	require.NoError(t, n.WithNonce(t.Context(), func(nonce uint64) error {
@@ -268,9 +268,9 @@ func TestNonceGapIsFilled(t *testing.T) {
 	}
 
 	// nonce 5 is gone from the pool: the node keeps answering 5 while the local sequence is at 9
-	clock.advance(DefaultNonceGapCheckInterval)
+	clock.advance(defaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(9), allocate(t, n), "one sighting is not enough to call it a gap")
-	clock.advance(DefaultNonceGapGrace)
+	clock.advance(defaultNonceGapGrace)
 	assert.Equal(t, uint64(5), allocate(t, n), "the hole is filled once the gap has lasted the grace period")
 
 	// with 5 filled, 6..9 are minable again and the node's pending nonce moves past them
@@ -288,13 +288,13 @@ func TestNonceBriefLagIsNotAGap(t *testing.T) {
 		require.Equal(t, want, allocate(t, n))
 	}
 
-	clock.advance(DefaultNonceGapCheckInterval)
+	clock.advance(defaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(9), allocate(t, n))
 	evm.PendingNonceAtReturns(10, nil)
-	clock.advance(DefaultNonceGapGrace)
+	clock.advance(defaultNonceGapGrace)
 	assert.Equal(t, uint64(10), allocate(t, n))
 	evm.PendingNonceAtReturns(5, nil)
-	clock.advance(DefaultNonceGapCheckInterval)
+	clock.advance(defaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(11), allocate(t, n), "a new sighting starts the grace period over")
 }
 
@@ -310,7 +310,7 @@ func TestNonceGapCheckIsThrottled(t *testing.T) {
 	assert.Equal(t, 1, evm.PendingNonceAtCallCount())
 
 	evm.PendingNonceAtReturns(0, errors.New("connection refused"))
-	clock.advance(DefaultNonceGapCheckInterval)
+	clock.advance(defaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(10), allocate(t, n))
 	assert.Equal(t, uint64(11), allocate(t, n))
 	assert.Equal(t, 2, evm.PendingNonceAtCallCount())
@@ -328,7 +328,7 @@ func TestNonceReReadClearsAGapSighting(t *testing.T) {
 	}
 
 	// a first sighting of 5 below the local 9 starts the grace period
-	clock.advance(DefaultNonceGapCheckInterval)
+	clock.advance(defaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(9), allocate(t, n))
 
 	// an ambiguous broadcast makes the next allocation re-read the chain, which has moved on
@@ -340,7 +340,7 @@ func TestNonceReReadClearsAGapSighting(t *testing.T) {
 
 	// past the old sighting's grace, a lagging replica answers 5 again: that is a new first sighting
 	evm.PendingNonceAtReturns(5, nil)
-	clock.advance(DefaultNonceGapGrace)
+	clock.advance(defaultNonceGapGrace)
 	assert.Equal(t, uint64(11), allocate(t, n), "a sighting from before the re-read must not skip the grace period")
 }
 
@@ -359,7 +359,7 @@ func hangingPendingNonce(evm *mock.EVMClient) {
 func TestNonceRecoveryReadIsBounded(t *testing.T) {
 	evm := &mock.EVMClient{}
 	hangingPendingNonce(evm)
-	n := NewNonceManager(evm, client.Address{})
+	n := newNonceManager(evm, client.Address{})
 	n.readTimeout = 20 * time.Millisecond
 
 	err := n.WithNonce(t.Context(), func(uint64) error {
@@ -380,7 +380,7 @@ func TestNonceGapCheckReadIsBounded(t *testing.T) {
 	require.Equal(t, uint64(5), allocate(t, n))
 
 	hangingPendingNonce(evm)
-	clock.advance(DefaultNonceGapCheckInterval)
+	clock.advance(defaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(6), allocate(t, n))
 	assert.Equal(t, 2, evm.PendingNonceAtCallCount())
 }

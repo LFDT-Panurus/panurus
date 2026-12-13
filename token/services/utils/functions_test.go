@@ -19,14 +19,14 @@ func TestIdentityFunc(t *testing.T) {
 	t.Parallel()
 
 	t.Run("string", func(t *testing.T) {
-		fn := IdentityFunc[string]()
+		fn := identityFunc[string]()
 		input := "test"
 		result := fn(input)
 		assert.Equal(t, input, result)
 	})
 
 	t.Run("int", func(t *testing.T) {
-		fn := IdentityFunc[int]()
+		fn := identityFunc[int]()
 		input := 42
 		result := fn(input)
 		assert.Equal(t, input, result)
@@ -36,14 +36,14 @@ func TestIdentityFunc(t *testing.T) {
 		type TestStruct struct {
 			Field string
 		}
-		fn := IdentityFunc[TestStruct]()
+		fn := identityFunc[TestStruct]()
 		input := TestStruct{Field: "value"}
 		result := fn(input)
 		assert.Equal(t, input, result)
 	})
 
 	t.Run("pointer", func(t *testing.T) {
-		fn := IdentityFunc[*string]()
+		fn := identityFunc[*string]()
 		input := new(string)
 		*input = "test"
 		result := fn(input)

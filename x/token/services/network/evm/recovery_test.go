@@ -96,7 +96,7 @@ func TestSettledNetworkLeavesAnAbsentAnchorUnknown(t *testing.T) {
 		n := testNetwork(t, evm, nil)
 
 		return settledNetwork{
-			Network: n,
+			network: n,
 			store:   &fakeRecoveryStore{},
 			timeout: time.Minute,
 		}, n.ComputeTxID(&driver.TxID{Creator: []byte("creator")})
@@ -161,7 +161,7 @@ func TestSettledNetworkCondemnsASpentInput(t *testing.T) {
 		n := testNetwork(t, evm, nil)
 
 		return settledNetwork{
-			Network:   n,
+			network:   n,
 			store:     &fakeRecoveryStore{tokenRequest: []byte("raw")},
 			timeout:   timeout,
 			grace:     grace,
@@ -330,7 +330,7 @@ func TestSettledNetworkCondemnsASpentInput(t *testing.T) {
 		// under one anchor and then look it up under a different, unrelated one.
 		txID := n.ComputeTxID(&driver.TxID{Creator: []byte("creator")})
 		settled := settledNetwork{
-			Network: n,
+			network: n,
 			store:   &fakeRecoveryStore{tokenRequest: []byte("raw")},
 			timeout: timeout,
 			grace:   grace,

@@ -14,11 +14,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 )
 
-// RequestValidator validates a marshalled token request against a ledger, yielding the validated
+// requestValidator validates a marshalled token request against a ledger, yielding the validated
 // actions and the token-request metadata. It is exactly the slice of *token.Validator the endorser
 // uses (from tms.Validator()), narrowed to the one method, so the responder can be driven with a
 // fake in tests and the real validator in production.
-type RequestValidator interface {
+type requestValidator interface {
 	// UnmarshallAndVerifyWithMetadata unmarshals raw, verifies every action against the ledger and the
 	// public parameters, and returns the actions plus the extracted metadata.
 	UnmarshallAndVerifyWithMetadata(ctx context.Context, ledger token2.Ledger, anchor token2.RequestAnchor, raw []byte) ([]any, map[string][]byte, error)
@@ -34,14 +34,14 @@ type PublicParamsProvider interface {
 	PublicParams(ctx context.Context) (raw []byte, version uint64, err error)
 }
 
-// LocalPublicParams exposes the SHA-256 hash of the public parameters a validator actually validated
+// localPublicParams exposes the SHA-256 hash of the public parameters a validator actually validated
 // a request with. *token2.PublicParametersManager satisfies it: its PublicParamsHash is already
 // SHA-256 of the raw bytes (token/services/utils.Hashable), exactly as statedelta.Translator computes
 // StateDelta.PublicParamsHash from the raw bytes it is given.
 //
 // DeltaFactory uses it to refuse to endorse rather than sign a delta binding parameters this node
 // never validated against: see the ErrStalePublicParams check in Build.
-type LocalPublicParams interface {
+type localPublicParams interface {
 	// PublicParamsHash returns the SHA-256 hash of the public parameters currently in effect locally.
 	PublicParamsHash() token2.PPHash
 }

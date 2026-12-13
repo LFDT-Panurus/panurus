@@ -13,14 +13,14 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 )
 
-// ProtoSource is a type that converts itself to a protobuf message.
-type ProtoSource[T any] = util.ProtoSource[T]
+// protoSource is a type that converts itself to a protobuf message.
+type protoSource[T any] = util.ProtoSource[T]
 
-// ProtoDestination is a type that loads itself from a protobuf message.
-type ProtoDestination[T any] = util.ProtoDestination[T]
+// protoDestination is a type that loads itself from a protobuf message.
+type protoDestination[T any] = util.ProtoDestination[T]
 
 // ToProtosSlice converts each element of s to its protobuf form. Nil elements map to nil.
-func ToProtosSlice[T any, S ProtoSource[T]](s []S) ([]*T, error) {
+func ToProtosSlice[T any, S protoSource[T]](s []S) ([]*T, error) {
 	return util.ToProtosSlice[T](s)
 }
 
@@ -48,7 +48,7 @@ func ToProtosSliceFunc[T any, S any](s []S, convert func(S) (*T, error)) ([]*T, 
 
 // FromProtosSlice loads each element of s from the matching protobuf message in t.
 // Nil messages reset the element to its zero value.
-func FromProtosSlice[T any, S ProtoDestination[T]](t []*T, s []S) error {
+func FromProtosSlice[T any, S protoDestination[T]](t []*T, s []S) error {
 	return util.FromProtosSlice(t, s)
 }
 

@@ -21,37 +21,37 @@ import (
 // Configuration defaults. They are applied at load time so a minimal config (endpoint, chain id,
 // contracts, endorsement) is enough to run, and every unset knob has a documented, safe value.
 const (
-	// DefaultBlockTag is the block tag state reads use: the PoS finalized tag, which removes reorg
+	// defaultBlockTag is the block tag state reads use: the PoS finalized tag, which removes reorg
 	// handling from v1. It aliases the canonical value in the client package.
-	DefaultBlockTag = client.BlockTagFinalized
-	// DefaultPollInterval is how often finality polls a transaction's status.
-	DefaultPollInterval = 2 * time.Second
-	// DefaultFinalityTimeout bounds how long a transaction is awaited before it is treated as failed.
+	defaultBlockTag = client.BlockTagFinalized
+	// defaultPollInterval is how often finality polls a transaction's status.
+	defaultPollInterval = 2 * time.Second
+	// defaultFinalityTimeout bounds how long a transaction is awaited before it is treated as failed.
 	// It carries real margin over MinFinalizedTagTimeout so a deployment running
 	// on defaults alone is not sitting at the edge of normal PoS finalization variance.
-	DefaultFinalityTimeout = 20 * time.Minute
-	// MinFinalizedTagTimeout is the floor Validate enforces on Finality.Timeout when BlockTag is
+	defaultFinalityTimeout = 20 * time.Minute
+	// minFinalizedTagTimeout is the floor Validate enforces on Finality.Timeout when BlockTag is
 	// finalized. Real time-to-finality on a PoS chain is ~13 minutes; a shorter timeout
 	// cannot ever see a transaction finalize and condemns it regardless of whether it succeeded. It bounds
 	// only the chain's own lag; a deployment that also delays broadcasting a signed transaction needs
 	// additional headroom on top of this, which Validate has no way to know and cannot enforce.
-	MinFinalizedTagTimeout = 13 * time.Minute
-	// DefaultConflictGrace is how long a transaction whose inputs are already spent on chain is left
+	minFinalizedTagTimeout = 13 * time.Minute
+	// defaultConflictGrace is how long a transaction whose inputs are already spent on chain is left
 	// alone before it is condemned. See FinalityConfig.ConflictGrace for why it is not zero.
-	DefaultConflictGrace = 30 * time.Second
-	// DefaultGasMultiplier scales the node's gas estimate to absorb small state changes between
+	defaultConflictGrace = 30 * time.Second
+	// defaultGasMultiplier scales the node's gas estimate to absorb small state changes between
 	// estimation and execution.
-	DefaultGasMultiplier = 1.2
-	// DefaultGasStrategy estimates gas per transaction rather than using a fixed limit.
-	DefaultGasStrategy = GasStrategyEstimate
+	defaultGasMultiplier = 1.2
+	// defaultGasStrategy estimates gas per transaction rather than using a fixed limit.
+	defaultGasStrategy = gasStrategyEstimate
 )
 
 // Gas strategies.
 const (
-	// GasStrategyEstimate asks the node to estimate gas and scales it by Multiplier.
-	GasStrategyEstimate = "estimate"
-	// GasStrategyFixed uses Limit for every transaction.
-	GasStrategyFixed = "fixed"
+	// gasStrategyEstimate asks the node to estimate gas and scales it by Multiplier.
+	gasStrategyEstimate = "estimate"
+	// gasStrategyFixed uses Limit for every transaction.
+	gasStrategyFixed = "fixed"
 )
 
 // Config is the EVM network configuration for one TMS, read from
@@ -197,25 +197,25 @@ type Configuration interface {
 // applyDefaults fills unset optional fields.
 func (c *Config) applyDefaults() {
 	if c.Finality.BlockTag == "" {
-		c.Finality.BlockTag = DefaultBlockTag
+		c.Finality.BlockTag = defaultBlockTag
 	}
 	if c.Finality.PollInterval <= 0 {
-		c.Finality.PollInterval = DefaultPollInterval
+		c.Finality.PollInterval = defaultPollInterval
 	}
 	if c.Finality.Timeout <= 0 {
-		c.Finality.Timeout = DefaultFinalityTimeout
+		c.Finality.Timeout = defaultFinalityTimeout
 	}
 	if c.Finality.ConflictGrace <= 0 {
 		// Clamped to Timeout: a deployment or test that configures a short timeout (there are several
 		// well under 30s) gets a grace no longer than that timeout, rather than a default that Validate
 		// would then have to reject.
-		c.Finality.ConflictGrace = min(DefaultConflictGrace, c.Finality.Timeout)
+		c.Finality.ConflictGrace = min(defaultConflictGrace, c.Finality.Timeout)
 	}
 	if c.Gas.Strategy == "" {
-		c.Gas.Strategy = DefaultGasStrategy
+		c.Gas.Strategy = defaultGasStrategy
 	}
 	if c.Gas.Multiplier <= 0 {
-		c.Gas.Multiplier = DefaultGasMultiplier
+		c.Gas.Multiplier = defaultGasMultiplier
 	}
 }
 
@@ -240,11 +240,11 @@ func (c *Config) Validate() error {
 	default:
 		return errors.Errorf("evm config: unsupported finality blockTag [%s]", c.Finality.BlockTag)
 	}
-	if c.Finality.BlockTag == client.BlockTagFinalized && c.Finality.Timeout < MinFinalizedTagTimeout {
+	if c.Finality.BlockTag == client.BlockTagFinalized && c.Finality.Timeout < minFinalizedTagTimeout {
 		return errors.Errorf(
 			"evm config: finality.timeout [%s] is shorter than the finalized tag's own time-to-finality "+
 				"(~%s); it would condemn every transaction regardless of whether it succeeded",
-			c.Finality.Timeout, MinFinalizedTagTimeout,
+			c.Finality.Timeout, minFinalizedTagTimeout,
 		)
 	}
 	if c.Finality.PollInterval >= c.Finality.Timeout {
@@ -266,11 +266,11 @@ func (c *Config) Validate() error {
 
 func (c *Config) validateGas() error {
 	switch c.Gas.Strategy {
-	case GasStrategyEstimate:
+	case gasStrategyEstimate:
 		if c.Gas.Multiplier < 1 {
 			return errors.Errorf("evm config: gas multiplier must be at least 1, got %v", c.Gas.Multiplier)
 		}
-	case GasStrategyFixed:
+	case gasStrategyFixed:
 		if c.Gas.Limit == 0 {
 			return errors.New("evm config: gas limit is required when strategy is fixed")
 		}

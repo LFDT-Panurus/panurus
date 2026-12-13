@@ -85,8 +85,8 @@ func (a *Address) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// BytesToHash returns a Hash set to the value of b, right-aligned like BytesToAddress.
-func BytesToHash(b []byte) Hash {
+// bytesToHash returns a Hash set to the value of b, right-aligned like BytesToAddress.
+func bytesToHash(b []byte) Hash {
 	var h Hash
 	if len(b) > HashLength {
 		b = b[len(b)-HashLength:]
@@ -107,7 +107,7 @@ func HexToHash(s string) (Hash, error) {
 		return Hash{}, errors.Errorf("invalid hash length for [%s]: expected %d bytes, got %d", s, HashLength, len(b))
 	}
 
-	return BytesToHash(b), nil
+	return bytesToHash(b), nil
 }
 
 // Bytes returns the hash as a byte slice.

@@ -12,7 +12,7 @@ package utils
 
 import "github.com/LFDT-Panurus/panurus/token/internal/util"
 
-func IdentityFunc[T any]() func(T) T {
+func identityFunc[T any]() func(T) T {
 	return func(t T) T { return t }
 }
 

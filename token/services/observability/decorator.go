@@ -20,7 +20,7 @@ import (
 
 type lruEntry struct {
 	key string
-	cb  *CircuitBreaker
+	cb  *circuitBreaker
 }
 
 // breakerLRU is a thread-safe, bounded LRU cache for CircuitBreakers.
@@ -43,7 +43,7 @@ func newBreakerLRU(capacity int) *breakerLRU {
 	}
 }
 
-func (l *breakerLRU) getOrSet(key string, factory func() *CircuitBreaker) *CircuitBreaker {
+func (l *breakerLRU) getOrSet(key string, factory func() *circuitBreaker) *circuitBreaker {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -77,9 +77,9 @@ type WalletServiceDecorator struct {
 	base     driver.WalletService
 	metrics  *WalletMetrics
 	cfg      CircuitBreakerConfig
-	sharedCB *CircuitBreaker
+	sharedCB *circuitBreaker
 
-	methodBreakers map[string]*CircuitBreaker
+	methodBreakers map[string]*circuitBreaker
 	walletLRU      *breakerLRU
 }
 
@@ -103,7 +103,7 @@ func NewWalletServiceDecoratorWithConfig(base driver.WalletService, provider met
 		base:    base,
 		metrics: NewWalletMetrics(provider),
 		cfg:     cfg,
-		methodBreakers: map[string]*CircuitBreaker{
+		methodBreakers: map[string]*circuitBreaker{
 			"RegisterRecipientIdentity": NewCircuitBreaker(cfg),
 			"RegisterOwnerIdentity":     NewCircuitBreaker(cfg),
 			"RegisterIssuerIdentity":    NewCircuitBreaker(cfg),
@@ -113,12 +113,12 @@ func NewWalletServiceDecoratorWithConfig(base driver.WalletService, provider met
 	}
 }
 
-// NewWalletServiceDecorator constructs a new WalletServiceDecorator wrapping the provided base service.
+// newWalletServiceDecorator constructs a new WalletServiceDecorator wrapping the provided base service.
 // cb is an optional circuit breaker used for WalletService-level operations. If cb is nil,
 // independent per-method circuit breakers are created from DefaultCircuitBreakerConfig.
 // Each wallet returned by OwnerWallet/IssuerWallet/AuditorWallet/CertifierWallet receives its own
 // independent circuit breaker cached per wallet ID in a bounded LRU cache.
-func NewWalletServiceDecorator(base driver.WalletService, provider metrics.Provider, cb *CircuitBreaker) *WalletServiceDecorator {
+func newWalletServiceDecorator(base driver.WalletService, provider metrics.Provider, cb *circuitBreaker) *WalletServiceDecorator {
 	cfg := DefaultCircuitBreakerConfig()
 	d := NewWalletServiceDecoratorWithConfig(base, provider, cfg)
 	d.sharedCB = cb
@@ -126,7 +126,7 @@ func NewWalletServiceDecorator(base driver.WalletService, provider metrics.Provi
 	return d
 }
 
-func (d *WalletServiceDecorator) getBreaker(method string) *CircuitBreaker {
+func (d *WalletServiceDecorator) getBreaker(method string) *circuitBreaker {
 	if d.sharedCB != nil {
 		return d.sharedCB
 	}
@@ -138,14 +138,14 @@ func (d *WalletServiceDecorator) getBreaker(method string) *CircuitBreaker {
 	return nil
 }
 
-func (d *WalletServiceDecorator) getWalletBreaker(walletType string, id string, method string) *CircuitBreaker {
+func (d *WalletServiceDecorator) getWalletBreaker(walletType string, id string, method string) *circuitBreaker {
 	if d.sharedCB != nil {
 		return d.sharedCB
 	}
 
 	key := walletType + ":" + id + ":" + method
 
-	return d.walletLRU.getOrSet(key, func() *CircuitBreaker {
+	return d.walletLRU.getOrSet(key, func() *circuitBreaker {
 		return NewCircuitBreaker(d.cfg)
 	})
 }
@@ -374,11 +374,11 @@ func (d *WalletServiceDecorator) OwnerWallet(ctx context.Context, id driver.Wall
 	}
 
 	walletID := w.ID()
-	cbGetter := func(m string) *CircuitBreaker {
+	cbGetter := func(m string) *circuitBreaker {
 		return d.getWalletBreaker("owner", walletID, m)
 	}
 
-	return NewOwnerWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
+	return newOwnerWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
 }
 
 // IssuerWallet delegates to the base service, wrapping the returned wallet with per-method circuit breakers.
@@ -401,11 +401,11 @@ func (d *WalletServiceDecorator) IssuerWallet(ctx context.Context, id driver.Wal
 	}
 
 	walletID := w.ID()
-	cbGetter := func(m string) *CircuitBreaker {
+	cbGetter := func(m string) *circuitBreaker {
 		return d.getWalletBreaker("issuer", walletID, m)
 	}
 
-	return NewIssuerWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
+	return newIssuerWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
 }
 
 // AuditorWallet delegates to the base service, wrapping the returned wallet with metrics and
@@ -428,11 +428,11 @@ func (d *WalletServiceDecorator) AuditorWallet(ctx context.Context, id driver.Wa
 	}
 
 	walletID := w.ID()
-	cbGetter := func(m string) *CircuitBreaker {
+	cbGetter := func(m string) *circuitBreaker {
 		return d.getWalletBreaker("auditor", walletID, m)
 	}
 
-	return NewAuditorWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
+	return newAuditorWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
 }
 
 // CertifierWallet delegates to the base service, wrapping the returned wallet with metrics and
@@ -455,11 +455,11 @@ func (d *WalletServiceDecorator) CertifierWallet(ctx context.Context, id driver.
 	}
 
 	walletID := w.ID()
-	cbGetter := func(m string) *CircuitBreaker {
+	cbGetter := func(m string) *circuitBreaker {
 		return d.getWalletBreaker("certifier", walletID, m)
 	}
 
-	return NewCertifierWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
+	return newCertifierWalletDecoratorWithGetter(w, d.metrics, cbGetter), nil
 }
 
 // SpendIDs delegates to the base service without circuit breaking or metrics.
@@ -476,25 +476,25 @@ func (d *WalletServiceDecorator) Done() error {
 	return d.base.Done()
 }
 
-// OwnerWalletDecorator decorates a driver.OwnerWallet with metrics and circuit breaker protection.
-type OwnerWalletDecorator struct {
+// ownerWalletDecorator decorates a driver.OwnerWallet with metrics and circuit breaker protection.
+type ownerWalletDecorator struct {
 	base     driver.OwnerWallet
 	metrics  *WalletMetrics
-	cb       *CircuitBreaker
-	cbGetter func(method string) *CircuitBreaker
+	cb       *circuitBreaker
+	cbGetter func(method string) *circuitBreaker
 }
 
 // NewOwnerWalletDecorator constructs a new OwnerWalletDecorator with a single circuit breaker.
-func NewOwnerWalletDecorator(base driver.OwnerWallet, m *WalletMetrics, cb *CircuitBreaker) *OwnerWalletDecorator {
-	return &OwnerWalletDecorator{base: base, metrics: m, cb: cb}
+func NewOwnerWalletDecorator(base driver.OwnerWallet, m *WalletMetrics, cb *circuitBreaker) *ownerWalletDecorator {
+	return &ownerWalletDecorator{base: base, metrics: m, cb: cb}
 }
 
-// NewOwnerWalletDecoratorWithGetter constructs a new OwnerWalletDecorator with per-method circuit breaker dispatch.
-func NewOwnerWalletDecoratorWithGetter(base driver.OwnerWallet, m *WalletMetrics, cbGetter func(string) *CircuitBreaker) *OwnerWalletDecorator {
-	return &OwnerWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
+// newOwnerWalletDecoratorWithGetter constructs a new OwnerWalletDecorator with per-method circuit breaker dispatch.
+func newOwnerWalletDecoratorWithGetter(base driver.OwnerWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *ownerWalletDecorator {
+	return &ownerWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
 }
 
-func (w *OwnerWalletDecorator) getBreaker(method string) *CircuitBreaker {
+func (w *ownerWalletDecorator) getBreaker(method string) *circuitBreaker {
 	if w.cbGetter != nil {
 		return w.cbGetter(method)
 	}
@@ -503,25 +503,25 @@ func (w *OwnerWalletDecorator) getBreaker(method string) *CircuitBreaker {
 }
 
 // ID returns the wallet ID.
-func (w *OwnerWalletDecorator) ID() string { return w.base.ID() }
+func (w *ownerWalletDecorator) ID() string { return w.base.ID() }
 
 // Contains delegates to the base wallet.
-func (w *OwnerWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
+func (w *ownerWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
 	return w.base.Contains(ctx, identity)
 }
 
 // ContainsToken delegates to the base wallet.
-func (w *OwnerWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
+func (w *ownerWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
 	return w.base.ContainsToken(ctx, t)
 }
 
 // GetSigner delegates to the base wallet.
-func (w *OwnerWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
+func (w *ownerWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
 	return w.base.GetSigner(ctx, identity)
 }
 
 // GetRecipientIdentity delegates to the base wallet with circuit breaker protection.
-func (w *OwnerWalletDecorator) GetRecipientIdentity(ctx context.Context) (driver.Identity, error) {
+func (w *ownerWalletDecorator) GetRecipientIdentity(ctx context.Context) (driver.Identity, error) {
 	const method = "OwnerWallet.GetRecipientIdentity"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -553,7 +553,7 @@ func (w *OwnerWalletDecorator) GetRecipientIdentity(ctx context.Context) (driver
 }
 
 // GetRecipientData delegates to the base wallet with circuit breaker protection.
-func (w *OwnerWalletDecorator) GetRecipientData(ctx context.Context) (*driver.RecipientData, error) {
+func (w *ownerWalletDecorator) GetRecipientData(ctx context.Context) (*driver.RecipientData, error) {
 	const method = "OwnerWallet.GetRecipientData"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -585,22 +585,22 @@ func (w *OwnerWalletDecorator) GetRecipientData(ctx context.Context) (*driver.Re
 }
 
 // GetAuditInfo delegates to the base wallet.
-func (w *OwnerWalletDecorator) GetAuditInfo(ctx context.Context, id driver.Identity) ([]byte, error) {
+func (w *ownerWalletDecorator) GetAuditInfo(ctx context.Context, id driver.Identity) ([]byte, error) {
 	return w.base.GetAuditInfo(ctx, id)
 }
 
 // GetTokenMetadata delegates to the base wallet.
-func (w *OwnerWalletDecorator) GetTokenMetadata(id driver.Identity) ([]byte, error) {
+func (w *ownerWalletDecorator) GetTokenMetadata(id driver.Identity) ([]byte, error) {
 	return w.base.GetTokenMetadata(id)
 }
 
 // GetTokenMetadataAuditInfo delegates to the base wallet.
-func (w *OwnerWalletDecorator) GetTokenMetadataAuditInfo(id driver.Identity) ([]byte, error) {
+func (w *ownerWalletDecorator) GetTokenMetadataAuditInfo(id driver.Identity) ([]byte, error) {
 	return w.base.GetTokenMetadataAuditInfo(id)
 }
 
 // ListTokens delegates to the base wallet with metrics and circuit breaker protection.
-func (w *OwnerWalletDecorator) ListTokens(ctx context.Context, opts *driver.ListTokensOptions) (*token.UnspentTokens, error) {
+func (w *ownerWalletDecorator) ListTokens(ctx context.Context, opts *driver.ListTokensOptions) (*token.UnspentTokens, error) {
 	const method = "OwnerWallet.ListTokens"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -632,12 +632,12 @@ func (w *OwnerWalletDecorator) ListTokens(ctx context.Context, opts *driver.List
 }
 
 // ListTokensIterator delegates to the base wallet.
-func (w *OwnerWalletDecorator) ListTokensIterator(ctx context.Context, opts *driver.ListTokensOptions) (driver.UnspentTokensIterator, error) {
+func (w *ownerWalletDecorator) ListTokensIterator(ctx context.Context, opts *driver.ListTokensOptions) (driver.UnspentTokensIterator, error) {
 	return w.base.ListTokensIterator(ctx, opts)
 }
 
 // Balance delegates to the base wallet with metrics and circuit breaker protection.
-func (w *OwnerWalletDecorator) Balance(ctx context.Context, opts *driver.ListTokensOptions) (*big.Int, error) {
+func (w *ownerWalletDecorator) Balance(ctx context.Context, opts *driver.ListTokensOptions) (*big.Int, error) {
 	const method = "OwnerWallet.Balance"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -669,10 +669,10 @@ func (w *OwnerWalletDecorator) Balance(ctx context.Context, opts *driver.ListTok
 }
 
 // EnrollmentID returns the wallet enrollment ID.
-func (w *OwnerWalletDecorator) EnrollmentID() string { return w.base.EnrollmentID() }
+func (w *ownerWalletDecorator) EnrollmentID() string { return w.base.EnrollmentID() }
 
 // RegisterRecipient delegates to the base wallet with circuit breaker protection.
-func (w *OwnerWalletDecorator) RegisterRecipient(ctx context.Context, data *driver.RecipientData) error {
+func (w *ownerWalletDecorator) RegisterRecipient(ctx context.Context, data *driver.RecipientData) error {
 	const method = "OwnerWallet.RegisterRecipient"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -700,27 +700,27 @@ func (w *OwnerWalletDecorator) RegisterRecipient(ctx context.Context, data *driv
 }
 
 // Remote returns whether the wallet is remote.
-func (w *OwnerWalletDecorator) Remote() bool { return w.base.Remote() }
+func (w *ownerWalletDecorator) Remote() bool { return w.base.Remote() }
 
-// IssuerWalletDecorator decorates a driver.IssuerWallet with metrics and circuit breaker protection.
-type IssuerWalletDecorator struct {
+// issuerWalletDecorator decorates a driver.IssuerWallet with metrics and circuit breaker protection.
+type issuerWalletDecorator struct {
 	base     driver.IssuerWallet
 	metrics  *WalletMetrics
-	cb       *CircuitBreaker
-	cbGetter func(method string) *CircuitBreaker
+	cb       *circuitBreaker
+	cbGetter func(method string) *circuitBreaker
 }
 
 // NewIssuerWalletDecorator constructs a new IssuerWalletDecorator with a single circuit breaker.
-func NewIssuerWalletDecorator(base driver.IssuerWallet, m *WalletMetrics, cb *CircuitBreaker) *IssuerWalletDecorator {
-	return &IssuerWalletDecorator{base: base, metrics: m, cb: cb}
+func NewIssuerWalletDecorator(base driver.IssuerWallet, m *WalletMetrics, cb *circuitBreaker) *issuerWalletDecorator {
+	return &issuerWalletDecorator{base: base, metrics: m, cb: cb}
 }
 
-// NewIssuerWalletDecoratorWithGetter constructs a new IssuerWalletDecorator with per-method circuit breaker dispatch.
-func NewIssuerWalletDecoratorWithGetter(base driver.IssuerWallet, m *WalletMetrics, cbGetter func(string) *CircuitBreaker) *IssuerWalletDecorator {
-	return &IssuerWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
+// newIssuerWalletDecoratorWithGetter constructs a new IssuerWalletDecorator with per-method circuit breaker dispatch.
+func newIssuerWalletDecoratorWithGetter(base driver.IssuerWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *issuerWalletDecorator {
+	return &issuerWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
 }
 
-func (w *IssuerWalletDecorator) getBreaker(method string) *CircuitBreaker {
+func (w *issuerWalletDecorator) getBreaker(method string) *circuitBreaker {
 	if w.cbGetter != nil {
 		return w.cbGetter(method)
 	}
@@ -729,25 +729,25 @@ func (w *IssuerWalletDecorator) getBreaker(method string) *CircuitBreaker {
 }
 
 // ID returns the wallet ID.
-func (w *IssuerWalletDecorator) ID() string { return w.base.ID() }
+func (w *issuerWalletDecorator) ID() string { return w.base.ID() }
 
 // Contains delegates to the base wallet.
-func (w *IssuerWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
+func (w *issuerWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
 	return w.base.Contains(ctx, identity)
 }
 
 // ContainsToken delegates to the base wallet.
-func (w *IssuerWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
+func (w *issuerWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
 	return w.base.ContainsToken(ctx, t)
 }
 
 // GetSigner delegates to the base wallet.
-func (w *IssuerWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
+func (w *issuerWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
 	return w.base.GetSigner(ctx, identity)
 }
 
 // GetIssuerIdentity delegates to the base wallet with circuit breaker protection.
-func (w *IssuerWalletDecorator) GetIssuerIdentity(tokenType token.Type) (driver.Identity, error) {
+func (w *issuerWalletDecorator) GetIssuerIdentity(tokenType token.Type) (driver.Identity, error) {
 	const method = "IssuerWallet.GetIssuerIdentity"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -779,7 +779,7 @@ func (w *IssuerWalletDecorator) GetIssuerIdentity(tokenType token.Type) (driver.
 }
 
 // HistoryTokens delegates to the base wallet with metrics and circuit breaker protection.
-func (w *IssuerWalletDecorator) HistoryTokens(ctx context.Context, opts *driver.ListTokensOptions) (*token.IssuedTokens, error) {
+func (w *issuerWalletDecorator) HistoryTokens(ctx context.Context, opts *driver.ListTokensOptions) (*token.IssuedTokens, error) {
 	const method = "IssuerWallet.HistoryTokens"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -811,7 +811,7 @@ func (w *IssuerWalletDecorator) HistoryTokens(ctx context.Context, opts *driver.
 }
 
 // IssuedBalance delegates to the base wallet with metrics and circuit breaker protection.
-func (w *IssuerWalletDecorator) IssuedBalance(ctx context.Context, opts *driver.IssuerBalanceOptions) (*big.Int, error) {
+func (w *issuerWalletDecorator) IssuedBalance(ctx context.Context, opts *driver.IssuerBalanceOptions) (*big.Int, error) {
 	const method = "IssuerWallet.IssuedBalance"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -843,7 +843,7 @@ func (w *IssuerWalletDecorator) IssuedBalance(ctx context.Context, opts *driver.
 }
 
 // RedeemedBalance delegates to the base wallet with metrics and circuit breaker protection.
-func (w *IssuerWalletDecorator) RedeemedBalance(ctx context.Context, opts *driver.IssuerBalanceOptions) (*big.Int, error) {
+func (w *issuerWalletDecorator) RedeemedBalance(ctx context.Context, opts *driver.IssuerBalanceOptions) (*big.Int, error) {
 	const method = "IssuerWallet.RedeemedBalance"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -875,7 +875,7 @@ func (w *IssuerWalletDecorator) RedeemedBalance(ctx context.Context, opts *drive
 }
 
 // Balance delegates to the base wallet with metrics and circuit breaker protection.
-func (w *IssuerWalletDecorator) Balance(ctx context.Context, opts *driver.IssuerBalanceOptions) (*big.Int, error) {
+func (w *issuerWalletDecorator) Balance(ctx context.Context, opts *driver.IssuerBalanceOptions) (*big.Int, error) {
 	const method = "IssuerWallet.Balance"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -906,25 +906,25 @@ func (w *IssuerWalletDecorator) Balance(ctx context.Context, opts *driver.Issuer
 	return res, err
 }
 
-// AuditorWalletDecorator decorates a driver.AuditorWallet with metrics and circuit breaker protection.
-type AuditorWalletDecorator struct {
+// auditorWalletDecorator decorates a driver.AuditorWallet with metrics and circuit breaker protection.
+type auditorWalletDecorator struct {
 	base     driver.AuditorWallet
 	metrics  *WalletMetrics
-	cb       *CircuitBreaker
-	cbGetter func(method string) *CircuitBreaker
+	cb       *circuitBreaker
+	cbGetter func(method string) *circuitBreaker
 }
 
 // NewAuditorWalletDecorator constructs a new AuditorWalletDecorator with a single circuit breaker.
-func NewAuditorWalletDecorator(base driver.AuditorWallet, m *WalletMetrics, cb *CircuitBreaker) *AuditorWalletDecorator {
-	return &AuditorWalletDecorator{base: base, metrics: m, cb: cb}
+func NewAuditorWalletDecorator(base driver.AuditorWallet, m *WalletMetrics, cb *circuitBreaker) *auditorWalletDecorator {
+	return &auditorWalletDecorator{base: base, metrics: m, cb: cb}
 }
 
-// NewAuditorWalletDecoratorWithGetter constructs a new AuditorWalletDecorator with per-method circuit breaker dispatch.
-func NewAuditorWalletDecoratorWithGetter(base driver.AuditorWallet, m *WalletMetrics, cbGetter func(string) *CircuitBreaker) *AuditorWalletDecorator {
-	return &AuditorWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
+// newAuditorWalletDecoratorWithGetter constructs a new AuditorWalletDecorator with per-method circuit breaker dispatch.
+func newAuditorWalletDecoratorWithGetter(base driver.AuditorWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *auditorWalletDecorator {
+	return &auditorWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
 }
 
-func (w *AuditorWalletDecorator) getBreaker(method string) *CircuitBreaker {
+func (w *auditorWalletDecorator) getBreaker(method string) *circuitBreaker {
 	if w.cbGetter != nil {
 		return w.cbGetter(method)
 	}
@@ -933,25 +933,25 @@ func (w *AuditorWalletDecorator) getBreaker(method string) *CircuitBreaker {
 }
 
 // ID returns the wallet ID.
-func (w *AuditorWalletDecorator) ID() string { return w.base.ID() }
+func (w *auditorWalletDecorator) ID() string { return w.base.ID() }
 
 // Contains delegates to the base wallet.
-func (w *AuditorWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
+func (w *auditorWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
 	return w.base.Contains(ctx, identity)
 }
 
 // ContainsToken delegates to the base wallet.
-func (w *AuditorWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
+func (w *auditorWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
 	return w.base.ContainsToken(ctx, t)
 }
 
 // GetSigner delegates to the base wallet.
-func (w *AuditorWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
+func (w *auditorWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
 	return w.base.GetSigner(ctx, identity)
 }
 
 // GetAuditorIdentity delegates to the base wallet with circuit breaker protection.
-func (w *AuditorWalletDecorator) GetAuditorIdentity() (driver.Identity, error) {
+func (w *auditorWalletDecorator) GetAuditorIdentity() (driver.Identity, error) {
 	const method = "AuditorWallet.GetAuditorIdentity"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
@@ -982,25 +982,25 @@ func (w *AuditorWalletDecorator) GetAuditorIdentity() (driver.Identity, error) {
 	return res, err
 }
 
-// CertifierWalletDecorator decorates a driver.CertifierWallet with metrics and circuit breaker protection.
-type CertifierWalletDecorator struct {
+// certifierWalletDecorator decorates a driver.CertifierWallet with metrics and circuit breaker protection.
+type certifierWalletDecorator struct {
 	base     driver.CertifierWallet
 	metrics  *WalletMetrics
-	cb       *CircuitBreaker
-	cbGetter func(method string) *CircuitBreaker
+	cb       *circuitBreaker
+	cbGetter func(method string) *circuitBreaker
 }
 
 // NewCertifierWalletDecorator constructs a new CertifierWalletDecorator with a single circuit breaker.
-func NewCertifierWalletDecorator(base driver.CertifierWallet, m *WalletMetrics, cb *CircuitBreaker) *CertifierWalletDecorator {
-	return &CertifierWalletDecorator{base: base, metrics: m, cb: cb}
+func NewCertifierWalletDecorator(base driver.CertifierWallet, m *WalletMetrics, cb *circuitBreaker) *certifierWalletDecorator {
+	return &certifierWalletDecorator{base: base, metrics: m, cb: cb}
 }
 
-// NewCertifierWalletDecoratorWithGetter constructs a new CertifierWalletDecorator with per-method circuit breaker dispatch.
-func NewCertifierWalletDecoratorWithGetter(base driver.CertifierWallet, m *WalletMetrics, cbGetter func(string) *CircuitBreaker) *CertifierWalletDecorator {
-	return &CertifierWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
+// newCertifierWalletDecoratorWithGetter constructs a new CertifierWalletDecorator with per-method circuit breaker dispatch.
+func newCertifierWalletDecoratorWithGetter(base driver.CertifierWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *certifierWalletDecorator {
+	return &certifierWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
 }
 
-func (w *CertifierWalletDecorator) getBreaker(method string) *CircuitBreaker {
+func (w *certifierWalletDecorator) getBreaker(method string) *circuitBreaker {
 	if w.cbGetter != nil {
 		return w.cbGetter(method)
 	}
@@ -1009,25 +1009,25 @@ func (w *CertifierWalletDecorator) getBreaker(method string) *CircuitBreaker {
 }
 
 // ID returns the wallet ID.
-func (w *CertifierWalletDecorator) ID() string { return w.base.ID() }
+func (w *certifierWalletDecorator) ID() string { return w.base.ID() }
 
 // Contains delegates to the base wallet.
-func (w *CertifierWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
+func (w *certifierWalletDecorator) Contains(ctx context.Context, identity driver.Identity) bool {
 	return w.base.Contains(ctx, identity)
 }
 
 // ContainsToken delegates to the base wallet.
-func (w *CertifierWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
+func (w *certifierWalletDecorator) ContainsToken(ctx context.Context, t *token.UnspentToken) bool {
 	return w.base.ContainsToken(ctx, t)
 }
 
 // GetSigner delegates to the base wallet.
-func (w *CertifierWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
+func (w *certifierWalletDecorator) GetSigner(ctx context.Context, identity driver.Identity) (driver.Signer, error) {
 	return w.base.GetSigner(ctx, identity)
 }
 
 // GetCertifierIdentity delegates to the base wallet with circuit breaker protection.
-func (w *CertifierWalletDecorator) GetCertifierIdentity() (driver.Identity, error) {
+func (w *certifierWalletDecorator) GetCertifierIdentity() (driver.Identity, error) {
 	const method = "CertifierWallet.GetCertifierIdentity"
 	if w.metrics != nil {
 		w.metrics.InFlight.With("method", method, "wallet_id", w.ID()).Add(1)
