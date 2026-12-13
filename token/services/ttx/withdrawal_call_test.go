@@ -108,6 +108,10 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	endpointSvc, err := endpoint.NewService(input.BindingStore)
 	require.NoError(t, err)
 
+	// The issuer node the session reaches; peerNode resolves it from RemotePKID.
+	_, err = endpointSvc.AddResolver("issuer", "", "", nil, nil, []byte("issuer_node"))
+	require.NoError(t, err)
+
 	mockVaultProvider := &token_mock.VaultProvider{}
 	mockVaultProvider.VaultReturns(&driver_mock.Vault{}, nil)
 
@@ -144,7 +148,7 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	session := &mock2.Session{}
 	ch := make(chan *view.Message, 4)
 	session.ReceiveReturns(ch)
-	session.InfoReturns(view.SessionInfo{ID: "a_session", Caller: view.Identity("a_caller")})
+	session.InfoReturns(view.SessionInfo{ID: "a_session", Caller: view.Identity("a_caller"), RemotePKID: []byte("issuer")})
 
 	baseCtx := t.Context()
 	if input.CancelledContext {
@@ -157,6 +161,7 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	ctx.ContextReturns(baseCtx)
 	ctx.GetServiceStub = getService
 	ctx.SessionReturns(session)
+	ctx.MeReturns(view.Identity("me_node"))
 	ctx.GetSessionReturns(session, nil)
 	ctx.RunViewStub = func(v view.View, _ ...view.RunViewOption) (any, error) {
 		return v.Call(ctx)
@@ -211,6 +216,19 @@ func TestRequestWithdrawalView_Call(t *testing.T) {
 		assert.Equal(t, uint64(10), wr.Amount)
 		assert.Same(t, session, out[1])
 		require.Equal(t, 2, session.SendCallCount())
+
+		w, werr := ws.OwnerWallet(t.Context(), "local-wallet")
+		require.NoError(t, werr)
+		s, serr := w.GetSigner(t.Context(), recipientIdentity)
+		require.NoError(t, serr)
+		signer := s.(*driver_mock.Signer)
+		require.Equal(t, 1, signer.SignCallCount())
+		expected, berr := ttx.BuildAttestationMessage(
+			ttx.AttestationScope{Tag: ttx.TagWithdrawal, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("issuer_node")},
+			wr.TMSID, nil, recipientIdentity, false, "", []byte("a-fresh-nonce"), "a_session", ctx.ID(),
+		)
+		require.NoError(t, berr)
+		assert.Equal(t, expected, signer.SignArgsForCall(0))
 	})
 
 	t.Run("success external wallet", func(t *testing.T) {
@@ -234,8 +252,17 @@ func TestRequestWithdrawalView_Call(t *testing.T) {
 
 		require.NoError(t, err)
 		out := result.([]any)
-		assert.Equal(t, *recipientData, out[0].(*ttx.WithdrawalRequest).RecipientData)
+		wr := out[0].(*ttx.WithdrawalRequest)
+		assert.Equal(t, *recipientData, wr.RecipientData)
 		require.Equal(t, 1, externalSigner.SignCallCount())
+		id, msg := externalSigner.SignArgsForCall(0)
+		assert.Equal(t, view.Identity(recipientIdentity), id)
+		expected, berr := ttx.BuildAttestationMessage(
+			ttx.AttestationScope{Tag: ttx.TagWithdrawal, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("issuer_node")},
+			wr.TMSID, nil, recipientIdentity, false, "", []byte("a-fresh-nonce"), "a_session", ctx.ID(),
+		)
+		require.NoError(t, berr)
+		assert.Equal(t, expected, msg)
 	})
 
 	t.Run("wallet not found", func(t *testing.T) {
@@ -407,7 +434,7 @@ func TestReceiveWithdrawalRequestView_Call(t *testing.T) {
 		wr := result.(*ttx.WithdrawalRequest)
 		assert.Equal(t, uint64(10), wr.Amount)
 		require.Equal(t, 1, ws.RegisterRecipientIdentityCallCount())
-		require.Equal(t, 1, bindingStore.PutBindingsCallCount())
+		require.Equal(t, 1, bindingStore.ReplaceBindingCallCount())
 
 		require.Equal(t, 1, session.SendCallCount())
 		_, sentChallenge := session.SendArgsForCall(0)
@@ -553,11 +580,50 @@ func TestReceiveWithdrawalRequestView_Call(t *testing.T) {
 		assert.Contains(t, err.Error(), "failed to register recipient identity")
 	})
 
+	t.Run("attestation binds direction, signer and verifier node", func(t *testing.T) {
+		ws := &driver_mock.WalletService{}
+		bindingStore := &endpointmock.BindingStore{}
+		des := &driver_mock.Deserializer{}
+		verifier := &driver_mock.Verifier{}
+		des.GetOwnerVerifierReturns(verifier, nil)
+
+		ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{
+			WalletService: ws,
+			Deserializer:  des,
+			BindingStore:  bindingStore,
+		})
+		ch := make(chan *view.Message, 2)
+		ch <- newRequestMsg()
+		ch <- newResponseMsg([]byte("a-signature"))
+		session.ReceiveReturns(ch)
+
+		_, err := ttx.NewReceiveIssuanceRequestView().Call(ctx)
+		require.NoError(t, err)
+
+		require.Equal(t, 1, session.SendCallCount())
+		_, rawChallenge := session.SendArgsForCall(0)
+		var sentChallenge ttx.WithdrawalChallenge
+		require.NoError(t, json.Unmarshal(mustUnwrapBody(t, rawChallenge, ttx.TypeWithdrawalChallenge), &sentChallenge))
+
+		require.Equal(t, 1, verifier.VerifyCallCount())
+		message, _ := verifier.VerifyArgsForCall(0)
+		expected, berr := ttx.BuildAttestationMessage(
+			ttx.AttestationScope{Tag: ttx.TagWithdrawal, SignerNode: view.Identity("a_caller"), VerifierNode: view.Identity("me_node")},
+			token.TMSID{Network: "a-network", Channel: "a-channel", Namespace: "a-namespace"}, nil, driver.Identity("recipient-identity"), false, "", sentChallenge.Nonce, "a_session", "",
+		)
+		require.NoError(t, berr)
+		assert.Equal(t, expected, message)
+
+		require.Equal(t, 1, bindingStore.ReplaceBindingCallCount())
+		_, longTerm, _ := bindingStore.ReplaceBindingArgsForCall(0)
+		assert.Equal(t, view.Identity("a_caller"), longTerm)
+	})
+
 	t.Run("bind fails", func(t *testing.T) {
 		ws := &driver_mock.WalletService{}
 		ws.RegisterRecipientIdentityReturns(nil)
 		bindingStore := &endpointmock.BindingStore{}
-		bindingStore.PutBindingsReturns(errors.New("kvs down"))
+		bindingStore.ReplaceBindingReturns(errors.New("kvs down"))
 
 		ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{
 			WalletService: ws,

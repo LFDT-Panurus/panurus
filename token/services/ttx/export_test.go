@@ -48,8 +48,23 @@ func DistributionLongTerms(c *CollectEndorsementsView, ctx view.Context, parties
 	return res, nil
 }
 
+// AttestationScope exposes attestationScope for external tests.
+type AttestationScope = attestationScope
+
+// Attestation tags exposed for external tests.
+const (
+	TagRequestReply    = tagRequestReply
+	TagExchangeRequest = tagExchangeRequest
+	TagExchangeReply   = tagExchangeReply
+	TagWithdrawal      = tagWithdrawal
+	TagUpgrade         = tagUpgrade
+)
+
 // BuildAttestationMessage exposes buildAttestationMessage.
 var BuildAttestationMessage = buildAttestationMessage
+
+// PeerNode exposes peerNode for external tests.
+var PeerNode = peerNode
 
 // AddRouteHint records node as the routing hint of ids in tx.
 func AddRouteHint(tx *Transaction, node view.Identity, ids ...view.Identity) {

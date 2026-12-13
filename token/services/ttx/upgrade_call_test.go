@@ -82,6 +82,7 @@ func TestUpgradeResponder_RejectsMissingSignature(t *testing.T) {
 	assert.Contains(t, err.Error(), "empty signature")
 	assert.Equal(t, 0, f.ws.RegisterRecipientIdentityCallCount(), "must not register")
 	assert.Equal(t, 0, f.store.PutBindingsCallCount(), "must not bind")
+	assert.Equal(t, 0, f.store.ReplaceBindingCallCount(), "must not replace bind")
 }
 
 func TestUpgradeResponder_RejectsBadSignature(t *testing.T) {
@@ -93,6 +94,7 @@ func TestUpgradeResponder_RejectsBadSignature(t *testing.T) {
 	assert.Contains(t, err.Error(), "attestation failed")
 	assert.Equal(t, 0, f.ws.RegisterRecipientIdentityCallCount(), "must not register")
 	assert.Equal(t, 0, f.store.PutBindingsCallCount(), "must not bind")
+	assert.Equal(t, 0, f.store.ReplaceBindingCallCount(), "must not replace bind")
 }
 
 func TestUpgradeResponder_ValidAttestationBinds(t *testing.T) {
@@ -104,12 +106,16 @@ func TestUpgradeResponder_ValidAttestationBinds(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, req.RecipientData.Identity, out.(*ttx.UpgradeTokensRequest).RecipientData.Identity)
 	assert.Equal(t, 1, f.ws.RegisterRecipientIdentityCallCount())
-	assert.Equal(t, 1, f.store.PutBindingsCallCount())
+	require.Equal(t, 1, f.store.ReplaceBindingCallCount())
+	_, longTerm, ephemeral := f.store.ReplaceBindingArgsForCall(0)
+	assert.Equal(t, view.Identity("a_caller"), longTerm)
+	assert.Equal(t, view.Identity(req.RecipientData.Identity), ephemeral)
 
-	// the verified message is bound to the challenge the issuer sampled, the session and the context
+	// the verified message is bound to the scope, challenge the issuer sampled, the session and the context
 	require.Equal(t, 1, f.verifier.VerifyCallCount())
 	msg, sig := f.verifier.VerifyArgsForCall(0)
-	expected, err := ttx.BuildAttestationMessage(req.TMSID, nil, req.RecipientData.Identity, false, "", upgradeChallenge, "a_session", f.ctx.ID())
+	scope := ttx.AttestationScope{Tag: ttx.TagUpgrade, SignerNode: view.Identity("a_caller"), VerifierNode: view.Identity("me_node")}
+	expected, err := ttx.BuildAttestationMessage(scope, req.TMSID, nil, req.RecipientData.Identity, false, "", upgradeChallenge, "a_session", f.ctx.ID())
 	require.NoError(t, err)
 	assert.Equal(t, expected, msg)
 	assert.Equal(t, []byte("valid"), sig)
@@ -124,7 +130,8 @@ func TestUpgradeResponder_AttestationBindsChallenge(t *testing.T) {
 	require.NoError(t, err)
 
 	msg, _ := f.verifier.VerifyArgsForCall(0)
-	other, err := ttx.BuildAttestationMessage(req.TMSID, nil, req.RecipientData.Identity, false, "", []byte("another-challenge"), "a_session", f.ctx.ID())
+	scope := ttx.AttestationScope{Tag: ttx.TagUpgrade, SignerNode: view.Identity("a_caller"), VerifierNode: view.Identity("me_node")}
+	other, err := ttx.BuildAttestationMessage(scope, req.TMSID, nil, req.RecipientData.Identity, false, "", []byte("another-challenge"), "a_session", f.ctx.ID())
 	require.NoError(t, err)
 	assert.NotEqual(t, other, msg)
 }
@@ -150,7 +157,8 @@ func TestUpgradeInitiator_SignsAttestation(t *testing.T) {
 	wr := out.([]any)[0].(*ttx.UpgradeTokensRequest)
 	assert.Equal(t, []byte("a-signature"), wr.Signature)
 	require.Equal(t, 1, signer.SignCallCount())
-	expected, err := ttx.BuildAttestationMessage(wr.TMSID, nil, identity, false, "", upgradeChallenge, "a_session", ctx.ID())
+	scope := ttx.AttestationScope{Tag: ttx.TagUpgrade, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("issuer_node")}
+	expected, err := ttx.BuildAttestationMessage(scope, wr.TMSID, nil, identity, false, "", upgradeChallenge, "a_session", ctx.ID())
 	require.NoError(t, err)
 	assert.Equal(t, expected, signer.SignArgsForCall(0))
 
@@ -196,8 +204,23 @@ func TestUpgradeInitiator_ExternalRecipientNeedsSigner(t *testing.T) {
 		require.Equal(t, 1, es.SignCallCount())
 		id, msg := es.SignArgsForCall(0)
 		assert.Equal(t, view.Identity(rd.Identity), id)
-		expected, berr := ttx.BuildAttestationMessage(token.TMSID{}, nil, rd.Identity, false, "", upgradeChallenge, "a_session", ctx.ID())
+		scope := ttx.AttestationScope{Tag: ttx.TagUpgrade, SignerNode: view.Identity("me_node"), VerifierNode: view.Identity("issuer_node")}
+		expected, berr := ttx.BuildAttestationMessage(scope, token.TMSID{}, nil, rd.Identity, false, "", upgradeChallenge, "a_session", ctx.ID())
 		require.NoError(t, berr)
 		assert.Equal(t, expected, msg)
 	})
+}
+
+func TestUpgradeInitiator_RejectsEmptyChallenge(t *testing.T) {
+	ws := &driver_mock.WalletService{}
+	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws})
+	ch := make(chan *view.Message, 1)
+	ch <- upgradeEnvelope(t, ttx.TypeUpgradeAgreement, &ttx.UpgradeTokensAgreement{Challenge: nil})
+	session.ReceiveReturns(ch)
+
+	v := ttx.NewRequestTokensUpgradeView(view.Identity("issuer"), "w", nil, false)
+	_, err := v.Call(ctx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing challenge")
+	assert.Equal(t, 1, session.SendCallCount(), "must not send upgrade request on empty challenge")
 }
