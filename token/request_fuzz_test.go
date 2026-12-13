@@ -112,7 +112,7 @@ func FuzzNewFullRequestFromBytesNoPanic(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		r, err := NewFullRequestFromBytes(nil, raw)
+		r, err := newFullRequestFromBytes(nil, raw)
 		if err != nil {
 			require.Nil(t, r)
 

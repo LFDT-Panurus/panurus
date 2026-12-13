@@ -18,7 +18,7 @@ import (
 // TestNewConfiguration verifies Configuration constructor
 func TestNewConfiguration(t *testing.T) {
 	mockCM := &mock.Configuration{}
-	config := NewConfiguration(mockCM)
+	config := newConfiguration(mockCM)
 
 	assert.NotNil(t, config)
 	assert.Equal(t, mockCM, config.cm)
@@ -27,7 +27,7 @@ func TestNewConfiguration(t *testing.T) {
 // TestConfiguration_IsSet verifies IsSet delegates to underlying configuration
 func TestConfiguration_IsSet(t *testing.T) {
 	mockCM := &mock.Configuration{}
-	config := NewConfiguration(mockCM)
+	config := newConfiguration(mockCM)
 
 	mockCM.IsSetReturns(true)
 	result := config.IsSet("test.key")
@@ -40,7 +40,7 @@ func TestConfiguration_IsSet(t *testing.T) {
 // TestConfiguration_IsSet_False verifies IsSet returns false when key not found
 func TestConfiguration_IsSet_False(t *testing.T) {
 	mockCM := &mock.Configuration{}
-	config := NewConfiguration(mockCM)
+	config := newConfiguration(mockCM)
 
 	mockCM.IsSetReturns(false)
 	result := config.IsSet("missing.key")
@@ -51,7 +51,7 @@ func TestConfiguration_IsSet_False(t *testing.T) {
 // TestConfiguration_UnmarshalKey_Success verifies successful unmarshaling
 func TestConfiguration_UnmarshalKey_Success(t *testing.T) {
 	mockCM := &mock.Configuration{}
-	config := NewConfiguration(mockCM)
+	config := newConfiguration(mockCM)
 
 	type TestStruct struct {
 		Value string
@@ -72,7 +72,7 @@ func TestConfiguration_UnmarshalKey_Success(t *testing.T) {
 // TestConfiguration_UnmarshalKey_Error verifies error handling during unmarshaling
 func TestConfiguration_UnmarshalKey_Error(t *testing.T) {
 	mockCM := &mock.Configuration{}
-	config := NewConfiguration(mockCM)
+	config := newConfiguration(mockCM)
 
 	var target any
 	expectedErr := errors.New("unmarshal error")

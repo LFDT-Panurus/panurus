@@ -487,10 +487,6 @@ type OwnerStream struct {
 	owners []string
 }
 
-func NewOwnerStream(owners []string) *OwnerStream {
-	return &OwnerStream{owners: owners}
-}
-
 func (s *OwnerStream) Count() int {
 	return len(s.owners)
 }

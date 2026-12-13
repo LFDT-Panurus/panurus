@@ -26,7 +26,7 @@ func TestQueryEngine_IsMine(t *testing.T) {
 	expectedID := &token.ID{TxId: "a_transaction", Index: 0}
 	mockQE.IsMineReturns(true, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	isMine, err := queryEngine.IsMine(t.Context(), expectedID)
 
 	require.NoError(t, err)
@@ -39,7 +39,7 @@ func TestQueryEngine_IsMine_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.IsMineReturns(false, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	isMine, err := queryEngine.IsMine(t.Context(), nil)
 
 	require.Error(t, err)
@@ -58,7 +58,7 @@ func TestQueryEngine_ListAuditTokens(t *testing.T) {
 	}}
 	mockQE.ListAuditTokensReturns(expectedTokens, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	tokens, err := queryEngine.ListAuditTokens(t.Context(), expectedIDs...)
 	require.NoError(t, err)
 	assert.Equal(t, expectedTokens, tokens)
@@ -90,7 +90,7 @@ func TestQueryEngine_ListAuditTokens_IsPendingTrue(t *testing.T) {
 	mockQE.ListAuditTokensReturnsOnCall(1, expectedTokens, nil)
 	mockQE.IsPendingReturnsOnCall(0, true, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	tokens, err := queryEngine.ListAuditTokens(ctx, expectedIDs...)
 
 	require.NoError(t, err)
@@ -114,7 +114,7 @@ func TestQueryEngine_ListAuditTokens_IsPendingTrueNumRetries(t *testing.T) {
 	mockQE.IsPendingReturnsOnCall(1, true, nil)
 	mockQE.IsPendingReturnsOnCall(2, true, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	tokens, err := queryEngine.ListAuditTokens(ctx, expectedIDs...)
 
 	require.Error(t, err)
@@ -135,7 +135,7 @@ func TestQueryEngine_UnspentTokensIterator_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.UnspentTokensIteratorReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	iterator, err := queryEngine.UnspentTokensIterator(t.Context())
 	require.Error(t, err)
 	assert.Nil(t, iterator)
@@ -148,7 +148,7 @@ func TestQueryEngine_ListHistoryIssuedTokens(t *testing.T) {
 	expectedIssuedTokens := &sliceIterator[*token.IssuedToken]{}
 	mockQE.ListHistoryIssuedTokensReturns(expectedIssuedTokens, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	issuedTokens, err := queryEngine.ListHistoryIssuedTokens(t.Context())
 
 	require.NoError(t, err)
@@ -161,7 +161,7 @@ func TestQueryEngine_ListHistoryIssuedTokens_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.ListHistoryIssuedTokensReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	issuedTokens, err := queryEngine.ListHistoryIssuedTokens(t.Context())
 
 	require.Error(t, err)
@@ -175,7 +175,7 @@ func TestQueryEngine_PublicParams(t *testing.T) {
 	expectedParams := []byte("public parameters")
 	mockQE.PublicParamsReturns(expectedParams, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	params, err := queryEngine.PublicParams(t.Context())
 
 	require.NoError(t, err)
@@ -188,7 +188,7 @@ func TestQueryEngine_PublicParams_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.PublicParamsReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	params, err := queryEngine.PublicParams(t.Context())
 
 	require.Error(t, err)
@@ -203,7 +203,7 @@ func TestQueryEngine_PublicParamsByHash(t *testing.T) {
 	hash := PPHash("a hash")
 	mockQE.PublicParamsByHashReturns(expectedParams, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	params, err := queryEngine.PublicParamsByHash(t.Context(), hash)
 
 	require.NoError(t, err)
@@ -219,7 +219,7 @@ func TestQueryEngine_PublicParamsByHash_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.PublicParamsByHashReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	params, err := queryEngine.PublicParamsByHash(t.Context(), PPHash("a hash"))
 
 	require.Error(t, err)
@@ -233,7 +233,7 @@ func TestQueryEngine_PublicParamsHashes(t *testing.T) {
 	expected := []PPHash{PPHash("newest"), PPHash("oldest")}
 	mockQE.PublicParamsHashesReturns(expected, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	hashes, err := queryEngine.PublicParamsHashes(t.Context())
 
 	require.NoError(t, err)
@@ -246,7 +246,7 @@ func TestQueryEngine_PublicParamsHashes_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.PublicParamsHashesReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	hashes, err := queryEngine.PublicParamsHashes(t.Context())
 
 	require.Error(t, err)
@@ -264,7 +264,7 @@ func TestQueryEngine_GetTokens(t *testing.T) {
 	}}
 	mockQE.GetTokensReturns(expectedTokens, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	tokens, err := queryEngine.GetTokens(t.Context(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, expectedTokens, tokens)
@@ -277,7 +277,7 @@ func TestQueryEngine_GetTokens_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.GetTokensReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	tokens, err := queryEngine.GetTokens(t.Context(), nil)
 	require.Error(t, err)
 	assert.Nil(t, tokens)
@@ -400,7 +400,7 @@ func TestQueryEngine_UnspentTokensIteratorBy(t *testing.T) {
 	mockIterator := &mock.UnspentTokensIterator{}
 	mockQE.UnspentTokensIteratorByReturns(mockIterator, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	iterator, err := queryEngine.UnspentTokensIteratorBy(t.Context(), "wallet1", "USD")
 
 	require.NoError(t, err)
@@ -414,7 +414,7 @@ func TestQueryEngine_UnspentTokensIteratorBy_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.UnspentTokensIteratorByReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	iterator, err := queryEngine.UnspentTokensIteratorBy(t.Context(), "wallet1", "USD")
 
 	require.Error(t, err)
@@ -429,7 +429,7 @@ func TestQueryEngine_GetStatus(t *testing.T) {
 	expectedMessage := "transaction confirmed"
 	mockQE.GetStatusReturns(expectedStatus, expectedMessage, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	status, message, err := queryEngine.GetStatus(t.Context(), "tx123")
 
 	require.NoError(t, err)
@@ -443,7 +443,7 @@ func TestQueryEngine_GetStatus_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.GetStatusReturns(Unknown, "", expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	status, message, err := queryEngine.GetStatus(t.Context(), "tx123")
 
 	require.Error(t, err)
@@ -458,7 +458,7 @@ func TestQueryEngine_GetTokenOutputs(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 	mockQE.GetTokenOutputsReturns(nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	err := queryEngine.GetTokenOutputs(t.Context(), ids, func(id *token.ID, tokenRaw []byte) error {
 		return nil
 	})
@@ -474,7 +474,7 @@ func TestQueryEngine_GetTokenOutputs_Error(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 	mockQE.GetTokenOutputsReturns(expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	err := queryEngine.GetTokenOutputs(t.Context(), ids, func(id *token.ID, tokenRaw []byte) error {
 		return nil
 	})
@@ -491,7 +491,7 @@ func TestQueryEngine_WhoDeletedTokens(t *testing.T) {
 	expectedDeleted := []bool{true}
 	mockQE.WhoDeletedTokensReturns(expectedWho, expectedDeleted, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	who, deleted, err := queryEngine.WhoDeletedTokens(t.Context(), ids...)
 
 	require.NoError(t, err)
@@ -506,7 +506,7 @@ func TestQueryEngine_WhoDeletedTokens_Error(t *testing.T) {
 	ids := []*token.ID{{TxId: "tx1", Index: 0}}
 	mockQE.WhoDeletedTokensReturns(nil, nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	who, deleted, err := queryEngine.WhoDeletedTokens(t.Context(), ids...)
 
 	require.Error(t, err)
@@ -520,7 +520,7 @@ func TestQueryEngine_UnspentLedgerTokensIteratorBy(t *testing.T) {
 	mockQE := &mock.QueryEngine{}
 	mockQE.UnspentLedgerTokensIteratorByReturns(nil, nil)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	_, err := queryEngine.UnspentLedgerTokensIteratorBy(t.Context())
 
 	require.NoError(t, err)
@@ -533,7 +533,7 @@ func TestQueryEngine_UnspentLedgerTokensIteratorBy_Error(t *testing.T) {
 	expectedErr := errors.New("mock error")
 	mockQE.UnspentLedgerTokensIteratorByReturns(nil, expectedErr)
 
-	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
+	queryEngine := newQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	iterator, err := queryEngine.UnspentLedgerTokensIteratorBy(t.Context())
 
 	require.Error(t, err)

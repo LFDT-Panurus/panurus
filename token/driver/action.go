@@ -8,12 +8,6 @@ package driver
 
 import "github.com/LFDT-Panurus/panurus/token/token"
 
-// SetupAction defines the interface for actions that update the driver's public parameters.
-type SetupAction interface {
-	// GetSetupParameters returns the serialized public parameters from the setup action.
-	GetSetupParameters() ([]byte, error)
-}
-
 //go:generate counterfeiter -o ../../internal/mock/ia.go -fake-name IssueAction . IssueAction
 
 // IssueAction represents a single token issuance event on the ledger.

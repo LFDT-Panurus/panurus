@@ -516,7 +516,7 @@ func (a *AuditableIdentity) FromProtos(auditableIdentity *request.AuditableIdent
 
 		return nil
 	}
-	a.Identity = ToIdentity(auditableIdentity.Identity)
+	a.Identity = toIdentity(auditableIdentity.Identity)
 	a.AuditInfo = auditableIdentity.AuditInfo
 
 	return nil
@@ -539,7 +539,7 @@ func (i *IssueInputMetadata) ToProtos() (*request.IssueInputMetadata, error) {
 
 // FromProtos requires a non-nil issueInputMetadata; util.FromProtosSlice skips nil elements.
 func (i *IssueInputMetadata) FromProtos(issueInputMetadata *request.IssueInputMetadata) error {
-	i.TokenID = ToTokenID(issueInputMetadata.TokenId)
+	i.TokenID = toTokenID(issueInputMetadata.TokenId)
 
 	return nil
 }
@@ -614,7 +614,7 @@ func (i *IssueMetadata) ToProtos() (*request.IssueMetadata, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed marshalling outputs: %w", err)
 	}
-	extraSigners, err := ToProtoAuditableIdentitySliceFromAuditable(i.ExtraSigners)
+	extraSigners, err := toProtoAuditableIdentitySliceFromAuditable(i.ExtraSigners)
 	if err != nil {
 		return nil, fmt.Errorf("failed marshalling extra signers: %w", err)
 	}
@@ -642,7 +642,7 @@ func (i *IssueMetadata) FromProtos(issueMetadata *request.IssueMetadata) error {
 	if err != nil {
 		return fmt.Errorf("failed unmarshalling output metadata: %w", err)
 	}
-	i.ExtraSigners, err = FromProtoAuditableIdentitySliceToAuditable(issueMetadata.ExtraSigners)
+	i.ExtraSigners, err = fromProtoAuditableIdentitySliceToAuditable(issueMetadata.ExtraSigners)
 	if err != nil {
 		return fmt.Errorf("failed unmarshalling extra signers: %w", err)
 	}
@@ -741,7 +741,7 @@ func (t *TransferInputMetadata) FromProtos(transferInputMetadata *request.Transf
 	if transferInputMetadata == nil {
 		return nil
 	}
-	t.TokenID = ToTokenID(transferInputMetadata.TokenId)
+	t.TokenID = toTokenID(transferInputMetadata.TokenId)
 	t.Senders = util.GenericSliceOfPointers[AuditableIdentity](len(transferInputMetadata.Senders))
 	if err := util.FromProtosSlice(transferInputMetadata.Senders, t.Senders); err != nil {
 		return fmt.Errorf("failed unmarshalling token metadata: %w", err)
@@ -833,11 +833,11 @@ func (t *TransferMetadata) ToProtos() (*request.TransferMetadata, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed marshalling outputs: %w", err)
 	}
-	extraSigners, err := ToProtoAuditableIdentitySliceFromAuditable(t.ExtraSigners)
+	extraSigners, err := toProtoAuditableIdentitySliceFromAuditable(t.ExtraSigners)
 	if err != nil {
 		return nil, fmt.Errorf("failed marshalling extra signers: %w", err)
 	}
-	ownerSigners, err := ToProtoAuditableIdentitySliceFromAuditable(t.OwnerSigners)
+	ownerSigners, err := toProtoAuditableIdentitySliceFromAuditable(t.OwnerSigners)
 	if err != nil {
 		return nil, fmt.Errorf("failed marshalling owner signers: %w", err)
 	}
@@ -870,14 +870,14 @@ func (t *TransferMetadata) FromProtos(transferMetadata *request.TransferMetadata
 		return fmt.Errorf("failed unmarshalling outputs: %w", err)
 	}
 	var err error
-	t.ExtraSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.ExtraSigners)
+	t.ExtraSigners, err = fromProtoAuditableIdentitySliceToAuditable(transferMetadata.ExtraSigners)
 	if err != nil {
 		return fmt.Errorf("failed unmarshalling extra signers: %w", err)
 	}
 	// keep OwnerSigners nil when absent, so that the optimization stays opt-in
 	t.OwnerSigners = nil
 	if len(transferMetadata.OwnerSigners) != 0 {
-		t.OwnerSigners, err = FromProtoAuditableIdentitySliceToAuditable(transferMetadata.OwnerSigners)
+		t.OwnerSigners, err = fromProtoAuditableIdentitySliceToAuditable(transferMetadata.OwnerSigners)
 		if err != nil {
 			return fmt.Errorf("failed unmarshalling owner signers: %w", err)
 		}

@@ -268,9 +268,9 @@ func NewRequest(tokenService *ManagementService, anchor RequestAnchor) *Request 
 	}
 }
 
-// NewRequestFromBytes creates a new request from the given anchor, and whose actions and metadata
+// newRequestFromBytes creates a new request from the given anchor, and whose actions and metadata
 // are unmarshalled from the given bytes
-func NewRequestFromBytes(tokenService *ManagementService, anchor RequestAnchor, actions []byte, trmRaw []byte) (*Request, error) {
+func newRequestFromBytes(tokenService *ManagementService, anchor RequestAnchor, actions []byte, trmRaw []byte) (*Request, error) {
 	tr := &driver.TokenRequest{}
 	if err := tr.FromBytes(actions); err != nil {
 		return nil, fmt.Errorf("failed unmarshalling token request [%d]: %w", len(actions), err)
@@ -290,8 +290,8 @@ func NewRequestFromBytes(tokenService *ManagementService, anchor RequestAnchor, 
 	}, nil
 }
 
-// NewFullRequestFromBytes creates a new request from the given byte representation
-func NewFullRequestFromBytes(tokenService *ManagementService, tr []byte) (*Request, error) {
+// newFullRequestFromBytes creates a new request from the given byte representation
+func newFullRequestFromBytes(tokenService *ManagementService, tr []byte) (*Request, error) {
 	request := NewRequest(tokenService, "")
 	if err := request.FromBytes(tr); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal request: %w", err)

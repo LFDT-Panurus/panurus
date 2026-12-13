@@ -15,8 +15,8 @@ type Configuration struct {
 	cm driver.Configuration
 }
 
-// NewConfiguration returns a new instance of Configuration
-func NewConfiguration(cm driver.Configuration) *Configuration {
+// newConfiguration returns a new instance of Configuration
+func newConfiguration(cm driver.Configuration) *Configuration {
 	return &Configuration{cm: cm}
 }
 

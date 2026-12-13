@@ -29,7 +29,7 @@ func TestNewVault(t *testing.T) {
 	ttxDB := &ttxdb.StoreService{}
 	tokenDB := &tokendb.StoreService{}
 
-	vault, err := NewVault(tmsID, auditDB, ttxDB, tokenDB)
+	vault, err := newVault(tmsID, auditDB, ttxDB, tokenDB)
 
 	require.NoError(t, err)
 	require.NotNil(t, vault)
@@ -51,7 +51,7 @@ func TestVault_QueryEngine(t *testing.T) {
 	ttxDB := &ttxdb.StoreService{}
 	tokenDB := &tokendb.StoreService{}
 
-	vault, err := NewVault(tmsID, auditDB, ttxDB, tokenDB)
+	vault, err := newVault(tmsID, auditDB, ttxDB, tokenDB)
 	require.NoError(t, err)
 
 	qe := vault.QueryEngine()
@@ -73,7 +73,7 @@ func TestVault_CertificationStorage(t *testing.T) {
 	ttxDB := &ttxdb.StoreService{}
 	tokenDB := &tokendb.StoreService{}
 
-	vault, err := NewVault(tmsID, auditDB, ttxDB, tokenDB)
+	vault, err := newVault(tmsID, auditDB, ttxDB, tokenDB)
 	require.NoError(t, err)
 
 	cs := vault.CertificationStorage()
@@ -95,7 +95,7 @@ func TestVault_DeleteTokens(t *testing.T) {
 	ttxDB := &ttxdb.StoreService{}
 	tokenDB := &tokendb.StoreService{}
 
-	vault, err := NewVault(tmsID, auditDB, ttxDB, tokenDB)
+	vault, err := newVault(tmsID, auditDB, ttxDB, tokenDB)
 	require.NoError(t, err)
 
 	// Note: DeleteTokens requires a properly initialized tokenDB with database connection
@@ -110,7 +110,7 @@ func TestQueryEngine_Structure(t *testing.T) {
 	auditDB := &auditdb.StoreService{}
 	ttxDB := &ttxdb.StoreService{}
 
-	qe := &QueryEngine{
+	qe := &queryEngine{
 		StoreService: tokenDB,
 		auditDB:      auditDB,
 		ttxdb:        ttxDB,
@@ -128,7 +128,7 @@ func TestQueryEngine_IsPending(t *testing.T) {
 	auditDB := &auditdb.StoreService{}
 	ttxDB := &ttxdb.StoreService{}
 
-	qe := &QueryEngine{
+	qe := &queryEngine{
 		StoreService: tokenDB,
 		auditDB:      auditDB,
 		ttxdb:        ttxDB,
@@ -146,7 +146,7 @@ func TestQueryEngine_GetStatus(t *testing.T) {
 	auditDB := &auditdb.StoreService{}
 	ttxDB := &ttxdb.StoreService{}
 
-	qe := &QueryEngine{
+	qe := &queryEngine{
 		StoreService: tokenDB,
 		auditDB:      auditDB,
 		ttxdb:        ttxDB,
@@ -164,7 +164,7 @@ func TestQueryEngine_IsMine(t *testing.T) {
 	auditDB := &auditdb.StoreService{}
 	ttxDB := &ttxdb.StoreService{}
 
-	qe := &QueryEngine{
+	qe := &queryEngine{
 		StoreService: tokenDB,
 		auditDB:      auditDB,
 		ttxdb:        ttxDB,
@@ -182,7 +182,7 @@ func TestQueryEngine_IsMine_NilID(t *testing.T) {
 	auditDB := &auditdb.StoreService{}
 	ttxDB := &ttxdb.StoreService{}
 
-	qe := &QueryEngine{
+	qe := &queryEngine{
 		StoreService: tokenDB,
 		auditDB:      auditDB,
 		ttxdb:        ttxDB,
@@ -199,7 +199,7 @@ func TestQueryEngine_IsMine_NilID(t *testing.T) {
 func TestCertificationStorage_Structure(t *testing.T) {
 	tokenDB := &tokendb.StoreService{}
 
-	cs := &CertificationStorage{
+	cs := &certificationStorage{
 		StoreService: tokenDB,
 	}
 
@@ -211,7 +211,7 @@ func TestCertificationStorage_Structure(t *testing.T) {
 func TestCertificationStorage_Exists(t *testing.T) {
 	tokenDB := &tokendb.StoreService{}
 
-	cs := &CertificationStorage{
+	cs := &certificationStorage{
 		StoreService: tokenDB,
 	}
 
@@ -225,7 +225,7 @@ func TestCertificationStorage_Exists(t *testing.T) {
 func TestCertificationStorage_Store(t *testing.T) {
 	tokenDB := &tokendb.StoreService{}
 
-	cs := &CertificationStorage{
+	cs := &certificationStorage{
 		StoreService: tokenDB,
 	}
 
@@ -253,10 +253,10 @@ func TestNewVault_WithDifferentTMSIDs(t *testing.T) {
 		Namespace: "namespace2",
 	}
 
-	vault1, err := NewVault(tmsID1, auditDB, ttxDB, tokenDB)
+	vault1, err := newVault(tmsID1, auditDB, ttxDB, tokenDB)
 	require.NoError(t, err)
 
-	vault2, err := NewVault(tmsID2, auditDB, ttxDB, tokenDB)
+	vault2, err := newVault(tmsID2, auditDB, ttxDB, tokenDB)
 	require.NoError(t, err)
 
 	assert.NotSame(t, vault1, vault2)
@@ -272,7 +272,7 @@ func TestNewVault_WithEmptyTMSID(t *testing.T) {
 
 	tmsID := token2.TMSID{}
 
-	vault, err := NewVault(tmsID, auditDB, ttxDB, tokenDB)
+	vault, err := newVault(tmsID, auditDB, ttxDB, tokenDB)
 	require.NoError(t, err)
 	require.NotNil(t, vault)
 	assert.Equal(t, tmsID, vault.tmsID)

@@ -12,8 +12,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/token"
 )
 
-// ToTokenID converts *driver.TokenID to *token.ID
-func ToTokenID(id *protosv1.TokenID) *token.ID {
+// toTokenID converts *driver.TokenID to *token.ID
+func toTokenID(id *protosv1.TokenID) *token.ID {
 	if id == nil {
 		return nil
 	}
@@ -24,8 +24,8 @@ func ToTokenID(id *protosv1.TokenID) *token.ID {
 	}
 }
 
-// ToIdentity converts *driver.Identity to Identity
-func ToIdentity(id *protosv1.Identity) Identity {
+// toIdentity converts *driver.Identity to Identity
+func toIdentity(id *protosv1.Identity) Identity {
 	if id == nil {
 		return nil
 	}
@@ -33,8 +33,8 @@ func ToIdentity(id *protosv1.Identity) Identity {
 	return id.Raw
 }
 
-// ToProtoAuditableIdentitySliceFromAuditable converts []AuditableIdentity to []*request.AuditableIdentity
-func ToProtoAuditableIdentitySliceFromAuditable(identities []AuditableIdentity) ([]*request.AuditableIdentity, error) {
+// toProtoAuditableIdentitySliceFromAuditable converts []AuditableIdentity to []*request.AuditableIdentity
+func toProtoAuditableIdentitySliceFromAuditable(identities []AuditableIdentity) ([]*request.AuditableIdentity, error) {
 	res := make([]*request.AuditableIdentity, len(identities))
 	for i, id := range identities {
 		proto, err := id.ToProtos()
@@ -47,8 +47,8 @@ func ToProtoAuditableIdentitySliceFromAuditable(identities []AuditableIdentity) 
 	return res, nil
 }
 
-// FromProtoAuditableIdentitySliceToAuditable converts []*request.AuditableIdentity to []AuditableIdentity
-func FromProtoAuditableIdentitySliceToAuditable(identities []*request.AuditableIdentity) ([]AuditableIdentity, error) {
+// fromProtoAuditableIdentitySliceToAuditable converts []*request.AuditableIdentity to []AuditableIdentity
+func fromProtoAuditableIdentitySliceToAuditable(identities []*request.AuditableIdentity) ([]AuditableIdentity, error) {
 	res := make([]AuditableIdentity, len(identities))
 	for i, id := range identities {
 		if err := res[i].FromProtos(id); err != nil {

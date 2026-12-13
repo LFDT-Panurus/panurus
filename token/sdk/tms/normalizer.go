@@ -49,7 +49,7 @@ func (p *tmsNormalizer) Normalize(opt *token.ServiceOptions) (*token.ServiceOpti
 	logger.Debugf("normalizing opts [%v]", opt)
 	if len(opt.Network) != 0 {
 		// filter configurations by network
-		configs = Filter(configs, func(c driver.Configuration) bool {
+		configs = filter(configs, func(c driver.Configuration) bool {
 			return c.ID().Network == opt.Network
 		})
 		if len(configs) == 0 {
@@ -59,7 +59,7 @@ func (p *tmsNormalizer) Normalize(opt *token.ServiceOptions) (*token.ServiceOpti
 
 	if len(opt.Channel) != 0 {
 		// filter configurations by channel
-		configs = Filter(configs, func(c driver.Configuration) bool {
+		configs = filter(configs, func(c driver.Configuration) bool {
 			return c.ID().Channel == opt.Channel
 		})
 		if len(configs) == 0 {
@@ -69,7 +69,7 @@ func (p *tmsNormalizer) Normalize(opt *token.ServiceOptions) (*token.ServiceOpti
 
 	if len(opt.Namespace) != 0 {
 		// filter configurations by namespace
-		configs = Filter(configs, func(c driver.Configuration) bool {
+		configs = filter(configs, func(c driver.Configuration) bool {
 			return c.ID().Namespace == opt.Namespace
 		})
 		if len(configs) == 0 {
@@ -88,9 +88,9 @@ func (p *tmsNormalizer) Normalize(opt *token.ServiceOptions) (*token.ServiceOpti
 	return p.normalizer.Normalize(opt)
 }
 
-// Filter keeps elements where keep(x) == true, allocating a new result slice.
+// filter keeps elements where keep(x) == true, allocating a new result slice.
 // This is a generic utility function for filtering slices.
-func Filter[E any](in []E, keep func(E) bool) []E {
+func filter[E any](in []E, keep func(E) bool) []E {
 	out := make([]E, 0, len(in))
 	for _, x := range in {
 		if keep(x) {

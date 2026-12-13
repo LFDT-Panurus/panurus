@@ -25,8 +25,6 @@ var ErrTokenNotFound = errors.New("token not found")
 
 type QueryCallbackFunc func(*token.ID, []byte) error
 
-type QueryCallback2Func func(*token.ID, string, []byte, []byte) error
-
 // TxStatus is the status of a transaction
 type TxStatus = int
 

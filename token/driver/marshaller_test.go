@@ -42,7 +42,7 @@ func TestToTokenID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := ToTokenID(tt.input)
+			result := toTokenID(tt.input)
 			assert.Equal(t, tt.expected, result)
 		})
 	}
@@ -78,7 +78,7 @@ func TestToIdentity(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := ToIdentity(tt.input)
+			result := toIdentity(tt.input)
 			assert.Equal(t, tt.expected, result)
 		})
 	}

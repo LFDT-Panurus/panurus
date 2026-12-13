@@ -43,10 +43,10 @@ type QueryEngine struct {
 	RetryDelay time.Duration
 }
 
-// NewQueryEngine returns a QueryEngine that retries numRetries times, waiting
+// newQueryEngine returns a QueryEngine that retries numRetries times, waiting
 // retryDelay between attempts, while a queried transaction is still pending. A nil
 // logger is replaced with one that discards, so the retry path cannot panic on it.
-func NewQueryEngine(logger Logger, qe driver.QueryEngine, numRetries int, retryDelay time.Duration) *QueryEngine {
+func newQueryEngine(logger Logger, qe driver.QueryEngine, numRetries int, retryDelay time.Duration) *QueryEngine {
 	if logger == nil {
 		logger = noopLogger{}
 	}
@@ -198,7 +198,7 @@ type Vault struct {
 
 // NewQueryEngine returns a new query engine
 func (v *Vault) NewQueryEngine() *QueryEngine {
-	return NewQueryEngine(v.logger, v.v.QueryEngine(), 3, 3*time.Second)
+	return newQueryEngine(v.logger, v.v.QueryEngine(), 3, 3*time.Second)
 }
 
 func (v *Vault) CertificationStorage() *CertificationStorage {

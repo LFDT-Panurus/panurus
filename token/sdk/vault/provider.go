@@ -83,7 +83,7 @@ func (v *Provider) Vault(network string, channel string, namespace string) (driv
 	}
 
 	// Create new vault
-	res, err = NewVault(tmsID, auditDB, ttxDB, tokenDB)
+	res, err = newVault(tmsID, auditDB, ttxDB, tokenDB)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to create new vault")
 	}

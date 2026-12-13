@@ -125,12 +125,12 @@ func (t *ManagementService) NewRequest(id RequestAnchor) (*Request, error) {
 
 // NewRequestFromBytes deserializes a token request from its actions and metadata bytes.
 func (t *ManagementService) NewRequestFromBytes(anchor RequestAnchor, actions []byte, meta []byte) (*Request, error) {
-	return NewRequestFromBytes(t, anchor, actions, meta)
+	return newRequestFromBytes(t, anchor, actions, meta)
 }
 
 // NewFullRequestFromBytes deserializes a complete token request from bytes.
 func (t *ManagementService) NewFullRequestFromBytes(tr []byte) (*Request, error) {
-	return NewFullRequestFromBytes(t, tr)
+	return newFullRequestFromBytes(t, tr)
 }
 
 // NewMetadataFromBytes deserializes request metadata from bytes.
@@ -245,7 +245,7 @@ func (t *ManagementService) init() error {
 	}
 	t.validator = &Validator{backend: validator}
 	t.auth = &Authorization{Authorization: t.tms.Authorization()}
-	t.conf = NewConfiguration(t.tms.Configuration())
+	t.conf = newConfiguration(t.tms.Configuration())
 	t.tokensService = &TokensService{ts: t.tms.TokensService(), tus: t.tms.TokensUpgradeService()}
 	t.publicParametersManager = &PublicParametersManager{
 		ppm: t.tms.PublicParamsManager(),

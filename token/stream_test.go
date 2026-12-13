@@ -406,7 +406,7 @@ func TestInputStream_UniquePerInput(t *testing.T) {
 
 func TestOwnerStream_Count(t *testing.T) {
 	owners := []string{"owner1", "owner2", "owner1"}
-	stream := NewOwnerStream(owners)
+	stream := &OwnerStream{owners: owners}
 
 	assert.Equal(t, 3, stream.Count())
 }

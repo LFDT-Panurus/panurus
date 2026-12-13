@@ -216,9 +216,9 @@ func (p *SDK) Install() error {
 		p.Container().Provide(memory.NewNamedDriver, dig.Group("token-db-drivers")),
 		p.Container().Provide(newMultiplexedDriver),
 		p.Container().Provide(newStoragePolicy),
-		p.Container().Provide(NewAuditorCheckServiceProvider),
+		p.Container().Provide(newAuditorCheckServiceProvider),
 		p.Container().Provide(digutils.Identity[*db.AuditorCheckServiceProvider](), dig.As(new(auditor.CheckServiceProvider))),
-		p.Container().Provide(NewOwnerCheckServiceProvider),
+		p.Container().Provide(newOwnerCheckServiceProvider),
 
 		// storage services
 		p.Container().Provide(cleanup.NewServiceManager),

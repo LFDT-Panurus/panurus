@@ -15,9 +15,9 @@ import (
 	"go.uber.org/dig"
 )
 
-// NewAuditorCheckServiceProvider creates an auditor check service provider using dependency injection.
+// newAuditorCheckServiceProvider creates an auditor check service provider using dependency injection.
 // It aggregates TMS provider, network provider, and custom checkers from the DI container.
-func NewAuditorCheckServiceProvider(in struct {
+func newAuditorCheckServiceProvider(in struct {
 	dig.In
 	TMSProvider     common.TokenManagementServiceProvider
 	NetworkProvider common.NetworkProvider
@@ -32,9 +32,9 @@ func NewAuditorCheckServiceProvider(in struct {
 	return provider
 }
 
-// NewOwnerCheckServiceProvider creates an owner check service provider using dependency injection.
+// newOwnerCheckServiceProvider creates an owner check service provider using dependency injection.
 // It aggregates TMS provider, network provider, and custom checkers from the DI container.
-func NewOwnerCheckServiceProvider(in struct {
+func newOwnerCheckServiceProvider(in struct {
 	dig.In
 	TMSProvider     common.TokenManagementServiceProvider
 	NetworkProvider common.NetworkProvider

@@ -462,7 +462,7 @@ func TestNewRequestFromBytes(t *testing.T) {
 		require.NoError(t, err)
 
 		// Deserialize using NewRequestFromBytes
-		restored, err := NewRequestFromBytes(nil, "test-anchor", actionsBytes, metadataBytes)
+		restored, err := newRequestFromBytes(nil, "test-anchor", actionsBytes, metadataBytes)
 		require.NoError(t, err)
 		assert.NotNil(t, restored)
 		assert.Equal(t, RequestAnchor("test-anchor"), restored.Anchor)
@@ -482,14 +482,14 @@ func TestNewRequestFromBytes(t *testing.T) {
 		require.NoError(t, err)
 
 		// Deserialize with empty metadata
-		restored, err := NewRequestFromBytes(nil, "test-anchor", actionsBytes, nil)
+		restored, err := newRequestFromBytes(nil, "test-anchor", actionsBytes, nil)
 		require.NoError(t, err)
 		assert.NotNil(t, restored)
 		assert.Equal(t, RequestAnchor("test-anchor"), restored.Anchor)
 	})
 
 	t.Run("invalid actions", func(t *testing.T) {
-		_, err := NewRequestFromBytes(nil, "test-anchor", []byte("invalid"), nil)
+		_, err := newRequestFromBytes(nil, "test-anchor", []byte("invalid"), nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed unmarshalling token request")
 	})
@@ -505,7 +505,7 @@ func TestNewRequestFromBytes(t *testing.T) {
 		actionsBytes, err := original.Actions.Bytes()
 		require.NoError(t, err)
 
-		_, err = NewRequestFromBytes(nil, "test-anchor", actionsBytes, []byte("invalid"))
+		_, err = newRequestFromBytes(nil, "test-anchor", actionsBytes, []byte("invalid"))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed unmarshalling token request metadata")
 	})
@@ -526,14 +526,14 @@ func TestNewFullRequestFromBytes(t *testing.T) {
 		require.NoError(t, err)
 
 		// Deserialize using NewFullRequestFromBytes
-		restored, err := NewFullRequestFromBytes(nil, fullBytes)
+		restored, err := newFullRequestFromBytes(nil, fullBytes)
 		require.NoError(t, err)
 		assert.NotNil(t, restored)
 		assert.Equal(t, original.Anchor, restored.Anchor)
 	})
 
 	t.Run("invalid bytes", func(t *testing.T) {
-		_, err := NewFullRequestFromBytes(nil, []byte("invalid"))
+		_, err := newFullRequestFromBytes(nil, []byte("invalid"))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to unmarshal request")
 	})

@@ -43,7 +43,7 @@ func TestNewAuditorCheckServiceProvider(t *testing.T) {
 		Checkers:        checkers,
 	}
 
-	provider := NewAuditorCheckServiceProvider(input)
+	provider := newAuditorCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.AuditorCheckServiceProvider{}, provider)
@@ -67,7 +67,7 @@ func TestNewAuditorCheckServiceProvider_EmptyCheckers(t *testing.T) {
 		Checkers:        []common.NamedFindingChecker{},
 	}
 
-	provider := NewAuditorCheckServiceProvider(input)
+	provider := newAuditorCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.AuditorCheckServiceProvider{}, provider)
@@ -96,7 +96,7 @@ func TestNewAuditorCheckServiceProvider_MultipleCheckers(t *testing.T) {
 		Checkers:        checkers,
 	}
 
-	provider := NewAuditorCheckServiceProvider(input)
+	provider := newAuditorCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.AuditorCheckServiceProvider{}, provider)
@@ -124,7 +124,7 @@ func TestNewOwnerCheckServiceProvider(t *testing.T) {
 		Checkers:        checkers,
 	}
 
-	provider := NewOwnerCheckServiceProvider(input)
+	provider := newOwnerCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.OwnerCheckServiceProvider{}, provider)
@@ -148,7 +148,7 @@ func TestNewOwnerCheckServiceProvider_EmptyCheckers(t *testing.T) {
 		Checkers:        []common.NamedFindingChecker{},
 	}
 
-	provider := NewOwnerCheckServiceProvider(input)
+	provider := newOwnerCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.OwnerCheckServiceProvider{}, provider)
@@ -177,7 +177,7 @@ func TestNewOwnerCheckServiceProvider_MultipleCheckers(t *testing.T) {
 		Checkers:        checkers,
 	}
 
-	provider := NewOwnerCheckServiceProvider(input)
+	provider := newOwnerCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.OwnerCheckServiceProvider{}, provider)
@@ -202,7 +202,7 @@ func TestNewAuditorCheckServiceProvider_WithNilProviders(t *testing.T) {
 		Checkers:        checkers,
 	}
 
-	provider := NewAuditorCheckServiceProvider(input)
+	provider := newAuditorCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.AuditorCheckServiceProvider{}, provider)
@@ -227,7 +227,7 @@ func TestNewOwnerCheckServiceProvider_WithNilProviders(t *testing.T) {
 		Checkers:        checkers,
 	}
 
-	provider := NewOwnerCheckServiceProvider(input)
+	provider := newOwnerCheckServiceProvider(input)
 
 	require.NotNil(t, provider)
 	assert.IsType(t, &db.OwnerCheckServiceProvider{}, provider)
