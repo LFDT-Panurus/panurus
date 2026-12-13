@@ -303,13 +303,15 @@ var _ = Describe("Translator", func() {
 				fakeRWSet.GetStateReturnsOnCall(2, []byte(strconv.FormatBool(true)), nil)
 			})
 			It("transfer fails", func() {
-				err := writer.Write(context.Background(), faketransfer)
+				expectedKey, err := keyTranslator.CreateInputSNKey(sn[2])
+				Expect(err).NotTo(HaveOccurred())
+				err = writer.Write(context.Background(), faketransfer)
 				Expect(err).To(HaveOccurred())
-				Expect(err.Error()).To(ContainSubstring("invalid transfer: serial number must not exist: state [tns:sn2] already exists for [0]"))
+				Expect(err.Error()).To(ContainSubstring("invalid transfer: serial number must not exist: state [tns:" + expectedKey + "] already exists for [0]"))
 				Expect(fakeRWSet.GetStateCallCount()).To(Equal(3))
 				ns, snkey := fakeRWSet.GetStateArgsForCall(2)
 				Expect(ns).To(Equal(tokenNameSpace))
-				Expect(snkey).To(Equal(sn[2]))
+				Expect(snkey).To(Equal(expectedKey))
 			})
 		})
 		When("serial numbers cannot be added", func() {

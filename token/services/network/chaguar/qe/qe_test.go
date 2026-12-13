@@ -125,7 +125,7 @@ func TestQueryTokens_NilIDSkipped(t *testing.T) {
 	e := newExecutor(qsp)
 	res, err := e.QueryTokens(t.Context(), testNamespace, ids)
 	require.NoError(t, err)
-	require.Equal(t, [][]byte{[]byte("token1")}, res)
+	require.Equal(t, [][]byte{nil, []byte("token1")}, res)
 }
 
 func TestQueryTokens_ProviderError(t *testing.T) {

@@ -67,8 +67,13 @@ func (p *fnsSigningIdentityProvider) DefaultSigningIdentity(network, channel str
 		return nil, errors.Wrapf(err, "fns for [%s] not found", network)
 	}
 
+	si, ok := fns.LocalMembership().DefaultSigningIdentity().(signerWithPublicVersion)
+	if !ok {
+		return nil, errors.Errorf("default signing identity for [%s:%s] does not support public version", network, channel)
+	}
+
 	return &signerWrapper{
-		signerWithPublicVersion: fns.LocalMembership().DefaultSigningIdentity().(signerWithPublicVersion),
+		signerWithPublicVersion: si,
 	}, nil
 }
 

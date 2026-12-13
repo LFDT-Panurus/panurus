@@ -188,7 +188,9 @@ func (l *ListenerEvent) process(ctx context.Context) error {
 		if err != nil {
 			return errors.Wrapf(err, "can't get state for token request [%s]", l.TxID)
 		}
-		tokenRequestHash = v.Raw
+		if v != nil {
+			tokenRequestHash = v.Raw
+		}
 	}
 	l.Listener.OnStatus(ctx, l.TxID, l.Status, l.StatusMessage, tokenRequestHash)
 
@@ -245,7 +247,9 @@ func (t *TxCheck) Process(ctx context.Context) error {
 		if err != nil {
 			return errors.Wrapf(err, "can't get state for token request [%s]", t.TxID)
 		}
-		tokenRequestHash = v.Raw
+		if v != nil {
+			tokenRequestHash = v.Raw
+		}
 	}
 	logger.Debugf("check for transaction [%s], notify validity", t.TxID)
 
@@ -315,11 +319,16 @@ type NSListenerManager struct {
 	pollInterval time.Duration
 	batchSize    int
 	pendingTTL   time.Duration
+	rpcTimeout   time.Duration
 
 	mu        sync.Mutex
 	pending   map[string][]*pendingTx
 	startOnce sync.Once
+	pollStop  context.CancelFunc
+	stopped   bool
 }
+
+const defaultPollRPCTimeout = 30 * time.Second
 
 // pendingTx is a finality waiter tracked by the shared poller; a tx can have
 // several waiters.
@@ -346,6 +355,7 @@ func NewNSListenerManager(
 		pollInterval:  cfg.PollInterval(),
 		batchSize:     cfg.PollBatchSize(),
 		pendingTTL:    cfg.PendingTTL(),
+		rpcTimeout:    defaultPollRPCTimeout,
 		pending:       make(map[string][]*pendingTx),
 	}
 }
@@ -358,10 +368,26 @@ func (n *NSListenerManager) AddFinalityListener(namespace string, txID string, l
 	l := &OnlyOnceListener{listener: listener}
 
 	n.mu.Lock()
+	if n.stopped {
+		n.mu.Unlock()
+
+		return errors.New("finality listener manager is stopped")
+	}
 	n.pending[txID] = append(n.pending[txID], &pendingTx{namespace: namespace, listener: l, registeredAt: time.Now()})
 	n.mu.Unlock()
 
-	n.startOnce.Do(func() { go n.pollLoop(context.Background()) })
+	n.startOnce.Do(func() {
+		n.mu.Lock()
+		if n.stopped {
+			n.mu.Unlock()
+
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		n.pollStop = cancel
+		n.mu.Unlock()
+		go n.pollLoop(ctx)
+	})
 
 	return nil
 }
@@ -415,7 +441,9 @@ func (n *NSListenerManager) pollOnce(ctx context.Context) {
 	}
 
 	for _, chunk := range chunkTxIDs(ids, n.batchSize) {
-		statuses, err := n.getStatuses(ctx, chunk)
+		rpcCtx, cancel := context.WithTimeout(ctx, n.rpcTimeout)
+		statuses, err := n.getStatuses(rpcCtx, chunk)
+		cancel()
 		if err != nil {
 			logger.Warnf("finality poller: status query for %d txs failed: %v", len(chunk), err)
 
@@ -463,7 +491,9 @@ func (n *NSListenerManager) resolveBatch(ctx context.Context, statuses map[strin
 		return
 	}
 
-	hashes, ok := n.fetchTokenRequestHashes(ctx, terminals)
+	rpcCtx, cancel := context.WithTimeout(ctx, n.rpcTimeout)
+	hashes, ok := n.fetchTokenRequestHashes(rpcCtx, terminals)
+	cancel()
 	if !ok {
 		// Keep terminals pending and retry next sweep rather than notify without a hash.
 		return
@@ -472,6 +502,9 @@ func (n *NSListenerManager) resolveBatch(ctx context.Context, statuses map[strin
 	for _, t := range terminals {
 		var hash []byte
 		if t.status == fdriver.Valid {
+			// A committed valid tx without a token-request key (e.g. SetupPublicParams)
+			// legitimately resolves with a nil hash; transient RPC failures are already
+			// retried via the !ok check above.
 			hash = hashes[t.txID]
 		}
 		if !n.enqueueResolve(t, hash) {

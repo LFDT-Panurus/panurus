@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
@@ -64,14 +65,27 @@ func NewRequestApprovalView(
 // ApprovalTimeout bounds how long the initiator waits for endorsement collection.
 const ApprovalTimeout = 2 * time.Minute
 
+type networkTransactionService interface {
+	NewTransactionForNetwork(ctx view.Context, network string, opts ...fabric.TransactionOption) (*endorser.Transaction, error)
+}
+
+func newTransactionForTMS(ctx view.Context, es EndorserService, tmsID token.TMSID, txID driver.TxID) (*endorser.Transaction, error) {
+	opts := []fabric.TransactionOption{
+		fabric.WithChannel(tmsID.Channel),
+		fabric.WithCreator(txID.Creator),
+		fabric.WithNonce(txID.Nonce),
+	}
+	if nes, ok := es.(networkTransactionService); ok && len(tmsID.Network) != 0 {
+		return nes.NewTransactionForNetwork(ctx, tmsID.Network, opts...)
+	}
+
+	return es.NewTransaction(ctx, opts...)
+}
+
 func (r *RequestApprovalView) Call(ctx view.Context) (any, error) {
 	logger.DebugfContext(ctx.Context(), "request approval from tms id [%s]", r.TMSID)
 
-	tx, err := r.EndorserService.NewTransaction(
-		ctx,
-		fabric.WithCreator(r.TxID.Creator),
-		fabric.WithNonce(r.TxID.Nonce),
-	)
+	tx, err := newTransactionForTMS(ctx, r.EndorserService, r.TMSID, r.TxID)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to create endorser transaction")
 	}

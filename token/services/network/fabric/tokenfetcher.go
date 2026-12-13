@@ -49,6 +49,11 @@ type tokenFetcher struct {
 // at its position in the result, not an error, so an error here means the request itself
 // could not be completed (network, malformed ids, and the like).
 func (f *tokenFetcher) QueryTokens(ctx context.Context, namespace string, IDs []*token.ID) ([][]byte, error) {
+	for i, id := range IDs {
+		if id == nil {
+			return nil, errors.Errorf("nil token id at index [%d]", i)
+		}
+	}
 	idsRaw, err := json.Marshal(IDs)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed marshalling ids")
@@ -81,6 +86,9 @@ func (f *tokenFetcher) QueryTokens(ctx context.Context, namespace string, IDs []
 	var tokens [][]byte
 	if err := json.Unmarshal(payloadBoxed, &tokens); err != nil {
 		return nil, errors.Wrapf(err, "failed to unmarshal response")
+	}
+	if len(tokens) != len(IDs) {
+		return nil, errors.Errorf("unexpected number of tokens: got [%d], expected [%d]", len(tokens), len(IDs))
 	}
 
 	return tokens, nil
@@ -119,6 +127,9 @@ func (f *spentTokenFetcher) QuerySpentTokens(ctx context.Context, namespace stri
 	sIDs := make([]string, len(IDs))
 	var err error
 	for i, id := range IDs {
+		if id == nil {
+			return nil, errors.Errorf("nil token id at index [%d]", i)
+		}
 		sIDs[i], err = f.keyTranslator.CreateOutputKey(id.TxId, id.Index)
 		if err != nil {
 			return nil, errors.Wrapf(err, "cannot compute spent id for [%v]", id)
@@ -156,7 +167,7 @@ func (f *spentTokenFetcher) QuerySpentTokens(ctx context.Context, namespace stri
 	// Unbox
 	var spent []bool
 	if err := json.Unmarshal(payloadBoxed, &spent); err != nil {
-		return nil, errors.Wrapf(err, "failed to unmarshal esponse")
+		return nil, errors.Wrapf(err, "failed to unmarshal response")
 	}
 	if len(spent) != len(IDs) {
 		return nil, errors.Errorf("unexpected number of spent flags: got [%d], expected [%d]", len(spent), len(IDs))

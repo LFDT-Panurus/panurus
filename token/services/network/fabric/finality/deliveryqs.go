@@ -8,8 +8,8 @@ package finality
 
 import (
 	"context"
-	"errors"
 
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
@@ -116,9 +116,10 @@ func (q *DeliveryScanQueryByID) queryByID(ctx context.Context, keys []driver.TxI
 			logger.DebugfContext(ctx, "received result for tx [%s, %v, %d]...", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
 			infos, err := q.Mapper.MapProcessedTx(tx)
 			if err != nil {
-				logger.Errorf("failed mapping tx [%s]: %v", tx.TxID(), err)
+				logger.Errorf("failed mapping tx [%s]: %v, skipping", tx.TxID(), err)
+				keySet.Remove(tx.TxID())
 
-				return true, err
+				return keySet.Length() == 0, nil
 			}
 			ch <- infos
 			keySet.Remove(tx.TxID())

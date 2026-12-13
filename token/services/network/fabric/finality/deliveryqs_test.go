@@ -8,11 +8,10 @@ package finality_test
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/finality"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	events2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
@@ -37,7 +36,7 @@ func (f *fakeLedger) GetTransactionByID(ctx context.Context, txID string) (*fabr
 	if !ok {
 		// The real ledger's raw string error is normalized by normalizedLedger (deliveryflm.go)
 		// before reaching DeliveryScanQueryByID. Fakes must return the typed sentinel directly.
-		return nil, fmt.Errorf("%w: TXID [%s] not available", finality.ErrTxNotFound, txID)
+		return nil, errors.Wrapf(finality.ErrTxNotFound, "TXID [%s] not available", txID)
 	}
 
 	return r.pt, r.err

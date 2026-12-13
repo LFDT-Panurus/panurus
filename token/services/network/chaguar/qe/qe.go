@@ -8,6 +8,7 @@ package qe
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
@@ -57,7 +58,7 @@ type ExecutorProvider struct {
 // lazily creates and caches Executor instances for each channel.
 func NewExecutorProvider(qsProvider queryservice.Provider) *ExecutorProvider {
 	p := lazy.NewProviderWithKeyMapper[in, string, *Executor](
-		func(i in) string { return i.channel },
+		func(i in) string { return fmt.Sprintf("%d:%s:%s", len(i.network), i.network, i.channel) },
 		func(i in) (*Executor, error) {
 			l := NewExecutor(i.network, i.channel, qsProvider)
 
@@ -108,13 +109,14 @@ func NewExecutor(network string, channel string, qsProvider queryservice.Provide
 // It generates output keys for each ID and performs a batch state query.
 // A token ID with no corresponding state on the ledger yields a nil entry at
 // that position, matching Fabric's GetState semantics (missing key, not an error).
-func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, ids []*token.ID) ([]TokenData, error) {
+func (e *Executor) QueryTokens(ctx context.Context, namespace driver.Namespace, ids []*token.ID) ([]TokenData, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 
 	keys := make([]driver.PKey, 0, len(ids))
-	for _, id := range ids {
+	keyIndex := make([]int, 0, len(ids))
+	for i, id := range ids {
 		if id == nil {
 			continue
 		}
@@ -123,16 +125,18 @@ func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, id
 			return nil, errors.Wrapf(err, "error creating output id key [%s:%d]", id.TxId, id.Index)
 		}
 		keys = append(keys, outputID)
+		keyIndex = append(keyIndex, i)
 	}
+	tokens := make([]TokenData, len(ids))
 	if len(keys) == 0 {
-		return nil, nil
+		return tokens, nil
 	}
 
 	qs, err := e.qsProvider.Get(e.network, e.channel)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(context.Background(), map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(ctx, map[driver.Namespace][]driver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
@@ -141,9 +145,8 @@ func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, id
 
 	// map[driver.Namespace]map[driver.PKey]driver.VaultValue
 	ns := res[namespace]
-	tokens := make([]TokenData, len(keys))
 	for i, key := range keys {
-		tokens[i] = ns[key].Raw
+		tokens[keyIndex[i]] = ns[key].Raw
 	}
 
 	return tokens, nil
@@ -152,7 +155,7 @@ func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, id
 // QuerySpentTokens checks if the specified token IDs have been spent by
 // verifying their existence in the ledger. For non-graph hiding drivers,
 // a token is considered spent if its key is missing (empty raw value).
-func (e *Executor) QuerySpentTokens(_ context.Context, namespace driver.Namespace, ids []*token.ID, meta []string) ([]bool, error) {
+func (e *Executor) QuerySpentTokens(ctx context.Context, namespace driver.Namespace, ids []*token.ID, meta []string) ([]bool, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -188,7 +191,7 @@ func (e *Executor) QuerySpentTokens(_ context.Context, namespace driver.Namespac
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(context.Background(), map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(ctx, map[driver.Namespace][]driver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
@@ -209,7 +212,7 @@ func (e *Executor) QuerySpentTokens(_ context.Context, namespace driver.Namespac
 // namespace. It triggers a batch query to the query service.
 // A key with no corresponding state on the ledger yields a nil entry at that
 // position, matching Fabric's GetState semantics (missing key, not an error).
-func (e *Executor) QueryStates(_ context.Context, namespace driver.Namespace, keys []string) ([]Data, error) {
+func (e *Executor) QueryStates(ctx context.Context, namespace driver.Namespace, keys []string) ([]Data, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
@@ -218,7 +221,7 @@ func (e *Executor) QueryStates(_ context.Context, namespace driver.Namespace, ke
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(context.Background(), map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(ctx, map[driver.Namespace][]driver.PKey{
 		namespace: keys,
 	})
 	if err != nil {

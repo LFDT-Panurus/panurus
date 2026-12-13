@@ -114,6 +114,8 @@ func mockNewRequestApprovalResponderView(t *testing.T, overrideTMSID *token.TMSI
 	})
 	rws := &mock.FabricRWSet{}
 	fabricTx.GetRWSetReturns(rws, nil)
+	fabricTx.NetworkReturns(tmsID.Network)
+	fabricTx.ChannelReturns(tmsID.Channel)
 	fabricTx.ChaincodeReturns("a_namespace")
 	fabricTx.ChaincodeVersionReturns(fsc.ChaincodeVersion)
 	fabricTx.FunctionReturns(fsc.InvokeFunction)

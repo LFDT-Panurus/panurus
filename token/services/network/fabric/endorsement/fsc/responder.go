@@ -7,8 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 package fsc
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
@@ -157,6 +160,7 @@ func NewResponderView(
 			tokenManagementSystemProvider: tokenManagementSystemProvider,
 		},
 		&setupBehaviour{
+			keyTranslator:                 keyTranslator,
 			getTranslator:                 getTranslator,
 			ppValidator:                   ppValidator,
 			tokenManagementSystemProvider: tokenManagementSystemProvider,
@@ -274,7 +278,7 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	fn, parms := tx.FunctionAndParameters()
 	behaviour, ok := r.behaviours[fn]
 	if !ok {
-		return nil, nil, errors.Wrapf(ErrInvalidProposal, "invalid function [%s][%v]", fn, r.behaviours)
+		return nil, nil, errors.Wrapf(ErrInvalidProposal, "invalid function [%s][%v]", fn, slices.Sorted(maps.Keys(r.behaviours)))
 	}
 
 	// validate transient
@@ -289,7 +293,10 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 		return nil, nil, errors.Wrapf(errors.Join(err, ErrInvalidTransient), "empty tms id")
 	}
 	if len(tmsID.Network) == 0 || len(tmsID.Channel) == 0 || len(tmsID.Namespace) == 0 {
-		return nil, nil, errors.Wrapf(errors.Join(err, ErrInvalidTransient), "invalid tms id [%s]", tmsID)
+		return nil, nil, errors.Wrapf(ErrInvalidTransient, "invalid tms id [%s]", tmsID)
+	}
+	if tx.Network() != tmsID.Network || tx.Channel() != tmsID.Channel {
+		return nil, nil, errors.Wrapf(ErrInvalidProposal, "tx network/channel [%s:%s] does not match tms id [%s]", tx.Network(), tx.Channel(), tmsID)
 	}
 	if r.tmsEnabled != nil && !r.tmsEnabled(tmsID) {
 		return nil, nil, errors.Wrapf(ErrInvalidProposal, "this node is not an endorser for tms [%s]", tmsID)
@@ -347,11 +354,12 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *endorser.Transaction, tmsID token2.TMSID, anchor string) error {
 	logger.DebugfContext(ctx.Context(), "Validate proposal for TX [%s]", anchor)
 
+	if tx == nil || tx.Transaction == nil {
+		return errors.Errorf("transaction is nil for tx [%s]", anchor)
+	}
+
 	// Get the signed proposal from the underlying Fabric transaction
 	signedProposal := tx.Transaction.SignedProposal()
-
-	// Get the proposal
-	proposal := tx.Transaction.Proposal()
 
 	// The creator identity must be present
 	creator := tx.Transaction.Creator()
@@ -359,7 +367,8 @@ func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *end
 		return errors.Errorf("creator is empty for tx [%s]", anchor)
 	}
 
-	// The proposal bytes and signature must be present
+	// The proposal bytes and signature must be present.
+	// ProposalBytes safely returns nil when the underlying driver signed proposal is nil.
 	proposalBytes := signedProposal.ProposalBytes()
 	if len(proposalBytes) == 0 {
 		return errors.Errorf("proposal bytes are empty for tx [%s]", anchor)
@@ -369,11 +378,17 @@ func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *end
 		return errors.Errorf("proposal signature is empty for tx [%s]", anchor)
 	}
 
-	// The proposal header and payload should be present
-	if len(proposal.Header()) == 0 {
+	// The proposal header and payload should be present.
+	// FSC's fabric.Proposal wrapper does not nil-check its inner driver.Proposal,
+	// so extract header and payload defensively.
+	header, payload, ok := safeProposalParts(tx.Transaction.Proposal())
+	if !ok {
+		return errors.Errorf("proposal is nil for tx [%s]", anchor)
+	}
+	if len(header) == 0 {
 		return errors.Errorf("proposal header is empty for tx [%s]", anchor)
 	}
-	if len(proposal.Payload()) == 0 {
+	if len(payload) == 0 {
 		return errors.Errorf("proposal payload is empty for tx [%s]", anchor)
 	}
 
@@ -409,6 +424,23 @@ func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *end
 	logger.DebugfContext(ctx.Context(), "Proposal validated successfully for TX [%s]", anchor)
 
 	return nil
+}
+
+// safeProposalParts extracts Header and Payload from a fabric.Proposal without
+// panicking if its unexported inner driver.Proposal is nil.
+func safeProposalParts(proposal *fabric.Proposal) (header, payload []byte, ok bool) {
+	if proposal == nil {
+		return nil, nil, false
+	}
+	defer func() {
+		if recover() != nil {
+			header = nil
+			payload = nil
+			ok = false
+		}
+	}()
+
+	return proposal.Header(), proposal.Payload(), true
 }
 
 func (r *ResponderView) endorse(ctx view.Context, request *Request, behaviour responderBehaviour) (any, error) {
@@ -640,6 +672,7 @@ func (a *setupAction) GetSetupParameters() ([]byte, error) {
 
 // setupBehaviour implements responderBehaviour for the public parameters setup/update protocol.
 type setupBehaviour struct {
+	keyTranslator                 translator.KeyTranslator
 	getTranslator                 TMSTranslatorProviderFunc
 	ppValidator                   PublicParamsValidator
 	tokenManagementSystemProvider TokenManagementSystemProvider
@@ -664,6 +697,14 @@ func (b *setupBehaviour) extractTransient(tx *endorser.Transaction, request *Req
 	}
 	request.PublicParamsRaw = publicParamsRaw
 
+	for k := range tx.Transaction.Transient() {
+		switch k {
+		case TransientTMSIDKey, TransientPublicParamsKey, TransientPublicParamsSigKey:
+		default:
+			return errors.Wrapf(ErrInvalidTransient, "unexpected transient field [%s]", k)
+		}
+	}
+
 	// public parameters signature (optional, present only on re-setup)
 	if sigRaw := tx.GetTransient(TransientPublicParamsSigKey); len(sigRaw) > 0 {
 		var sig PublicParamsSignature
@@ -682,8 +723,9 @@ func (b *setupBehaviour) extractTransient(tx *endorser.Transaction, request *Req
 // validate looks up the TMS for request.TMSID, if any, and enforces the setup invariants:
 // the submitted public parameters must always parse and pass driver-level Validate(); on
 // re-setup of a namespace that already has a TMS, the current public parameters must declare
-// at least one issuer, and the submission must carry a detached signature over the raw public
-// parameters bytes produced by one of the current issuers. The new public parameters are not
+// at least one issuer, and the submission must carry a detached signature over the
+// domain-separated re-setup digest (binding TMSID, current params, and new params) produced
+// by one of the current issuers. The new public parameters are not
 // required to declare any issuers themselves. Driver name, version, and certification driver
 // are allowed to change freely on re-setup: they are gated only by that signature, not by
 // equality checks.
@@ -708,7 +750,25 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to validate public params"))
 	}
 
+	if b.keyTranslator == nil {
+		return errors.Join(ErrValidatePublicParams, errors.New("key translator is not configured"))
+	}
+	setupKey, err := b.keyTranslator.CreateSetupKey()
+	if err != nil {
+		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to create setup key for [%s]", request.TMSID))
+	}
+	// Read via GetState (not GetDirectState) so the validated setupKey version is
+	// recorded in the RWSet read-set, closing the TOCTOU window between validate and
+	// translate and binding Fabric's MVCC check to the exact validated version.
+	ledgerSetupRaw, err := request.Rws.GetState(request.TMSID.Namespace, setupKey)
+	if err != nil {
+		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to read current setup parameters from ledger for [%s]", request.TMSID))
+	}
+
 	if request.Tms == nil {
+		if len(ledgerSetupRaw) != 0 {
+			return errors.Join(ErrValidatePublicParams, errors.Errorf("public parameters already exist on ledger for [%s]", request.TMSID))
+		}
 		// first-time setup: empty issuers are allowed, no authorization signature required
 		return nil
 	}
@@ -729,11 +789,26 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 		return errors.Join(ErrValidatePublicParams, errors.Errorf("signer [%s] is not a current issuer of [%s]", request.PublicParamsSig.SignerIdentity, request.TMSID))
 	}
 
+	if len(ledgerSetupRaw) == 0 {
+		return errors.Join(ErrValidatePublicParams, errors.Errorf("current public parameters missing on ledger for [%s]", request.TMSID))
+	}
+	currentPPHash, err := currentPublicParamsHash(request.Tms)
+	if err != nil {
+		return errors.Join(ErrValidatePublicParams, err)
+	}
+	ledgerPPHash := sha256.Sum256(ledgerSetupRaw)
+	if !bytes.Equal(ledgerPPHash[:], currentPPHash) {
+		return errors.Join(ErrValidatePublicParams, errors.Errorf("current public parameters in TMS do not match ledger state for [%s]", request.TMSID))
+	}
+	if bytes.Equal(ledgerSetupRaw, request.PublicParamsRaw) {
+		return errors.Join(ErrValidatePublicParams, errors.Errorf("proposed public parameters are identical to current ledger state for [%s]", request.TMSID))
+	}
 	verifier, err := request.Tms.SigService().IssuerVerifier(ctx.Context(), token2.Identity(request.PublicParamsSig.SignerIdentity))
 	if err != nil {
 		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to get issuer verifier for [%s]", request.PublicParamsSig.SignerIdentity))
 	}
-	if err := verifier.Verify(request.PublicParamsRaw, request.PublicParamsSig.Signature); err != nil {
+	payload := publicParamsReSetupPayload(request.TMSID, currentPPHash, request.PublicParamsRaw)
+	if err := verifier.Verify(payload, request.PublicParamsSig.Signature); err != nil {
 		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "public params signature verification failed for [%s]", request.TMSID))
 	}
 

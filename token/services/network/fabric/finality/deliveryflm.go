@@ -84,7 +84,7 @@ func (l *normalizedLedger) GetTransactionByID(ctx context.Context, txID string) 
 	if errors.HasCause(err, fscFinality.TxNotFound) ||
 		strings.Contains(err.Error(), fmt.Sprintf("TXID [%s] not available", txID)) ||
 		strings.Contains(err.Error(), fmt.Sprintf("no such transaction ID [%s]", txID)) {
-		return nil, fmt.Errorf("%w: %w", ErrTxNotFound, err)
+		return nil, errors.Join(ErrTxNotFound, err)
 	}
 
 	return nil, err
@@ -215,12 +215,7 @@ func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 		return nil, nil
 	}
-	rwSet, err := rwset.NewEndorserTransactionReader(m.Network).Read(payl, chdr)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed extracting rwset")
-	}
-
-	if len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
+	if block == nil || len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
 		return nil, errors.Errorf("block metadata lacks transaction filter")
 	}
 	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
@@ -228,6 +223,11 @@ func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
 	}
 	code, message := committer.MapValidationCode(int32(txFilter[txNum]))
+
+	rwSet, err := rwset.NewEndorserTransactionReader(m.Network).Read(payl, chdr)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed extracting rwset")
+	}
 
 	return m.mapTxInfo(rwSet, chdr.TxId, code, message)
 }

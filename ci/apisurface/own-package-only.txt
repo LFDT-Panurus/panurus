@@ -1956,6 +1956,7 @@ github.com/LFDT-Panurus/panurus/token/services/utils/json/session.VersionCompati
 github.com/LFDT-Panurus/panurus/token/services/utils/json/session.VersionError
 github.com/LFDT-Panurus/panurus/token/services/utils/protos.ProtoDestination
 github.com/LFDT-Panurus/panurus/token/services/utils/protos.ProtoSource
+github.com/LFDT-Panurus/panurus/token/services/utils/slices.GetAny
 github.com/LFDT-Panurus/panurus/token/services/utils/slices.GetFirst
 github.com/LFDT-Panurus/panurus/token/token.BigQuantity
 github.com/LFDT-Panurus/panurus/token/token.UInt64Quantity

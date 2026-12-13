@@ -58,6 +58,9 @@ func (r *GetTokenView) Call(context view.Context) (any, error) {
 // content it asked for, so this refuses here rather than let every current and future
 // caller of the view need to know to check for nils itself.
 func requireAllPresent(ids []*token2.ID, tokens [][]byte) error {
+	if len(tokens) != len(ids) {
+		return errors.Errorf("unexpected number of tokens returned: got [%d], expected [%d]", len(tokens), len(ids))
+	}
 	for i, out := range tokens {
 		if len(out) == 0 {
 			return errors.Errorf("token [%v] does not exist on the ledger", ids[i])

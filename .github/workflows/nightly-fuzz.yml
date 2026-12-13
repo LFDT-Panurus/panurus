@@ -357,6 +357,15 @@ jobs:
             dir: ./cmd/skicleanup
             pkg: ./cobra/internal/configskis
             func: FuzzSKIsFromConfiguration
+          - name: network-rws-keys-transfer-metadata
+            pkg: ./token/services/network/common/rws/keys
+            func: FuzzGetTransferMetadataSubKeyNoPanic
+          - name: network-fabric-lookup-map-tx-data
+            pkg: ./token/services/network/fabric/lookup
+            func: FuzzMapTxDataNoPanic
+          - name: network-fabric-finality-map-tx-data
+            pkg: ./token/services/network/fabric/finality
+            func: FuzzEndorserTxInfoMapperMapTxDataNoPanic
 
     steps:
       - name: Checkout code

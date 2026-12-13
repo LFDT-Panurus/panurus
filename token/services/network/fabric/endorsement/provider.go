@@ -252,6 +252,51 @@ func (e *EndorserService) NewTransaction(context view.Context, opts ...fabric.Tr
 	return tx, err
 }
 
+// NewTransactionForNetwork creates an endorser transaction on the specified Fabric network
+// with the given options, falling back to the default network when network is empty.
+func (e *EndorserService) NewTransactionForNetwork(viewCtx view.Context, network string, opts ...fabric.TransactionOption) (*endorser.Transaction, error) {
+	if len(network) == 0 {
+		return endorser.NewTransaction(viewCtx, opts...)
+	}
+	if e.fabricProvider == nil {
+		return nil, errors.Errorf("fabric network provider is not configured for network [%s]", network)
+	}
+	if viewCtx == nil {
+		return nil, errors.New("view context must be set")
+	}
+	o, err := fabric.CompileTransactionOptions(opts...)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed compiling transaction options")
+	}
+	fNetwork, err := e.fabricProvider.FabricNetworkService(network)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "fabric network service [%s] not found", network)
+	}
+	creator := o.Creator
+	if len(creator) == 0 {
+		creator = fNetwork.IdentityProvider().DefaultIdentity()
+	}
+	fabricTx, err := fNetwork.TransactionManager().NewTransaction(
+		fabric.WithCreator(creator),
+		fabric.WithNonce(o.Nonce),
+		fabric.WithChannel(o.Channel),
+		fabric.WithContext(viewCtx.Context()),
+		fabric.WithTransactionType(fabric.EndorserTransaction),
+		fabric.WithRawRequest(o.RawRequest),
+		fabric.WithTxID(o.TxID),
+	)
+	if err != nil {
+		return nil, err
+	}
+	tx := &endorser.Transaction{
+		Provider:    viewCtx,
+		Transaction: fabricTx,
+	}
+	viewCtx.OnError(tx.Close)
+
+	return tx, nil
+}
+
 func (e *EndorserService) CollectEndorsements(ctx view.Context, tx *endorser.Transaction, timeOut time.Duration, endorsers ...view.Identity) error {
 	_, err := ctx.RunView(endorser.NewParallelCollectEndorsementsOnProposalView(
 		tx,

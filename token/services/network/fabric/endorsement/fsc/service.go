@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package fsc
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"math/rand"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -85,6 +87,14 @@ func NewEndorsementService(
 	if len(policyType) == 0 {
 		policyType = AllPolicy
 	}
+	switch policyType {
+	case AllPolicy, OneOutNPolicy, NamespacePolicy:
+	default:
+		return nil, errors.Errorf("unsupported endorsement policy type [%s] for [%s]", policyType, tmsID)
+	}
+	if policyType == NamespacePolicy && endorserSelector == nil {
+		return nil, errors.Errorf("namespace endorsement policy requires a non-nil endorser selector for [%s]", tmsID)
+	}
 
 	var endorserIDs []string
 	if err := configuration.UnmarshalKey(EndorsersKey, &endorserIDs); err != nil {
@@ -119,10 +129,21 @@ func NewEndorsementService(
 func (e *EndorsementService) selectEndorsers(context view.Context) ([]view.Identity, error) {
 	switch e.PolicyType {
 	case OneOutNPolicy:
+		if len(e.Endorsers) == 0 {
+			return nil, errors.Errorf("no endorsers configured for [%s]", e.TmsID)
+		}
+
 		return []view.Identity{e.Endorsers[rand.Intn(len(e.Endorsers))]}, nil
 	case AllPolicy:
+		if len(e.Endorsers) == 0 {
+			return nil, errors.Errorf("no endorsers configured for [%s]", e.TmsID)
+		}
+
 		return e.Endorsers, nil
 	case NamespacePolicy:
+		if e.EndorserSelector == nil {
+			return nil, errors.Errorf("namespace endorsement policy requires a non-nil endorser selector for [%s]", e.TmsID)
+		}
 		selected, err := e.EndorserSelector.SelectEndorsers(context.Context(), e.TmsID, e.Endorsers)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed selecting endorsers by namespace policy")
@@ -130,7 +151,7 @@ func (e *EndorsementService) selectEndorsers(context view.Context) ([]view.Ident
 
 		return selected, nil
 	default:
-		return e.Endorsers, nil
+		return nil, errors.Errorf("unsupported endorsement policy type [%s] for [%s]", e.PolicyType, e.TmsID)
 	}
 }
 
@@ -205,13 +226,71 @@ func (e *EndorsementService) SetupPublicParams(context view.Context, publicParam
 	return env, nil
 }
 
-// signPublicParamsWithCurrentIssuer produces a detached signature over ppRaw using a locally
-// held signer for one of the current public parameters' issuers, authorizing a re-setup.
+const publicParamsReSetupDomain = "panurus.fsc.public_params.resetup.v1"
+
+// publicParamsReSetupPayload builds a domain-separated digest binding the re-setup authorization
+// signature to the target TMSID, the SHA-256 hash of the current public parameters, and the
+// SHA-256 hash of the proposed public parameters, preventing cross-TMS replay and version
+// downgrade attacks.
+func publicParamsReSetupPayload(tmsID token.TMSID, prevPPHash, newPPRaw []byte) []byte {
+	h := sha256.New()
+	writeField := func(b []byte) {
+		var lenBuf [8]byte
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(b)))
+		_, _ = h.Write(lenBuf[:])
+		_, _ = h.Write(b)
+	}
+	writeField([]byte(publicParamsReSetupDomain))
+	writeField([]byte(tmsID.Network))
+	writeField([]byte(tmsID.Channel))
+	writeField([]byte(tmsID.Namespace))
+	writeField(prevPPHash)
+	newHash := sha256.Sum256(newPPRaw)
+	writeField(newHash[:])
+
+	return h.Sum(nil)
+}
+
+// currentPublicParamsHash returns the SHA-256 digest of the TMS's active raw public parameters.
+// It prefers PublicParametersManager().PublicParamsHash() (computed over the exact raw ledger
+// bytes) over re-serializing via PublicParameters.Serialize(), because protobuf map fields such
+// as ExtraData are not marshaled deterministically. It falls back to hashing Serialize() only
+// when the manager has no precomputed hash.
+func currentPublicParamsHash(tms *token.ManagementService) ([]byte, error) {
+	if ppm := tms.PublicParametersManager(); ppm != nil {
+		if h := ppm.PublicParamsHash(); len(h) != 0 {
+			return h, nil
+		}
+	}
+	currentPP := tms.PublicParameters()
+	if currentPP == nil {
+		return nil, errors.Errorf("no current public parameters found for [%s]", tms.ID())
+	}
+	raw, err := currentPP.Serialize()
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to serialize current public parameters for [%s]", tms.ID())
+	}
+	sum := sha256.Sum256(raw)
+
+	return sum[:], nil
+}
+
+// signPublicParamsWithCurrentIssuer produces a detached signature over the domain-separated
+// re-setup payload using a locally held signer for one of the current public parameters' issuers.
 func signPublicParamsWithCurrentIssuer(context view.Context, tms *token.ManagementService, ppRaw []byte) (*PublicParamsSignature, error) {
-	issuers := tms.PublicParameters().Issuers()
+	currentPP := tms.PublicParameters()
+	if currentPP == nil {
+		return nil, errors.Errorf("no current public parameters found for [%s]", tms.ID())
+	}
+	issuers := currentPP.Issuers()
 	if len(issuers) == 0 {
 		return nil, errors.Errorf("no issuers defined in current public parameters for [%s]", tms.ID())
 	}
+	currentPPHash, err := currentPublicParamsHash(tms)
+	if err != nil {
+		return nil, err
+	}
+	payload := publicParamsReSetupPayload(tms.ID(), currentPPHash, ppRaw)
 
 	var lastErr error
 	for _, id := range issuers {
@@ -227,7 +306,7 @@ func signPublicParamsWithCurrentIssuer(context view.Context, tms *token.Manageme
 
 			continue
 		}
-		sigma, err := signer.Sign(ppRaw)
+		sigma, err := signer.Sign(payload)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed to sign public parameters with issuer [%s]", id)
 		}

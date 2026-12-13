@@ -180,7 +180,10 @@ func (l *ledger) GetStates(ctx context.Context, namespace string, keys ...string
 	var values [][]byte
 	err = json.Unmarshal(res, &values)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshalling results for query by ids [%v", keys)
+		return nil, errors.Wrapf(err, "failed unmarshalling results for query by ids [%v]", keys)
+	}
+	if len(values) != len(keys) {
+		return nil, errors.Errorf("unexpected number of states: got [%d], expected [%d]", len(values), len(keys))
 	}
 
 	return values, nil
@@ -461,11 +464,24 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 
 	setUpKey, err := n.keyTranslator.CreateSetupKey()
 	if err != nil {
-		return nil, errors.Errorf("failed creating setup key")
+		return nil, errors.Wrapf(err, "failed creating setup key")
 	}
-	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, n.setupListenerProvider.GetListener(tmsID)); err != nil {
-		return nil, errors.Errorf("failed adding setup key listener")
+	setupListener := n.setupListenerProvider.GetListener(tmsID)
+	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, setupListener); err != nil {
+		return nil, errors.Wrapf(err, "failed adding setup key listener")
 	}
+
+	var startedManagers []*recovery2.Manager
+	succeeded := false
+	defer func() {
+		if succeeded {
+			return
+		}
+		for _, m := range startedManagers {
+			_ = m.Stop()
+		}
+		_ = n.llm.RemoveLookupListener(setUpKey, setupListener)
+	}()
 
 	// Let the endorsement service initialize itself, if needed
 	if _, err := n.endorsementServiceProvider.Get(tmsID); err != nil {
@@ -483,11 +499,12 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to get ttx storage for [%s]", tmsID)
 		}
-		_, err = n.createRecoveryManager(tmsID, storage, tokensService,
+		mgr, err := n.createRecoveryManager(tmsID, storage, tokensService,
 			ttxfinality.NewSelectorManagerProvider(wrapper.NewTokenManagementServiceProvider(n.tmsProvider), tmsID))
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to create recovery manager for ttx storage for [%s]", tmsID)
 		}
+		startedManagers = append(startedManagers, mgr)
 	}
 
 	{
@@ -497,10 +514,11 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		}
 		// An auditor holds no selection locks for the transactions it audited: see
 		// createRecoveryManager.
-		_, err = n.createRecoveryManager(tmsID, storage, tokensService, ttxfinality.NewNoSelectorManagerProvider())
+		mgr, err := n.createRecoveryManager(tmsID, storage, tokensService, ttxfinality.NewNoSelectorManagerProvider())
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to create recovery manager for audit storage for [%s]", tmsID)
 		}
+		startedManagers = append(startedManagers, mgr)
 	}
 
 	// Initialize cleanup manager for token storage
@@ -508,6 +526,8 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to create cleanup manager for [%s]", tmsID)
 	}
+
+	succeeded = true
 
 	return nil, nil
 }
