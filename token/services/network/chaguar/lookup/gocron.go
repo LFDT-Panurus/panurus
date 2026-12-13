@@ -23,6 +23,8 @@ import (
 
 var logger = logging.MustGetLogger()
 
+const defaultLookupRPCTimeout = 30 * time.Second
+
 // QueryService models the Chaguar query service needed by the NSListenerManager
 //
 //go:generate counterfeiter -test -o fake_qs_test.go -fake-name QueryService . QueryService
@@ -38,6 +40,14 @@ type QueryServiceProvider = queryservice.Provider
 //go:generate counterfeiter -test -o fake_ll_test.go -fake-name Listener . Listener
 type Listener = lookup.Listener
 
+// scheduledJob pairs a gocron job with a readiness signal so a task that fires
+// immediately on scheduling can wait for job registration before self-removing,
+// without holding CronListenerManager.mu across gocron.Scheduler calls.
+type scheduledJob struct {
+	ready chan struct{}
+	job   gocron.Job
+}
+
 // CronListenerManager is a lookup listener manager that uses gocron for task scheduling.
 type CronListenerManager struct {
 	queryService QueryService
@@ -45,7 +55,7 @@ type CronListenerManager struct {
 	scheduler    gocron.Scheduler
 
 	mu   sync.RWMutex
-	jobs map[Listener]gocron.Job
+	jobs map[Listener]*scheduledJob
 }
 
 // NewCronListenerManager initializes a lookup listener manager and starts
@@ -61,7 +71,7 @@ func NewCronListenerManager(qs QueryService, config ConfigGetter) (*CronListener
 		queryService: qs,
 		config:       config,
 		scheduler:    s,
-		jobs:         make(map[Listener]gocron.Job),
+		jobs:         make(map[Listener]*scheduledJob),
 	}, nil
 }
 
@@ -87,9 +97,15 @@ func (n *CronListenerManager) AddPermanentLookupListener(namespace string, key s
 		return errors.Wrapf(err, "failed scheduling permanent lookup job")
 	}
 
+	entry := &scheduledJob{job: j}
 	n.mu.Lock()
-	n.jobs[listener] = j
+	prev := n.jobs[listener]
+	n.jobs[listener] = entry
 	n.mu.Unlock()
+
+	if prev != nil {
+		_ = n.scheduler.RemoveJob(prev.job.ID())
+	}
 
 	return nil
 }
@@ -102,20 +118,21 @@ func (n *CronListenerManager) AddLookupListener(namespace string, key string, li
 	logger.Debugf("AddLookupListener [%s:%s]", namespace, key)
 
 	deadline := time.Now().Add(n.config.OnceDeadline())
-
-	// Use a pointer to the job so the task can remove it
-	var j gocron.Job
-	var err error
+	entry := &scheduledJob{ready: make(chan struct{})}
 
 	task := gocron.NewTask(func() {
 		logger.Debugf("[KeyCheck] check for key [%s:%s]", namespace, key)
-		v, err := n.queryService.GetState(context.Background(), namespace, key)
+		rpcCtx, cancel := context.WithTimeout(context.Background(), defaultLookupRPCTimeout)
+		v, err := n.queryService.GetState(rpcCtx, namespace, key)
+		cancel()
 		if err == nil && v != nil && len(v.Raw) != 0 {
 			logger.Debugf("[KeyCheck] key [%s:%s] found, notify listener", namespace, key)
 			listener.OnStatus(context.Background(), key, v.Raw)
 
-			// Stop the job, no error is expected here
-			_ = n.RemoveLookupListener(key, listener)
+			// Wait until registration completes, then remove only this job so an
+			// in-flight completion cannot delete a replacement job for listener.
+			<-entry.ready
+			n.removeScheduledJob(listener, entry)
 
 			return
 		}
@@ -124,27 +141,53 @@ func (n *CronListenerManager) AddLookupListener(namespace string, key string, li
 			logger.Debugf("[KeyCheck] key [%s:%s] not found, deadline reached", namespace, key)
 			listener.OnError(context.Background(), key, errors.Errorf("key [%s:%s] not found", namespace, key))
 
-			// Stop the job, no error is expected here
-			_ = n.RemoveLookupListener(key, listener)
+			<-entry.ready
+			n.removeScheduledJob(listener, entry)
 
 			return
 		}
 	})
 
-	j, err = n.scheduler.NewJob(
+	j, err := n.scheduler.NewJob(
 		gocron.DurationJob(n.config.OnceInterval()),
 		task,
 		gocron.WithSingletonMode(gocron.LimitModeReschedule),
 	)
 	if err != nil {
+		close(entry.ready)
+
 		return errors.Wrapf(err, "failed scheduling lookup job")
 	}
+	entry.job = j
 
 	n.mu.Lock()
-	n.jobs[listener] = j
+	prev := n.jobs[listener]
+	n.jobs[listener] = entry
 	n.mu.Unlock()
+	close(entry.ready)
+
+	if prev != nil {
+		_ = n.scheduler.RemoveJob(prev.job.ID())
+	}
 
 	return nil
+}
+
+// removeScheduledJob removes entry from n.jobs only if it is still the active entry for
+// listener, and removes entry.job from the scheduler outside n.mu.
+func (n *CronListenerManager) removeScheduledJob(listener Listener, entry *scheduledJob) {
+	if entry.job == nil {
+		return
+	}
+	n.mu.Lock()
+	if n.jobs[listener] == entry {
+		delete(n.jobs, listener)
+	}
+	n.mu.Unlock()
+
+	if err := n.scheduler.RemoveJob(entry.job.ID()); err != nil {
+		logger.Debugf("failed removing completed job [%s]: %s", entry.job.ID(), err)
+	}
 }
 
 // RemoveLookupListener stops and removes the gocron job associated
@@ -152,14 +195,16 @@ func (n *CronListenerManager) AddLookupListener(namespace string, key string, li
 func (n *CronListenerManager) RemoveLookupListener(id string, listener Listener) error {
 	logger.Debugf("RemoveLookupListener [%s]", id)
 	n.mu.Lock()
-	defer n.mu.Unlock()
-
-	if j, ok := n.jobs[listener]; ok {
-		err := n.scheduler.RemoveJob(j.ID())
-		if err != nil {
-			logger.Warnf("failed removing job [%s]: %s", j.ID(), err)
-		}
+	entry, ok := n.jobs[listener]
+	if ok {
 		delete(n.jobs, listener)
+	}
+	n.mu.Unlock()
+
+	if ok && entry.job != nil {
+		if err := n.scheduler.RemoveJob(entry.job.ID()); err != nil {
+			logger.Warnf("failed removing job [%s]: %s", entry.job.ID(), err)
+		}
 	}
 
 	return nil
@@ -216,7 +261,9 @@ func NewPermanentJob(namespace string, key string, listener Listener, queryServi
 // is detected.
 func (j *PermanentJob) Run() {
 	logger.Debugf("[PermanentKeyCheck] check for key [%s:%s]", j.namespace, j.key)
-	v, err := j.queryService.GetState(context.Background(), j.namespace, j.key)
+	rpcCtx, cancel := context.WithTimeout(context.Background(), defaultLookupRPCTimeout)
+	v, err := j.queryService.GetState(rpcCtx, j.namespace, j.key)
+	cancel()
 	if err == nil && v != nil && len(v.Raw) != 0 {
 		newHash := token.Hashable(v.Raw).Raw()
 		if !bytes.Equal(j.lastValue, newHash) {

@@ -457,7 +457,9 @@ func (cc *TokenChaincode) QueryStates(idsRaw []byte, stub shim.ChaincodeStubInte
 	for _, key := range keys {
 		value, err := stub.GetState(key)
 		if err != nil {
-			logger.Debugf("failed querying state [%s]: [%s]", key, err)
+			logger.Errorf("failed querying state [%s]: [%s]", key, err)
+
+			return shim.Error(fmt.Sprintf("failed querying state [%s]: [%s]", key, err))
 		}
 		values = append(values, value)
 	}

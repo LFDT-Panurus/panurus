@@ -74,7 +74,7 @@ func TestTransientMap(t *testing.T) {
 
 	err = m.GetState("not_exist", &s)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "does not exists")
+	require.Contains(t, err.Error(), "does not exist")
 
 	err = m.Set("empty", []byte{})
 	require.NoError(t, err)

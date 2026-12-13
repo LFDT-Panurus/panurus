@@ -12,6 +12,7 @@ import (
 	mock2 "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/internal/tokenapi"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -85,7 +86,10 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 		fsc.TransientPublicParamsSigKey: sigRaw,
 	})
 	rws := &mock.FabricRWSet{}
+	rws.GetStateReturns([]byte("current_public_params"), nil)
 	fabricTx.GetRWSetReturns(rws, nil)
+	fabricTx.NetworkReturns(tmsID.Network)
+	fabricTx.ChannelReturns(tmsID.Channel)
 	fabricTx.ChaincodeReturns("a_namespace")
 	fabricTx.ChaincodeVersionReturns(fsc.ChaincodeVersion)
 	fabricTx.FunctionReturns(fsc.SetupFunction)
@@ -96,6 +100,7 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 	}, nil)
 	tmsp := &mock.TokenManagementSystemProvider{}
 	tms, currentPP, deserializer := tokenapi.NewMockedManagementServiceWithIssuers(t, tmsID, []token.Identity{currentIssuer})
+	currentPP.SerializeReturns([]byte("current_public_params"), nil)
 	deserializer.GetIssuerVerifierReturns(&alwaysValidVerifier{}, nil)
 	tmsp.GetManagementServiceReturns(tms, nil)
 
@@ -119,7 +124,7 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 	ppValidator.PublicParametersFromBytesReturns(pp, nil)
 
 	view := fsc.NewResponderView(
-		nil,
+		&keys.Translator{},
 		func(_ token.TMSID, txID string, rws *fabric.RWSet) (fsc.Translator, error) {
 			return translatorMock, nil
 		},
@@ -409,6 +414,7 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			setup: func() *MockNewSetupPublicParamsResponderView {
 				m := mockNewSetupPublicParamsResponderView(t, nil)
 				m.tmsp.GetManagementServiceReturns(nil, token.ErrTMSNotFound)
+				m.rws.GetStateReturns(nil, nil)
 
 				return m
 			},
@@ -589,6 +595,7 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			setup: func() *MockNewSetupPublicParamsResponderView {
 				m := mockNewSetupPublicParamsResponderView(t, nil)
 				m.tmsp.GetManagementServiceReturns(nil, token.ErrTMSNotFound)
+				m.rws.GetStateReturns(nil, nil)
 				m.pp.IssuersReturns(nil)
 				m.fabricTx.TransientReturns(map[string][]byte{
 					fsc.TransientTMSIDKey:        m.tmsIDRaw,

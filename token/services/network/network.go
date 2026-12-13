@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -105,7 +106,7 @@ func (m TransientMap) SetState(key string, state any) error {
 func (m TransientMap) GetState(key string, state any) error {
 	value, ok := m[key]
 	if !ok {
-		return errors.Errorf("transient map key [%s] does not exists", key)
+		return errors.Errorf("transient map key [%s] does not exist", key)
 	}
 	if len(value) == 0 {
 		return errors.Errorf("transient map key [%s] is empty", key)
@@ -136,6 +137,9 @@ func (e *Envelope) TxID() string {
 
 // MarshalJSON provides custom JSON marshaling for the envelope.
 func (e *Envelope) MarshalJSON() ([]byte, error) {
+	if e == nil || e.e == nil {
+		return nil, errors.New("cannot marshal nil envelope")
+	}
 	raw, err := e.e.Bytes()
 	if err != nil {
 		return nil, err
@@ -146,6 +150,9 @@ func (e *Envelope) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON provides custom JSON unmarshaling for the envelope.
 func (e *Envelope) UnmarshalJSON(raw []byte) error {
+	if e == nil || e.e == nil {
+		return errors.New("cannot unmarshal into nil envelope")
+	}
 	var r []byte
 	err := json.Unmarshal(raw, &r)
 	if err != nil {
@@ -233,6 +240,10 @@ func (n *Network) Channel() string {
 func (n *Network) Broadcast(ctx context.Context, blob any) error {
 	switch b := blob.(type) {
 	case *Envelope:
+		if b == nil || b.e == nil {
+			return errors.New("cannot broadcast nil envelope")
+		}
+
 		return n.n.Broadcast(ctx, b.e)
 	default:
 		return n.n.Broadcast(ctx, b)
@@ -281,6 +292,9 @@ func (n *Network) SetupPublicParams(context view.Context, tmsID token.TMSID, pub
 
 // ComputeTxID calculates the transaction identifier in the network's native format.
 func (n *Network) ComputeTxID(id *TxID) string {
+	if id == nil {
+		return n.n.ComputeTxID(&driver.TxID{})
+	}
 	temp := &driver.TxID{
 		Nonce:   id.Nonce,
 		Creator: id.Creator,
@@ -369,7 +383,7 @@ type netId struct {
 }
 
 func key(id netId) string {
-	return id.network + id.channel
+	return fmt.Sprintf("%d:%s:%s", len(id.network), id.network, id.channel)
 }
 
 // NewProvider returns a new network Provider instance.
@@ -425,7 +439,7 @@ func (p *Provider) Connect() error {
 		}
 		_, err = net.Connect(tmsID.Namespace)
 		if err != nil {
-			return errors.WithMessagef(err, "failed to connect to connect backend to tms [%s]", tmsID)
+			return errors.WithMessagef(err, "failed to connect backend to tms [%s]", tmsID)
 		}
 	}
 
@@ -434,17 +448,25 @@ func (p *Provider) Connect() error {
 
 // networkProvider instantiates new networks based on the registered drivers
 type networkProvider struct {
+	mu      sync.RWMutex
 	drivers []driver.Driver
 }
 
-func (np *networkProvider) registerDriver(driver driver.Driver) {
-	np.drivers = append(np.drivers, driver)
+func (np *networkProvider) registerDriver(d driver.Driver) {
+	np.mu.Lock()
+	defer np.mu.Unlock()
+	np.drivers = append(np.drivers, d)
 }
 
 func (np *networkProvider) newNetwork(netId netId) (*Network, error) {
 	network, channel := netId.network, netId.channel
+	np.mu.RLock()
+	drivers := make([]driver.Driver, len(np.drivers))
+	copy(drivers, np.drivers)
+	np.mu.RUnlock()
+
 	var errs []error
-	for _, d := range np.drivers {
+	for _, d := range drivers {
 		logger.Debugf("new network service for [%s:%s]", network, channel)
 		nw, err := d.New(network, channel)
 		if err != nil {

@@ -8,7 +8,8 @@ package driver
 
 import (
 	"context"
-	"errors"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // ErrTxNotFound is wrapped by the error of Ledger.GetTransactionStatus when the

@@ -197,7 +197,12 @@ func init() {
 func assertNoError(err error, s string, args ...string) {
 	if err != nil {
 		flushCoverage()
-		panic(fmt.Sprintf(s+": [%s]", append(args, err.Error())))
+		anyArgs := make([]any, 0, len(args)+1)
+		for _, a := range args {
+			anyArgs = append(anyArgs, a)
+		}
+		anyArgs = append(anyArgs, err.Error())
+		panic(fmt.Sprintf(s+": [%s]", anyArgs...))
 	}
 }
 

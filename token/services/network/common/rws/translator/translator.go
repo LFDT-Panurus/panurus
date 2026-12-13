@@ -9,6 +9,7 @@ package translator
 import (
 	"context"
 	"crypto/sha256"
+	"maps"
 	"slices"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -27,8 +28,9 @@ type Translator struct {
 	KeyTranslator KeyTranslator
 	TxID          string
 	// SpentIDs the spent IDs added so far
-	SpentIDs []string
-	counter  uint64
+	SpentIDs            []string
+	writtenMetadataKeys map[string]struct{}
+	counter             uint64
 }
 
 func New(txID string, rws ExRWSet, keyTranslator KeyTranslator) *Translator {
@@ -183,7 +185,7 @@ func (t *Translator) AreTokensSpent(ctx context.Context, ids []string, graphHidi
 	res := make([]bool, len(ids))
 	if graphHiding {
 		for i, id := range ids {
-			logger.DebugfContext(ctx, "check serial number %s\n", id)
+			logger.DebugfContext(ctx, "check serial number %s", id)
 			k, err := t.KeyTranslator.CreateInputSNKey(id)
 			if err != nil {
 				return nil, errors.Wrapf(err, "failed to generate key for id [%s]", id)
@@ -196,7 +198,7 @@ func (t *Translator) AreTokensSpent(ctx context.Context, ids []string, graphHidi
 		}
 	} else {
 		for i, id := range ids {
-			logger.DebugfContext(ctx, "check state %s\n", id)
+			logger.DebugfContext(ctx, "check state %s", id)
 			v, err := t.RWSet.GetState(id)
 			if err != nil {
 				return nil, errors.Wrapf(err, "failed to get output %s", id)
@@ -285,9 +287,16 @@ func (t *Translator) commitSetupAction(setup SetupAction) error {
 	if err != nil {
 		return err
 	}
+	if len(raw) == 0 {
+		return errors.New("empty setup parameters")
+	}
 	setupKey, err := t.KeyTranslator.CreateSetupKey()
 	if err != nil {
 		return err
+	}
+	// Read current setupKey so concurrent or replayed setup transactions conflict via MVCC.
+	if _, err := t.RWSet.GetState(setupKey); err != nil {
+		return errors.Wrapf(err, "failed to read setup key [%s]", setupKey)
 	}
 	err = t.RWSet.SetState(setupKey, raw)
 	if err != nil {
@@ -298,17 +307,9 @@ func (t *Translator) commitSetupAction(setup SetupAction) error {
 	if err != nil {
 		return err
 	}
-	hash := sha256.New()
-	n, err := hash.Write(raw)
-	if n != len(raw) {
-		panic("hash failure")
-	}
-	if err != nil {
-		panic(err)
-	}
-	digest := hash.Sum(nil)
+	digest := sha256.Sum256(raw)
 
-	err = t.RWSet.SetState(setupHashKey, digest)
+	err = t.RWSet.SetState(setupHashKey, digest[:])
 	if err != nil {
 		return err
 	}
@@ -353,8 +354,13 @@ func (t *Translator) commitTransferAction(ctx context.Context, transferAction Tr
 	base := t.counter
 	graphNonHiding := !transferAction.IsGraphHiding()
 
+	numOutputs := transferAction.NumOutputs()
+	if numOutputs < 0 {
+		return errors.Errorf("invalid transfer: negative number of outputs [%d]", numOutputs)
+	}
+
 	// store outputs
-	for i := range transferAction.NumOutputs() {
+	for i := range numOutputs {
 		if transferAction.IsRedeemAt(i) {
 			continue
 		}
@@ -378,7 +384,7 @@ func (t *Translator) commitTransferAction(ctx context.Context, transferAction Tr
 		return err
 	}
 
-	t.counter = t.counter + uint64(transferAction.NumOutputs()) // #nosec G115
+	t.counter = t.counter + uint64(numOutputs) // #nosec G115
 
 	return nil
 }
@@ -413,28 +419,46 @@ func (t *Translator) storeOutput(index uint64, output []byte, graphNonHiding boo
 // kind ("issue" or "transfer") names the action in the error returned when a key is already
 // occupied.
 func (t *Translator) storeActionMetadata(metadata map[string][]byte, createKey func(string) (Key, error), kind string) error {
-	for key, value := range metadata {
+	for _, key := range slices.Sorted(maps.Keys(metadata)) {
+		value := metadata[key]
 		k, err := createKey(key)
 		if err != nil {
 			return errors.Wrapf(err, "failed constructing metadata key")
 		}
+		if _, dup := t.writtenMetadataKeys[k]; dup {
+			return errors.Errorf("entry with %s metadata key [%s] is already occupied in this transaction", kind, key)
+		}
 		if err := t.RWSet.StateMustNotExist(k); err != nil {
-			return errors.Errorf("entry with %s metadata key [%s] is already occupied", kind, key)
+			return errors.Wrapf(err, "entry with %s metadata key [%s] is already occupied", kind, key)
 		}
 		if err := t.RWSet.SetState(k, value); err != nil {
 			return err
 		}
+		if t.writtenMetadataKeys == nil {
+			t.writtenMetadataKeys = make(map[string]struct{})
+		}
+		t.writtenMetadataKeys[k] = struct{}{}
 	}
 
 	return nil
 }
 
 func (t *Translator) checkInputs(action ActionWithInputs) error {
-	// we must check that the serial number does not exist, if any are in the action
-	for _, key := range action.GetSerialNumbers() {
+	// we must check that the serial number does not exist, if any are in the action,
+	// and is not duplicated within the same transaction before mutating the RWSet.
+	actionSNs := make(map[string]struct{})
+	for _, sn := range action.GetSerialNumbers() {
+		if _, dup := actionSNs[sn]; dup || slices.Contains(t.SpentIDs, sn) {
+			return errors.Errorf("invalid transfer: duplicate serial number [%s]", sn)
+		}
+		key, err := t.KeyTranslator.CreateInputSNKey(sn)
+		if err != nil {
+			return errors.Wrapf(err, "invalid transfer: failed creating serial number key [%s]", sn)
+		}
 		if err := t.RWSet.StateMustNotExist(key); err != nil {
 			return errors.Wrapf(err, "invalid transfer: serial number must not exist")
 		}
+		actionSNs[sn] = struct{}{}
 	}
 
 	// we must check that the serial number for serialized inputs must exist, if any are in the action
@@ -446,7 +470,18 @@ func (t *Translator) checkInputs(action ActionWithInputs) error {
 	if len(serializedInputs) != len(inputs) {
 		return errors.Errorf("inputs and serialized inputs length mismatch")
 	}
+	actionInputs := make(map[string]struct{}, len(inputs))
 	for i, input := range inputs {
+		if input == nil {
+			return errors.Errorf("invalid transfer: nil input at index [%d]", i)
+		}
+		outputKey, err := t.KeyTranslator.CreateOutputKey(input.TxId, input.Index)
+		if err != nil {
+			return errors.Wrapf(err, "invalid transfer: failed creating output ID [%v]", input)
+		}
+		if _, dup := actionInputs[outputKey]; dup || slices.Contains(t.SpentIDs, outputKey) {
+			return errors.Errorf("invalid transfer: duplicate input [%v]", input)
+		}
 		key, err := t.KeyTranslator.CreateOutputSNKey(input.TxId, input.Index, serializedInputs[i])
 		if err != nil {
 			return errors.Wrapf(err, "invalid transfer: failed creating output ID [%v]", input)
@@ -454,6 +489,7 @@ func (t *Translator) checkInputs(action ActionWithInputs) error {
 		if err := t.RWSet.StateMustExist(key, VersionZero); err != nil {
 			return errors.Wrapf(err, "invalid transfer: input must exist")
 		}
+		actionInputs[outputKey] = struct{}{}
 	}
 
 	return nil
@@ -467,6 +503,9 @@ func (t *Translator) spendInputs(ctx context.Context, action ActionWithInputs) e
 		serializedInputs, err := action.GetSerializedInputs()
 		if err != nil {
 			return errors.Wrap(err, "error serializing transfer inputs")
+		}
+		if len(serializedInputs) != len(ids) {
+			return errors.Errorf("inputs and serialized inputs length mismatch")
 		}
 		for i, input := range ids {
 			if err := t.spendInput(ctx, input, serializedInputs[i]); err != nil {
@@ -482,12 +521,15 @@ func (t *Translator) spendInputs(ctx context.Context, action ActionWithInputs) e
 // spendInput deletes the serial number and the output of the passed input, then records the
 // output's key as spent.
 func (t *Translator) spendInput(ctx context.Context, input *token.ID, serializedInput []byte) error {
+	if input == nil {
+		return errors.New("invalid transfer: nil input")
+	}
 	// delete serial number
 	id, err := t.KeyTranslator.CreateOutputSNKey(input.TxId, input.Index, serializedInput)
 	if err != nil {
 		return errors.Wrapf(err, "invalid transfer: failed creating output ID [%v]", input)
 	}
-	logger.DebugfContext(ctx, "delete serial number [%s]\n", id)
+	logger.DebugfContext(ctx, "delete serial number [%s]", id)
 	if err := t.RWSet.DeleteState(id); err != nil {
 		return errors.Wrapf(err, "failed to delete output %s", id)
 	}
@@ -496,7 +538,7 @@ func (t *Translator) spendInput(ctx context.Context, input *token.ID, serialized
 	if err != nil {
 		return errors.Wrapf(err, "invalid transfer: failed creating output ID [%v]", input)
 	}
-	logger.DebugfContext(ctx, "delete serial number [%s]\n", id)
+	logger.DebugfContext(ctx, "delete token output [%s]", id)
 	if err := t.RWSet.DeleteState(id); err != nil {
 		return errors.Wrapf(err, "failed to delete output %s", id)
 	}
@@ -512,7 +554,7 @@ func (t *Translator) spendInput(ctx context.Context, input *token.ID, serialized
 // writeSerialNumbers marks each of the passed serial numbers as used and records it as spent.
 func (t *Translator) writeSerialNumbers(ctx context.Context, sns []string) error {
 	for _, id := range sns {
-		logger.DebugfContext(ctx, "add serial number %s\n", id)
+		logger.DebugfContext(ctx, "add serial number %s", id)
 		k, err := t.KeyTranslator.CreateInputSNKey(id)
 		if err != nil {
 			return errors.Wrapf(err, "failed to generate key for id [%s]", id)

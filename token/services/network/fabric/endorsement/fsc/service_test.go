@@ -386,7 +386,7 @@ func TestEndorsementService_Endorse(t *testing.T) {
 		require.NotNil(t, env)
 	})
 
-	t.Run("success - unknown policy defaults to all", func(t *testing.T) {
+	t.Run("failed - unknown policy is rejected", func(t *testing.T) {
 		ctx := &mock.Context{}
 		ctx.ContextReturns(context.Background())
 
@@ -405,8 +405,9 @@ func TestEndorsementService_Endorse(t *testing.T) {
 
 		env, err := service.Endorse(ctx, []byte("request"), []byte("signer"), driver.TxID{}, nil)
 
-		require.NoError(t, err)
-		require.NotNil(t, env)
+		require.Error(t, err)
+		require.Nil(t, env)
+		assert.Contains(t, err.Error(), "unsupported endorsement policy type")
 	})
 
 	t.Run("success - NamespacePolicy delegates to selector", func(t *testing.T) {
@@ -580,7 +581,7 @@ func TestEndorsementService_SetupPublicParams(t *testing.T) {
 		require.NotNil(t, env)
 	})
 
-	t.Run("success - unknown policy defaults to all", func(t *testing.T) {
+	t.Run("failed - unknown policy is rejected", func(t *testing.T) {
 		ctx := &mock.Context{}
 		ctx.ContextReturns(context.Background())
 
@@ -600,8 +601,9 @@ func TestEndorsementService_SetupPublicParams(t *testing.T) {
 
 		env, err := service.SetupPublicParams(ctx, []byte("public_params"), []byte("signer"), driver.TxID{})
 
-		require.NoError(t, err)
-		require.NotNil(t, env)
+		require.Error(t, err)
+		require.Nil(t, env)
+		assert.Contains(t, err.Error(), "unsupported endorsement policy type")
 	})
 
 	t.Run("success - NamespacePolicy delegates to selector", func(t *testing.T) {
@@ -772,7 +774,9 @@ func TestEndorsementService_SetupPublicParams(t *testing.T) {
 		assert.Equal(t, issuer, token.Identity(setupView.PublicParamsSig.SignerIdentity))
 		assert.Equal(t, signature, setupView.PublicParamsSig.Signature)
 		require.Equal(t, 1, signer.SignCallCount())
-		assert.Equal(t, ppRaw, signer.SignArgsForCall(0))
+		signedDigest := signer.SignArgsForCall(0)
+		assert.Len(t, signedDigest, 32)
+		assert.NotEqual(t, ppRaw, signedDigest)
 	})
 
 	t.Run("failed - re-setup current public params have no issuers", func(t *testing.T) {

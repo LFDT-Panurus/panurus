@@ -52,12 +52,15 @@ func SelectEndorsersForMSPSets(configured []view.Identity, mspOf func(view.Ident
 		setFailures = append(setFailures, mspSetFailure(byMSP, candidates[idx], failedMSP))
 	}
 
-	return nil, errors.Join(
+	errs := []error{
 		errors.Errorf("no configured endorser covers any of the [%d] policy-satisfying MSP set(s) with a distinct endorser per required signer", len(candidates)),
 		errors.Join(setFailures...),
-		errors.Join(skipped...),
-		errors.Errorf("failed to resolve MSP"),
-	)
+	}
+	if len(skipped) > 0 {
+		errs = append(errs, errors.Join(skipped...), errors.Errorf("failed to resolve MSP"))
+	}
+
+	return nil, errors.Join(errs...)
 }
 
 // validateCandidateMSPSets rejects an empty candidate list or an empty candidate set.

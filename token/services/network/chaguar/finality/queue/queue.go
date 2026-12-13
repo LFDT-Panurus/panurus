@@ -10,12 +10,12 @@ package queue
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var logger = logging.MustGetLogger()
@@ -163,7 +163,7 @@ func (eq *EventQueue) Enqueue(event Event) error {
 	eq.mu.RLock()
 	defer eq.mu.RUnlock()
 
-	if eq.closed {
+	if eq.closed || eq.ctx.Err() != nil {
 		return ErrQueueClosed
 	}
 
@@ -191,7 +191,7 @@ func (eq *EventQueue) EnqueueBlocking(ctx context.Context, event Event) error {
 	eq.mu.RLock()
 	defer eq.mu.RUnlock()
 
-	if eq.closed {
+	if eq.closed || eq.ctx.Err() != nil {
 		return ErrQueueClosed
 	}
 
@@ -212,25 +212,22 @@ func (eq *EventQueue) EnqueueBlocking(ctx context.Context, event Event) error {
 	}
 }
 
-// Shutdown gracefully stops the event queue by setting the closed flag,
-// signaling workers to stop, and waiting for them to finish within the timeout.
+// Shutdown gracefully stops the event queue by canceling the context,
+// setting the closed flag, closing the event channel, and waiting for workers
+// to finish within the timeout.
 func (eq *EventQueue) Shutdown(timeout time.Duration) error {
 	var shutdownErr error
 	eq.shutdownOnce.Do(func() {
-		// Set closed flag first to prevent new enqueues
-		eq.mu.Lock()
-		eq.closed = true
-		eq.mu.Unlock()
-
-		// Cancel context to signal EnqueueBlocking calls to stop waiting
+		// Cancel context first so any blocked EnqueueBlocking calls unblock and
+		// release eq.mu.RLock() before we acquire the exclusive lock.
 		eq.cancel()
 
-		// Wait for all active senders to finish their select
+		// Acquire exclusive lock to ensure no active sender is in select,
+		// mark closed, and close the channel, then release before waiting on workers.
 		eq.mu.Lock()
-		defer eq.mu.Unlock()
-
-		// Close channel now that we're sure no one is in the select or will enter it
+		eq.closed = true
 		close(eq.events)
+		eq.mu.Unlock()
 
 		// Wait for workers to finish with timeout
 		done := make(chan struct{})

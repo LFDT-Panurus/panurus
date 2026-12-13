@@ -179,12 +179,7 @@ func (h *HashedKeyTranslator) CreateOutputKey(id string, index uint64) (Key, err
 }
 
 func (h *HashedKeyTranslator) GetTransferMetadataSubKey(k string) (Key, error) {
-	key, err := h.KT.GetTransferMetadataSubKey(k)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(5, key)
+	return "", errors.New("GetTransferMetadataSubKey is not supported for hashed keys")
 }
 
 func (h *HashedKeyTranslator) CreateInputSNKey(id string) (Key, error) {
@@ -215,8 +210,7 @@ func (h *HashedKeyTranslator) CreateTransferActionMetadataKey(key Key) (Key, err
 }
 
 func (h *HashedKeyTranslator) TransferActionMetadataKeyPrefix() (Key, error) {
-	// TODO:
-	return "", nil
+	return "", errors.New("TransferActionMetadataKeyPrefix is not supported for hashed keys")
 }
 
 func (h *HashedKeyTranslator) hash(code byte, k string) (Key, error) {

@@ -70,10 +70,10 @@ func (t *Translator) GetTransferMetadataSubKey(k string) (translator.Key, error)
 		return "", errors.Wrapf(err, "failed to split composite key [%s]", k)
 	}
 	if len(components) != 1 {
-		return "", errors.Wrapf(err, "key [%s] should contain 1 component, got [%d]", k, len(components))
+		return "", errors.Errorf("key [%s] should contain 1 component, got [%d]", k, len(components))
 	}
 	if prefix != TransferActionMetadataPrefix {
-		return "", errors.Errorf("key [%s] doesn not contain the token key prefix", k)
+		return "", errors.Errorf("key [%s] does not contain the token key prefix", k)
 	}
 
 	return components[0], nil
@@ -128,6 +128,9 @@ func validateCompositeKeyAttribute(str string) error {
 }
 
 func splitCompositeKey(compositeKey string) (translator.Key, []string, error) {
+	if len(compositeKey) == 0 || compositeKey[0] != minUnicodeRuneValue {
+		return "", nil, errors.Errorf("invalid composite key - missing namespace prefix in key '%s'", compositeKey)
+	}
 	componentIndex := 1
 	var components []string
 	for i := 1; i < len(compositeKey); i++ {
@@ -136,9 +139,16 @@ func splitCompositeKey(compositeKey string) (translator.Key, []string, error) {
 			componentIndex = i + 1
 		}
 	}
-	// there is an extra tokenIdPrefix component in the beginning, trim it off
-	if len(components) < numComponentsInKey+1 {
+	if componentIndex != len(compositeKey) {
+		return "", nil, errors.Errorf("invalid composite key - missing trailing delimiter in key '%s'", compositeKey)
+	}
+	if len(components) < numComponentsInKey {
 		return "", nil, errors.Errorf("invalid composite key - not enough components found in key '%s', [%d][%v]", compositeKey, len(components), components)
+	}
+	for _, c := range components {
+		if err := validateCompositeKeyAttribute(c); err != nil {
+			return "", nil, err
+		}
 	}
 
 	return components[0], components[1:], nil

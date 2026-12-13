@@ -322,29 +322,46 @@ The responder enforces the following before writing:
    proposal.
 2. The raw PP must be deserializable (`PublicParametersFromBytes`) and pass
    `PublicParameters.Validate()`.
-3. First-time setup (no TMS found for the namespace yet) stops here — an empty
-   issuer list is allowed, matching the permissive "anyone can issue" default some
-   drivers (e.g. fabtoken) use out of the box.
+3. First-time setup (no TMS found for the namespace yet) verifies that the ledger
+   setup key is currently empty — preventing an unsigned overwrite when an endorser's
+   local TMS cache has not yet caught up — and then stops here; an empty issuer list
+   is allowed, matching the permissive "anyone can issue" default some drivers (e.g.
+   fabtoken) use out of the box.
 4. Re-setup (a TMS already exists) additionally requires:
    - the *current* PP declares at least one issuer (otherwise no identity could ever
      be authorized to change it) — the submitted PP is not required to declare any
      issuers itself;
+   - the SHA-256 hash of the setup key currently stored on the ledger matches the
+     local TMS's `PublicParamsHash()` (preventing a stale TMS from validating against
+     an older version without relying on non-deterministic protobuf re-serialization);
+   - the proposed PP bytes differ from the setup key currently stored on the ledger
+     (preventing replayable no-op re-setups that would bump the setup key's MVCC
+     version);
    - the proposal carries a `public_params_sig` transient: a detached signature over
-     the raw PP bytes, produced by one of the *current* PP's issuers;
+     the domain-separated SHA-256 digest (`panurus.fsc.public_params.resetup.v1`
+     length-prefixed with the target `TMSID` network/channel/namespace, the SHA-256
+     of the current PP bytes, and the SHA-256 of the proposed PP bytes), produced by
+     one of the *current* PP's issuers;
    - that signer identity is verified against the current TMS's `Deserializer`
      (`SigService().IssuerVerifier`).
 
    Driver name, version, and `CertificationDriver()` are all allowed to change freely
    on re-setup — the only gate is the current-issuer signature above, there is no
-   equality check against the previous PP. There is likewise no monotonicity or
-   replay protection beyond what Fabric's own transaction anti-replay already
-   provides.
+   driver-level equality check against the previous PP. Binding the signature to the
+   target `TMSID` and previous PP hash prevents cross-TMS replay and version
+   downgrades while the ledger remains on a different PP (note that because there is
+   no monotonic epoch counter, if a prior PP is ever reinstated verbatim, historical
+   signatures bound to that prior PP become valid again). Reading the setup key via
+   `GetState` during validation and translation adds an MVCC read dependency on the
+   validated version so concurrent or replayed setup transactions conflict at commit
+   time.
 
 The signature itself is produced entirely on the initiator side, without changing the
 public `SetupPublicParams` API: `fsc.EndorsementService` resolves the current TMS via
 its `TokenManagementSystemProvider`, iterates the current PP's issuers, and signs the
-raw PP bytes with the first one it holds a local wallet/signer for. On first-time setup
-(no current TMS) it submits no signature, matching the responder's tolerance above.
+domain-separated re-setup digest with the first one it holds a local wallet/signer
+for. On first-time setup (no current TMS) it submits no signature, matching the
+responder's tolerance above.
 
 There is no separate "init" vs. "update" API: the write is an unconditional overwrite
 of the setup key, mirroring the semantics of the chaincode `Init` path. Endorser

@@ -171,7 +171,7 @@ func (p *deliveryBasedLLMProvider) NewManager(network, channel string) (Listener
 			Querier:  NewChannelStateQuerier(network, ch, p.selectionProvider),
 			Vault:    ch.Vault(),
 		},
-		p.tracerProvider.Tracer("finality_listener_manager", tracing.WithMetricsOpts(tracing.MetricsOpts{})),
+		p.tracerProvider.Tracer("lookup_listener_manager", tracing.WithMetricsOpts(tracing.MetricsOpts{})),
 		p.newMapper(network, channel),
 	)
 	if err != nil {
@@ -216,13 +216,21 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 		return nil, nil
 	}
+	if block == nil || len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
+		return nil, errors.Errorf("block metadata lacks transaction filter")
+	}
+	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	if txNum >= uint64(len(txFilter)) {
+		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
+	}
+	if code, _ := committer.MapValidationCode(int32(txFilter[txNum])); code != driver.Valid {
+		logger.DebugfContext(ctx, "TX [%d:%d] is not valid (code=%d). Skipping...", blockNum, txNum, code)
+
+		return nil, nil
+	}
 	rwSet, err := rwset.NewEndorserTransactionReader(m.network).Read(payl, chdr)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed extracting rwset")
-	}
-
-	if len(block.Metadata) < int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
-		return nil, errors.Errorf("block metadata lacks transaction filter")
 	}
 
 	return m.mapTxInfo(rwSet, chdr.TxId)
@@ -231,7 +239,7 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
 	logger.Debugf("Map processed tx [%s] with results of status [%v] and length [%d]", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
 	status, _ := committer.MapValidationCode(tx.ValidationCode())
-	if status == driver.Invalid {
+	if status != driver.Valid {
 		return []KeyInfo{}, nil
 	}
 	rwSet, err := vault.NewPopulator().Populate(tx.Results())

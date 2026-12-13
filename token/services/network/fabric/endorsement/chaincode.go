@@ -45,17 +45,19 @@ func (e *ChaincodeEndorsementService) Endorse(context view.Context, requestRaw [
 		e.TMSID.Channel,
 	).WithSignerIdentity(
 		signer,
-	).WithTransientEntry(
-		"token_request", requestRaw,
 	).WithTxID(
 		fabric.TxID{
 			Nonce:   txID.Nonce,
 			Creator: txID.Creator,
 		},
 	)
+	if _, reserved := metadata["token_request"]; reserved {
+		return nil, errors.Errorf("metadata must not use reserved transient key [token_request]")
+	}
 	for k, v := range metadata {
 		ev = ev.WithTransientEntry(k, v)
 	}
+	ev = ev.WithTransientEntry("token_request", requestRaw)
 	ev = withEndorserSelection(e, ev)
 	env, err := ev.Endorse(context)
 	if err != nil {
