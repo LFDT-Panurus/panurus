@@ -56,7 +56,7 @@ func NewServiceManager(
 				return nil, errors.WithMessagef(err, "failed to get tokendb for [%s]", tmsID)
 			}
 
-			storage, err := NewDBStorage(notifier, db, tmsID)
+			storage, err := newDBStorage(notifier, db, tmsID)
 			if err != nil {
 				return nil, errors.WithMessagef(err, "failed to get token store for [%s]", tmsID)
 			}
@@ -64,7 +64,7 @@ func NewServiceManager(
 			if err != nil {
 				return nil, errors.WithMessagef(err, "failed to get token cache for [%s]", tmsID)
 			}
-			tokens := NewService(tmsID, tmsProvider, networkProvider, storage, cacheInst)
+			tokens := newService(tmsID, tmsProvider, networkProvider, storage, cacheInst)
 
 			return tokens, nil
 		}),

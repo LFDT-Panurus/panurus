@@ -11,18 +11,18 @@ import (
 )
 
 const (
-	ClaimPreImage = "htlc.cpi"
-	LockHash      = "htlc.lh"
+	claimPreImage = "htlc.cpi"
+	lockHash      = "htlc.lh"
 )
 
 // ClaimKey returns the claim key for the passed byte array
 func ClaimKey(v []byte) string {
-	return ClaimPreImage + hex.EncodeToString(v)
+	return claimPreImage + hex.EncodeToString(v)
 }
 
 // LockKey returns the lock key for the passed byte array
 func LockKey(v []byte) string {
-	return LockHash + hex.EncodeToString(v)
+	return lockHash + hex.EncodeToString(v)
 }
 
 // LockValue returns the encoding of the value for a lock key

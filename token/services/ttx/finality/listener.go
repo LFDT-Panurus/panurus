@@ -24,7 +24,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const MaxRetry = 3
+const maxRetry = 3
 
 // ErrUnrecognizedStatus reports a finality notification carrying a status this listener
 // knows nothing about: neither terminal (network.Valid/network.Invalid) nor one of the
@@ -112,7 +112,7 @@ func NewListener(
 		selectorManagerProvider: selectorManagerProvider,
 		tracer:                  tracer,
 		metrics:                 newMetrics(metricsProvider),
-		retryRunner:             utils.NewRetryRunner(logger, MaxRetry, time.Second, true),
+		retryRunner:             utils.NewRetryRunner(logger, maxRetry, time.Second, true),
 	}
 }
 
@@ -246,7 +246,7 @@ func (t *Listener) handleValidStatus(ctx context.Context, txID, message string, 
 		return storage.Deleted, err.Error(), nil
 	}
 
-	if err := Commit(ctx, t.logger, t.tokens, t.ttxDB, txID, tr); err != nil {
+	if err := commit(ctx, t.logger, t.tokens, t.ttxDB, txID, tr); err != nil {
 		t.logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
 
 		return txStatus, message, err
@@ -336,7 +336,7 @@ func (t *Listener) checkTokenRequest(txID string, trToSign []byte, reference []b
 	return nil
 }
 
-func Commit(
+func commit(
 	ctx context.Context,
 	logger logging.Logger,
 	tokens tokensService,

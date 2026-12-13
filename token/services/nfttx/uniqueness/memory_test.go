@@ -12,7 +12,7 @@ import (
 
 func TestMemoryKVS_PutAndGet(t *testing.T) {
 	t.Parallel()
-	m := NewMemoryKVS()
+	m := newMemoryKVS()
 	ctx := t.Context()
 	key := "test-key"
 	val := []byte("test-value")
@@ -28,7 +28,7 @@ func TestMemoryKVS_PutAndGet(t *testing.T) {
 
 func TestMemoryKVS_GetNotFound(t *testing.T) {
 	t.Parallel()
-	m := NewMemoryKVS()
+	m := newMemoryKVS()
 	var result []byte
 	err := m.Get(t.Context(), "missing", &result)
 	require.Error(t, err)
@@ -62,7 +62,7 @@ func TestMemoryService_ComputeID_NilState(t *testing.T) {
 
 func TestNewService_WithMemoryBackend(t *testing.T) {
 	t.Parallel()
-	svc := NewService(NewMemoryKVS())
+	svc := NewService(newMemoryKVS())
 	require.NotNil(t, svc)
 	id, err := svc.ComputeID(t.Context(), "test-state")
 	require.NoError(t, err)

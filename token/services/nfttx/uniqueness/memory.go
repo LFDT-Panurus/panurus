@@ -11,21 +11,21 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// MemoryKVS is an in-memory implementation of the KVS interface.
-type MemoryKVS struct {
+// memoryKVS is an in-memory implementation of the KVS interface.
+type memoryKVS struct {
 	mutex sync.RWMutex
 	store map[string][]byte
 }
 
-// NewMemoryKVS creates a new in-memory KVS.
-func NewMemoryKVS() *MemoryKVS {
-	return &MemoryKVS{
+// newMemoryKVS creates a new in-memory KVS.
+func newMemoryKVS() *memoryKVS {
+	return &memoryKVS{
 		store: make(map[string][]byte),
 	}
 }
 
 // Get retrieves the value for the given key. A missing key is reported as ErrKeyNotFound.
-func (m *MemoryKVS) Get(_ context.Context, k string, v any) error {
+func (m *memoryKVS) Get(_ context.Context, k string, v any) error {
 	m.mutex.RLock()
 	defer m.mutex.RUnlock()
 	val, ok := m.store[k]
@@ -42,7 +42,7 @@ func (m *MemoryKVS) Get(_ context.Context, k string, v any) error {
 }
 
 // Put stores the value for the given key.
-func (m *MemoryKVS) Put(_ context.Context, k string, v any) error {
+func (m *memoryKVS) Put(_ context.Context, k string, v any) error {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 	val, ok := v.([]byte)
@@ -56,5 +56,5 @@ func (m *MemoryKVS) Put(_ context.Context, k string, v any) error {
 
 // NewMemoryService returns a uniqueness service backed by an in-memory KVS.
 func NewMemoryService() *Service {
-	return &Service{kvs: NewMemoryKVS()}
+	return &Service{kvs: newMemoryKVS()}
 }

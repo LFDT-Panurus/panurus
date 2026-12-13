@@ -22,21 +22,21 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-// QueryEngine knows how to iterate over unspent tokens.
-type QueryEngine interface {
+// queryEngine knows how to iterate over unspent tokens.
+type queryEngine interface {
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token2.Type) (driver.UnspentTokensIterator, error)
 }
 
-// TokenVault supports token deletion.
-type TokenVault interface {
+// tokenVault supports token deletion.
+type tokenVault interface {
 	DeleteTokens(ctx context.Context, toDelete ...*token2.ID) error
 }
 
 // OwnerWallet is a wallet wrapper that exposes policy-identity-filtered token lists.
 type OwnerWallet struct {
 	wallet      *token.OwnerWallet
-	queryEngine QueryEngine
-	vault       TokenVault
+	queryEngine queryEngine
+	vault       tokenVault
 }
 
 // ListTokens returns unspent tokens whose owner is a policy identity and whose

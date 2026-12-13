@@ -22,7 +22,7 @@ type OwnerWallet struct {
 }
 
 func (o *OwnerWallet) QueryByKey(ctx context.Context, state any, key string, value string) error {
-	qe, err := NewQueryExecutor(o.ServiceProvider, o.ID(), o.Precision)
+	qe, err := newQueryExecutor(o.ServiceProvider, o.ID(), o.Precision)
 	if err != nil {
 		return errors.WithMessagef(err, "failed to create query executor")
 	}

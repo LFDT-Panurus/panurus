@@ -18,15 +18,15 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-// SelectFunction is the prototype of a function to select pairs (token,script)
-type SelectFunction = func(*token.UnspentToken, *Script) (bool, error)
+// selectFunction is the prototype of a function to select pairs (token,script)
+type selectFunction = func(*token.UnspentToken, *Script) (bool, error)
 
-// PreImageSelector selects htlc-tokens that match a given pre-image
-type PreImageSelector struct {
+// preImageSelector selects htlc-tokens that match a given pre-image
+type preImageSelector struct {
 	preImage []byte
 }
 
-func (f *PreImageSelector) Filter(tok *token.UnspentToken, script *Script) (bool, error) {
+func (f *preImageSelector) Filter(tok *token.UnspentToken, script *Script) (bool, error) {
 	logger.Debugf("token [%s,%s,%s,%s] contains a script? Yes", tok.Id, view.Identity(tok.Owner).UniqueID(), tok.Type, tok.Quantity)
 
 	// Image validates both the hash and the encoding function before using them: the script comes
@@ -47,8 +47,8 @@ func (f *PreImageSelector) Filter(tok *token.UnspentToken, script *Script) (bool
 	return bytes.Equal(h, script.HashInfo.Hash), nil
 }
 
-// SelectExpired selects expired htlc-tokens
-func SelectExpired(tok *token.UnspentToken, script *Script) (bool, error) {
+// selectExpired selects expired htlc-tokens
+func selectExpired(tok *token.UnspentToken, script *Script) (bool, error) {
 	logger.Debugf("token [%s,%s,%s,%s] contains a script? Yes", tok.Id, view.Identity(tok.Owner).UniqueID(), tok.Type, tok.Quantity)
 	now := time.Now()
 	logger.Debugf("[%v]<=[%v], sender [%s], recipient [%s]?", script.Deadline, now, script.Sender.UniqueID(), script.Recipient.UniqueID())
@@ -56,20 +56,20 @@ func SelectExpired(tok *token.UnspentToken, script *Script) (bool, error) {
 	return script.Deadline.Before(now), nil
 }
 
-// SelectNonExpired selects non-expired htlc-tokens
-func SelectNonExpired(tok *token.UnspentToken, script *Script) (bool, error) {
+// selectNonExpired selects non-expired htlc-tokens
+func selectNonExpired(tok *token.UnspentToken, script *Script) (bool, error) {
 	now := time.Now()
 	logger.Debugf("[%v]>=[%v], sender [%s], recipient [%s]?", script.Deadline, now, script.Sender.UniqueID(), script.Recipient.UniqueID())
 
 	return script.Deadline.After(now), nil
 }
 
-// ExpiredAndHashSelector selects expired htlc-tokens with a specific hash
-type ExpiredAndHashSelector struct {
+// expiredAndHashSelector selects expired htlc-tokens with a specific hash
+type expiredAndHashSelector struct {
 	Hash []byte
 }
 
-func (s *ExpiredAndHashSelector) Select(tok *token.UnspentToken, script *Script) (bool, error) {
+func (s *expiredAndHashSelector) Select(tok *token.UnspentToken, script *Script) (bool, error) {
 	logger.Debugf("token [%s,%s,%s,%s] contains a script? Yes", tok.Id, view.Identity(tok.Owner).UniqueID(), tok.Type, tok.Quantity)
 	now := time.Now()
 	logger.Debugf("[%v]<=[%v], sender [%s], recipient [%s]?", script.Deadline, now, script.Sender.UniqueID(), script.Recipient.UniqueID())
@@ -77,7 +77,7 @@ func (s *ExpiredAndHashSelector) Select(tok *token.UnspentToken, script *Script)
 	return script.Deadline.Before(now) && bytes.Equal(script.HashInfo.Hash, s.Hash), nil
 }
 
-func IsScript(selector SelectFunction) iterators.Predicate[*token.UnspentToken] {
+func isScript(selector selectFunction) iterators.Predicate[*token.UnspentToken] {
 	return func(tok *token.UnspentToken) bool {
 		owner, err := identity.UnmarshalTypedIdentity(tok.Owner)
 		if err != nil {

@@ -88,19 +88,6 @@ type Transaction struct {
 	Binder Binder
 }
 
-// NewTransaction returns a new token transaction customized with the passed opts that will be signed by the passed signer
-func NewTransaction(sp view.Context, signer view.Identity, opts ...ttx.TxOption) (*Transaction, error) {
-	tx, err := ttx.NewTransaction(sp, signer, opts...)
-	if err != nil {
-		return nil, err
-	}
-
-	return &Transaction{
-		Transaction: tx,
-		Binder:      endpoint.GetService(sp),
-	}, nil
-}
-
 // NewAnonymousTransaction returns a new anonymous token transaction customized with the passed opts
 func NewAnonymousTransaction(sp view.Context, opts ...ttx.TxOption) (*Transaction, error) {
 	tx, err := ttx.NewAnonymousTransaction(sp, opts...)
@@ -114,8 +101,8 @@ func NewAnonymousTransaction(sp view.Context, opts ...ttx.TxOption) (*Transactio
 	}, nil
 }
 
-// NewTransactionFromBytes returns a new transaction from the passed bytes
-func NewTransactionFromBytes(ctx view.Context, network, channel string, raw []byte) (*Transaction, error) {
+// newTransactionFromBytes returns a new transaction from the passed bytes
+func newTransactionFromBytes(ctx view.Context, network, channel string, raw []byte) (*Transaction, error) {
 	tx, err := ttx.NewTransactionFromBytes(ctx, raw)
 	if err != nil {
 		return nil, err
@@ -134,7 +121,7 @@ func (t *Transaction) Outputs(ctx context.Context) (*OutputStream, error) {
 		return nil, err
 	}
 
-	return NewOutputStream(outs), nil
+	return newOutputStream(outs), nil
 }
 
 // Lock appends a lock action to the token request of the transaction
@@ -309,11 +296,11 @@ func (t *Transaction) Claim(ctx context.Context, wallet *token.OwnerWallet, tok 
 	if err := sigService.RegisterEphemeralSigner(
 		ctx,
 		tok.Owner,
-		&ClaimSigner{
+		&claimSigner{
 			Recipient: recipientSigner,
 			Preimage:  preImage,
 		},
-		&ClaimVerifier{
+		&claimVerifier{
 			Recipient: recipientVerifier,
 			HashInfo: HashInfo{
 				Hash:         script.HashInfo.Hash,
@@ -352,7 +339,7 @@ func (t *Transaction) recipientAsScript(sender, recipient view.Identity, deadlin
 	var preImage []byte
 	var err error
 	if len(h) == 0 {
-		preImage, err = CreateNonce()
+		preImage, err = createNonce()
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -387,8 +374,8 @@ func (t *Transaction) recipientAsScript(sender, recipient view.Identity, deadlin
 	return raw, preImage, script, nil
 }
 
-// CreateNonce generates a nonce using the common/crypto package
-func CreateNonce() ([]byte, error) {
+// createNonce generates a nonce using the common/crypto package
+func createNonce() ([]byte, error) {
 	nonce, err := getRandomNonce()
 
 	return nonce, errors.WithMessagef(err, "error generating random nonce")

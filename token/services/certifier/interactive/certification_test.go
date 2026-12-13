@@ -27,10 +27,10 @@ import (
 // Test helpers
 // ---------------------------------------------------------------------------
 
-// makePopulatedQueryEngine returns a QueryEngineMock whose UnspentTokensIterator
+// makePopulatedQueryEngine returns a interactive.FakeQueryEngine whose UnspentTokensIterator
 // returns a fresh iterator over the given items on every call.
-func makePopulatedQueryEngine(items []*token.UnspentToken) *QueryEngineMock {
-	qe := &QueryEngineMock{}
+func makePopulatedQueryEngine(items []*token.UnspentToken) *interactive.FakeQueryEngine {
+	qe := &interactive.FakeQueryEngine{}
 	qe.UnspentTokensIteratorStub = func(_ context.Context) (*token2.UnspentTokensIterator, error) {
 		iter := &drivermock.UnspentTokensIterator{}
 		for i, item := range items {
@@ -234,7 +234,7 @@ func TestRequestCertification_InvalidReturnType(t *testing.T) {
 func TestRequestCertification_StoreError(t *testing.T) {
 	vm := &fakeViewManager{}
 	storeErr := errors.New("storage is unavailable")
-	storage := &CertificationStorageMock{}
+	storage := &interactive.FakeCertificationStorage{}
 	storage.ExistsReturns(false)
 	storage.StoreReturns(storeErr)
 
@@ -507,7 +507,7 @@ func TestNewDriver_Construction(t *testing.T) {
 // is propagated back to the caller.
 func TestScan_QueryEngineError(t *testing.T) {
 	queryErr := errors.New("vault iterator failure")
-	qe := &QueryEngineMock{}
+	qe := &interactive.FakeQueryEngine{}
 	qe.UnspentTokensIteratorReturns(nil, queryErr)
 
 	cc := interactive.NewCertificationClient(
@@ -567,7 +567,7 @@ func TestScan_RequestCertificationError(t *testing.T) {
 // triggered by an empty batch returns an error, processBatch logs and returns
 // without panicking.
 func TestProcessBatch_EmptyBatch_ScanError(t *testing.T) {
-	qe := &QueryEngineMock{}
+	qe := &interactive.FakeQueryEngine{}
 	qe.UnspentTokensIteratorReturns(nil, errors.New("vault error"))
 
 	cc := interactive.NewCertificationClient(

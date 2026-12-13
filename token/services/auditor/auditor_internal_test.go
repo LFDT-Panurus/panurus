@@ -1240,7 +1240,7 @@ func newAuditTestService(t *testing.T) (*Service, *drivermock.QueryEngine, *toke
 		auditDB:         auditDB,
 		tmsProvider:     &stubTMSProvider{},
 		metrics:         newMetrics(nil),
-		lockConfig:      DefaultLockConfig(),
+		lockConfig:      defaultLockConfig(),
 	}
 
 	return svc, qe, tms
@@ -1506,7 +1506,7 @@ func newExactSpendTestContext(t *testing.T, payer, recipient driver.Identity, pa
 		// provider hands out the same TMS the request is built over
 		tmsProvider: &stubTMSProvider{tms: tmsExt{tms}},
 		metrics:     newMetrics(nil),
-		lockConfig:  DefaultLockConfig(),
+		lockConfig:  defaultLockConfig(),
 	}
 
 	return &exactSpendTestContext{

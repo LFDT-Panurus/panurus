@@ -21,20 +21,20 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-type QueryEngine interface {
+type queryEngine interface {
 	// UnspentTokensIteratorBy returns an iterator over all unspent tokens by type and id. Type can be empty
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token2.Type) (driver.UnspentTokensIterator, error)
 }
 
-type TokenVault interface {
+type tokenVault interface {
 	DeleteTokens(ctx context.Context, toDelete ...*token2.ID) error
 }
 
 // OwnerWallet is a combination of a wallet and a query service
 type OwnerWallet struct {
 	wallet      *token.OwnerWallet
-	queryEngine QueryEngine
-	vault       TokenVault
+	queryEngine queryEngine
+	vault       tokenVault
 	bufferSize  int
 }
 

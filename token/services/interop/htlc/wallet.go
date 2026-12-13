@@ -20,20 +20,20 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-type QueryEngine interface {
+type queryEngine interface {
 	// UnspentTokensIteratorBy returns an iterator over all unspent tokens by type and id. Type can be empty
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token2.Type) (driver.UnspentTokensIterator, error)
 }
 
-type TokenVault interface {
+type tokenVault interface {
 	DeleteTokens(ctx context.Context, toDelete ...*token2.ID) error
 }
 
 // OwnerWallet is a combination of a wallet and a query service
 type OwnerWallet struct {
 	wallet      *token.OwnerWallet
-	queryEngine QueryEngine
-	vault       TokenVault
+	queryEngine queryEngine
+	vault       tokenVault
 	bufferSize  uint32
 }
 
@@ -44,7 +44,7 @@ func (w *OwnerWallet) ListTokensAsSender(ctx context.Context, opts ...token.List
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filterIterator(ctx, compiledOpts.TokenType, true, SelectNonExpired)
+	return w.filterIterator(ctx, compiledOpts.TokenType, true, selectNonExpired)
 }
 
 // GetExpiredByHash returns the expired htlc-token whose sender id is in this wallet and whose hash is equal to the one passed as argument.
@@ -55,7 +55,7 @@ func (w *OwnerWallet) GetExpiredByHash(ctx context.Context, hash []byte, opts ..
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	tokens, err := w.filter(ctx, compiledOpts.TokenType, true, (&ExpiredAndHashSelector{Hash: hash}).Select)
+	tokens, err := w.filter(ctx, compiledOpts.TokenType, true, (&expiredAndHashSelector{Hash: hash}).Select)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to filter")
 	}
@@ -73,7 +73,7 @@ func (w *OwnerWallet) ListExpired(ctx context.Context, opts ...token.ListTokensO
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filter(ctx, compiledOpts.TokenType, true, SelectExpired)
+	return w.filter(ctx, compiledOpts.TokenType, true, selectExpired)
 }
 
 // ListExpiredIterator returns an iterator of expired htlc-tokens whose sender id is in this wallet
@@ -83,7 +83,7 @@ func (w *OwnerWallet) ListExpiredIterator(ctx context.Context, opts ...token.Lis
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filterIterator(ctx, compiledOpts.TokenType, true, SelectExpired)
+	return w.filterIterator(ctx, compiledOpts.TokenType, true, selectExpired)
 }
 
 // ListByPreImage returns a list of tokens whose recipient is this wallet and with a matching preimage
@@ -93,7 +93,7 @@ func (w *OwnerWallet) ListByPreImage(ctx context.Context, preImage []byte, opts 
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filter(ctx, compiledOpts.TokenType, false, (&PreImageSelector{preImage: preImage}).Filter)
+	return w.filter(ctx, compiledOpts.TokenType, false, (&preImageSelector{preImage: preImage}).Filter)
 }
 
 // ListByPreImageIterator returns an iterator of tokens whose recipient is this wallet and with a matching preimage
@@ -103,7 +103,7 @@ func (w *OwnerWallet) ListByPreImageIterator(ctx context.Context, preImage []byt
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filterIterator(ctx, compiledOpts.TokenType, false, (&PreImageSelector{preImage: preImage}).Filter)
+	return w.filterIterator(ctx, compiledOpts.TokenType, false, (&preImageSelector{preImage: preImage}).Filter)
 }
 
 // ListTokens returns a list of tokens that matches the passed options and whose recipient belongs to this wallet
@@ -113,7 +113,7 @@ func (w *OwnerWallet) ListTokens(ctx context.Context, opts ...token.ListTokensOp
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filter(ctx, compiledOpts.TokenType, false, SelectNonExpired)
+	return w.filter(ctx, compiledOpts.TokenType, false, selectNonExpired)
 }
 
 // ListTokensIterator returns an iterator of tokens that matches the passed options and whose recipient belongs to this wallet
@@ -123,7 +123,7 @@ func (w *OwnerWallet) ListTokensIterator(ctx context.Context, opts ...token.List
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filterIterator(ctx, compiledOpts.TokenType, false, SelectNonExpired)
+	return w.filterIterator(ctx, compiledOpts.TokenType, false, selectNonExpired)
 }
 
 // GetExpiredReceivedTokenByHash returns the expired htlc-token that matches the passed options, whose recipient belongs to this wallet, is expired, and hash the same hash.
@@ -134,7 +134,7 @@ func (w *OwnerWallet) GetExpiredReceivedTokenByHash(ctx context.Context, hash []
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	tokens, err := w.filter(ctx, compiledOpts.TokenType, false, (&ExpiredAndHashSelector{Hash: hash}).Select)
+	tokens, err := w.filter(ctx, compiledOpts.TokenType, false, (&expiredAndHashSelector{Hash: hash}).Select)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to filter")
 	}
@@ -152,7 +152,7 @@ func (w *OwnerWallet) ListExpiredReceivedTokens(ctx context.Context, opts ...tok
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filter(ctx, compiledOpts.TokenType, false, SelectExpired)
+	return w.filter(ctx, compiledOpts.TokenType, false, selectExpired)
 }
 
 // ListExpiredReceivedTokensIterator returns an iterator of tokens that matches the passed options, whose recipient belongs to this wallet, and are expired
@@ -162,7 +162,7 @@ func (w *OwnerWallet) ListExpiredReceivedTokensIterator(ctx context.Context, opt
 		return nil, errors.Wrapf(err, "failed to compile options")
 	}
 
-	return w.filterIterator(ctx, compiledOpts.TokenType, false, SelectExpired)
+	return w.filterIterator(ctx, compiledOpts.TokenType, false, selectExpired)
 }
 
 // DeleteExpiredReceivedTokens removes the expired htlc-tokens that have been reclaimed
@@ -231,7 +231,7 @@ func (w *OwnerWallet) deleteTokens(context view.Context, tokens []*token2.Unspen
 	return nil
 }
 
-func (w *OwnerWallet) filter(ctx context.Context, tokenType token2.Type, sender bool, selector SelectFunction) (*token2.UnspentTokens, error) {
+func (w *OwnerWallet) filter(ctx context.Context, tokenType token2.Type, sender bool, selector selectFunction) (*token2.UnspentTokens, error) {
 	it, err := w.filterIterator(ctx, tokenType, sender, selector)
 	if err != nil {
 		return nil, errors.Wrap(err, "token selection failed")
@@ -244,7 +244,7 @@ func (w *OwnerWallet) filter(ctx context.Context, tokenType token2.Type, sender 
 	return &token2.UnspentTokens{Tokens: tokens}, nil
 }
 
-func (w *OwnerWallet) filterIterator(ctx context.Context, tokenType token2.Type, sender bool, selector SelectFunction) (iterators.Iterator[*token2.UnspentToken], error) {
+func (w *OwnerWallet) filterIterator(ctx context.Context, tokenType token2.Type, sender bool, selector selectFunction) (iterators.Iterator[*token2.UnspentToken], error) {
 	var walletID string
 	if sender {
 		walletID = senderWallet(ctx, w.wallet)
@@ -256,7 +256,7 @@ func (w *OwnerWallet) filterIterator(ctx context.Context, tokenType token2.Type,
 		return nil, errors.WithMessagef(err, "failed to get iterator over unspent tokens")
 	}
 
-	return iterators.Filter(it, IsScript(selector)), nil
+	return iterators.Filter(it, isScript(selector)), nil
 }
 
 // GetWallet returns the wallet whose id is the passed id

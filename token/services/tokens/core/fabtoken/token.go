@@ -7,8 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package fabtoken
 
 import (
-	"encoding/json"
-
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
@@ -52,27 +50,4 @@ func UnmarshalTypedToken(token driver.Token) (*tokens.TypedToken, error) {
 // WrapMetadataWithType serializes the metadata and wraps it with the Fabtoken type identifier.
 func WrapMetadataWithType(metadata driver.Metadata) (driver.Metadata, error) {
 	return tokens.WrapMetadataWithType(Type, metadata)
-}
-
-// UnmarshalTypedMetadata deserializes a byte slice into a TypedMetadata and verifies it matches the Fabtoken type.
-func UnmarshalTypedMetadata(metadata driver.Metadata) (*tokens.TypedMetadata, error) {
-	tmetadata, err := tokens.UnmarshalTypedMetadata(metadata)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshalling metadata")
-	}
-	if tmetadata.Type != Type {
-		return nil, errors.Errorf("invalid metadata type [%v]", tmetadata.Type)
-	}
-
-	return tmetadata, nil
-}
-
-// UnmarshalToken deserializes raw bytes into a cleartext Token structure.
-func UnmarshalToken(raw []byte) (*Token, error) {
-	token := &Token{}
-	if err := json.Unmarshal(raw, &token); err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshalling token")
-	}
-
-	return token, nil
 }

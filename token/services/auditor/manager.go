@@ -86,13 +86,13 @@ func NewServiceManager(
 			var lockConfig *LockConfig
 			if configService != nil {
 				if tmsConfig, err := configService.ConfigurationFor(tmsID.Network, tmsID.Channel, tmsID.Namespace); err == nil {
-					lockConfig = LoadLockConfigFromConfiguration(tmsConfig)
+					lockConfig = loadLockConfigFromConfiguration(tmsConfig)
 				} else {
 					logger.Warnf("failed to get configuration for [%s], using default lock config: %v", tmsID, err)
-					lockConfig = DefaultLockConfig()
+					lockConfig = defaultLockConfig()
 				}
 			} else {
-				lockConfig = DefaultLockConfig()
+				lockConfig = defaultLockConfig()
 			}
 
 			auditor := &Service{
@@ -134,11 +134,11 @@ func Get(sp token.ServiceProvider, w *token.AuditorWallet) *Service {
 		return nil
 	}
 
-	return GetByTMSID(sp, w.TMS().ID())
+	return getByTMSID(sp, w.TMS().ID())
 }
 
-// GetByTMSID returns the Service instance for the passed auditor wallet
-func GetByTMSID(sp token.ServiceProvider, tmsID token.TMSID) *Service {
+// getByTMSID returns the Service instance for the passed auditor wallet
+func getByTMSID(sp token.ServiceProvider, tmsID token.TMSID) *Service {
 	s, err := sp.GetService(managerType)
 	if err != nil {
 		logger.Errorf("failed to get manager service: [%s]", err)

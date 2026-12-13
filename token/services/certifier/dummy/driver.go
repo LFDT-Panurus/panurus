@@ -14,23 +14,23 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 )
 
-type CertificationClient struct{}
+type certificationClient struct{}
 
-func (c *CertificationClient) IsCertified(ctx context.Context, id *token2.ID) bool {
+func (c *certificationClient) IsCertified(ctx context.Context, id *token2.ID) bool {
 	return true
 }
 
-func (c *CertificationClient) RequestCertification(ctx context.Context, ids ...*token2.ID) error {
+func (c *certificationClient) RequestCertification(ctx context.Context, ids ...*token2.ID) error {
 	return nil
 }
 
-func (c *CertificationClient) Start() error {
+func (c *certificationClient) Start() error {
 	return nil
 }
 
-type CertificationService struct{}
+type certificationService struct{}
 
-func (c *CertificationService) Start() error {
+func (c *certificationService) Start() error {
 	return nil
 }
 
@@ -41,9 +41,9 @@ func NewDriver() *Driver {
 }
 
 func (d *Driver) NewCertificationClient(ctx context.Context, tms *token.ManagementService) (driver.CertificationClient, error) {
-	return &CertificationClient{}, nil
+	return &certificationClient{}, nil
 }
 
 func (d *Driver) NewCertificationService(tms *token.ManagementService, wallet string) (driver.CertificationService, error) {
-	return &CertificationService{}, nil
+	return &certificationService{}, nil
 }

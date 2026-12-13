@@ -35,7 +35,7 @@ type QueryExecutor struct {
 	precision uint64
 }
 
-func NewQueryExecutor(sp token.ServiceProvider, wallet string, precision uint64, opts ...token.ServiceOption) (*QueryExecutor, error) {
+func newQueryExecutor(sp token.ServiceProvider, wallet string, precision uint64, opts ...token.ServiceOption) (*QueryExecutor, error) {
 	tms, err := token.GetManagementService(sp, opts...)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to get token management service")
@@ -43,7 +43,7 @@ func NewQueryExecutor(sp token.ServiceProvider, wallet string, precision uint64,
 	qe := tms.Vault().NewQueryEngine()
 
 	return &QueryExecutor{
-		selector: NewFilter(
+		selector: newFilter(
 			wallet,
 			qe,
 			tms.PublicParametersManager().PublicParameters().Precision(),

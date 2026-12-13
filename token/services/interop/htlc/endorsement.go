@@ -52,7 +52,7 @@ func (f *receiveTransactionView) Call(context view.Context) (any, error) {
 	if err := json.Unmarshal(env.Body, &payload); err != nil {
 		return nil, errors.Wrap(err, "failed unmarshalling transaction payload")
 	}
-	tx, err := NewTransactionFromBytes(context, f.network, f.channel, payload.Raw)
+	tx, err := newTransactionFromBytes(context, f.network, f.channel, payload.Raw)
 	if err != nil {
 		return nil, err
 	}

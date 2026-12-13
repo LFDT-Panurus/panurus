@@ -21,14 +21,14 @@ type ClaimSignature struct {
 	Preimage           []byte
 }
 
-// ClaimSigner is the signer for the claim of an htlc script
-type ClaimSigner struct {
+// claimSigner is the signer for the claim of an htlc script
+type claimSigner struct {
 	Recipient driver.Signer
 	Preimage  []byte
 }
 
 // Sign returns a signature of the recipient over the token request and preimage
-func (cs *ClaimSigner) Sign(tokenRequestAndTxID []byte) ([]byte, error) {
+func (cs *claimSigner) Sign(tokenRequestAndTxID []byte) ([]byte, error) {
 	msg := concatTokenRequestTxIDPreimage(tokenRequestAndTxID, cs.Preimage)
 	sigma, err := cs.Recipient.Sign(msg)
 	if err != nil {
@@ -51,14 +51,14 @@ func concatTokenRequestTxIDPreimage(tokenRequestAndTxID []byte, preImage []byte)
 	return msg
 }
 
-// ClaimVerifier is the verifier of a ClaimSignature
-type ClaimVerifier struct {
+// claimVerifier is the verifier of a ClaimSignature
+type claimVerifier struct {
 	Recipient driver.Verifier
 	HashInfo  HashInfo
 }
 
 // Verify verifies that the passed signature is valid and that the contained preimage matches the hash info
-func (cv *ClaimVerifier) Verify(tokenRequestAndTxID, claimSignature []byte) error {
+func (cv *claimVerifier) Verify(tokenRequestAndTxID, claimSignature []byte) error {
 	sig := &ClaimSignature{}
 	err := json.Unmarshal(claimSignature, sig)
 	if err != nil {
@@ -111,7 +111,7 @@ func (v *Verifier) now() time.Time {
 func (v *Verifier) Verify(msg []byte, sigma []byte) error {
 	// if timeout has not elapsed, only claim is allowed
 	if v.now().Before(v.Deadline) {
-		cv := &ClaimVerifier{
+		cv := &claimVerifier{
 			Recipient: v.Recipient,
 			HashInfo: HashInfo{
 				Hash:         v.HashInfo.Hash,

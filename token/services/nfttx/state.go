@@ -33,13 +33,13 @@ func decodeState(typ token2.Type, state any) error {
 	return nil
 }
 
-// LinearState models a state with a unique identifier that does not change through the evolution
+// linearState models a state with a unique identifier that does not change through the evolution
 // of the state.
-type LinearState interface {
+type linearState interface {
 	// SetLinearID assigns the passed id to the state
 	SetLinearID(id string) string
 }
 
-type AutoLinearState interface {
+type autoLinearState interface {
 	GetLinearID() (string, error)
 }

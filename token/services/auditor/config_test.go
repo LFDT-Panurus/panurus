@@ -19,7 +19,7 @@ import (
 // TestLoadLockConfig_NoConfiguration verifies that when no configuration is set,
 // the default configuration is returned.
 func TestLoadLockConfig_NoConfiguration(t *testing.T) {
-	cp := &ConfigProvider{}
+	cp := &auditor.FakeConfigProvider{}
 	cp.IsSetReturns(false)
 
 	cfg := auditor.LoadLockConfig(cp)
@@ -35,7 +35,7 @@ func TestLoadLockConfig_NoConfiguration(t *testing.T) {
 // TestLoadLockConfig_UnmarshalError verifies that when unmarshaling fails,
 // the default configuration is returned.
 func TestLoadLockConfig_UnmarshalError(t *testing.T) {
-	cp := &ConfigProvider{}
+	cp := &auditor.FakeConfigProvider{}
 	cp.IsSetReturns(true)
 	cp.UnmarshalKeyReturns(errors.New("unmarshal failed"))
 
@@ -50,7 +50,7 @@ func TestLoadLockConfig_UnmarshalError(t *testing.T) {
 // TestLoadLockConfig_ValidConfiguration verifies that valid configuration
 // values are correctly applied.
 func TestLoadLockConfig_ValidConfiguration(t *testing.T) {
-	cp := &ConfigProvider{}
+	cp := &auditor.FakeConfigProvider{}
 	cp.IsSetReturns(true)
 	cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 		if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -87,7 +87,7 @@ func TestLoadLockConfig_InvalidMaxRetries(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			cp.IsSetReturns(true)
 			cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 				if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -119,7 +119,7 @@ func TestLoadLockConfig_InvalidInitialBackoff(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			cp.IsSetReturns(true)
 			cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 				if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -151,7 +151,7 @@ func TestLoadLockConfig_InvalidMaxBackoff(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			cp.IsSetReturns(true)
 			cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 				if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -182,7 +182,7 @@ func TestLoadLockConfig_InvalidBackoffMultiplier(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			cp.IsSetReturns(true)
 			cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 				if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -213,7 +213,7 @@ func TestLoadLockConfig_InvalidJitterFactor(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			cp.IsSetReturns(true)
 			cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 				if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -234,7 +234,7 @@ func TestLoadLockConfig_InvalidJitterFactor(t *testing.T) {
 // TestLoadLockConfig_PartialConfiguration verifies that when only some
 // configuration values are provided, they are applied while others use defaults.
 func TestLoadLockConfig_PartialConfiguration(t *testing.T) {
-	cp := &ConfigProvider{}
+	cp := &auditor.FakeConfigProvider{}
 	cp.IsSetReturns(true)
 	cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 		if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -272,7 +272,7 @@ func TestLoadLockConfig_BoundaryValues(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			cp.IsSetReturns(true)
 			cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 				if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -303,17 +303,17 @@ func TestDefaultLockConfig(t *testing.T) {
 }
 
 // TestLoadLockConfigFromConfiguration_WithMockProvider verifies that
-// LoadLockConfigFromConfiguration correctly works with the ConfigProvider interface.
+// LoadLockConfigFromConfiguration correctly works with the auditor.FakeConfigProvider interface.
 // This test simulates the behavior in manager.go where configuration is loaded.
 func TestLoadLockConfigFromConfiguration_WithMockProvider(t *testing.T) {
 	tests := []struct {
 		name           string
-		setupMock      func(*ConfigProvider)
+		setupMock      func(*auditor.FakeConfigProvider)
 		expectedConfig *auditor.LockConfig
 	}{
 		{
 			name: "valid configuration is applied",
-			setupMock: func(cp *ConfigProvider) {
+			setupMock: func(cp *auditor.FakeConfigProvider) {
 				cp.IsSetReturns(true)
 				cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 					if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -337,7 +337,7 @@ func TestLoadLockConfigFromConfiguration_WithMockProvider(t *testing.T) {
 		},
 		{
 			name: "partial configuration with defaults",
-			setupMock: func(cp *ConfigProvider) {
+			setupMock: func(cp *auditor.FakeConfigProvider) {
 				cp.IsSetReturns(true)
 				cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 					if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -359,7 +359,7 @@ func TestLoadLockConfigFromConfiguration_WithMockProvider(t *testing.T) {
 		},
 		{
 			name: "invalid values use defaults",
-			setupMock: func(cp *ConfigProvider) {
+			setupMock: func(cp *auditor.FakeConfigProvider) {
 				cp.IsSetReturns(true)
 				cp.UnmarshalKeyStub = func(key string, rawVal any) error {
 					if raw, ok := rawVal.(*auditor.LockConfigRaw); ok {
@@ -385,7 +385,7 @@ func TestLoadLockConfigFromConfiguration_WithMockProvider(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cp := &ConfigProvider{}
+			cp := &auditor.FakeConfigProvider{}
 			tt.setupMock(cp)
 
 			// Use LoadLockConfig directly with the mock

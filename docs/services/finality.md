@@ -230,7 +230,7 @@ never causes or implies the other leg's transition.
 8. **Decision.** `ttx.finality.Listener.OnStatus`
    ([`token/services/ttx/finality/listener.go`](../../token/services/ttx/finality/listener.go)) does not
    run the decision logic directly — it runs `runOnStatus` inside a bounded retry
-   (`utils.RetryRunner`, `MaxRetry = 3`, one-second base backoff). Any error from `runOnStatus` —
+   (`utils.RetryRunner`, `maxRetry = 3`, one-second base backoff). Any error from `runOnStatus` —
    including a storage hiccup unrelated to the verdict itself — triggers a retry; only after all 3
    attempts fail does the listener call `OnError`, which bumps the `RetryExhausted` metric and logs
    — and deliberately does *not* release the transaction's selection locks, since an undelivered
@@ -318,12 +318,12 @@ never causes or implies the other leg's transition.
 | `tokenlockdb` | lock eventually released (`Transaction.Release()` on abort, or the periodic `Cleanup`) | same |
 | keystore (cleanup service) | n/a | eventually purges the owner's SKI once the token is confirmed `Deleted` and past its TTL |
 
-**tokendb, in detail** — `tokens.Service.AppendValid` is only ever called from `finality.Commit`
+**tokendb, in detail** — `tokens.Service.AppendValid` is only ever called from `finality.commit`
 ([`token/services/ttx/finality/listener.go`](../../token/services/ttx/finality/listener.go)) when the
 verdict is `Confirmed`, and does the actual output-append / input-delete inside the `dbdriver.Transaction`
 passed down from `Commit`; it does not commit anything itself.
 
-**The atomicity point** — `finality.Commit` opens one DB transaction, calls `AppendValid`, sets status
+**The atomicity point** — `finality.commit` opens one DB transaction, calls `AppendValid`, sets status
 to `Confirmed` on that same transaction, and commits — token-state mutation and the `Confirmed` status
 flip happen atomically, so a node never observes `Confirmed` with stale tokens or updated tokens with a
 `Pending` status. Two details here are not present in upstream fabric-token-sdk:
@@ -426,7 +426,7 @@ drifting apart.
 - The shared fallback poller's sweep interval defaults to **1 second**
   (`NewFinalityWithOpts`/`NewFinalityView`) and is overridable via `WithPollingTimeout(...)`
   ([`ttx/opts.go`](../../token/services/ttx/opts.go)) — see §3 step 10 and the design note in §7 below.
-- `ttx/finality/listener.go`'s retry policy — `MaxRetry = 3`, one-second base backoff — is a constant,
+- `ttx/finality/listener.go`'s retry policy — `maxRetry = 3`, one-second base backoff — is a constant,
   not a configuration key.
 
 ## 7. Design note: the shared status poller

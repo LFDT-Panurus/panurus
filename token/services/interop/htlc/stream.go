@@ -18,14 +18,14 @@ type OutputStream struct {
 	*token.OutputStream
 }
 
-// NewOutputStream creates a new OutputStream for the passed outputs
-func NewOutputStream(outputs *token.OutputStream) *OutputStream {
+// newOutputStream creates a new OutputStream for the passed outputs
+func newOutputStream(outputs *token.OutputStream) *OutputStream {
 	return &OutputStream{OutputStream: outputs}
 }
 
 // Filter filters the OutputStream to only include outputs that match the passed predicate
 func (o *OutputStream) Filter(f func(t *token.Output) bool) *OutputStream {
-	return NewOutputStream(o.OutputStream.Filter(f))
+	return newOutputStream(o.OutputStream.Filter(f))
 }
 
 // ByScript filters the OutputStream to only include outputs that are owned by an htlc script

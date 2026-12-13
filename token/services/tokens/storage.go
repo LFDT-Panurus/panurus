@@ -46,8 +46,8 @@ type DBStorage struct {
 	TMSID token.TMSID
 }
 
-// NewDBStorage creates a new DBStorage instance.
-func NewDBStorage(notifier events.Publisher, tokenDB *tokendb.StoreService, tmsID token.TMSID) (*DBStorage, error) {
+// newDBStorage creates a new DBStorage instance.
+func newDBStorage(notifier events.Publisher, tokenDB *tokendb.StoreService, tmsID token.TMSID) (*DBStorage, error) {
 	return &DBStorage{
 		Notifier: notifier,
 		TokenDB:  tokenDB,
@@ -62,7 +62,7 @@ func (d *DBStorage) NewTransaction() (*DBTransaction, error) {
 		return nil, err
 	}
 
-	return NewTransaction(d.Notifier, tx, d.TMSID)
+	return newTransaction(d.Notifier, tx, d.TMSID)
 }
 
 // ContinueTransaction starts a new transaction for local storage operations.
@@ -72,7 +72,7 @@ func (d *DBStorage) ContinueTransaction(tx dbdriver.Transaction) (*DBTransaction
 		return nil, err
 	}
 
-	return NewTransaction(d.Notifier, ctx, d.TMSID)
+	return newTransaction(d.Notifier, ctx, d.TMSID)
 }
 
 // TransactionExists checks if a transaction with the given ID has already been recorded in local storage.
@@ -131,11 +131,11 @@ type DBTransaction struct {
 
 	// pending holds the events recorded so far, in the order they were recorded.
 	// They are published by FlushEvents and discarded by Rollback.
-	pending []*TokenProcessorEvent
+	pending []*tokenProcessorEvent
 }
 
-// NewTransaction creates a new transaction wrapper.
-func NewTransaction(notifier events.Publisher, tx *tokendb.Transaction, tmsID token.TMSID) (*DBTransaction, error) {
+// newTransaction creates a new transaction wrapper.
+func newTransaction(notifier events.Publisher, tx *tokendb.Transaction, tmsID token.TMSID) (*DBTransaction, error) {
 	return &DBTransaction{
 		Notifier: notifier,
 		Tx:       tx,
@@ -271,7 +271,7 @@ func (t *DBTransaction) Notify(ctx context.Context, topic string, tmsID token.TM
 		return
 	}
 
-	e, err := NewTokenProcessorEvent(topic, &TokenMessage{
+	e, err := newTokenProcessorEvent(topic, &TokenMessage{
 		TMSID:     tmsID,
 		WalletID:  walletID,
 		TokenType: tokenType,
@@ -343,20 +343,20 @@ func (t *DBTransaction) SetSpendableBySupportedTokenTypes(ctx context.Context, s
 	return t.Tx.SetSpendableBySupportedTokenFormats(ctx, supportedTokens)
 }
 
-// TokenProcessorEvent encapsulates a message published by the Tokens Service.
-type TokenProcessorEvent struct {
+// tokenProcessorEvent encapsulates a message published by the Tokens Service.
+type tokenProcessorEvent struct {
 	topic   string
 	message TokenMessage
 }
 
-// NewTokenProcessorEvent creates a new event with the given topic and message.
+// newTokenProcessorEvent creates a new event with the given topic and message.
 // It returns an error if message is nil.
-func NewTokenProcessorEvent(topic string, message *TokenMessage) (*TokenProcessorEvent, error) {
+func newTokenProcessorEvent(topic string, message *TokenMessage) (*tokenProcessorEvent, error) {
 	if message == nil {
 		return nil, errors.New("nil token message")
 	}
 
-	return &TokenProcessorEvent{
+	return &tokenProcessorEvent{
 		topic:   topic,
 		message: *message,
 	}, nil
@@ -377,11 +377,11 @@ type TokenMessage struct {
 }
 
 // Topic returns the event's topic.
-func (t *TokenProcessorEvent) Topic() string {
+func (t *tokenProcessorEvent) Topic() string {
 	return t.topic
 }
 
 // Message returns the event's payload.
-func (t *TokenProcessorEvent) Message() any {
+func (t *tokenProcessorEvent) Message() any {
 	return t.message
 }

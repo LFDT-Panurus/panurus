@@ -39,7 +39,7 @@ type CertificationService struct {
 	metrics   *Metrics
 }
 
-func NewCertificationService(responderRegistry ResponderRegistry, mp metrics.Provider, backend Backend) *CertificationService {
+func newCertificationService(responderRegistry ResponderRegistry, mp metrics.Provider, backend Backend) *CertificationService {
 	return &CertificationService{
 		wallets:           map[string]string{},
 		metrics:           NewMetrics(mp),
@@ -89,12 +89,12 @@ func (c *CertificationService) Call(context view.Context) (any, error) {
 		return nil, errors.Errorf("invalid certification request: no token IDs provided [%s]", cr)
 	}
 
-	if len(cr.IDs) > MaxTokensPerRequest {
-		return nil, errors.Errorf("invalid certification request: too many token IDs (%d > %d) [%s]", len(cr.IDs), MaxTokensPerRequest, cr)
+	if len(cr.IDs) > maxTokensPerRequest {
+		return nil, errors.Errorf("invalid certification request: too many token IDs (%d > %d) [%s]", len(cr.IDs), maxTokensPerRequest, cr)
 	}
 
-	if len(cr.Request) > MaxRequestBytes {
-		return nil, errors.Errorf("invalid certification request: request payload too large (%d > %d bytes) [%s]", len(cr.Request), MaxRequestBytes, cr)
+	if len(cr.Request) > maxRequestBytes {
+		return nil, errors.Errorf("invalid certification request: request payload too large (%d > %d bytes) [%s]", len(cr.Request), maxRequestBytes, cr)
 	}
 
 	logger.Debugf("received certification request [%v]", cr)
@@ -192,7 +192,7 @@ func NewCertificationRequestView(network, channel, ns string, certifier view.Ide
 		certifier:       certifier,
 		ns:              ns,
 		ids:             ids,
-		responseTimeout: DefaultResponseTimeout,
+		responseTimeout: defaultResponseTimeout,
 	}
 }
 

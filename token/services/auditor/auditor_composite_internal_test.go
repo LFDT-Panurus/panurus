@@ -242,7 +242,7 @@ func newCompositeTransferContext(t *testing.T, tx compositeTransfer, store *stub
 			auditDB:         auditDB,
 			tmsProvider:     &stubTMSProvider{tms: tmsExt{tms}},
 			metrics:         newMetrics(nil),
-			lockConfig:      DefaultLockConfig(),
+			lockConfig:      defaultLockConfig(),
 		},
 		tx:     &stubTransaction{req: req},
 		qe:     mockQE,

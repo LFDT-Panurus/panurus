@@ -117,15 +117,15 @@ func (t *Transaction) setStateID(s any) (string, error) {
 	var key string
 	var err error
 	switch d := s.(type) {
-	case AutoLinearState:
+	case autoLinearState:
 		logger.Debugf("AutoLinearState...")
 		key, err = d.GetLinearID()
 		if err != nil {
 			return "", err
 		}
-	case LinearState:
+	case linearState:
 		logger.Debugf("LinearState...")
-		key = GenerateUUID()
+		key = generateUUID()
 		key = d.SetLinearID(key)
 	default:
 		return "", nil

@@ -21,12 +21,12 @@ import (
 )
 
 const (
-	ConfigurationKey = "certification.interactive"
+	configurationKey = "certification.interactive"
 )
 
-// Certification holds the configuration for the interactive certifier, parsed
+// certification holds the configuration for the interactive certifier, parsed
 // from the TMS configuration under the "certification.interactive" key.
-type Certification struct {
+type certification struct {
 	// IDs lists the endpoint identifiers of the remote certifier nodes.
 	IDs []string `yaml:"ids,omitempty"`
 
@@ -103,8 +103,8 @@ func (d *Driver) NewCertificationClient(ctx context.Context, tms *token.Manageme
 		return cm, nil
 	}
 
-	certification := &Certification{}
-	if err := tms.Configuration().UnmarshalKey(ConfigurationKey, &certification); err != nil {
+	certification := &certification{}
+	if err := tms.Configuration().UnmarshalKey(configurationKey, &certification); err != nil {
 		return nil, errors.Wrap(err, "failed unmarshalling certification config")
 	}
 
@@ -118,7 +118,7 @@ func (d *Driver) NewCertificationClient(ctx context.Context, tms *token.Manageme
 	}
 
 	cfg := certification.withDefaults()
-	certificationClient := NewCertificationClient(
+	certificationClient := newCertificationClient(
 		ctx,
 		tms.Network(),
 		tms.Channel(),
@@ -149,15 +149,15 @@ func (d *Driver) NewCertificationClient(ctx context.Context, tms *token.Manageme
 }
 
 // withDefaults returns a copy of c where every non-positive tunable is replaced by its default.
-func (c *Certification) withDefaults() Certification {
+func (c *certification) withDefaults() certification {
 	out := *c
-	out.MaxAttempts = positiveOr(c.MaxAttempts, DefaultMaxAttempts)
-	out.WaitTime = positiveOr(c.WaitTime, DefaultWaitTime)
-	out.BatchSize = positiveOr(c.BatchSize, DefaultBatchSize)
-	out.BufferSize = positiveOr(c.BufferSize, DefaultBufferSize)
-	out.FlushInterval = positiveOr(c.FlushInterval, DefaultFlushInterval)
-	out.Workers = positiveOr(c.Workers, DefaultWorkers)
-	out.ResponseTimeout = positiveOr(c.ResponseTimeout, DefaultResponseTimeout)
+	out.MaxAttempts = positiveOr(c.MaxAttempts, defaultMaxAttempts)
+	out.WaitTime = positiveOr(c.WaitTime, defaultWaitTime)
+	out.BatchSize = positiveOr(c.BatchSize, defaultBatchSize)
+	out.BufferSize = positiveOr(c.BufferSize, defaultBufferSize)
+	out.FlushInterval = positiveOr(c.FlushInterval, defaultFlushInterval)
+	out.Workers = positiveOr(c.Workers, defaultWorkers)
+	out.ResponseTimeout = positiveOr(c.ResponseTimeout, defaultResponseTimeout)
 
 	return out
 }
@@ -181,7 +181,7 @@ func (d *Driver) NewCertificationService(tms *token.ManagementService, wallet st
 			return nil, errors.WithMessagef(err, "failed to create backend")
 		}
 
-		d.CertificationService = NewCertificationService(d.ResponderRegistry, d.MetricsProvider, backend)
+		d.CertificationService = newCertificationService(d.ResponderRegistry, d.MetricsProvider, backend)
 	}
 
 	d.CertificationService.SetWallet(tms, wallet)
@@ -189,6 +189,7 @@ func (d *Driver) NewCertificationService(tms *token.ManagementService, wallet st
 	return d.CertificationService, nil
 }
 
+// ChaincodeBackend is a Backend that loads the tokens to certify from the token chaincode.
 type ChaincodeBackend struct{}
 
 func (c *ChaincodeBackend) Load(context view.Context, cr *CertificationRequest) ([][]byte, error) {

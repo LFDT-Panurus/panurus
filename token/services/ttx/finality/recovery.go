@@ -128,7 +128,7 @@ func (h *TTXRecoveryHandler) handleValidStatus(ctx context.Context, txID, messag
 		return storage.Deleted, err.Error(), nil
 	}
 
-	if err := Commit(ctx, h.logger, h.tokens, h.transactionDB, txID, tr); err != nil {
+	if err := commit(ctx, h.logger, h.tokens, h.transactionDB, txID, tr); err != nil {
 		h.logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
 
 		return txStatus, message, err

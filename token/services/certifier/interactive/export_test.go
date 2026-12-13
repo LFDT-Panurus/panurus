@@ -42,3 +42,23 @@ func CRVCertifier(v *CertificationRequestView) view.Identity { return v.certifie
 
 // CRVIDs returns the ids field of a CertificationRequestView.
 func CRVIDs(v *CertificationRequestView) []*token.ID { return v.ids }
+
+// Test-only aliases of unexported identifiers used by the external tests of this package.
+const (
+	DefaultBatchSize       = defaultBatchSize
+	DefaultBufferSize      = defaultBufferSize
+	DefaultFlushInterval   = defaultFlushInterval
+	DefaultMaxAttempts     = defaultMaxAttempts
+	DefaultResponseTimeout = defaultResponseTimeout
+	DefaultWaitTime        = defaultWaitTime
+	DefaultWorkers         = defaultWorkers
+)
+
+type (
+	CertificationStorage = certificationStorage
+)
+
+var (
+	NewCertificationClient  = newCertificationClient
+	NewCertificationService = newCertificationService
+)

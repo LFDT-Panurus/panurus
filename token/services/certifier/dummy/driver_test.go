@@ -30,7 +30,7 @@ func TestDriver_NewCertificationClient(t *testing.T) {
 	assert.NotNil(t, client)
 
 	// Verify it's the dummy client
-	dummyClient, ok := client.(*CertificationClient)
+	dummyClient, ok := client.(*certificationClient)
 	assert.True(t, ok)
 	assert.NotNil(t, dummyClient)
 }
@@ -44,14 +44,14 @@ func TestDriver_NewCertificationService(t *testing.T) {
 	assert.NotNil(t, service)
 
 	// Verify it's the dummy service
-	dummyService, ok := service.(*CertificationService)
+	dummyService, ok := service.(*certificationService)
 	assert.True(t, ok)
 	assert.NotNil(t, dummyService)
 }
 
 // Test that the dummy (test) client returns true in calls to IsCertified
 func TestCertificationClient_IsCertified(t *testing.T) {
-	client := &CertificationClient{}
+	client := &certificationClient{}
 
 	id := &token.ID{
 		TxId:  "tx1",
@@ -65,7 +65,7 @@ func TestCertificationClient_IsCertified(t *testing.T) {
 
 // Test that the dummy (test) client succeeds to RequestCertification for given ids
 func TestCertificationClient_RequestCertification(t *testing.T) {
-	client := &CertificationClient{}
+	client := &certificationClient{}
 
 	ids := []*token.ID{
 		{TxId: "tx1", Index: 0},
@@ -79,7 +79,7 @@ func TestCertificationClient_RequestCertification(t *testing.T) {
 
 // Test that the dummy (test) client doesn't fail to RequestCertification for an empty id list
 func TestCertificationClient_RequestCertification_NoIDs(t *testing.T) {
-	client := &CertificationClient{}
+	client := &certificationClient{}
 
 	// Should handle empty list
 	err := client.RequestCertification(context.Background())
@@ -88,7 +88,7 @@ func TestCertificationClient_RequestCertification_NoIDs(t *testing.T) {
 
 // Test that the dummy (test) client can Start()
 func TestCertificationClient_Start(t *testing.T) {
-	client := &CertificationClient{}
+	client := &certificationClient{}
 
 	// Dummy client start does nothing
 	err := client.Start()
@@ -97,7 +97,7 @@ func TestCertificationClient_Start(t *testing.T) {
 
 // Test that the dummy (test) service can Start()
 func TestCertificationService_Start(t *testing.T) {
-	service := &CertificationService{}
+	service := &certificationService{}
 
 	// Dummy service start does nothing
 	err := service.Start()

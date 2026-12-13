@@ -70,16 +70,3 @@ func UnmarshalTypedToken(token driver.Token) (*tokens.TypedToken, error) {
 func WrapMetadataWithType(metadata driver.Metadata) (driver.Metadata, error) {
 	return tokens.WrapMetadataWithType(Type, metadata)
 }
-
-// UnmarshalTypedMetadata deserializes a byte slice into a TypedMetadata and verifies it matches the commitment type.
-func UnmarshalTypedMetadata(metadata driver.Metadata) (*tokens.TypedMetadata, error) {
-	tmetadata, err := tokens.UnmarshalTypedMetadata(metadata)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshalling metadata")
-	}
-	if tmetadata.Type != Type {
-		return nil, errors.Errorf("invalid metadata type [%v]", tmetadata.Type)
-	}
-
-	return tmetadata, nil
-}

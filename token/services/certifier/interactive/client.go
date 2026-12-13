@@ -22,21 +22,21 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-type Op uint8
+type op uint8
 
 const (
-	Add Op = iota
+	add op = iota
 )
 
 var logger = logging.MustGetLogger()
 
-//go:generate counterfeiter -test -o fake_query_engine_test.go -fake-name QueryEngineMock . QueryEngine
-type QueryEngine interface {
+//go:generate counterfeiter -o fake_query_engine_test.go -fake-name FakeQueryEngine . queryEngine
+type queryEngine interface {
 	UnspentTokensIterator(ctx context.Context) (*token2.UnspentTokensIterator, error)
 }
 
-//go:generate counterfeiter -test -o fake_certification_storage_test.go -fake-name CertificationStorageMock . CertificationStorage
-type CertificationStorage interface {
+//go:generate counterfeiter -o fake_certification_storage_test.go -fake-name FakeCertificationStorage . certificationStorage
+type certificationStorage interface {
 	Exists(ctx context.Context, id *token.ID) bool
 	Store(ctx context.Context, certifications map[*token.ID][]byte) error
 }
@@ -56,11 +56,11 @@ type CertificationClient struct {
 	wg     sync.WaitGroup
 
 	network, channel, namespace string
-	queryEngine                 QueryEngine
-	certificationStorage        CertificationStorage
+	queryEngine                 queryEngine
+	certificationStorage        certificationStorage
 	viewManager                 ViewManager
 	certifiers                  []view.Identity
-	eventOperationMap           map[string]Op
+	eventOperationMap           map[string]op
 
 	waitTime        time.Duration
 	maxAttempts     int
@@ -77,13 +77,13 @@ type CertificationClient struct {
 	metrics *ClientMetrics
 }
 
-func NewCertificationClient(
+func newCertificationClient(
 	ctx context.Context,
 	network string,
 	channel string,
 	namespace string,
-	qe QueryEngine,
-	cm CertificationStorage,
+	qe queryEngine,
+	cm certificationStorage,
 	fm ViewManager,
 	certifiers []view.Identity,
 	notifier events.Subscriber,
@@ -119,8 +119,8 @@ func NewCertificationClient(
 		metrics:              newClientMetrics(metricsProvider),
 	}
 
-	eventOperationMap := make(map[string]Op)
-	eventOperationMap[tokens.AddToken] = Add
+	eventOperationMap := make(map[string]op)
+	eventOperationMap[tokens.AddToken] = add
 	if notifier != nil {
 		for topic := range eventOperationMap {
 			notifier.Subscribe(topic, cc)

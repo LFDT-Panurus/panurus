@@ -19,9 +19,9 @@ import (
 )
 
 const (
-	ScanForPreImageStartingTransaction = "htlc.ScanForPreImage.StartingTransaction"
-	StopScanningOnLastTransaction      = "htlc.ScanForPreImage.StopOnLastTransaction"
-	True                               = "true"
+	scanForPreImageStartingTransaction = "htlc.ScanForPreImage.StartingTransaction"
+	stopScanningOnLastTransaction      = "htlc.ScanForPreImage.StopOnLastTransaction"
+	paramTrue                          = "true"
 )
 
 // WithStartingTransaction sets the network name
@@ -30,7 +30,7 @@ func WithStartingTransaction(txID string) token.ServiceOption {
 		if o.Params == nil {
 			o.Params = map[string]any{}
 		}
-		o.Params[ScanForPreImageStartingTransaction] = txID
+		o.Params[scanForPreImageStartingTransaction] = txID
 
 		return nil
 	}
@@ -43,7 +43,7 @@ func WithStopOnLastTransaction() token.ServiceOption {
 		if o.Params == nil {
 			o.Params = map[string]any{}
 		}
-		o.Params[StopScanningOnLastTransaction] = True
+		o.Params[stopScanningOnLastTransaction] = paramTrue
 
 		return nil
 	}

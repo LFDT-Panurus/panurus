@@ -47,7 +47,7 @@ func (f *testFilter) ContainsToken(token *token2.UnspentToken) bool {
 }
 
 func TestNewFilter(t *testing.T) {
-	fakeQS := &QueryService{}
+	fakeQS := &nfttx.FakeQueryService{}
 	f := nfttx.NewFilter("my-wallet", fakeQS, 64)
 	assert.NotNil(t, f)
 }
@@ -61,7 +61,7 @@ func TestFilterNilFilter(t *testing.T) {
 }
 
 func TestFilterIteratorError(t *testing.T) {
-	fakeQS := &QueryService{}
+	fakeQS := &nfttx.FakeQueryService{}
 	fakeQS.UnspentTokensIteratorByReturns(nil, errors.New("iterator error"))
 
 	f := nfttx.NewFilter("my-wallet", fakeQS, 64)
@@ -72,7 +72,7 @@ func TestFilterIteratorError(t *testing.T) {
 }
 
 func TestFilterNextError(t *testing.T) {
-	fakeQS := &QueryService{}
+	fakeQS := &nfttx.FakeQueryService{}
 	fakeQS.UnspentTokensIteratorByReturns(&dummyIterator{err: errors.New("next error"), tokens: nil}, nil)
 
 	f := nfttx.NewFilter("my-wallet", fakeQS, 64)
@@ -91,7 +91,7 @@ func TestFilterBadQuantityTarget(t *testing.T) {
 }
 
 func TestFilterSuccess(t *testing.T) {
-	fakeQS := &QueryService{}
+	fakeQS := &nfttx.FakeQueryService{}
 	tokens := []*token2.UnspentToken{
 		{Id: token2.ID{TxId: "tx1", Index: 0}, Quantity: "1"},
 		{Id: token2.ID{TxId: "tx2", Index: 0}, Quantity: "1"},
@@ -113,7 +113,7 @@ func TestFilterSuccess(t *testing.T) {
 }
 
 func TestFilterInsufficientTokens(t *testing.T) {
-	fakeQS := &QueryService{}
+	fakeQS := &nfttx.FakeQueryService{}
 	tokens := []*token2.UnspentToken{
 		{Id: token2.ID{TxId: "tx1", Index: 0}, Quantity: "1"},
 	}

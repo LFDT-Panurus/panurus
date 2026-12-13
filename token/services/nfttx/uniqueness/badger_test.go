@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestBadgerKVS(t *testing.T) *BadgerKVS {
+func newTestBadgerKVS(t *testing.T) *badgerKVS {
 	t.Helper()
-	kvs, err := NewBadgerKVS("")
+	kvs, err := newBadgerKVS("")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, kvs.Close())
@@ -70,7 +70,7 @@ func TestBadgerKVS_GetInvalidPointer(t *testing.T) {
 
 func TestNewBadgerKVS_InMemory(t *testing.T) {
 	t.Parallel()
-	kvs, err := NewBadgerKVS("")
+	kvs, err := newBadgerKVS("")
 	require.NoError(t, err)
 	require.NotNil(t, kvs)
 	defer func() { require.NoError(t, kvs.Close()) }()
@@ -79,7 +79,7 @@ func TestNewBadgerKVS_InMemory(t *testing.T) {
 func TestNewBadgerKVS_OnDisk(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	kvs, err := NewBadgerKVS(dir)
+	kvs, err := newBadgerKVS(dir)
 	require.NoError(t, err)
 	require.NotNil(t, kvs)
 	defer func() { require.NoError(t, kvs.Close()) }()
@@ -149,7 +149,7 @@ func TestBadgerKVS_GetNotFound_PreservesErrKeyNotFound(t *testing.T) {
 
 func TestNewBadgerKVS_NonExistentPath(t *testing.T) {
 	t.Parallel()
-	kvs, err := NewBadgerKVS("/nonexistent/path/that/should/not/exist")
+	kvs, err := newBadgerKVS("/nonexistent/path/that/should/not/exist")
 	require.Error(t, err)
 	require.Nil(t, kvs)
 }
@@ -160,7 +160,7 @@ func TestNewBadgerKVS_PathIsFile(t *testing.T) {
 	file := dir + "/not-a-dir"
 	require.NoError(t, writeEmptyFile(file))
 
-	kvs, err := NewBadgerKVS(file)
+	kvs, err := newBadgerKVS(file)
 	require.Error(t, err)
 	require.Nil(t, kvs)
 }

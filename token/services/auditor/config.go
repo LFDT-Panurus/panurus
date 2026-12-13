@@ -13,11 +13,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 )
 
-//go:generate counterfeiter -test -o fake_config_provider_test.go -fake-name ConfigProvider . ConfigProvider
+//go:generate counterfeiter -o fake_config_provider_test.go -fake-name FakeConfigProvider . configProvider
 
-// ConfigProvider is a minimal interface for configuration access needed by LoadLockConfig.
+// configProvider is a minimal interface for configuration access needed by LoadLockConfig.
 // This interface allows for easy mocking in tests without depending on the full config.Configuration.
-type ConfigProvider interface {
+type configProvider interface {
 	// IsSet checks if a configuration key exists
 	IsSet(key string) bool
 	// UnmarshalKey unmarshals a configuration key into the provided struct
@@ -47,8 +47,8 @@ type LockConfig struct {
 	JitterFactor float64
 }
 
-// DefaultLockConfig returns the default lock configuration
-func DefaultLockConfig() *LockConfig {
+// defaultLockConfig returns the default lock configuration
+func defaultLockConfig() *LockConfig {
 	return &LockConfig{
 		MaxRetries:        defaultMaxLockRetries,
 		InitialBackoff:    defaultInitialLockBackoff,
@@ -58,8 +58,8 @@ func DefaultLockConfig() *LockConfig {
 	}
 }
 
-// LockConfigRaw is used to unmarshal lock configuration from YAML
-type LockConfigRaw struct {
+// lockConfigRaw is used to unmarshal lock configuration from YAML
+type lockConfigRaw struct {
 	MaxRetries        int     `yaml:"maxRetries"`
 	InitialBackoff    string  `yaml:"initialBackoff"`
 	MaxBackoff        string  `yaml:"maxBackoff"`
@@ -67,16 +67,16 @@ type LockConfigRaw struct {
 	JitterFactor      float64 `yaml:"jitterFactor"`
 }
 
-// LoadLockConfig loads lock configuration from the configuration provider.
+// loadLockConfig loads lock configuration from the configuration provider.
 // If configuration is not found or invalid, returns default configuration.
-func LoadLockConfig(cp ConfigProvider) *LockConfig {
-	cfg := DefaultLockConfig()
+func loadLockConfig(cp configProvider) *LockConfig {
+	cfg := defaultLockConfig()
 
 	if !cp.IsSet("auditor.lock") {
 		return cfg
 	}
 
-	var raw LockConfigRaw
+	var raw lockConfigRaw
 	if err := cp.UnmarshalKey("auditor.lock", &raw); err != nil {
 		logging.MustGetLogger().Warnf("failed to unmarshal auditor lock configuration, using defaults: %v", err)
 
@@ -131,8 +131,8 @@ func (c *configAdapter) UnmarshalKey(key string, rawVal any) error {
 	return c.Configuration.UnmarshalKey(key, rawVal)
 }
 
-// LoadLockConfigFromConfiguration is a convenience wrapper that adapts config.Configuration
+// loadLockConfigFromConfiguration is a convenience wrapper that adapts config.Configuration
 // to the ConfigProvider interface and calls LoadLockConfig.
-func LoadLockConfigFromConfiguration(cp *config.Configuration) *LockConfig {
-	return LoadLockConfig(&configAdapter{cp})
+func loadLockConfigFromConfiguration(cp *config.Configuration) *LockConfig {
+	return loadLockConfig(&configAdapter{cp})
 }

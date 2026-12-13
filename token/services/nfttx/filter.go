@@ -22,7 +22,7 @@ type Filter interface {
 	ContainsToken(token *token2.UnspentToken) bool
 }
 
-type QueryService interface {
+type queryService interface {
 	UnspentTokensIterator(ctx context.Context) (*token.UnspentTokensIterator, error)
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token2.Type) (driver.UnspentTokensIterator, error)
 	GetTokens(ctx context.Context, inputs ...*token2.ID) ([]*token2.Token, error)
@@ -30,11 +30,11 @@ type QueryService interface {
 
 type filter struct {
 	wallet       string
-	queryService QueryService
+	queryService queryService
 	precision    uint64
 }
 
-func NewFilter(wallet string, service QueryService, precision uint64) *filter {
+func newFilter(wallet string, service queryService, precision uint64) *filter {
 	return &filter{
 		wallet:       wallet,
 		queryService: service,

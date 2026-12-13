@@ -57,6 +57,7 @@ const (
 
 const txIdLabel tracing.LabelName = "tx_id"
 
+// TxStatusMessage maps each TxStatus to a human-readable description.
 var TxStatusMessage = auditdb.TxStatusMessage
 
 // Transaction models a generic token transaction
@@ -116,7 +117,7 @@ func NewService(
 	lockConfig *LockConfig,
 ) *Service {
 	if lockConfig == nil {
-		lockConfig = DefaultLockConfig()
+		lockConfig = defaultLockConfig()
 	}
 
 	return &Service{

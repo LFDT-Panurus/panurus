@@ -21,7 +21,7 @@ func (b *badReader) Read(p []byte) (n int, err error) {
 }
 
 func TestUUIDGenerateBytes(t *testing.T) {
-	uuid := GenerateBytesUUID()
+	uuid := generateBytesUUID()
 	assert.Len(t, uuid, 16)
 	// variant bits; see section 4.1.1
 	assert.Equal(t, byte(0x80), uuid[8]&0xc0)
@@ -35,12 +35,12 @@ func TestUUIDGenerateBytesPanic(t *testing.T) {
 	rand.Reader = &badReader{}
 
 	assert.Panics(t, func() {
-		GenerateBytesUUID()
+		generateBytesUUID()
 	})
 }
 
 func TestUUIDGenerateUUID(t *testing.T) {
-	u := GenerateUUID()
+	u := generateUUID()
 	assert.Len(t, u, 36)
 	assert.Equal(t, uint8('-'), u[8])
 	assert.Equal(t, uint8('-'), u[13])

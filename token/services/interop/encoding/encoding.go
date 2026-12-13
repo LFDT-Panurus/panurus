@@ -22,7 +22,7 @@ const (
 )
 
 var (
-	Encodings = make([]func() EncodingFunc, maxEncoding)
+	encodings = make([]func() EncodingFunc, maxEncoding)
 )
 
 type EncodingFunc interface {
@@ -52,7 +52,7 @@ func (e Encoding) String() string {
 // if the Encoding function is not linked into the binary.
 func (e Encoding) New() EncodingFunc {
 	if e < maxEncoding {
-		f := Encodings[e]
+		f := encodings[e]
 		if f != nil {
 			return f()
 		}
@@ -64,36 +64,36 @@ func (e Encoding) New() EncodingFunc {
 
 // Available reports whether the given Encoding function is linked into the binary.
 func (e Encoding) Available() bool {
-	return e < maxEncoding && Encodings[e] != nil
+	return e < maxEncoding && encodings[e] != nil
 }
 
-// RegisterEncoding registers a function that returns a new instance of the given
+// registerEncoding registers a function that returns a new instance of the given
 // Encoding function. This is intended to be called from the init function in
 // packages that implement Encoding functions.
-func RegisterEncoding(e Encoding, f func() EncodingFunc) error {
+func registerEncoding(e Encoding, f func() EncodingFunc) error {
 	if e >= maxEncoding {
 		return errors.New("RegisterEncoding of unknown Encoding function")
 	}
-	Encodings[e] = f
+	encodings[e] = f
 
 	return nil
 }
 
 func init() {
 	noneEncoding := &noneEncoding{}
-	if err := RegisterEncoding(None, func() EncodingFunc {
+	if err := registerEncoding(None, func() EncodingFunc {
 		return noneEncoding
 	}); err != nil {
 		panic(err)
 	}
 
-	if err := RegisterEncoding(Base64, func() EncodingFunc {
+	if err := registerEncoding(Base64, func() EncodingFunc {
 		return base64.StdEncoding
 	}); err != nil {
 		panic(err)
 	}
 	hexEncoding := &hexEncoding{}
-	if err := RegisterEncoding(Hex, func() EncodingFunc {
+	if err := registerEncoding(Hex, func() EncodingFunc {
 		return hexEncoding
 	}); err != nil {
 		panic(err)

@@ -12,16 +12,16 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// BadgerKVS is a badger-backed implementation of the KVS interface.
-type BadgerKVS struct {
+// badgerKVS is a badger-backed implementation of the KVS interface.
+type badgerKVS struct {
 	db *badger.DB
 }
 
-// NewBadgerKVS creates a new badger-backed KVS at the given path.
+// newBadgerKVS creates a new badger-backed KVS at the given path.
 // If path is empty, an in-memory badger instance is used. If path is non-empty,
 // it must point to an existing directory; otherwise the call fails fast with a
 // clear error rather than surfacing badger's lower-level open failure.
-func NewBadgerKVS(path string) (*BadgerKVS, error) {
+func newBadgerKVS(path string) (*badgerKVS, error) {
 	opts := badger.DefaultOptions(path)
 	if path == "" {
 		opts = opts.WithInMemory(true)
@@ -41,11 +41,11 @@ func NewBadgerKVS(path string) (*BadgerKVS, error) {
 		return nil, errors.Wrap(err, "failed to open badger db")
 	}
 
-	return &BadgerKVS{db: db}, nil
+	return &badgerKVS{db: db}, nil
 }
 
 // Close closes the underlying badger db.
-func (b *BadgerKVS) Close() error {
+func (b *badgerKVS) Close() error {
 	return b.db.Close()
 }
 
@@ -54,7 +54,7 @@ func (b *BadgerKVS) Close() error {
 //
 // BadgerDB transactions are goroutine-safe via MVCC, so no external locking is
 // required around Get/Put.
-func (b *BadgerKVS) Get(_ context.Context, k string, v any) error {
+func (b *badgerKVS) Get(_ context.Context, k string, v any) error {
 	ptr, ok := v.(*[]byte)
 	if !ok {
 		return errors.Errorf("value must be *[]byte")
@@ -80,7 +80,7 @@ func (b *BadgerKVS) Get(_ context.Context, k string, v any) error {
 }
 
 // Put stores the value for the given key.
-func (b *BadgerKVS) Put(_ context.Context, k string, v any) error {
+func (b *badgerKVS) Put(_ context.Context, k string, v any) error {
 	val, ok := v.([]byte)
 	if !ok {
 		return errors.Errorf("value must be []byte")
@@ -94,7 +94,7 @@ func (b *BadgerKVS) Put(_ context.Context, k string, v any) error {
 // NewBadgerService returns a uniqueness service backed by a badger KVS at the given path.
 // If path is empty, an in-memory badger instance is used.
 func NewBadgerService(path string) (*Service, error) {
-	kvs, err := NewBadgerKVS(path)
+	kvs, err := newBadgerKVS(path)
 	if err != nil {
 		return nil, err
 	}
