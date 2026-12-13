@@ -16,8 +16,8 @@ type mldsaVerifier struct {
 	pk *mldsa.PublicKey
 }
 
-// NewMLDSAVerifier returns a verifier for pure ML-DSA signatures over the full message.
-func NewMLDSAVerifier(pk *mldsa.PublicKey) *mldsaVerifier {
+// newMLDSAVerifier returns a verifier for pure ML-DSA signatures over the full message.
+func newMLDSAVerifier(pk *mldsa.PublicKey) *mldsaVerifier {
 	return &mldsaVerifier{pk: pk}
 }
 

@@ -166,7 +166,7 @@ func TestNewIdemixConfig(t *testing.T) {
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
-		result, err := NewIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "no-signer"), false)
+		result, err := newIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "no-signer"), false)
 		require.NoError(t, err)
 		assert.NotNil(t, result)
 		assert.Equal(t, issuerPublicKey, result.Ipk)
@@ -194,7 +194,7 @@ func TestNewIdemixConfig(t *testing.T) {
 		err = os.WriteFile(signerFile, signerBytes, 0600)
 		require.NoError(t, err)
 
-		result, err := NewIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "with-signer"), false)
+		result, err := newIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "with-signer"), false)
 		require.NoError(t, err)
 		assert.NotNil(t, result)
 		assert.Equal(t, issuerPublicKey, result.Ipk)
@@ -224,7 +224,7 @@ func TestNewIdemixConfig(t *testing.T) {
 		err = os.WriteFile(signerFile, signerBytes, 0600)
 		require.NoError(t, err)
 
-		result, err := NewIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "with-full-signer"), true)
+		result, err := newIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "with-full-signer"), true)
 		require.NoError(t, err)
 		assert.NotNil(t, result)
 		assert.Equal(t, issuerPublicKey, result.Ipk)
@@ -254,7 +254,7 @@ func TestNewIdemixConfig(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(userDir, idemixmsp.IdemixConfigFileSigner), signerBytes, 0600))
 
-		result, err := NewIdemixConfig(issuerPublicKey, dir, false)
+		result, err := newIdemixConfig(issuerPublicKey, dir, false)
 		require.NoError(t, err)
 		require.NotNil(t, result.Signer)
 		assert.Empty(t, result.Signer.Ski)
@@ -276,11 +276,11 @@ func TestNewFabricCAIdemixConfig(t *testing.T) {
 
 	t.Run("No signer config", func(t *testing.T) {
 		// Create directory structure without signer config
-		userDir := filepath.Join(tmpDir, "no-ca-signer", ConfigDirUser)
+		userDir := filepath.Join(tmpDir, "no-ca-signer", configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
-		result, err := NewFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "no-ca-signer"))
+		result, err := newFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "no-ca-signer"))
 		require.NoError(t, err)
 		assert.NotNil(t, result)
 		assert.Equal(t, issuerPublicKey, result.Ipk)
@@ -289,7 +289,7 @@ func TestNewFabricCAIdemixConfig(t *testing.T) {
 
 	t.Run("With JSON signer config", func(t *testing.T) {
 		// Create directory structure with JSON signer config
-		userDir := filepath.Join(tmpDir, "with-ca-signer", ConfigDirUser)
+		userDir := filepath.Join(tmpDir, "with-ca-signer", configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
@@ -304,11 +304,11 @@ func TestNewFabricCAIdemixConfig(t *testing.T) {
 			"schema": "schema1"
 		}`
 
-		signerFile := filepath.Join(userDir, ConfigFileSigner)
+		signerFile := filepath.Join(userDir, configFileSigner)
 		err = os.WriteFile(signerFile, []byte(jsonConfig), 0600)
 		require.NoError(t, err)
 
-		result, err := NewFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "with-ca-signer"))
+		result, err := newFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "with-ca-signer"))
 		require.NoError(t, err)
 		assert.NotNil(t, result)
 		assert.Equal(t, issuerPublicKey, result.Ipk)
@@ -319,15 +319,15 @@ func TestNewFabricCAIdemixConfig(t *testing.T) {
 
 	t.Run("Invalid JSON", func(t *testing.T) {
 		// Create directory structure with invalid JSON
-		userDir := filepath.Join(tmpDir, "invalid-json", ConfigDirUser)
+		userDir := filepath.Join(tmpDir, "invalid-json", configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
-		signerFile := filepath.Join(userDir, ConfigFileSigner)
+		signerFile := filepath.Join(userDir, configFileSigner)
 		err = os.WriteFile(signerFile, []byte("invalid json"), 0600)
 		require.NoError(t, err)
 
-		_, err = NewFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "invalid-json"))
+		_, err = newFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "invalid-json"))
 		require.Error(t, err)
 	})
 }
@@ -374,7 +374,7 @@ func TestNewConfigWithIPK_FallbackPaths(t *testing.T) {
 
 	t.Run("Fallback to Fabric CA format", func(t *testing.T) {
 		// Create Fabric CA style directory
-		userDir := filepath.Join(tmpDir, "ca-format", ConfigDirUser)
+		userDir := filepath.Join(tmpDir, "ca-format", configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
@@ -386,7 +386,7 @@ func TestNewConfigWithIPK_FallbackPaths(t *testing.T) {
 			"role": 1,
 			"enrollment_id": "user1"
 		}`
-		signerFile := filepath.Join(userDir, ConfigFileSigner)
+		signerFile := filepath.Join(userDir, configFileSigner)
 		err = os.WriteFile(signerFile, []byte(jsonConfig), 0600)
 		require.NoError(t, err)
 
@@ -438,7 +438,7 @@ func TestNewConfigWithIPK_FallbackBehavior(t *testing.T) {
 	t.Run("NewIdemixConfig fails, NewFabricCAIdemixConfig succeeds", func(t *testing.T) {
 		// Create only Fabric CA format (no protobuf SignerConfig)
 		// This will make NewIdemixConfig fail but NewFabricCAIdemixConfig succeed
-		userDir := filepath.Join(tmpDir, "ca-only", ConfigDirUser)
+		userDir := filepath.Join(tmpDir, "ca-only", configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
@@ -450,7 +450,7 @@ func TestNewConfigWithIPK_FallbackBehavior(t *testing.T) {
 			"role": 1,
 			"enrollment_id": "fallback-user"
 		}`
-		signerFile := filepath.Join(userDir, ConfigFileSigner)
+		signerFile := filepath.Join(userDir, configFileSigner)
 		err = os.WriteFile(signerFile, []byte(jsonConfig), 0600)
 		require.NoError(t, err)
 
@@ -469,17 +469,17 @@ func TestNewFabricCAIdemixConfig_ErrorPaths(t *testing.T) {
 
 	t.Run("ReadFile error that is not IsNotExist", func(t *testing.T) {
 		// Create directory structure where we'll put a problematic SignerConfig file
-		userDir := filepath.Join(tmpDir, "bad-read", ConfigDirUser)
+		userDir := filepath.Join(tmpDir, "bad-read", configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
 		// Instead of creating a file, create a DIRECTORY where the file should be
 		// so we trigger the !IsNotExist branch in the following call to NewFabricCAIdemixConfig
-		signerPath := filepath.Join(userDir, ConfigFileSigner)
+		signerPath := filepath.Join(userDir, configFileSigner)
 		err = os.Mkdir(signerPath, 0750)
 		require.NoError(t, err)
 
-		_, err = NewFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "bad-read"))
+		_, err = newFabricCAIdemixConfig(issuerPublicKey, filepath.Join(tmpDir, "bad-read"))
 		require.Error(t, err)
 
 		assert.Contains(t, err.Error(), "failed to read the content of signer config")
@@ -507,7 +507,7 @@ func TestNewConfigWithIPK_ErrorPaths(t *testing.T) {
 		require.NoError(t, err)
 
 		// Create invalid JSON for NewFabricCAIdemixConfig (fallback)
-		jsonSignerFile := filepath.Join(userDir, ConfigFileSigner)
+		jsonSignerFile := filepath.Join(userDir, configFileSigner)
 		err = os.WriteFile(jsonSignerFile, []byte("invalid json {{{"), 0600)
 		require.NoError(t, err)
 
@@ -520,7 +520,7 @@ func TestNewConfigWithIPK_ErrorPaths(t *testing.T) {
 		err = os.WriteFile(mspSignerFile, []byte("invalid protobuf"), 0600)
 		require.NoError(t, err)
 
-		mspJsonSignerFile := filepath.Join(mspUserDir, ConfigFileSigner)
+		mspJsonSignerFile := filepath.Join(mspUserDir, configFileSigner)
 		err = os.WriteFile(mspJsonSignerFile, []byte("invalid json {{{"), 0600)
 		require.NoError(t, err)
 
@@ -544,16 +544,16 @@ func TestNewConfigWithIPK_DirectPathFails(t *testing.T) {
 		testDir := filepath.Join(tmpDir, "direct-fail-extra-ok")
 
 		// Direct path - create unreadable file
-		userDir := filepath.Join(testDir, ConfigDirUser)
+		userDir := filepath.Join(testDir, configDirUser)
 		err := os.MkdirAll(userDir, 0750)
 		require.NoError(t, err)
 
-		signerFile := filepath.Join(userDir, ConfigFileSigner)
+		signerFile := filepath.Join(userDir, configFileSigner)
 		err = os.WriteFile(signerFile, []byte("content"), 0000)
 		require.NoError(t, err)
 
 		// Extra path - create valid config
-		mspUserDir := filepath.Join(testDir, ExtraPathElement, ConfigDirUser)
+		mspUserDir := filepath.Join(testDir, ExtraPathElement, configDirUser)
 		err = os.MkdirAll(mspUserDir, 0750)
 		require.NoError(t, err)
 
@@ -587,7 +587,7 @@ func TestConfigLoadsRevocationPublicKey(t *testing.T) {
 	t.Run("Fabric-CA layout", func(t *testing.T) {
 		ipk, err := os.ReadFile(filepath.Join(fabricCADir, idemixmsp.IdemixConfigFileIssuerPublicKey))
 		require.NoError(t, err)
-		expected, err := os.ReadFile(filepath.Join(fabricCADir, ConfigFileFabricCARevocationPublicKey))
+		expected, err := os.ReadFile(filepath.Join(fabricCADir, configFileFabricCARevocationPublicKey))
 		require.NoError(t, err)
 
 		result, err := NewConfigWithIPK(ipk, fabricCADir, true)
@@ -598,14 +598,14 @@ func TestConfigLoadsRevocationPublicKey(t *testing.T) {
 	t.Run("Fabric-CA layout resolved via extra msp path element", func(t *testing.T) {
 		parent := t.TempDir()
 		dir := filepath.Join(parent, ExtraPathElement)
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, ConfigDirUser), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, configDirUser), 0750))
 		// a JSON signer forces the Fabric-CA loader
-		require.NoError(t, os.WriteFile(filepath.Join(dir, ConfigDirUser, ConfigFileSigner), []byte(`{"enrollment_id":"user1"}`), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, configDirUser, configFileSigner), []byte(`{"enrollment_id":"user1"}`), 0600))
 		revocationPK := []byte("revocation-public-key")
-		require.NoError(t, os.WriteFile(filepath.Join(dir, ConfigFileFabricCARevocationPublicKey), revocationPK, 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, configFileFabricCARevocationPublicKey), revocationPK, 0600))
 		// make the direct attempt fail in both loaders
-		require.NoError(t, os.MkdirAll(filepath.Join(parent, ConfigDirUser), 0750))
-		require.NoError(t, os.WriteFile(filepath.Join(parent, ConfigDirUser, ConfigFileSigner), []byte("invalid json {{{"), 0600))
+		require.NoError(t, os.MkdirAll(filepath.Join(parent, configDirUser), 0750))
+		require.NoError(t, os.WriteFile(filepath.Join(parent, configDirUser, configFileSigner), []byte("invalid json {{{"), 0600))
 
 		result, err := NewConfigWithIPK([]byte("ipk"), parent, false)
 		require.NoError(t, err)
@@ -615,11 +615,11 @@ func TestConfigLoadsRevocationPublicKey(t *testing.T) {
 
 	t.Run("Absent revocation public key", func(t *testing.T) {
 		dir := t.TempDir()
-		result, err := NewIdemixConfig([]byte("ipk"), dir, false)
+		result, err := newIdemixConfig([]byte("ipk"), dir, false)
 		require.NoError(t, err)
 		assert.Nil(t, result.RevocationPk)
 
-		result, err = NewFabricCAIdemixConfig([]byte("ipk"), dir)
+		result, err = newFabricCAIdemixConfig([]byte("ipk"), dir)
 		require.NoError(t, err)
 		assert.Nil(t, result.RevocationPk)
 	})
@@ -628,13 +628,13 @@ func TestConfigLoadsRevocationPublicKey(t *testing.T) {
 		dir := t.TempDir()
 		// a directory in place of the file yields a non-NotExist read error
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, idemixmsp.IdemixConfigDirMsp, idemixmsp.IdemixConfigFileRevocationPublicKey), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, ConfigFileFabricCARevocationPublicKey), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, configFileFabricCARevocationPublicKey), 0750))
 
-		_, err := NewIdemixConfig([]byte("ipk"), dir, false)
+		_, err := newIdemixConfig([]byte("ipk"), dir, false)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to read revocation public key")
 
-		_, err = NewFabricCAIdemixConfig([]byte("ipk"), dir)
+		_, err = newFabricCAIdemixConfig([]byte("ipk"), dir)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to read revocation public key")
 	})
@@ -646,11 +646,11 @@ func TestNewConfigWithIPK_JoinsErrors(t *testing.T) {
 	// unreadable revocation keys in both <dir> and <dir>/msp
 	for _, d := range []string{dir, filepath.Join(dir, ExtraPathElement)} {
 		require.NoError(t, os.MkdirAll(filepath.Join(d, idemixmsp.IdemixConfigDirMsp, idemixmsp.IdemixConfigFileRevocationPublicKey), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(d, ConfigFileFabricCARevocationPublicKey), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(d, configFileFabricCARevocationPublicKey), 0750))
 	}
 
 	_, err := NewConfigWithIPK([]byte("ipk"), dir, false)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), filepath.Join(dir, ConfigFileFabricCARevocationPublicKey))
-	assert.Contains(t, err.Error(), filepath.Join(dir, ExtraPathElement, ConfigFileFabricCARevocationPublicKey))
+	assert.Contains(t, err.Error(), filepath.Join(dir, configFileFabricCARevocationPublicKey))
+	assert.Contains(t, err.Error(), filepath.Join(dir, ExtraPathElement, configFileFabricCARevocationPublicKey))
 }

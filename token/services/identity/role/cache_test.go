@@ -27,7 +27,7 @@ import (
 // provisionGoroutineName is the symbol that appears in the stack trace of the
 // background provisioning goroutine. Searching all stacks for it is a precise way to
 // assert whether the goroutine is running, unlike a plain goroutine count.
-const provisionGoroutineName = "role.(*RecipientDataCache).provisionIdentities"
+const provisionGoroutineName = "role.(*recipientDataCache).provisionIdentities"
 
 // allStacks returns the stack traces of every goroutine in the process.
 func allStacks() string {

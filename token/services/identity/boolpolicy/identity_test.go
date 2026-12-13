@@ -134,7 +134,7 @@ func TestInfoMatcher_Match_ZeroMatchers(t *testing.T) {
 	raw, err := pi.Bytes()
 	require.NoError(t, err)
 
-	matcher := &InfoMatcher{AuditInfoMatcher: []tdriver.Matcher{}}
+	matcher := &infoMatcher{AuditInfoMatcher: []tdriver.Matcher{}}
 	err = matcher.Match(t.Context(), raw)
 	require.ErrorIs(t, err, ErrMismatch)
 	assert.Contains(t, err.Error(), "no members")
@@ -234,33 +234,33 @@ func asDriverVerifiers(stubs []*stubVerifier) []tdriver.Verifier {
 	return vs
 }
 
-func policyVerifier(t *testing.T, expr string, stubs []*stubVerifier) *PolicyVerifier {
+func buildPolicyVerifier(t *testing.T, expr string, stubs []*stubVerifier) *policyVerifier {
 	t.Helper()
-	node, err := Parse(expr)
+	node, err := parse(expr)
 	require.NoError(t, err)
 
-	return &PolicyVerifier{Policy: node, Verifiers: asDriverVerifiers(stubs)}
+	return &policyVerifier{Policy: node, Verifiers: asDriverVerifiers(stubs)}
 }
 
 // --- single ref ---
 
 func TestVerifySingleRefSatisfied(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "sig0")
-	pv := policyVerifier(t, "$0", stubs)
+	pv := buildPolicyVerifier(t, "$0", stubs)
 	err := pv.Verify([]byte(testMsg), buildPolicySig(t, "sig0"))
 	assert.NoError(t, err)
 }
 
 func TestVerifySingleRefWrongSig(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "sig0")
-	pv := policyVerifier(t, "$0", stubs)
+	pv := buildPolicyVerifier(t, "$0", stubs)
 	err := pv.Verify([]byte(testMsg), buildPolicySig(t, "wrong"))
 	assert.Error(t, err)
 }
 
 func TestVerifySingleRefAbsent(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "sig0")
-	pv := policyVerifier(t, "$0", stubs)
+	pv := buildPolicyVerifier(t, "$0", stubs)
 	err := pv.Verify([]byte(testMsg), buildPolicySig(t, ""))
 	assert.Error(t, err)
 }
@@ -269,25 +269,25 @@ func TestVerifySingleRefAbsent(t *testing.T) {
 
 func TestVerifyAndBothPresent(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 AND $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 AND $1", stubs)
 	assert.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0", "s1")))
 }
 
 func TestVerifyAndOnlyLeft(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 AND $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 AND $1", stubs)
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0", "")))
 }
 
 func TestVerifyAndOnlyRight(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 AND $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 AND $1", stubs)
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "s1")))
 }
 
 func TestVerifyAndNeither(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 AND $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 AND $1", stubs)
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "")))
 }
 
@@ -295,25 +295,25 @@ func TestVerifyAndNeither(t *testing.T) {
 
 func TestVerifyOrBothPresent(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 OR $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR $1", stubs)
 	assert.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0", "s1")))
 }
 
 func TestVerifyOrOnlyLeft(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 OR $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR $1", stubs)
 	assert.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0", "")))
 }
 
 func TestVerifyOrOnlyRight(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 OR $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR $1", stubs)
 	assert.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "s1")))
 }
 
 func TestVerifyOrNeither(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 OR $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR $1", stubs)
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "")))
 }
 
@@ -322,27 +322,27 @@ func TestVerifyOrNeither(t *testing.T) {
 func TestVerifyComplexLeftBranchSatisfied(t *testing.T) {
 	// $0 alone is enough
 	stubs := makeVerifiers(testMsg, "s0", "s1", "s2")
-	pv := policyVerifier(t, "$0 OR ($1 AND $2)", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR ($1 AND $2)", stubs)
 	assert.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0", "", "")))
 }
 
 func TestVerifyComplexRightBranchSatisfied(t *testing.T) {
 	// $1 AND $2 both present, $0 absent
 	stubs := makeVerifiers(testMsg, "s0", "s1", "s2")
-	pv := policyVerifier(t, "$0 OR ($1 AND $2)", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR ($1 AND $2)", stubs)
 	assert.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "s1", "s2")))
 }
 
 func TestVerifyComplexRightBranchIncomplete(t *testing.T) {
 	// Only $1 present, $0 absent, $2 absent → fails
 	stubs := makeVerifiers(testMsg, "s0", "s1", "s2")
-	pv := policyVerifier(t, "$0 OR ($1 AND $2)", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR ($1 AND $2)", stubs)
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "s1", "")))
 }
 
 func TestVerifyComplexNoneSatisfied(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1", "s2")
-	pv := policyVerifier(t, "$0 OR ($1 AND $2)", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR ($1 AND $2)", stubs)
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "", "", "")))
 }
 
@@ -350,7 +350,7 @@ func TestVerifyComplexNoneSatisfied(t *testing.T) {
 
 func TestVerifySlotCountMismatch(t *testing.T) {
 	stubs := makeVerifiers(testMsg, "s0", "s1")
-	pv := policyVerifier(t, "$0 AND $1", stubs)
+	pv := buildPolicyVerifier(t, "$0 AND $1", stubs)
 	// Only 1 slot instead of 2
 	assert.Error(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0")))
 }
@@ -360,7 +360,7 @@ func TestVerifySlotCountMismatch(t *testing.T) {
 func TestVerifyPrecedenceAndOverOr(t *testing.T) {
 	// "$0 OR $1 AND $2" == "$0 OR ($1 AND $2)"
 	stubs := makeVerifiers(testMsg, "s0", "s1", "s2")
-	pv := policyVerifier(t, "$0 OR $1 AND $2", stubs)
+	pv := buildPolicyVerifier(t, "$0 OR $1 AND $2", stubs)
 	// $0 alone satisfies
 	require.NoError(t, pv.Verify([]byte(testMsg), buildPolicySig(t, "s0", "", "")))
 	// $1 alone does not satisfy (needs $2 as well)

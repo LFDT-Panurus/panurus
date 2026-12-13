@@ -53,7 +53,7 @@ func TestNewSKIBasedSigner(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewSKIBasedSigner(tt.csp, tt.ski, tt.pk)
+			_, err := newSKIBasedSigner(tt.csp, tt.ski, tt.pk)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
@@ -65,7 +65,7 @@ func TestNewSKIBasedSigner(t *testing.T) {
 
 func TestSKIBasedSigner_Public(t *testing.T) {
 	pk := &testPublicKey{}
-	signer, err := NewSKIBasedSigner(&FakeBCCSP{}, []byte("test"), pk)
+	signer, err := newSKIBasedSigner(&FakeBCCSP{}, []byte("test"), pk)
 	require.NoError(t, err)
 
 	actualPk := signer.Public()
@@ -85,7 +85,7 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 			name: "Success",
 			setup: func() (crypto.Signer, *FakeBCCSP) {
 				mockCsp := &FakeBCCSP{}
-				signer, err := NewSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
+				signer, err := newSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
 				require.NoError(t, err)
 				mockCsp.On("GetKey", mock.Anything).Return(&FakeKey{}, nil)
 				mockCsp.On("Sign", mock.Anything, mock.Anything, mock.Anything).Return([]byte("signature"), nil)
@@ -100,7 +100,7 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 			name: "GetKey Failure",
 			setup: func() (crypto.Signer, *FakeBCCSP) {
 				mockCsp := &FakeBCCSP{}
-				signer, err := NewSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
+				signer, err := newSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
 				require.NoError(t, err)
 				mockCsp.On("GetKey", mock.Anything).Return(nil, errors.New("get key failed"))
 
@@ -114,7 +114,7 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 			name: "Sign Failure",
 			setup: func() (crypto.Signer, *FakeBCCSP) {
 				mockCsp := &FakeBCCSP{}
-				signer, err := NewSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
+				signer, err := newSKIBasedSigner(mockCsp, []byte("test"), &testPublicKey{})
 				require.NoError(t, err)
 				mockCsp.On("GetKey", mock.Anything).Return(&FakeKey{}, nil)
 				mockCsp.On("Sign", mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("sign failed"))
@@ -142,13 +142,13 @@ func TestSKIBasedSigner_Sign(t *testing.T) {
 }
 
 func TestSKIBasedSigner_SignFull(t *testing.T) {
-	csp, err := GetDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
+	csp, err := getDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
 	require.NoError(t, err)
 
 	key, err := csp.KeyGen(&bccsp.ECDSAKeyGenOpts{})
 	require.NoError(t, err)
 
-	signer, err := NewSKIBasedSigner(csp, key.SKI(), &ecdsa.PublicKey{})
+	signer, err := newSKIBasedSigner(csp, key.SKI(), &ecdsa.PublicKey{})
 	require.NoError(t, err)
 
 	message := []byte("message")

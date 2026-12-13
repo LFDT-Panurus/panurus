@@ -32,11 +32,10 @@ The following table shows how the internal components map to the Driver API inte
 |:-----------------------|:----------------------------|:------------------------------------------------------|
 | `identity.Provider`    | `driver.IdentityProvider`   | Core identity management & verification.              |
 | `wallet.Service`       | `driver.WalletService`      | Registry for all wallets (Owner, Issuer, etc.).       |
-| `role.LongTermOwnerWallet` | `driver.OwnerWallet`      | Long-Term Identity-based Owner wallet functionality.  |
-| `role.AnonymousOwnerWallet` | `driver.OwnerWallet`     | Anonymous Identity-based Owner wallet functionality.  |
-| `role.IssuerWallet`    | `driver.IssuerWallet`       | Issuer wallet functionality.                          |
-| `role.AuditorWallet`   | `driver.AuditorWallet`      | Auditor wallet functionality.                         |
-| `role.CertifierWallet` | `driver.CertifierWallet`    | Certifier wallet functionality.                       |
+| `role.longTermOwnerWallet` | `driver.OwnerWallet`      | Long-Term Identity-based Owner wallet functionality.  |
+| `role.anonymousOwnerWallet` | `driver.OwnerWallet`     | Anonymous Identity-based Owner wallet functionality.  |
+| `role.issuerWallet`    | `driver.IssuerWallet`       | Issuer wallet functionality.                          |
+| `role.auditorWallet`   | `driver.AuditorWallet`      | Auditor wallet functionality.                         |
 
 ### Component Interaction
 
@@ -182,7 +181,7 @@ The `LocalMembership` component (`token/services/identity/membership`) plays a p
     are committed to the in-memory indices sequentially in the original store order, so identity ordering (e.g. fallback default selection,
     same-name tie-breaks) is deterministic. A stored configuration with the same `(ID, URL)` as a configured one is skipped.
 *   **Same-name resolution**: identities sharing a name are kept ordered by priority, and a lookup by that name returns the first one. An
-    identity matching one of the `Load` target identities gets the highest priority (`MaxPriority`); otherwise the priority is the index of
+    identity matching one of the `Load` target identities gets the highest priority (`maxPriority`); otherwise the priority is the index of
     the `KeyManagerProvider` that loaded it. Among equal priorities the identity registered first wins.
 *   **Reloading replaces, it does not merge**: `Load` may be called more than once on the same `LocalMembership`, and each call is a full
     replacement of the in-memory view. It resets **all four** indices — `localIdentities`, `localIdentitiesByName`,
@@ -301,7 +300,7 @@ pre-provisioned buffer of recipient data.
 
 | Cache | Buffers | Sized by |
 |:------|:--------|:---------|
-| `role.RecipientDataCache` (`token/services/identity/role/cache.go`) | `driver.RecipientData` (pseudonym + audit info) for one wallet | `wallets.owners[].cacheSize`, falling back to `wallets.defaultCacheSize` (see [configuration](../configuration.md)) |
+| `role.recipientDataCache` (`token/services/identity/role/cache.go`) | `driver.RecipientData` (pseudonym + audit info) for one wallet | `wallets.owners[].cacheSize`, falling back to `wallets.defaultCacheSize` (see [configuration](../configuration.md)) |
 
 This is the only buffer in front of pseudonym generation: the idemix key manager itself is
 not cached, since a second buffer over the same generator adds queue depth, not throughput.
@@ -527,7 +526,7 @@ The zero values `&x509.AuditMatcherDeserializer{}` and `&x509.AuditInfoDeseriali
 
 **Where the checks run.** The FabToken driver sets `x509.OwnerChainChecker` as the `Checker` of both structs:
 
-*   `x509.AuditInfoMatcher.Match`. This serves `Deserializer.MatchIdentity`, so `wallet.Service.RegisterRecipientIdentity` rejects a forged recipient before it stores anything.
+*   `x509.auditInfoMatcher.Match`. This serves `Deserializer.MatchIdentity`, so `wallet.Service.RegisterRecipientIdentity` rejects a forged recipient before it stores anything.
 *   `x509.AuditInfoDeserializer.DeserializeAuditInfo`. This serves `deserializer.EIDRHDeserializer` (`GetEnrollmentID`, `GetRevocationHandler`, `GetEIDAndRH`), and through it the auditor and `Metadata.FilterBy`.
 
 Wrapped identities (multisig, boolpolicy, HTLC) reach the same checks through their components.

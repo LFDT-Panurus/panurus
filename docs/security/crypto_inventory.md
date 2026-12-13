@@ -136,7 +136,7 @@ Identity code lives in `token/services/identity`.
 | Item | Value |
 |------|-------|
 | Owning package | `token/services/identity/boolpolicy` |
-| Primitives | None of its own. The package imports no signature, hash or curve library (only `encoding/asn1` and Panurus identity packages). `PolicyVerifier.Verify` evaluates a boolean expression over the verifiers of the component identities, so its strength is that of the components. |
+| Primitives | None of its own. The package imports no signature, hash or curve library (only `encoding/asn1` and Panurus identity packages). `policyVerifier.Verify` evaluates a boolean expression over the verifiers of the component identities, so its strength is that of the components. |
 
 ### HTLC (interop) and multisig
 

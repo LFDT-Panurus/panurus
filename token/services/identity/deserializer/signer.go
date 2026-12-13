@@ -18,15 +18,15 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-type TypedSignerDeserializer = idriver.TypedSignerDeserializer
+type typedSignerDeserializer = idriver.TypedSignerDeserializer
 
 type TypedSignerDeserializerMultiplex struct {
 	mutex         sync.RWMutex
-	deserializers map[idriver.IdentityType][]TypedSignerDeserializer
+	deserializers map[idriver.IdentityType][]typedSignerDeserializer
 }
 
 func NewTypedSignerDeserializerMultiplex() *TypedSignerDeserializerMultiplex {
-	return &TypedSignerDeserializerMultiplex{deserializers: map[idriver.IdentityType][]TypedSignerDeserializer{}}
+	return &TypedSignerDeserializerMultiplex{deserializers: map[idriver.IdentityType][]typedSignerDeserializer{}}
 }
 
 func (v *TypedSignerDeserializerMultiplex) AddTypedSignerDeserializer(typ idriver.IdentityType, d idriver.TypedSignerDeserializer) {
@@ -34,7 +34,7 @@ func (v *TypedSignerDeserializerMultiplex) AddTypedSignerDeserializer(typ idrive
 	defer v.mutex.Unlock()
 	_, ok := v.deserializers[typ]
 	if !ok {
-		v.deserializers[typ] = []TypedSignerDeserializer{d}
+		v.deserializers[typ] = []typedSignerDeserializer{d}
 
 		return
 	}

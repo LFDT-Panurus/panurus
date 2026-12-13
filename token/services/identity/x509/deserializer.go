@@ -38,11 +38,11 @@ func (a *AuditMatcherDeserializer) GetAuditInfoMatcher(ctx context.Context, owne
 		return nil, errors.Wrapf(err, "failed to unmarshal")
 	}
 
-	return &AuditInfoMatcher{EnrollmentID: ai.EID, revocationHandle: string(ai.RH), checker: a.Checker}, nil
+	return &auditInfoMatcher{EnrollmentID: ai.EID, revocationHandle: string(ai.RH), checker: a.Checker}, nil
 }
 
-// AuditInfoMatcher matches an x509 identity against the enrollment ID and revocation handle of its audit info.
-type AuditInfoMatcher struct {
+// auditInfoMatcher matches an x509 identity against the enrollment ID and revocation handle of its audit info.
+type auditInfoMatcher struct {
 	EnrollmentID     string
 	revocationHandle string
 	checker          *OwnerChainChecker
@@ -51,7 +51,7 @@ type AuditInfoMatcher struct {
 // Match returns nil if the enrollment ID of the certificate in id is the expected one.
 // With a checker, the certificate must also chain to an owner root, unless exempt,
 // and match the revocation handle of the audit info; failures carry identity.ErrUntrustedIdentity.
-func (a *AuditInfoMatcher) Match(_ context.Context, id []byte) error {
+func (a *auditInfoMatcher) Match(_ context.Context, id []byte) error {
 	if a.checker != nil {
 		return a.checker.bind(id, a.EnrollmentID, []byte(a.revocationHandle))
 	}

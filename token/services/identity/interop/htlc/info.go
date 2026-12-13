@@ -11,10 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 )
-
-type Script = htlc.Script
 
 // AuditInfoProvider models a component that can provide audit information for
 // a given identity. Implementations return a serialized audit information

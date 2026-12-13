@@ -7,9 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package nym
 
 import (
-	"context"
 	"encoding/asn1"
-	"encoding/json"
 	"testing"
 
 	"github.com/IBM/idemix/bccsp/types"
@@ -169,68 +167,6 @@ func testVerifierVerifyErrorPaths(t *testing.T, configPath string, curveID math.
 	err = verifier.Verify(msg, invalidSigRaw)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get idemix deserializer")
-}
-
-func TestSignerProviderImpl(t *testing.T) {
-	testSignerProviderImpl(t, "../../idemix/testdata/bls12_381_bbs_gurvy/idemix", math.BLS12_381_BBS_GURVY)
-	testSignerProviderImpl(t, "../../idemix/testdata/bls12_381_bbs/idemix", math.BLS12_381_BBS_GURVY)
-}
-
-func testSignerProviderImpl(t *testing.T, configPath string, curveID math.CurveID) {
-	t.Helper()
-	// prepare
-	kvs, err := kvs2.NewInMemory()
-	require.NoError(t, err)
-	config, err := crypto.NewConfig(configPath)
-	require.NoError(t, err)
-	keyStore, err := crypto.NewKeyStore(curveID, kvs2.Keystore(kvs))
-	require.NoError(t, err)
-	cryptoProvider, err := crypto.NewBCCSP(keyStore, curveID)
-	require.NoError(t, err)
-
-	// create backend key manager
-	backendKM, err := idemix.NewKeyManager(config, types.EidNymRhNym, cryptoProvider)
-	require.NoError(t, err)
-
-	// get an identity from backend
-	backendID, err := backendKM.Identity(t.Context(), nil)
-	require.NoError(t, err)
-
-	// create signer provider
-	signerProvider := NewSignerProviderImpl(backendKM, backendID.AuditInfo)
-	require.NotNil(t, signerProvider)
-
-	// get a new signer
-	id, signer, err := signerProvider.NewSigner(context.Background())
-	require.NoError(t, err)
-	assert.NotNil(t, id)
-	assert.NotNil(t, signer)
-
-	// verify the signer works
-	msg := []byte("test message")
-	sigma, err := signer.Sign(msg)
-	require.NoError(t, err)
-	assert.NotNil(t, sigma)
-}
-
-func TestSignerEntryBytes(t *testing.T) {
-	entry := &SignerEntry{
-		Identity:  []byte("identity"),
-		AuditInfo: []byte("audit-info"),
-		Label:     "test-label",
-	}
-
-	raw, err := entry.Bytes()
-	require.NoError(t, err)
-	assert.NotNil(t, raw)
-
-	// verify it's valid JSON
-	var decoded SignerEntry
-	err = json.Unmarshal(raw, &decoded)
-	require.NoError(t, err)
-	assert.Equal(t, entry.Identity, decoded.Identity)
-	assert.Equal(t, entry.AuditInfo, decoded.AuditInfo)
-	assert.Equal(t, entry.Label, decoded.Label)
 }
 
 func TestSignerSignVerifyIntegration(t *testing.T) {

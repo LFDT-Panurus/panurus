@@ -23,7 +23,7 @@ func TestECDSAVerifier(t *testing.T) {
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 
-	verifier := NewECDSAVerifier(&priv.PublicKey)
+	verifier := newECDSAVerifier(&priv.PublicKey)
 	signer := NewEcdsaSigner(priv)
 
 	message := []byte("test message")
@@ -62,7 +62,7 @@ func TestIsLowS(t *testing.T) {
 	// Test the IsLowS function with a low S value
 	t.Run("Low S", func(t *testing.T) {
 		s := big.NewInt(100)
-		isLow, err := IsLowS(&priv.PublicKey, s)
+		isLow, err := isLowS(&priv.PublicKey, s)
 		require.NoError(t, err)
 		assert.True(t, isLow)
 	})
@@ -76,7 +76,7 @@ func TestIsLowS(t *testing.T) {
 		pk := &ecdsa.PublicKey{
 			Curve: unsupportedCurve{elliptic.P256()},
 		}
-		_, err := IsLowS(pk, big.NewInt(100))
+		_, err := isLowS(pk, big.NewInt(100))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "curve not recognized")
 	})
@@ -89,7 +89,7 @@ func TestToLowS(t *testing.T) {
 	// Test that using ToLowS on an already low value doesn't modify it
 	t.Run("Already Low S", func(t *testing.T) {
 		s := big.NewInt(100)
-		result, changed, err := ToLowS(&priv.PublicKey, s)
+		result, changed, err := toLowS(&priv.PublicKey, s)
 		require.NoError(t, err)
 		assert.False(t, changed)
 		assert.Equal(t, s, result)
@@ -102,14 +102,14 @@ func TestToLowS(t *testing.T) {
 		highS := new(big.Int).Add(halfOrder, big.NewInt(100))
 		originalHighS := new(big.Int).Set(highS)
 
-		result, changed, err := ToLowS(&priv.PublicKey, highS)
+		result, changed, err := toLowS(&priv.PublicKey, highS)
 		require.NoError(t, err)
 		assert.True(t, changed)
 		// Note: ToLowS modifies the input, so we compare with the original
 		assert.NotEqual(t, originalHighS, result)
 
 		// Verify it's now low
-		isLow, err := IsLowS(&priv.PublicKey, result)
+		isLow, err := isLowS(&priv.PublicKey, result)
 		require.NoError(t, err)
 		assert.True(t, isLow)
 	})
@@ -129,7 +129,7 @@ func TestPemDecodeKey(t *testing.T) {
 			Bytes: privBytes,
 		})
 
-		key, err := PemDecodeKey(pemBytes)
+		key, err := pemDecodeKey(pemBytes)
 		require.NoError(t, err)
 		assert.NotNil(t, key)
 		decodedPriv, ok := key.(*ecdsa.PrivateKey)
@@ -142,7 +142,7 @@ func TestPemDecodeKey(t *testing.T) {
 	// Test decoding a key from a raw pem certificate
 	t.Run("Certificate", func(t *testing.T) {
 		certPEM, priv := GenerateTestCert(t)
-		key, err := PemDecodeKey(certPEM)
+		key, err := pemDecodeKey(certPEM)
 		require.NoError(t, err)
 		assert.NotNil(t, key)
 		decodedPub, ok := key.(*ecdsa.PublicKey)
@@ -165,7 +165,7 @@ func TestPemDecodeKey(t *testing.T) {
 			Bytes: pubBytes,
 		})
 
-		key, err := PemDecodeKey(pemBytes)
+		key, err := pemDecodeKey(pemBytes)
 		require.NoError(t, err)
 		assert.NotNil(t, key)
 		decodedPub, ok := key.(*ecdsa.PublicKey)
@@ -177,7 +177,7 @@ func TestPemDecodeKey(t *testing.T) {
 
 	// Test failure to decode an invalid raw pem key
 	t.Run("Not PEM Encoded", func(t *testing.T) {
-		_, err := PemDecodeKey([]byte("not pem"))
+		_, err := pemDecodeKey([]byte("not pem"))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not PEM encoded")
 	})
@@ -188,7 +188,7 @@ func TestPemDecodeKey(t *testing.T) {
 			Type:  "UNKNOWN",
 			Bytes: []byte("data"),
 		})
-		_, err := PemDecodeKey(pemBytes)
+		_, err := pemDecodeKey(pemBytes)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "bad key type")
 	})
@@ -236,7 +236,7 @@ func TestEcdsaSigner(t *testing.T) {
 		assert.NotEmpty(t, sig)
 
 		// Verify the signature
-		verifier := NewECDSAVerifier(&priv.PublicKey)
+		verifier := newECDSAVerifier(&priv.PublicKey)
 		err = verifier.Verify(msg, sig)
 		require.NoError(t, err)
 	})

@@ -49,7 +49,7 @@ keys = usk + used pseudonyms + (N+1) per process run that uses the wallet
 Every pseudonym key has a `Signers` row, so `cmd/skicleanup` lists all of them as orphans.
 
 > **Warning:** do not delete the keys of "orphan" SKIs while the node runs. Some of these
-> SKIs belong to pseudonyms that still wait in the live `RecipientDataCache`. The wallet can
+> SKIs belong to pseudonyms that still wait in the live `role.recipientDataCache`. The wallet can
 > later hand out such a pseudonym, and signing for it then fails. Delete keys found with
 > `skicleanup` only while the node is stopped.
 

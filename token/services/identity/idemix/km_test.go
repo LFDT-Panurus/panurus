@@ -712,7 +712,7 @@ func testKeyManagerErrorPaths(t *testing.T, configPath string, curveID math.Curv
 	require.NoError(t, err)
 
 	// Test NewKeyManagerWithSchema with an invalid schema
-	_, err = NewKeyManagerWithSchema(
+	_, err = newKeyManagerWithSchema(
 		config,
 		types.EidNymRhNym,
 		cryptoProvider,

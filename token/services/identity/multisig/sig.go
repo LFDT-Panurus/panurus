@@ -57,14 +57,14 @@ func JoinSignatures(identities []token.Identity, sigmas map[string][]byte) ([]by
 	return sig.Bytes()
 }
 
-// Verifier is a multi-signature verifier that verifies a multi-signature.
+// multisigVerifier is a multi-signature verifier that verifies a multi-signature.
 // It is composed of a list of verifiers, one for each identity that signed the message.
 // The order of the verifiers is the same as the order of the identities.
-type Verifier struct {
+type multisigVerifier struct {
 	Verifiers []driver.Verifier
 }
 
-func (v *Verifier) Verify(msg, raw []byte) error {
+func (v *multisigVerifier) Verify(msg, raw []byte) error {
 	if len(v.Verifiers) == 0 {
 		return errors.New("multisig verifier has no members")
 	}

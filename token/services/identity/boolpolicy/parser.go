@@ -38,7 +38,7 @@ const (
 	// attacker-supplied deeply-nested expressions.
 	maxParseDepth = 64
 
-	// maxParseNodes is the maximum number of AST nodes (RefNode/AndNode/OrNode)
+	// maxParseNodes is the maximum number of AST nodes (refNode/andNode/orNode)
 	// that Parse will construct for a single expression.  The depth cap bounds
 	// the shape of the tree but not its size: a flat, unparenthesised chain such
 	// as "$0 OR $1 OR ..." stays at depth 0 while producing one node per token.
@@ -54,20 +54,20 @@ const (
 // AST nodes
 // ---------------------------------------------------------------------------
 
-// Node is the common interface for all AST nodes produced by Parse.
-type Node interface {
+// node is the common interface for all AST nodes produced by parse.
+type node interface {
 	// Eval evaluates the node against a slice of resolved boolean values.
-	// A RefNode with index i returns refs[i]; out-of-range indices return false.
+	// A refNode with index i returns refs[i]; out-of-range indices return false.
 	Eval(refs []bool) bool
 	String() string
 }
 
-// RefNode references a single boolean value by its index (e.g. $3).
-type RefNode struct {
+// refNode references a single boolean value by its index (e.g. $3).
+type refNode struct {
 	Index int
 }
 
-func (r *RefNode) Eval(refs []bool) bool {
+func (r *refNode) Eval(refs []bool) bool {
 	if r.Index < 0 || r.Index >= len(refs) {
 		return false
 	}
@@ -75,23 +75,23 @@ func (r *RefNode) Eval(refs []bool) bool {
 	return refs[r.Index]
 }
 
-func (r *RefNode) String() string { return fmt.Sprintf("$%d", r.Index) }
+func (r *refNode) String() string { return fmt.Sprintf("$%d", r.Index) }
 
-// AndNode represents Left AND Right.
-type AndNode struct {
-	Left, Right Node
+// andNode represents Left AND Right.
+type andNode struct {
+	Left, Right node
 }
 
-func (a *AndNode) Eval(refs []bool) bool { return a.Left.Eval(refs) && a.Right.Eval(refs) }
-func (a *AndNode) String() string        { return fmt.Sprintf("(%s AND %s)", a.Left, a.Right) }
+func (a *andNode) Eval(refs []bool) bool { return a.Left.Eval(refs) && a.Right.Eval(refs) }
+func (a *andNode) String() string        { return fmt.Sprintf("(%s AND %s)", a.Left, a.Right) }
 
-// OrNode represents Left OR Right.
-type OrNode struct {
-	Left, Right Node
+// orNode represents Left OR Right.
+type orNode struct {
+	Left, Right node
 }
 
-func (o *OrNode) Eval(refs []bool) bool { return o.Left.Eval(refs) || o.Right.Eval(refs) }
-func (o *OrNode) String() string        { return fmt.Sprintf("(%s OR %s)", o.Left, o.Right) }
+func (o *orNode) Eval(refs []bool) bool { return o.Left.Eval(refs) || o.Right.Eval(refs) }
+func (o *orNode) String() string        { return fmt.Sprintf("(%s OR %s)", o.Left, o.Right) }
 
 // ---------------------------------------------------------------------------
 // Lexer
@@ -209,10 +209,10 @@ func (p *parser) countNode() bool {
 	return true
 }
 
-// Parse parses a boolean expression string and returns the root AST node.
+// parse parses a boolean expression string and returns the root AST node.
 // It returns an error for any lexical or syntactic problems.
 //
-// Parse enforces three hard limits to prevent resource exhaustion:
+// parse enforces three hard limits to prevent resource exhaustion:
 //   - input longer than maxPolicyLen bytes is rejected immediately.
 //   - parenthesis nesting deeper than maxParseDepth levels is rejected;
 //     this bounds the Go call-stack depth of the recursive descent and
@@ -221,7 +221,7 @@ func (p *parser) countNode() bool {
 //     this bounds the size of the AST (and the cost of any later traversal)
 //     independently of its shape, since the depth cap alone does not limit a
 //     flat chain such as "$0 OR $1 OR ...".
-func Parse(input string) (Node, error) {
+func parse(input string) (node, error) {
 	if len(input) > maxPolicyLen {
 		return nil, errors.Errorf("policy expression exceeds maximum length of %d bytes (got %d)", maxPolicyLen, len(input))
 	}
@@ -252,7 +252,7 @@ func (p *parser) advance() {
 
 // parseOr handles: and_expr ( 'OR' and_expr )*
 // OR is left-associative and lower precedence than AND.
-func (p *parser) parseOr(depth int) Node {
+func (p *parser) parseOr(depth int) node {
 	left := p.parseAnd(depth)
 	for p.err == nil && p.current.kind == tokOr {
 		p.advance()
@@ -260,7 +260,7 @@ func (p *parser) parseOr(depth int) Node {
 		if !p.countNode() {
 			return nil
 		}
-		left = &OrNode{Left: left, Right: right}
+		left = &orNode{Left: left, Right: right}
 	}
 
 	return left
@@ -268,7 +268,7 @@ func (p *parser) parseOr(depth int) Node {
 
 // parseAnd handles: primary ( 'AND' primary )*
 // AND is left-associative and higher precedence than OR.
-func (p *parser) parseAnd(depth int) Node {
+func (p *parser) parseAnd(depth int) node {
 	left := p.parsePrimary(depth)
 	for p.err == nil && p.current.kind == tokAnd {
 		p.advance()
@@ -276,14 +276,14 @@ func (p *parser) parseAnd(depth int) Node {
 		if !p.countNode() {
 			return nil
 		}
-		left = &AndNode{Left: left, Right: right}
+		left = &andNode{Left: left, Right: right}
 	}
 
 	return left
 }
 
 // parsePrimary handles: '$' digits | '(' expr ')'
-func (p *parser) parsePrimary(depth int) Node {
+func (p *parser) parsePrimary(depth int) node {
 	if p.err != nil {
 		return nil
 	}
@@ -292,7 +292,7 @@ func (p *parser) parsePrimary(depth int) Node {
 		if !p.countNode() {
 			return nil
 		}
-		node := &RefNode{Index: p.current.index}
+		node := &refNode{Index: p.current.index}
 		p.advance()
 
 		return node

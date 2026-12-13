@@ -23,13 +23,13 @@ import (
 // backend would turn the loop into a busy spin.
 const provisionRetryDelay = time.Second
 
-type RecipientDataBackendFunc func(ctx context.Context) (*driver.RecipientData, error)
+type recipientDataBackendFunc func(ctx context.Context) (*driver.RecipientData, error)
 
-type RecipientDataCache struct {
+type recipientDataCache struct {
 	Logger logging.Logger
 
 	once   sync.Once
-	backed RecipientDataBackendFunc
+	backed recipientDataBackendFunc
 
 	cache        chan *driver.RecipientData
 	cacheTimeout time.Duration
@@ -43,14 +43,14 @@ type RecipientDataCache struct {
 	cancel context.CancelFunc
 }
 
-func NewRecipientDataCache(Logger logging.Logger, backed RecipientDataBackendFunc, size int, metrics *Metrics) *RecipientDataCache {
+func newRecipientDataCache(Logger logging.Logger, backed recipientDataBackendFunc, size int, metrics *Metrics) *recipientDataCache {
 	if size < 0 {
 		size = 0
 	}
 	// The provisioning goroutine must not inherit any caller's request context, but
 	// it must still be cancellable, hence a cancellable child of context.Background.
 	provisionCtx, cancel := context.WithCancel(context.Background())
-	ci := &RecipientDataCache{
+	ci := &recipientDataCache{
 		Logger:       Logger,
 		backed:       backed,
 		cache:        make(chan *driver.RecipientData, size),
@@ -66,11 +66,11 @@ func NewRecipientDataCache(Logger logging.Logger, backed RecipientDataBackendFun
 // Close stops the background recipient data provisioning. It is idempotent and
 // safe to call even if provisioning was never started. After Close, RecipientData
 // still serves requests directly from the backend; it just no longer pre-provisions.
-func (c *RecipientDataCache) Close() {
+func (c *recipientDataCache) Close() {
 	c.cancel()
 }
 
-func (c *RecipientDataCache) RecipientData(ctx context.Context) (*driver.RecipientData, error) {
+func (c *recipientDataCache) RecipientData(ctx context.Context) (*driver.RecipientData, error) {
 	// Size 0 disables the cache: no channel will ever be written to, so do not wait on it.
 	if cap(c.cache) == 0 {
 		if ctx.Err() != nil {
@@ -134,7 +134,7 @@ func (c *RecipientDataCache) RecipientData(ctx context.Context) (*driver.Recipie
 // provisionIdentities keeps the cache filled with pre-generated recipient data until
 // ctx is cancelled. It returns as soon as ctx is done, both while backing off after a
 // failure and while blocked handing an entry to the cache channel.
-func (c *RecipientDataCache) provisionIdentities(ctx context.Context) {
+func (c *recipientDataCache) provisionIdentities(ctx context.Context) {
 	defer c.Logger.Debugf("stopped provisioning wallet recipient data")
 
 	for {

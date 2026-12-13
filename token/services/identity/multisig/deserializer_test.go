@@ -36,7 +36,7 @@ func TestDeserializeVerifier_Success(t *testing.T) {
 	assert.NotNil(t, verifier)
 
 	// Verify the returned verifier is a Verifier wrapping the mock
-	multiVerifier, ok := verifier.(*Verifier)
+	multiVerifier, ok := verifier.(*multisigVerifier)
 	assert.True(t, ok)
 	assert.Len(t, multiVerifier.Verifiers, 1)
 	assert.Equal(t, mockVerifier, multiVerifier.Verifiers[0])
@@ -339,7 +339,7 @@ func TestGetAuditInfoMatcher_Success(t *testing.T) {
 	assert.NotNil(t, result)
 
 	// Verify the returned matcher is an InfoMatcher wrapping the mock
-	infoMatcher, ok := result.(*InfoMatcher)
+	infoMatcher, ok := result.(*infoMatcher)
 	assert.True(t, ok)
 	assert.Len(t, infoMatcher.AuditInfoMatcher, 1)
 	assert.Equal(t, matcher, infoMatcher.AuditInfoMatcher[0])

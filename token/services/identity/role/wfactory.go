@@ -88,7 +88,7 @@ func (w *DefaultFactory) NewWallet(ctx context.Context, id idriver.WalletID, rol
 // newOwnerWallet builds an anonymous or long-term owner wallet, depending on info.
 func (w *DefaultFactory) newOwnerWallet(ctx context.Context, id idriver.WalletID, wr IdentitySupport, info idriver.IdentityInfo) (driver.Wallet, error) {
 	if info.Anonymous() {
-		newWallet, err := NewAnonymousOwnerWallet(
+		newWallet, err := newAnonymousOwnerWallet(
 			w.Logger,
 			w.IdentityProvider,
 			w.TokenVault,
@@ -115,7 +115,7 @@ func (w *DefaultFactory) newOwnerWallet(ctx context.Context, id idriver.WalletID
 	}
 
 	// non-anonymous
-	newWallet, err := NewLongTermOwnerWallet(ctx, w.IdentityProvider, w.TokenVault, id, info)
+	newWallet, err := newLongTermOwnerWallet(ctx, w.IdentityProvider, w.TokenVault, id, info)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to create owner wallet [%s]", id)
 	}
@@ -134,7 +134,7 @@ func (w *DefaultFactory) newIssuerWallet(ctx context.Context, id idriver.WalletI
 		return nil, errors.WithMessagef(err, "failed to get issuer signer [%s]", id)
 	}
 
-	newWallet := NewIssuerWallet(w.Logger, w.TokenVault, id, idInfoIdentity, signer)
+	newWallet := newIssuerWallet(w.Logger, w.TokenVault, id, idInfoIdentity, signer)
 	if err := wr.BindIdentity(ctx, idInfoIdentity, info.EnrollmentID(), id, nil, info.ConfigurationID()); err != nil {
 		return nil, errors.WithMessagef(err, "programming error, failed to register recipient identity [%s]", id)
 	}
@@ -155,7 +155,7 @@ func (w *DefaultFactory) newAuditorWallet(ctx context.Context, id idriver.Wallet
 		return nil, errors.WithMessagef(err, "failed to get auditor signer [%s]", id)
 	}
 
-	newWallet := NewAuditorWallet(id, idInfoIdentity, signer)
+	newWallet := newAuditorWallet(id, idInfoIdentity, signer)
 	if err := wr.BindIdentity(ctx, idInfoIdentity, info.EnrollmentID(), id, nil, info.ConfigurationID()); err != nil {
 		return nil, errors.WithMessagef(err, "programming error, failed to register recipient identity [%s]", id)
 	}

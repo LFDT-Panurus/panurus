@@ -56,7 +56,7 @@ const (
 var (
 	// ErrNoRecipients is returned by WrapAuditInfo when the recipients slice is empty.
 	ErrNoRecipients = errors.New("no recipients provided")
-	// ErrMismatch is returned by InfoMatcher when the identity count or a
+	// ErrMismatch is returned by infoMatcher when the identity count or a
 	// component identity does not match the corresponding audit info.
 	ErrMismatch = errors.New("policy identity mismatch")
 )
@@ -143,8 +143,8 @@ func UnwrapAuditInfo(info []byte) (bool, [][]byte, error) {
 	return true, out, nil
 }
 
-// InfoMatcher matches a policy identity against its own audit info.
-type InfoMatcher struct {
+// infoMatcher matches a policy identity against its own audit info.
+type infoMatcher struct {
 	AuditInfoMatcher []tdriver.Matcher
 }
 
@@ -155,7 +155,7 @@ type InfoMatcher struct {
 // InfoMatchers. That recursion is independent of the one in
 // TypedIdentityDeserializer.GetAuditInfoMatcher that built this matcher, so it accounts for its own
 // depth against ctx rather than inheriting a budget already spent during construction.
-func (e *InfoMatcher) Match(ctx context.Context, raw []byte) error {
+func (e *infoMatcher) Match(ctx context.Context, raw []byte) error {
 	ctx, err := driver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return errors.Wrap(err, "cannot match policy identity")
@@ -224,7 +224,7 @@ func WrapPolicyIdentity(policy string, ids ...token.Identity) (token.Identity, e
 	if policy == "" {
 		return nil, errors.New("policy expression must not be empty")
 	}
-	if _, err := Parse(policy); err != nil {
+	if _, err := parse(policy); err != nil {
 		return nil, errors.Wrapf(err, "invalid policy expression [%s]", policy)
 	}
 

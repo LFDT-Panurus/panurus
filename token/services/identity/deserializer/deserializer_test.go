@@ -47,7 +47,7 @@ func TestTypedAuditInfoMatcher(t *testing.T) {
 			return nil
 		})
 
-		typedMatcher := &TypedAuditInfoMatcher{matcher: matcher}
+		typedMatcher := &typedAuditInfoMatcher{matcher: matcher}
 		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
 
 		err := typedMatcher.Match(context.Background(), typedID)
@@ -59,7 +59,7 @@ func TestTypedAuditInfoMatcher(t *testing.T) {
 	// due to mismatching typed identity
 	t.Run("UnmarshalError", func(t *testing.T) {
 		matcher := &drivermock.Matcher{}
-		typedMatcher := &TypedAuditInfoMatcher{matcher: matcher}
+		typedMatcher := &typedAuditInfoMatcher{matcher: matcher}
 
 		err := typedMatcher.Match(context.Background(), []byte("invalid-identity"))
 		require.Error(t, err)
@@ -74,7 +74,7 @@ func TestTypedAuditInfoMatcher(t *testing.T) {
 		matcher := &drivermock.Matcher{}
 		matcher.MatchReturns(expectedErr)
 
-		typedMatcher := &TypedAuditInfoMatcher{matcher: matcher}
+		typedMatcher := &typedAuditInfoMatcher{matcher: matcher}
 		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
 
 		err := typedMatcher.Match(context.Background(), typedID)
@@ -503,7 +503,7 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, matcher)
 		// The matcher is wrapped in a TypedAuditInfoMatcher
-		typedMatcher, ok := matcher.(*TypedAuditInfoMatcher)
+		typedMatcher, ok := matcher.(*typedAuditInfoMatcher)
 		require.True(t, ok, "expected matcher to be a *TypedAuditInfoMatcher")
 		assert.Equal(t, mockMatcher, typedMatcher.matcher)
 		assert.Equal(t, 1, mockDeserializer.GetAuditInfoMatcherCallCount())
@@ -721,7 +721,7 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, matcher)
 		// The matcher is wrapped in a TypedAuditInfoMatcher
-		typedMatcher, ok := matcher.(*TypedAuditInfoMatcher)
+		typedMatcher, ok := matcher.(*typedAuditInfoMatcher)
 		require.True(t, ok, "expected matcher to be a *TypedAuditInfoMatcher")
 		assert.Equal(t, mockMatcher, typedMatcher.matcher)
 		assert.Equal(t, 1, mockDeserializer1.GetAuditInfoMatcherCallCount())

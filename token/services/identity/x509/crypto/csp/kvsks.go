@@ -18,7 +18,7 @@ type serializer interface {
 	unmarshall(raw []byte) error
 }
 
-type KeyEntry struct {
+type keyEntry struct {
 	KeyType string
 	Raw     []byte
 }
@@ -46,7 +46,7 @@ func (ks *KVSStore) ReadOnly() bool {
 func (ks *KVSStore) GetKey(ski []byte) (bccsp.Key, error) {
 	id := hex.EncodeToString(ski)
 
-	value := &KeyEntry{}
+	value := &keyEntry{}
 	err := ks.Get(id, value)
 	if err != nil {
 		return nil, errors.Wrapf(err, "could not get key [%s] from kvs", id)
@@ -93,7 +93,7 @@ func (ks *KVSStore) GetKey(ski []byte) (bccsp.Key, error) {
 // StoreKey stores the key k in this KeyStore.
 // If this KeyStore is read only then the method will fail.
 func (ks *KVSStore) StoreKey(k bccsp.Key) error {
-	value := &KeyEntry{}
+	value := &keyEntry{}
 	var id string
 
 	ser, ok := k.(serializer)

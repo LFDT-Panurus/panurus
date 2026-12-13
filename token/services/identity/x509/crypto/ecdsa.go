@@ -33,7 +33,7 @@ var (
 	}
 )
 
-type ECDSASignature struct {
+type ecdsaSignature struct {
 	R, S *big.Int
 }
 
@@ -41,7 +41,7 @@ type ecdsaVerifier struct {
 	pk *ecdsa.PublicKey
 }
 
-func NewECDSAVerifier(pk *ecdsa.PublicKey) *ecdsaVerifier {
+func newECDSAVerifier(pk *ecdsa.PublicKey) *ecdsaVerifier {
 	return &ecdsaVerifier{pk: pk}
 }
 
@@ -49,14 +49,14 @@ func (d *ecdsaVerifier) Verify(message, sigma []byte) error {
 	if d == nil || d.pk == nil {
 		return errors.New("ecdsa verifier has nil public key")
 	}
-	signature := &ECDSASignature{}
+	signature := &ecdsaSignature{}
 	if err := marshal.UnmarshalCanonicalDER(sigma, signature); err != nil {
 		return err
 	}
 
 	digest := sha256.Sum256(message)
 
-	lowS, err := IsLowS(d.pk, signature.S)
+	lowS, err := isLowS(d.pk, signature.S)
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ type ecdsaSigner struct {
 }
 
 // NewEcdsaSigner returns an in-memory ECDSA signer holding sk directly.
-// Intended for tests and benchmarks only: production code must use SKIBasedSigner so private
+// Intended for tests and benchmarks only: production code must use skiBasedSigner so private
 // keys are not cached in memory (see docs/services/identity.md#key-handling).
 func NewEcdsaSigner(sk *ecdsa.PrivateKey) *ecdsaSigner {
 	return &ecdsaSigner{sk: sk}
@@ -91,16 +91,16 @@ func (d *ecdsaSigner) Sign(message []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	s, _, err = ToLowS(&d.sk.PublicKey, s)
+	s, _, err = toLowS(&d.sk.PublicKey, s)
 	if err != nil {
 		return nil, err
 	}
 
-	return asn1.Marshal(ECDSASignature{R: r, S: s})
+	return asn1.Marshal(ecdsaSignature{R: r, S: s})
 }
 
-// IsLowS checks that s is a low-S
-func IsLowS(k *ecdsa.PublicKey, s *big.Int) (bool, error) {
+// isLowS checks that s is a low-S
+func isLowS(k *ecdsa.PublicKey, s *big.Int) (bool, error) {
 	if k == nil || s == nil {
 		return false, errors.New("nil public key or signature component")
 	}
@@ -112,8 +112,8 @@ func IsLowS(k *ecdsa.PublicKey, s *big.Int) (bool, error) {
 	return s.Cmp(halfOrder) != 1, nil
 }
 
-func ToLowS(k *ecdsa.PublicKey, s *big.Int) (*big.Int, bool, error) {
-	lowS, err := IsLowS(k, s)
+func toLowS(k *ecdsa.PublicKey, s *big.Int) (*big.Int, bool, error) {
+	lowS, err := isLowS(k, s)
 	if err != nil {
 		return nil, false, err
 	}
@@ -129,8 +129,8 @@ func ToLowS(k *ecdsa.PublicKey, s *big.Int) (*big.Int, bool, error) {
 	return s, false, nil
 }
 
-// PemDecodeKey takes bytes and returns a Go key
-func PemDecodeKey(keyBytes []byte) (any, error) {
+// pemDecodeKey takes bytes and returns a Go key
+func pemDecodeKey(keyBytes []byte) (any, error) {
 	block, _ := pem.Decode(keyBytes)
 	if block == nil {
 		return nil, errors.New("bytes are not PEM encoded")

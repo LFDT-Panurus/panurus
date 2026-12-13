@@ -21,15 +21,15 @@ var (
 )
 
 const (
-	// MinIdentityLength defines the minimum allowed length for identity data
-	MinIdentityLength = 10
-	// MaxIdentityLength defines the maximum allowed length for identity data (prevents DoS).
+	// minIdentityLength defines the minimum allowed length for identity data
+	minIdentityLength = 10
+	// maxIdentityLength defines the maximum allowed length for identity data (prevents DoS).
 	// Set generously so legitimate identities are never rejected: composite identities
 	// (MultiSig, Policy) aggregate several inner identities and X509 chains / Idemix proofs
 	// can run to several KB. The bound exists only to reject pathological multi-MB blobs.
-	MaxIdentityLength = 1 << 20 // 1 MiB
-	// MaxAuditInfoLength defines the maximum allowed length for audit info (prevents DoS)
-	MaxAuditInfoLength = 50000
+	maxIdentityLength = 1 << 20 // 1 MiB
+	// maxAuditInfoLength defines the maximum allowed length for audit info (prevents DoS)
+	maxAuditInfoLength = 50000
 )
 
 // validateBasicStructure performs nil, empty, and length-bound checks on RecipientData.
@@ -45,17 +45,17 @@ func validateBasicStructure(data *tdriver.RecipientData) error {
 	if len(data.Identity) == 0 {
 		return ErrEmptyIdentity
 	}
-	if len(data.Identity) < MinIdentityLength {
-		return errors.Wrapf(ErrIdentityTooShort, "identity is %d bytes (min %d)", len(data.Identity), MinIdentityLength)
+	if len(data.Identity) < minIdentityLength {
+		return errors.Wrapf(ErrIdentityTooShort, "identity is %d bytes (min %d)", len(data.Identity), minIdentityLength)
 	}
-	if len(data.Identity) > MaxIdentityLength {
-		return errors.Wrapf(ErrIdentityTooLarge, "identity is %d bytes (max %d)", len(data.Identity), MaxIdentityLength)
+	if len(data.Identity) > maxIdentityLength {
+		return errors.Wrapf(ErrIdentityTooLarge, "identity is %d bytes (max %d)", len(data.Identity), maxIdentityLength)
 	}
 	if len(data.AuditInfo) == 0 {
 		return ErrEmptyAuditInfo
 	}
-	if len(data.AuditInfo) > MaxAuditInfoLength {
-		return errors.Wrapf(ErrAuditInfoTooLarge, "audit info is %d bytes (max %d)", len(data.AuditInfo), MaxAuditInfoLength)
+	if len(data.AuditInfo) > maxAuditInfoLength {
+		return errors.Wrapf(ErrAuditInfoTooLarge, "audit info is %d bytes (max %d)", len(data.AuditInfo), maxAuditInfoLength)
 	}
 
 	return nil

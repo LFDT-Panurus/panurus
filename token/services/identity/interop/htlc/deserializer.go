@@ -20,11 +20,11 @@ import (
 )
 
 const (
-	// ScriptType is the identity type used for HTLC scripts. It mirrors the
+	// scriptType is the identity type used for HTLC scripts. It mirrors the
 	// ScriptType defined in the interop/htlc package and is used to check the
 	// identity type encoded in a TypedIdentity.
-	ScriptType       = htlc.ScriptType
-	ScriptTypeString = "htlc"
+	scriptType       = htlc.ScriptType
+	scriptTypeString = "htlc"
 )
 
 // Deserializer defines the minimal interface required by the HTLC
@@ -57,8 +57,8 @@ func NewTypedIdentityDeserializer(deserializer Deserializer) *TypedIdentityDeser
 // The raw bytes are expected to contain a marshaled interop/htlc.Script.
 // The method builds an interop htlc.Verifier by delegating sender/recipient deserialization to the embedded Deserializer.
 func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ identity.Type, raw []byte) (driver.Verifier, error) {
-	if typ != ScriptType {
-		return nil, errors.Errorf("cannot deserialize type [%s], expected [%s]", typ, ScriptType)
+	if typ != scriptType {
+		return nil, errors.Errorf("cannot deserialize type [%s], expected [%s]", typ, scriptType)
 	}
 	// account for this level of nesting before recursing into the sender and recipient: the
 	// embedded Deserializer is the parent multiplex, so either may be an htlc script in turn and
@@ -101,7 +101,7 @@ func (t *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 // is ScriptType and returns it as a single-element slice.
 // It returns an error for unknown types or when the raw bytes cannot be unmarshaled as an HTLC script.
 func (t *TypedIdentityDeserializer) Recipients(id driver.Identity, typ identity.Type, raw []byte) ([]driver.Identity, error) {
-	if typ != ScriptType {
+	if typ != scriptType {
 		return nil, errors.New("unknown identity type")
 	}
 
@@ -122,8 +122,8 @@ func (t *TypedIdentityDeserializer) Recipients(id driver.Identity, typ identity.
 // identities and bundles the returned audit information into a ScriptInfo
 // structure which is then marshaled and returned.
 func (t *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.Identity, typ identity.Type, raw []byte, p driver.AuditInfoProvider) ([]byte, error) {
-	if typ != ScriptType {
-		return nil, errors.Errorf("invalid type, got [%s], expected [%s]", typ, ScriptType)
+	if typ != scriptType {
+		return nil, errors.Errorf("invalid type, got [%s], expected [%s]", typ, scriptType)
 	}
 	// account for this level of nesting before recursing into the components; p may resolve the
 	// sender's or recipient's audit info by re-entering this deserializer for a nested script
@@ -157,7 +157,7 @@ func (t *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 // GetAuditInfoMatcher returns a Matcher configured with the supplied audit
 // information and the underlying Deserializer used to match identities.
 func (t *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, owner driver.Identity, auditInfo []byte) (driver.Matcher, error) {
-	return &AuditInfoMatcher{
+	return &auditInfoMatcher{
 		AuditInfo:    auditInfo,
 		Deserializer: t.deserializer,
 	}, nil
@@ -215,10 +215,10 @@ func (a *AuditDeserializer) DeserializeAuditInfo(ctx context.Context, identity d
 	return ai, nil
 }
 
-// AuditInfoMatcher is a driver.Matcher implementation that matches an
+// auditInfoMatcher is a driver.Matcher implementation that matches an
 // identity against the audit information stored in a ScriptInfo payload.
 // It relies on the provided Deserializer to perform per-identity matching.
-type AuditInfoMatcher struct {
+type auditInfoMatcher struct {
 	AuditInfo    []byte
 	Deserializer Deserializer
 }
@@ -231,7 +231,7 @@ type AuditInfoMatcher struct {
 // The delegation recurses: MatchIdentity resolves a matcher through the parent multiplex, and for a
 // nested script identity that lands back here. That recursion is independent of the one in
 // DeserializeVerifier, so it accounts for its own depth against ctx.
-func (a *AuditInfoMatcher) Match(ctx context.Context, id []byte) error {
+func (a *auditInfoMatcher) Match(ctx context.Context, id []byte) error {
 	ctx, err := idriver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return errors.Wrap(err, "cannot match htlc script identity")
@@ -240,7 +240,7 @@ func (a *AuditInfoMatcher) Match(ctx context.Context, id []byte) error {
 	if err := json.Unmarshal(a.AuditInfo, scriptInf); err != nil {
 		return errors.Wrapf(err, "failed to unmarshal script info")
 	}
-	scriptSender, scriptRecipient, err := GetScriptSenderAndRecipient(id)
+	scriptSender, scriptRecipient, err := getScriptSenderAndRecipient(id)
 	if err != nil {
 		return errors.Wrap(err, "failed getting script sender and recipient")
 	}
@@ -256,9 +256,9 @@ func (a *AuditInfoMatcher) Match(ctx context.Context, id []byte) error {
 	return nil
 }
 
-// GetScriptSenderAndRecipient returns the script's sender and recipient
+// getScriptSenderAndRecipient returns the script's sender and recipient
 // identities extracted by unmarshaling the supplied script bytes as an interop/htlc.Script.
-func GetScriptSenderAndRecipient(id []byte) (sender, recipient driver.Identity, err error) {
+func getScriptSenderAndRecipient(id []byte) (sender, recipient driver.Identity, err error) {
 	script := &htlc.Script{}
 	err = json.Unmarshal(id, script)
 	if err != nil {

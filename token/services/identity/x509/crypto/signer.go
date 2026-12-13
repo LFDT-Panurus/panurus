@@ -14,15 +14,15 @@ import (
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 )
 
-// SKIBasedSigner implements a crypto.Signer based on the bccsp
-type SKIBasedSigner struct {
+// skiBasedSigner implements a crypto.Signer based on the bccsp
+type skiBasedSigner struct {
 	csp bccsp.BCCSP
 	SKI []byte
 	pk  crypto.PublicKey
 }
 
-// NewSKIBasedSigner returns a new SKIBasedSigner
-func NewSKIBasedSigner(csp bccsp.BCCSP, ski []byte, pk crypto.PublicKey) (crypto.Signer, error) {
+// newSKIBasedSigner returns a new skiBasedSigner
+func newSKIBasedSigner(csp bccsp.BCCSP, ski []byte, pk crypto.PublicKey) (crypto.Signer, error) {
 	// Validate arguments
 	if csp == nil {
 		return nil, errors.New("bccsp instance must be different from nil")
@@ -34,12 +34,12 @@ func NewSKIBasedSigner(csp bccsp.BCCSP, ski []byte, pk crypto.PublicKey) (crypto
 		return nil, errors.New("PK is nil")
 	}
 
-	return &SKIBasedSigner{csp: csp, SKI: ski, pk: pk}, nil
+	return &skiBasedSigner{csp: csp, SKI: ski, pk: pk}, nil
 }
 
 // Public returns the public key corresponding to the opaque,
 // private key.
-func (s *SKIBasedSigner) Public() crypto.PublicKey {
+func (s *skiBasedSigner) Public() crypto.PublicKey {
 	return s.pk
 }
 
@@ -55,7 +55,7 @@ func (s *SKIBasedSigner) Public() crypto.PublicKey {
 // Note that when a signature of a hash of a larger message is needed,
 // the caller is responsible for hashing the larger message and passing
 // the hash (as digest) and the hash function (as opts) to Sign.
-func (s *SKIBasedSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+func (s *skiBasedSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
 	key, err := s.csp.GetKey(s.SKI)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to retrieve key for SKI [%x]", s.SKI)

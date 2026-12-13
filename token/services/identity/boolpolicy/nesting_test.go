@@ -182,8 +182,8 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 	const maxDepth = 2
 	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
-	var m *InfoMatcher
-	m = &InfoMatcher{AuditInfoMatcher: []tdriver.Matcher{matcherFunc(func(ctx context.Context, raw []byte) error {
+	var m *infoMatcher
+	m = &infoMatcher{AuditInfoMatcher: []tdriver.Matcher{matcherFunc(func(ctx context.Context, raw []byte) error {
 		ti, err := identity.UnmarshalTypedIdentity(raw)
 		if err != nil || ti.Type != Policy {
 			return nil //nolint:nilerr // a non-policy component is the leaf

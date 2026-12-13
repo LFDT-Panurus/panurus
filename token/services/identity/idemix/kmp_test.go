@@ -10,6 +10,7 @@ import (
 	"context"
 	"testing"
 
+	bccsp "github.com/IBM/idemix/bccsp/types"
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
@@ -36,7 +37,7 @@ func testNewKeyManagerProvider(t *testing.T, configPath string, curveID math.Cur
 	keyStore, err := crypto.NewKeyStore(curveID, kvs2.Keystore(backend))
 	require.NoError(t, err)
 
-	kmp := NewKeyManagerProvider(config.Ipk, curveID, keyStore, false)
+	kmp := newKeyManagerProvider(config.Ipk, curveID, keyStore, false)
 	assert.NotNil(t, kmp)
 	idConfig := &token.IdentityConfiguration{
 		ID:  "alice",
@@ -118,7 +119,7 @@ func testKeyManagerProviderErrorPaths(t *testing.T, configPath string, curveID m
 	keyStore, err := crypto.NewKeyStore(curveID, kvs2.Keystore(backend))
 	require.NoError(t, err)
 
-	kmp := NewKeyManagerProvider(config.Ipk, curveID, keyStore, false)
+	kmp := newKeyManagerProvider(config.Ipk, curveID, keyStore, false)
 
 	// Test Getting a key-manager using a bad IdentityConfiguration due to an invalid raw identity config
 	idConfig := &driver.IdentityConfiguration{
@@ -179,7 +180,7 @@ func testWrappedKeyManagerIdentity(t *testing.T, configPath string, curveID math
 	keyStore, err := crypto.NewKeyStore(curveID, kvs2.Keystore(backend))
 	require.NoError(t, err)
 
-	kmp := NewKeyManagerProvider(config.Ipk, curveID, keyStore, false)
+	kmp := newKeyManagerProvider(config.Ipk, curveID, keyStore, false)
 
 	idConfig := &token.IdentityConfiguration{
 		ID:  "alice",
@@ -214,7 +215,7 @@ func TestKeyManagerProviderWithIgnoreVerifyOnlyWallet(t *testing.T) {
 	require.NoError(t, err)
 
 	// Test with ignoreVerifyOnlyWallet = true
-	kmp := NewKeyManagerProvider(config.Ipk, math.BLS12_381_BBS_GURVY, keyStore, true)
+	kmp := newKeyManagerProvider(config.Ipk, math.BLS12_381_BBS_GURVY, keyStore, true)
 
 	idConfig := &token.IdentityConfiguration{
 		ID:  "alice",
@@ -235,7 +236,7 @@ func TestKeyManagerProviderGetWithRawConfig(t *testing.T) {
 	keyStore, err := crypto.NewKeyStore(math.BLS12_381_BBS_GURVY, kvs2.Keystore(backend))
 	require.NoError(t, err)
 
-	kmp := NewKeyManagerProvider(config.Ipk, math.BLS12_381_BBS_GURVY, keyStore, false)
+	kmp := newKeyManagerProvider(config.Ipk, math.BLS12_381_BBS_GURVY, keyStore, false)
 
 	// First get an idConfig from a URL to populate a valid Raw idConfig
 	idConfig := &token.IdentityConfiguration{
@@ -255,4 +256,22 @@ func TestKeyManagerProviderGetWithRawConfig(t *testing.T) {
 	km2, err := kmp.Get(context.Background(), idConfig2)
 	require.NoError(t, err)
 	assert.NotNil(t, km2)
+}
+
+// newKeyManagerProvider builds a KeyManagerProvider whose factory is NewKeyManager.
+func newKeyManagerProvider(
+	issuerPublicKey []byte,
+	curveID math.CurveID,
+	keyStore bccsp.KeyStore,
+	ignoreVerifyOnlyWallet bool,
+) *KeyManagerProvider {
+	return NewKeyManagerProviderWithKeyManagerFactory(
+		issuerPublicKey,
+		curveID,
+		keyStore,
+		ignoreVerifyOnlyWallet,
+		func(conf *crypto.Config, sigType bccsp.SignatureType, csp bccsp.BCCSP) (membership.KeyManager, error) {
+			return NewKeyManager(conf, sigType, csp)
+		},
+	)
 }

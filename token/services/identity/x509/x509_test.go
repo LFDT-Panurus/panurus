@@ -130,7 +130,7 @@ func TestAuditInfoMatcher(t *testing.T) {
 		certPEM := x509test.GenerateTestCertWithCN(t, "user123")
 		rh, err := crypto.GetRevocationHandle(certPEM)
 		require.NoError(t, err)
-		matcher := &AuditInfoMatcher{
+		matcher := &auditInfoMatcher{
 			EnrollmentID:     "user123",
 			revocationHandle: string(rh),
 		}
@@ -143,7 +143,7 @@ func TestAuditInfoMatcher(t *testing.T) {
 		other := x509test.GenerateTestCertWithCN(t, "user123")
 		rh, err := crypto.GetRevocationHandle(other)
 		require.NoError(t, err)
-		matcher := &AuditInfoMatcher{
+		matcher := &auditInfoMatcher{
 			EnrollmentID:     "user123",
 			revocationHandle: string(rh),
 		}
@@ -155,7 +155,7 @@ func TestAuditInfoMatcher(t *testing.T) {
 	// Test failure when matching an id based on a certificate with a given common name
 	// against AuditInfo with a different EID
 	t.Run("Non-Matching EnrollmentID", func(t *testing.T) {
-		matcher := &AuditInfoMatcher{
+		matcher := &auditInfoMatcher{
 			EnrollmentID: "user123",
 		}
 		certPEM := x509test.GenerateTestCertWithCN(t, "user456")
@@ -166,7 +166,7 @@ func TestAuditInfoMatcher(t *testing.T) {
 
 	// Test failure when matching an invalid id against some AuditInfo
 	t.Run("Invalid Certificate", func(t *testing.T) {
-		matcher := &AuditInfoMatcher{
+		matcher := &auditInfoMatcher{
 			EnrollmentID: "user123",
 		}
 		err := matcher.Match(ctx, []byte("invalid"))

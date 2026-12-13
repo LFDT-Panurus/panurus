@@ -34,7 +34,7 @@ func (m Roles) Registries(logger logging.Logger, storage driver.WalletStoreServi
 		if !ok {
 			roleAsString = strconv.Itoa(int(roleType))
 		}
-		res[roleType] = NewRegistry(
+		res[roleType] = newRegistry(
 			logger.Named(fmt.Sprintf("identity.%s-wallet-registry", roleAsString)),
 			role,
 			storage,

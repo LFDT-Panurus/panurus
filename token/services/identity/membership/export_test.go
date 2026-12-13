@@ -1,0 +1,10 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package membership
+
+// Unexported identifiers that the external test package uses.
+type TypedIdentityInfo = typedIdentityInfo

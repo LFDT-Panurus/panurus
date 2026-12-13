@@ -200,7 +200,7 @@ func TestZeroValue_Unchanged(t *testing.T) {
 	require.NoError(t, err)
 	rh, err := crypto.RevocationHandleFromCert(f.legit.Cert)
 	require.NoError(t, err)
-	assert.Equal(t, &AuditInfoMatcher{EnrollmentID: "victim", revocationHandle: string(rh)}, m)
+	assert.Equal(t, &auditInfoMatcher{EnrollmentID: "victim", revocationHandle: string(rh)}, m)
 	// without a checker the chain is not checked, but the revocation handle still is
 	err = m.Match(t.Context(), f.forged.PEM)
 	require.Error(t, err)

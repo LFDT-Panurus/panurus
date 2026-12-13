@@ -123,9 +123,9 @@ func Unwrap(raw []byte) ([]token.Identity, bool, error) {
 	return mi.Identities, true, nil
 }
 
-// InfoMatcher matches a multisig identity to its own audit info.
+// infoMatcher matches a multisig identity to its own audit info.
 // It is composed of a list of matchers, one for each identity in the multisig identity.
-type InfoMatcher struct {
+type infoMatcher struct {
 	AuditInfoMatcher []tdriver.Matcher
 }
 
@@ -136,7 +136,7 @@ type InfoMatcher struct {
 // InfoMatchers. That recursion is independent of the one in
 // TypedIdentityDeserializer.GetAuditInfoMatcher that built this matcher, so it accounts for its own
 // depth against ctx rather than inheriting a budget already spent during construction.
-func (e *InfoMatcher) Match(ctx context.Context, raw []byte) error {
+func (e *infoMatcher) Match(ctx context.Context, raw []byte) error {
 	ctx, err := driver.EnterCompositeIdentity(ctx)
 	if err != nil {
 		return errors.Wrap(err, "cannot match multisig identity")

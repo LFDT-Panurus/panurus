@@ -789,7 +789,7 @@ func TestKVSStore_ErrorPaths(t *testing.T) {
 
 		// Now manually overwrite with unknown type
 		skiHex := hex.EncodeToString(pubKey.SKI())
-		err = keyStore.Put(skiHex, &KeyEntry{
+		err = keyStore.Put(skiHex, &keyEntry{
 			KeyType: "unknownType",
 			Raw:     []byte("data"),
 		})
@@ -804,7 +804,7 @@ func TestKVSStore_ErrorPaths(t *testing.T) {
 	// Test failure to retrieve a PK from the KVSStore where the entry in the store
 	// that corresponds to the queried SKI includes invalid raw data
 	t.Run("GetKey Invalid Private Key Data", func(t *testing.T) {
-		err := keyStore.Put("invalid-priv", &KeyEntry{
+		err := keyStore.Put("invalid-priv", &keyEntry{
 			KeyType: "ecdsaPrivateKey",
 			Raw:     []byte("invalid data"),
 		})
@@ -817,7 +817,7 @@ func TestKVSStore_ErrorPaths(t *testing.T) {
 	// Test failure to retrieve a SK from the KVSStore where the entry in the store
 	// that corresponds to the queried SKI includes invalid raw data
 	t.Run("GetKey Invalid Public Key Data", func(t *testing.T) {
-		err := keyStore.Put("invalid-pub", &KeyEntry{
+		err := keyStore.Put("invalid-pub", &keyEntry{
 			KeyType: "ecdsaPublicKey",
 			Raw:     []byte("invalid data"),
 		})

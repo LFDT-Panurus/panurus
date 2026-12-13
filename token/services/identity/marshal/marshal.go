@@ -344,19 +344,6 @@ func parseInt32(b []byte) (int32, error) {
 	return int32(v), nil
 }
 
-// Encode serializes a Result back to DER for testing/interop.
-func Encode(r Result) []byte {
-	var first []byte
-	if r.IsInt {
-		first = appendTLV(nil, tagInteger, encodeInt32(r.Int32))
-	} else {
-		first = appendTLV(nil, tagUTF8String, []byte(r.Str))
-	}
-	body := append(first, appendTLV(nil, tagOctetString, r.Data)...)
-
-	return appendTLV(nil, tagSequence, body)
-}
-
 // EncodeIdentity serializes the pair (int32, []byte)
 func EncodeIdentity(t int32, data []byte) []byte {
 	return appendTLV(nil, tagSequence, append(

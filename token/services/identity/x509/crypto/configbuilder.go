@@ -44,16 +44,16 @@ func LoadConfig(dir string, keyStoreDirName string) (*Config, error) {
 		}
 	}
 
-	return LoadConfigWithIdentityInfo(&SigningIdentityInfo{
+	return loadConfigWithIdentityInfo(&SigningIdentityInfo{
 		PublicSigner: signcert[0],
-		PrivateSigner: &KeyInfo{
+		PrivateSigner: &keyInfo{
 			KeyIdentifier: "",
 			KeyMaterial:   skRaw,
 		},
 	})
 }
 
-func LoadConfigWithIdentityInfo(signingIdentityInfo *SigningIdentityInfo) (*Config, error) {
+func loadConfigWithIdentityInfo(signingIdentityInfo *SigningIdentityInfo) (*Config, error) {
 	config := &Config{
 		Version:         ProtobufProtocolVersionV1,
 		SigningIdentity: signingIdentityInfo,

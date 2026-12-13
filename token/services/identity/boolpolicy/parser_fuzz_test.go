@@ -43,7 +43,7 @@ func FuzzParseNoPanic(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, input string) {
 		require.NotPanics(t, func() {
-			node, err := Parse(input)
+			node, err := parse(input)
 			// A successful parse must yield a non-nil node; an error must yield
 			// a nil node. Neither may panic regardless of input.
 			if err == nil {

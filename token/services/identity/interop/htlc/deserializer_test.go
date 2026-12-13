@@ -137,7 +137,7 @@ func TestAuditDeserializer(t *testing.T) {
 	mockA := &identityDriverMock.AuditInfoDeserializer{}
 	a := htlc.NewAuditDeserializer(mockA)
 
-	script := &htlc.Script{}
+	script := &interop.Script{}
 	scriptRaw, err := json.Marshal(script)
 	require.NoError(t, err)
 

@@ -26,10 +26,10 @@ const (
 	IdentityTypeString                     = tdriver.IdemixIdentityTypeString
 )
 
-// SKI implies Subject Key Identifier
+// ski implies Subject Key Identifier
 type (
-	SKI    = []byte
-	Schema = string
+	ski        = []byte
+	schemaName = string
 )
 
 // SchemaManager handles the various credential schemas. A credential schema
@@ -51,7 +51,7 @@ type SchemaManager interface {
 // KeyManager manages Idemix keys and deserializers
 type KeyManager struct {
 	*crypto.Deserializer
-	userKeySKI SKI
+	userKeySKI ski
 	conf       *config.IdemixConfig
 
 	sigType bccsp.SignatureType
@@ -67,11 +67,11 @@ func NewKeyManager(
 	sigType bccsp.SignatureType,
 	csp bccsp.BCCSP,
 ) (*KeyManager, error) {
-	return NewKeyManagerWithSchema(conf, sigType, csp, schema.NewDefaultManager(), schema.DefaultSchema)
+	return newKeyManagerWithSchema(conf, sigType, csp, schema.NewDefaultManager(), schema.DefaultSchema)
 }
 
-// NewKeyManagerWithSchema creates a new KeyManager with the passed schema manager and schema name
-func NewKeyManagerWithSchema(
+// newKeyManagerWithSchema creates a new KeyManager with the passed schema manager and schema name
+func newKeyManagerWithSchema(
 	conf *crypto.Config,
 	sigType bccsp.SignatureType,
 	csp bccsp.BCCSP,
@@ -121,7 +121,7 @@ func NewKeyManagerWithSchema(
 	}
 
 	var userKey bccsp.Key
-	var userKeySKI SKI
+	var userKeySKI ski
 
 	// use the ski
 	if len(conf.Signer.Ski) != 0 {

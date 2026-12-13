@@ -62,38 +62,6 @@ func TestAuditorWallet(t *testing.T) {
 	})
 }
 
-func TestCertifierWallet(t *testing.T) {
-	t.Run("Creation and Basics", func(t *testing.T) {
-		signer := &Signer{}
-		id := driver.Identity("certifierIdentity")
-		w := role.NewCertifierWallet("w1", id, signer)
-
-		require.NotNil(t, w)
-		assert.Equal(t, "w1", w.ID())
-
-		// Identity check
-		gotID, err := w.GetCertifierIdentity()
-		require.NoError(t, err)
-		assert.Equal(t, id, gotID)
-
-		// Contains
-		assert.True(t, w.Contains(t.Context(), id))
-		assert.False(t, w.Contains(t.Context(), driver.Identity("other")))
-
-		// ContainsToken
-		assert.True(t, w.ContainsToken(t.Context(), &token.UnspentToken{Owner: id}))
-		assert.False(t, w.ContainsToken(t.Context(), &token.UnspentToken{Owner: driver.Identity("other")}))
-
-		// GetSigner
-		s, err := w.GetSigner(t.Context(), id)
-		require.NoError(t, err)
-		assert.Equal(t, signer, s)
-
-		_, err = w.GetSigner(t.Context(), driver.Identity("other"))
-		require.Error(t, err)
-	})
-}
-
 func TestIssuerWallet(t *testing.T) {
 	setup := func() (*role.IssuerWallet, *IssuerTokenVault, *Signer) {
 		tv := &IssuerTokenVault{}

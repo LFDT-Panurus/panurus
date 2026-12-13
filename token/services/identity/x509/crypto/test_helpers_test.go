@@ -18,7 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger/fabric-lib-go/bccsp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -77,4 +80,22 @@ func NewTestCRL(tb testing.TB, issuer *TestCertificate, number int64, thisUpdate
 	tb.Helper()
 
 	return x509test.NewTestCRL(tb, issuer, number, thisUpdate, nextUpdate, revoked...)
+}
+
+// getSigningIdentity retrieves a signing identity from the passed arguments.
+// If keyStorePath is empty, then it is assumed that the key is at configPath/keystore
+func getSigningIdentity(conf *Config, bccspConfig *BCCSP, keyStore bccsp.KeyStore) (driver.FullIdentity, error) {
+	if conf == nil {
+		return nil, errors.New("nil config")
+	}
+	factory, err := getIdentityFactory(conf, bccspConfig, keyStore)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to get identity factory")
+	}
+	signingIdentity, err := factory.GetFullIdentity(conf.SigningIdentity)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to get signing identity")
+	}
+
+	return signingIdentity, nil
 }

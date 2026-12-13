@@ -26,20 +26,20 @@ type (
 // If no configuration is passed, the default one is used, namely the `SW` provider.
 func GetBCCSPFromConf(conf *BCCSP, keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
 	if conf == nil {
-		return GetDefaultBCCSP(keyStore)
+		return getDefaultBCCSP(keyStore)
 	}
 	switch conf.Default {
 	case "SW":
-		return GetDefaultBCCSP(keyStore)
+		return getDefaultBCCSP(keyStore)
 	case "PKCS11":
-		return GetPKCS11BCCSP(conf, keyStore)
+		return getPKCS11BCCSP(conf, keyStore)
 	default:
 		return nil, errors.Errorf("invalid BCCSP.Default.%s", conf.Default)
 	}
 }
 
-// GetPKCS11BCCSP returns a new instance of the HSM-based BCCSP
-func GetPKCS11BCCSP(conf *BCCSP, keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
+// getPKCS11BCCSP returns a new instance of the HSM-based BCCSP
+func getPKCS11BCCSP(conf *BCCSP, keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
 	if conf == nil || conf.PKCS11 == nil {
 		return nil, errors.New("invalid BCCSP.PKCS11. missing configuration")
 	}
@@ -48,7 +48,7 @@ func GetPKCS11BCCSP(conf *BCCSP, keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
 	if keyStore == nil {
 		keyStore = sw.NewDummyKeyStore()
 	}
-	opts := ToPKCS11OptsOpts(p11Opts)
+	opts := toPKCS11OptsOpts(p11Opts)
 	csp, err := pkcs11.NewProvider(*opts, keyStore, skiMapper(*p11Opts))
 
 	return csp, err
@@ -73,8 +73,8 @@ func skiMapper(p11Opts PKCS11) func([]byte) []byte {
 	}
 }
 
-// GetDefaultBCCSP returns a new instance of the software-based BCCSP
-func GetDefaultBCCSP(keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
+// getDefaultBCCSP returns a new instance of the software-based BCCSP
+func getDefaultBCCSP(keyStore bccsp.KeyStore) (bccsp.BCCSP, error) {
 	if keyStore == nil {
 		keyStore = sw.NewDummyKeyStore()
 	}

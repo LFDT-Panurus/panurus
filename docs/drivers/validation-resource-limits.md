@@ -167,7 +167,7 @@ themselves identities:
 | --- | --- | --- |
 | `multisig` (`token/services/identity/multisig`) | `driver.MultiSigIdentityType` | N component identities, all of which must sign |
 | `boolpolicy` (`token/services/identity/boolpolicy`) | `driver.PolicyIdentityType` | N component identities, combined by a boolean expression |
-| `htlc` (`token/services/identity/interop/htlc`) | `htlc.ScriptType` | the script's sender and recipient |
+| `htlc` (`token/services/identity/interop/htlc`) | `htlc.ScriptType` (`token/services/interop/htlc`) | the script's sender and recipient |
 
 Each driver's `NewDeserializer` (`token/core/fabtoken/v1/driver/deserializer.go`,
 `token/core/zkatdlog/nogh/v1/driver/deserializer.go`) registers the verifier multiplex as the
@@ -214,7 +214,7 @@ construction must not be inherited at match time:
 | --- | --- |
 | Verifier deserialization | `TypedIdentityDeserializer.DeserializeVerifier` in all three packages |
 | Matcher construction | `TypedIdentityDeserializer.GetAuditInfoMatcher` (`multisig`, `boolpolicy`) |
-| Matcher evaluation | `InfoMatcher.Match` (`multisig`, `boolpolicy`), `AuditInfoMatcher.Match` (`htlc`) |
+| Matcher evaluation | `infoMatcher.Match` (`multisig`, `boolpolicy`), `auditInfoMatcher.Match` (`htlc`) |
 | Audit-info collection | `TypedIdentityDeserializer.GetAuditInfo` in all three packages |
 
 Validators seed the configured limits into the context at each public entry point

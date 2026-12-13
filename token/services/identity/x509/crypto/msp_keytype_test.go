@@ -65,7 +65,7 @@ func TestGetFullIdentityUnsupportedKeyType(t *testing.T) {
 	factory := NewIdentityFactory(permissiveBCCSP{}, bccsp.SHA2)
 	_, err = factory.GetFullIdentity(&SigningIdentityInfo{
 		PublicSigner:  certPEM,
-		PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})},
+		PrivateSigner: &keyInfo{KeyIdentifier: "k", KeyMaterial: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})},
 	})
 	require.ErrorContains(t, err, "unsupported public key type")
 }
@@ -74,13 +74,13 @@ func TestMLDSAWithBCCSPWithoutMLDSASupport(t *testing.T) {
 	ca := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestCATemplate("ca"), nil)
 	leaf := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("alice"), ca)
 
-	base, err := GetDefaultBCCSP(nil)
+	base, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 	factory := NewIdentityFactory(noMLDSABCCSP{BCCSP: base}, bccsp.SHA2)
 
 	_, err = factory.GetFullIdentity(&SigningIdentityInfo{
 		PublicSigner:  leaf.PEM,
-		PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
+		PrivateSigner: &keyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
 	})
 	require.Error(t, err)
 
@@ -92,7 +92,7 @@ func TestMLDSAWithBCCSPWithoutMLDSASupport(t *testing.T) {
 }
 
 func TestSignedDataWithoutCertificate(t *testing.T) {
-	base, err := GetDefaultBCCSP(nil)
+	base, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 	id := &verifyingIdentity{bccsp: base, SignatureHashFamily: bccsp.SHA2}
 	require.NotPanics(t, func() {
@@ -112,13 +112,13 @@ func TestGetFullIdentityMismatchedKeyNotPersisted(t *testing.T) {
 	ks := &FakeKeyStore{}
 	ks.GetKeyReturns(nil, errors.New("not found"))
 	ks.StoreKeyReturns(nil)
-	base, err := GetDefaultBCCSP(ks)
+	base, err := getDefaultBCCSP(ks)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(base, bccsp.SHA2)
 	_, err = factory.GetFullIdentity(&SigningIdentityInfo{
 		PublicSigner:  certA.PEM,
-		PrivateSigner: &KeyInfo{KeyIdentifier: "wrong", KeyMaterial: keyBPEM},
+		PrivateSigner: &keyInfo{KeyIdentifier: "wrong", KeyMaterial: keyBPEM},
 	})
 	require.ErrorContains(t, err, "private key does not match")
 	require.Equal(t, 0, ks.StoreKeyCallCount(), "mismatched private key must not be persisted to keystore")
@@ -128,7 +128,7 @@ func TestDeserializeFullIdentityRejectsNonPrivateKey(t *testing.T) {
 	cert := NewTestCertificate(t, NewTestLeafTemplate("alice"), nil)
 	ks := &FakeKeyStore{}
 	ks.GetKeyReturns(stubKey{}, nil)
-	base, err := GetDefaultBCCSP(ks)
+	base, err := getDefaultBCCSP(ks)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(base, bccsp.SHA2)
@@ -140,7 +140,7 @@ func TestECDSAVerifierRejectsTrailingBytes(t *testing.T) {
 	certPEM, priv := GenerateTestCert(t)
 	_ = certPEM
 	signer := NewEcdsaSigner(priv)
-	verifier := NewECDSAVerifier(&priv.PublicKey)
+	verifier := newECDSAVerifier(&priv.PublicKey)
 
 	msg := []byte("canonical-check")
 	sig, err := signer.Sign(msg)

@@ -40,23 +40,6 @@ type KeyManagerProvider struct {
 	ignoreVerifyOnlyWallet bool
 }
 
-func NewKeyManagerProvider(
-	issuerPublicKey []byte,
-	curveID math.CurveID,
-	keyStore bccsp.KeyStore,
-	ignoreVerifyOnlyWallet bool,
-) *KeyManagerProvider {
-	return NewKeyManagerProviderWithKeyManagerFactory(
-		issuerPublicKey,
-		curveID,
-		keyStore,
-		ignoreVerifyOnlyWallet,
-		func(conf *crypto2.Config, sigType bccsp.SignatureType, csp bccsp.BCCSP) (membership.KeyManager, error) {
-			return NewKeyManager(conf, sigType, csp)
-		},
-	)
-}
-
 func NewKeyManagerProviderWithKeyManagerFactory(
 	issuerPublicKey []byte,
 	curveID math.CurveID,
@@ -108,18 +91,18 @@ func (l *KeyManagerProvider) Get(ctx context.Context, identityConfig *driver.Ide
 	}
 	identityConfig.Raw = identityConfigurationRawField
 
-	return &WrappedKeyManager{
+	return &wrappedKeyManager{
 		KeyManager: keyManager,
 		id:         identityConfig.ID,
 	}, nil
 }
 
-type WrappedKeyManager struct {
+type wrappedKeyManager struct {
 	membership.KeyManager
 	id string
 }
 
-func (k *WrappedKeyManager) Identity(ctx context.Context, auditInfo []byte) (*idriver.IdentityDescriptor, error) {
+func (k *wrappedKeyManager) Identity(ctx context.Context, auditInfo []byte) (*idriver.IdentityDescriptor, error) {
 	if k.IsRemote() {
 		return nil, errors.Errorf("cannot invoke this function, remote must register pseudonyms on wallet [%v]", k.id)
 	}
@@ -131,7 +114,7 @@ func (k *WrappedKeyManager) Identity(ctx context.Context, auditInfo []byte) (*id
 // reconstruction. Embedding the membership.KeyManager interface does not promote methods outside
 // that interface, so this explicit forward is required for the wrapped concrete type's
 // DeserializeSignerNoProbe (e.g. idemix/idemixnym KeyManager) to be reachable through the wrapper.
-func (k *WrappedKeyManager) DeserializeSignerNoProbe(ctx context.Context, raw []byte) (driver.Signer, error) {
+func (k *wrappedKeyManager) DeserializeSignerNoProbe(ctx context.Context, raw []byte) (driver.Signer, error) {
 	pf, ok := k.KeyManager.(idriver.ProbeFreeSignerDeserializer)
 	if !ok {
 		return nil, errors.Errorf("wrapped key manager does not support probe-free signer deserialization")
@@ -148,7 +131,7 @@ type signerDeriver interface {
 // DeriveSigner forwards to the wrapped KeyManager if it can derive signers (e.g. idemixnym).
 // Embedding the membership.KeyManager interface does not promote it. A remote wallet has no key to
 // derive from.
-func (k *WrappedKeyManager) DeriveSigner(ctx context.Context, raw []byte, auditInfo []byte) (driver.Signer, error) {
+func (k *wrappedKeyManager) DeriveSigner(ctx context.Context, raw []byte, auditInfo []byte) (driver.Signer, error) {
 	if k.IsRemote() {
 		return nil, errors.Errorf("cannot derive signers on remote wallet [%v]", k.id)
 	}

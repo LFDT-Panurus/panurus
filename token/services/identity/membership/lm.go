@@ -30,9 +30,9 @@ import (
 )
 
 const (
-	// MaxPriority is used to set a very high priority for identities that match
+	// maxPriority is used to set a very high priority for identities that match
 	// target identities. Smaller numeric values mean higher priority.
-	MaxPriority = -1 // smaller numbers, higher priority
+	maxPriority = -1 // smaller numbers, higher priority
 )
 
 var logger = logging.MustGetLogger()
@@ -137,25 +137,12 @@ type KeyManager interface {
 	Identity(ctx context.Context, auditInfo []byte) (*idriver.IdentityDescriptor, error)
 }
 
-// LocalIdentityWithPriority pairs a loaded LocalIdentity with a priority
+// localIdentityWithPriority pairs a loaded LocalIdentity with a priority
 // value. Priorities are used when multiple identities share the same name to
 // select which identity should be preferred.
-type LocalIdentityWithPriority struct {
+type localIdentityWithPriority struct {
 	Identity *LocalIdentity
 	Priority int
-}
-
-// PriorityComparison compares two LocalIdentityWithPriority values. It gives
-// precedence to smaller integer values (i.e. lower numeric value == higher
-// priority).
-var PriorityComparison = func(a, b LocalIdentityWithPriority) int {
-	if a.Priority < b.Priority {
-		return -1
-	} else if a.Priority > b.Priority {
-		return 1
-	}
-
-	return 0
 }
 
 // LocalMembership manages the set of long-term identities that this process
@@ -194,7 +181,7 @@ type LocalMembership struct {
 	// keyManagers holds every key manager loaded by this membership, so that Close can
 	// release the ones that own resources. Guarded by localIdentitiesMutex.
 	keyManagers               []KeyManager
-	localIdentitiesByName     map[string][]LocalIdentityWithPriority
+	localIdentitiesByName     map[string][]localIdentityWithPriority
 	localIdentitiesByIdentity map[string]*LocalIdentity
 	localIdentitiesByConfig   map[string]*LocalIdentity
 	targetIdentities          []token.Identity // optional list of identities to prefer
@@ -237,7 +224,7 @@ func NewLocalMembership(
 		defaultNetworkIdentity:    defaultNetworkIdentity,
 		deserializerManager:       deserializerManager,
 		identityDB:                identityDB,
-		localIdentitiesByName:     map[string][]LocalIdentityWithPriority{},
+		localIdentitiesByName:     map[string][]localIdentityWithPriority{},
 		localIdentitiesByIdentity: map[string]*LocalIdentity{},
 		localIdentitiesByConfig:   map[string]*LocalIdentity{},
 		IdentityType:              identityType,
@@ -449,7 +436,7 @@ func (l *LocalMembership) resetLoadState(targets []token.Identity) {
 	l.targetIdentities = targets
 	l.keyManagers = nil
 	l.localIdentities = make([]*LocalIdentity, 0)
-	l.localIdentitiesByName = make(map[string][]LocalIdentityWithPriority, 0)
+	l.localIdentitiesByName = make(map[string][]localIdentityWithPriority, 0)
 	l.localIdentitiesByConfig = make(map[string]*LocalIdentity, 0)
 	// localIdentitiesByIdentity must be reset with the other three: it is the map both lookup
 	// and getLocalIdentity consult after a miss on localIdentitiesByName, so an entry left over
@@ -955,7 +942,7 @@ func (l *LocalMembership) addLocalIdentity(ctx context.Context, config *Identity
 // non-anonymous ones the identity and audit info are fetched once, eagerly, cached in
 // the returned closure, and also returned as resolvedIdentity.
 func (l *LocalMembership) resolveIdentityGetter(ctx context.Context, keyManager KeyManager) (GetIdentityFunc, token.Identity, error) {
-	typedIdentityInfo := &TypedIdentityInfo{
+	typedIdentityInfo := &typedIdentityInfo{
 		GetIdentity:      keyManager.Identity,
 		IdentityType:     keyManager.IdentityType(),
 		EnrollmentID:     keyManager.EnrollmentID(),
@@ -981,7 +968,7 @@ func (l *LocalMembership) resolveIdentityGetter(ctx context.Context, keyManager 
 	return getIdentity, resolvedIdentity, nil
 }
 
-// resolveTargetPriority raises priority to MaxPriority when resolvedIdentity is one
+// resolveTargetPriority raises priority to maxPriority when resolvedIdentity is one
 // of the configured target identities; otherwise it returns priority unchanged.
 func (l *LocalMembership) resolveTargetPriority(name string, config *IdentityConfiguration, keyManager KeyManager, resolvedIdentity token.Identity, priority int) int {
 	// check for duplicates
@@ -1001,7 +988,7 @@ func (l *LocalMembership) resolveTargetPriority(name string, config *IdentityCon
 	// give it high priority
 	l.logger.Debugf("identity [%s:%s][%s] in target identities", name, config.URL, resolvedIdentity)
 
-	return MaxPriority
+	return maxPriority
 }
 
 // setDefaultLocalIdentity clears Default on every currently loaded identity, leaving the
@@ -1020,7 +1007,7 @@ func (l *LocalMembership) appendLocalIdentityByName(name string, li *LocalIdenti
 	// sorted insert at the upper bound: first registered wins ties
 	list := l.localIdentitiesByName[name]
 	at := sort.Search(len(list), func(i int) bool { return list[i].Priority > priority })
-	list = slices.Insert(list, at, LocalIdentityWithPriority{
+	list = slices.Insert(list, at, localIdentityWithPriority{
 		Identity: li,
 		Priority: priority,
 	})
@@ -1145,12 +1132,12 @@ func (l *LocalMembership) storedIdentityConfigurations(ctx context.Context) ([]i
 	return collections.ReadAll[idriver.IdentityConfiguration](it)
 }
 
-// TypedIdentityInfo is a helper that knows how to materialize a typed identity
+// typedIdentityInfo is a helper that knows how to materialize a typed identity
 // (optionally wrapping the underlying identity with an identity type) and
 // register/bind the identity descriptor with the identity provider.
 //
 // The Get method returns the token.Identity to use and any audit info bytes.
-type TypedIdentityInfo struct {
+type typedIdentityInfo struct {
 	// GetIdentity fetches the identity descriptor (identity + audit info) from
 	// the KeyManager. It accepts auditInfo bytes that may be used by remote
 	// key managers to produce a specific identity variant.
@@ -1162,7 +1149,7 @@ type TypedIdentityInfo struct {
 	IdentityProvider IdentityProvider
 }
 
-func (i *TypedIdentityInfo) Get(ctx context.Context, auditInfo []byte) (token.Identity, []byte, error) {
+func (i *typedIdentityInfo) Get(ctx context.Context, auditInfo []byte) (token.Identity, []byte, error) {
 	// get the identity
 	logger.DebugfContext(ctx, "fetch identity")
 

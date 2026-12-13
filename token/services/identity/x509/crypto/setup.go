@@ -29,24 +29,6 @@ func SerializeIdentity(conf *Config) ([]byte, error) {
 	return signingIdentity.Serialize()
 }
 
-// GetSigningIdentity retrieves a signing identity from the passed arguments.
-// If keyStorePath is empty, then it is assumed that the key is at configPath/keystore
-func GetSigningIdentity(conf *Config, bccspConfig *BCCSP, keyStore bccsp.KeyStore) (driver.FullIdentity, error) {
-	if conf == nil {
-		return nil, errors.New("nil config")
-	}
-	factory, err := getIdentityFactory(conf, bccspConfig, keyStore)
-	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to get identity factory")
-	}
-	signingIdentity, err := factory.GetFullIdentity(conf.SigningIdentity)
-	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to get signing identity")
-	}
-
-	return signingIdentity, nil
-}
-
 func DeserializeIdentity(raw []byte, bccspConfig *BCCSP, keyStore bccsp.KeyStore) (driver.FullIdentity, error) {
 	factory, err := getIdentityFactory(&Config{
 		CryptoConfig: &CryptoConfig{

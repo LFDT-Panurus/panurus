@@ -19,7 +19,7 @@ import (
 type (
 	Config              = config.Config
 	SigningIdentityInfo = config.SigningIdentityInfo
-	KeyInfo             = config.KeyInfo
+	keyInfo             = config.KeyInfo
 	CryptoConfig        = config.CryptoConfig
 )
 
@@ -41,7 +41,7 @@ func MarshalConfig(config *Config) ([]byte, error) {
 	return data, nil
 }
 
-type Opts struct {
+type opts struct {
 	BCCSP *BCCSP `yaml:"BCCSP,omitempty"`
 }
 
@@ -93,7 +93,7 @@ func (p *PKCS11) String() string {
 
 // ToBCCSPOpts converts the passed opts to `config.BCCSP`
 func ToBCCSPOpts(boxed any) (*BCCSP, error) {
-	opts := &Opts{}
+	opts := &opts{}
 	config := &mapstructure.DecoderConfig{
 		WeaklyTypedInput: true, // allow pin to be a string
 		Result:           &opts,
@@ -109,8 +109,8 @@ func ToBCCSPOpts(boxed any) (*BCCSP, error) {
 	return opts.BCCSP, err
 }
 
-// ToPKCS11OptsOpts converts a *PKCS11 configuration into a *pkcs11.PKCS11Opts.
-func ToPKCS11OptsOpts(o *PKCS11) *pkcs11.PKCS11Opts {
+// toPKCS11OptsOpts converts a *PKCS11 configuration into a *pkcs11.PKCS11Opts.
+func toPKCS11OptsOpts(o *PKCS11) *pkcs11.PKCS11Opts {
 	if o == nil {
 		return &pkcs11.PKCS11Opts{}
 	}

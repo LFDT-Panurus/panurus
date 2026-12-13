@@ -155,7 +155,7 @@ linters:
         - github.com/LFDT-Panurus/panurus/token/services/ttx.TokenManagementServiceWithExtensions
         - github.com/LFDT-Panurus/panurus/token/services/ttx.CheckService
         - github.com/LFDT-Panurus/panurus/token/services/ttx.Storage
-        - github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.Node
+        - github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.node
         - github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup.Keystore
         - github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup.Leadership
         # recovery.Leadership is a type alias for the driver-pattern package's own interface

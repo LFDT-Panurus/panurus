@@ -31,8 +31,8 @@ const (
 	ProtobufProtocolVersionV1 uint64 = 1
 )
 
-// SignerConfig contains the crypto material to set up an idemix signing identity
-type SignerConfig struct {
+// signerConfig contains the crypto material to set up an idemix signing identity
+type signerConfig struct {
 	// Cred represents the serialized idemix credential of the default signer
 	Cred []byte `json:"Cred,omitempty" protobuf:"bytes,1,opt,name=Cred,proto3"`
 	// Sk is the secret key of the default signer, corresponding to credential Cred
@@ -54,12 +54,12 @@ type SignerConfig struct {
 }
 
 const (
-	// ConfigDirUser is the directory name containing user-specific configuration.
-	ConfigDirUser = "user"
-	// ConfigFileSigner is the filename for the signer configuration.
-	ConfigFileSigner = "SignerConfig"
-	// ConfigFileFabricCARevocationPublicKey is the filename of the revocation public key in the Fabric-CA layout.
-	ConfigFileFabricCARevocationPublicKey = "IssuerRevocationPublicKey"
+	// configDirUser is the directory name containing user-specific configuration.
+	configDirUser = "user"
+	// configFileSigner is the filename for the signer configuration.
+	configFileSigner = "SignerConfig"
+	// configFileFabricCARevocationPublicKey is the filename of the revocation public key in the Fabric-CA layout.
+	configFileFabricCARevocationPublicKey = "IssuerRevocationPublicKey"
 )
 
 // ReadFile reads the contents of a file and returns it as a byte slice.
@@ -126,10 +126,10 @@ func NewConfigWithIPK(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet
 
 // newConfigWithIPK loads config in standard Idemix or Fabric-CA format.
 func newConfigWithIPK(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet bool) (*Config, error) {
-	config, err := NewIdemixConfig(issuerPublicKey, dir, ignoreVerifyOnlyWallet)
+	config, err := newIdemixConfig(issuerPublicKey, dir, ignoreVerifyOnlyWallet)
 	if err != nil {
 		// load it using the fabric-ca format
-		config2, err2 := NewFabricCAIdemixConfig(issuerPublicKey, dir)
+		config2, err2 := newFabricCAIdemixConfig(issuerPublicKey, dir)
 		if err2 != nil {
 			return nil, errors.Wrapf(err2, "cannot get idemix config from [%s]: [%s]", dir, err)
 		}
@@ -139,8 +139,8 @@ func newConfigWithIPK(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet
 	return config, nil
 }
 
-// NewIdemixConfig returns the configuration for Idemix
-func NewIdemixConfig(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet bool) (*Config, error) {
+// newIdemixConfig returns the configuration for Idemix
+func newIdemixConfig(issuerPublicKey []byte, dir string, ignoreVerifyOnlyWallet bool) (*Config, error) {
 	signerConfigPath := filepath.Join(dir, idemixmsp.IdemixConfigDirUser, idemixmsp.IdemixConfigFileSigner)
 	if ignoreVerifyOnlyWallet {
 		logger.Debugf("check the existence of SignerConfigFull")
@@ -194,17 +194,17 @@ func unmarshalIdemixSignerConfig(raw []byte) (*config.IdemixSignerConfig, error)
 	}, nil
 }
 
-// NewFabricCAIdemixConfig creates a new config from Fabric-CA files (JSON format).
-func NewFabricCAIdemixConfig(issuerPublicKey []byte, dir string) (*Config, error) {
+// newFabricCAIdemixConfig creates a new config from Fabric-CA files (JSON format).
+func newFabricCAIdemixConfig(issuerPublicKey []byte, dir string) (*Config, error) {
 	var signer *config.IdemixSignerConfig
-	path := filepath.Join(dir, ConfigDirUser, ConfigFileSigner)
+	path := filepath.Join(dir, configDirUser, configFileSigner)
 	signerBytes, err := readOptionalFile(path)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to read the content of signer config at [%s]", path)
 	}
 	if signerBytes != nil {
 		// signerBytes is a json structure, convert it to protobuf
-		si := &SignerConfig{}
+		si := &signerConfig{}
 		if err := json.Unmarshal(signerBytes, si); err != nil {
 			return nil, errors.Wrapf(err, "failed to json unmarshal signer config read at [%s]", path)
 		}
@@ -220,7 +220,7 @@ func NewFabricCAIdemixConfig(issuerPublicKey []byte, dir string) (*Config, error
 		}
 	}
 
-	revocationPKPath := filepath.Join(dir, ConfigFileFabricCARevocationPublicKey)
+	revocationPKPath := filepath.Join(dir, configFileFabricCARevocationPublicKey)
 	revocationPK, err := readOptionalFile(revocationPKPath)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to read revocation public key at [%s]", revocationPKPath)

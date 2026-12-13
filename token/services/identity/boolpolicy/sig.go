@@ -57,19 +57,19 @@ func JoinSignatures(identities []token.Identity, sigmas map[string][]byte) ([]by
 	return (&PolicySignature{Signatures: signatures}).Bytes()
 }
 
-// PolicyVerifier verifies a PolicySignature against a parsed policy AST.
+// policyVerifier verifies a PolicySignature against a parsed policy AST.
 // It implements driver.Verifier.
 //
 // Verification walks the policy AST:
-//   - RefNode{i}: sigs[i] must be non-empty and Verifiers[i].Verify must succeed.
-//   - AndNode:    both sub-trees must verify successfully.
-//   - OrNode:     at least one sub-tree must verify successfully.
+//   - refNode{i}: sigs[i] must be non-empty and Verifiers[i].Verify must succeed.
+//   - andNode:    both sub-trees must verify successfully.
+//   - orNode:     at least one sub-tree must verify successfully.
 //
 // This means a valid PolicySignature need only carry signatures for the
 // identities actually required by the satisfied policy branch.
-type PolicyVerifier struct {
-	// Policy is the parsed boolean AST, produced by Parse.
-	Policy Node
+type policyVerifier struct {
+	// Policy is the parsed boolean AST, produced by parse.
+	Policy node
 	// Verifiers is indexed by $N; each entry verifies the corresponding
 	// component identity's individual signature.
 	Verifiers []driver.Verifier
@@ -77,7 +77,7 @@ type PolicyVerifier struct {
 
 // Verify implements driver.Verifier.
 // sigBytes must be a PolicySignature ASN.1 DER blob produced by JoinSignatures.
-func (v *PolicyVerifier) Verify(msg, sigBytes []byte) error {
+func (v *policyVerifier) Verify(msg, sigBytes []byte) error {
 	sig := &PolicySignature{}
 	if err := sig.FromBytes(sigBytes); err != nil {
 		return errors.Wrap(err, "failed to unmarshal policy signature")
@@ -110,15 +110,15 @@ const (
 // evalNode recursively evaluates the policy AST against the provided signatures.
 // memo is indexed by component index ($N) and caches per-index verification
 // results across the whole traversal; it must have one entry per signature slot.
-func (v *PolicyVerifier) evalNode(node Node, msg []byte, sigs [][]byte, memo []refResult) bool {
+func (v *policyVerifier) evalNode(node node, msg []byte, sigs [][]byte, memo []refResult) bool {
 	switch n := node.(type) {
-	case *RefNode:
+	case *refNode:
 		return v.evalRef(n.Index, msg, sigs, memo)
 
-	case *AndNode:
+	case *andNode:
 		return v.evalNode(n.Left, msg, sigs, memo) && v.evalNode(n.Right, msg, sigs, memo)
 
-	case *OrNode:
+	case *orNode:
 		return v.evalNode(n.Left, msg, sigs, memo) || v.evalNode(n.Right, msg, sigs, memo)
 
 	default:
@@ -134,7 +134,7 @@ func (v *PolicyVerifier) evalNode(node Node, msg []byte, sigs [][]byte, memo []r
 // today, but that is an invariant held by convention in a different function: checking each slice
 // at the point it is indexed keeps an out-of-range index a rejected reference rather than a panic
 // if that equality check is ever loosened.
-func (v *PolicyVerifier) evalRef(i int, msg []byte, sigs [][]byte, memo []refResult) bool {
+func (v *policyVerifier) evalRef(i int, msg []byte, sigs [][]byte, memo []refResult) bool {
 	if i < 0 || i >= len(sigs) || i >= len(memo) || i >= len(v.Verifiers) {
 		return false
 	}

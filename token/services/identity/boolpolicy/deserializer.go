@@ -91,7 +91,7 @@ func (d *TypedIdentityDeserializer) GetAuditInfo(ctx context.Context, id driver.
 	return ai.Bytes()
 }
 
-// GetAuditInfoMatcher returns an InfoMatcher that checks each component
+// GetAuditInfoMatcher returns an infoMatcher that checks each component
 // identity against its own per-component audit info.
 func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, owner driver.Identity, auditInfo []byte) (driver.Matcher, error) {
 	// account for this level of nesting before recursing into the components, whose matchers are
@@ -127,11 +127,11 @@ func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, own
 		}
 	}
 
-	return &InfoMatcher{AuditInfoMatcher: matchers}, nil
+	return &infoMatcher{AuditInfoMatcher: matchers}, nil
 }
 
 // DeserializeVerifier deserialises raw (the inner PolicyIdentity bytes, not the
-// full envelope) into a PolicyVerifier that evaluates the stored policy AST.
+// full envelope) into a policyVerifier that evaluates the stored policy AST.
 func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ identity.Type, raw []byte) (driver.Verifier, error) {
 	// account for this level of nesting before recursing into the components: the component
 	// deserializer is the parent multiplex, so a component may be a policy identity in turn and
@@ -147,7 +147,7 @@ func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 	if err := validateComponentIdentities(pi.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
 		return nil, errors.Wrap(err, "invalid policy identity")
 	}
-	node, err := Parse(pi.Policy)
+	node, err := parse(pi.Policy)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to parse policy expression [%s]", pi.Policy)
 	}
@@ -159,7 +159,7 @@ func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 		}
 	}
 
-	return &PolicyVerifier{Policy: node, Verifiers: verifiers}, nil
+	return &policyVerifier{Policy: node, Verifiers: verifiers}, nil
 }
 
 // Recipients returns the component identities of a policy identity so that

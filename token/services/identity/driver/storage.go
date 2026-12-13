@@ -130,8 +130,6 @@ type (
 const (
 	// Insert indicates a record was added to the table.
 	Insert = driver2.Insert
-	// Update indicates an existing record was modified.
-	Update = driver2.Update
 )
 
 // IdentityConfigurationRecord contains the primary key fields of an identity configuration.

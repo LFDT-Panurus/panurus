@@ -37,28 +37,28 @@ func NewDeserializer(
 		return nil, errors.WithMessagef(err, "failed to instantiate crypto provider for curve [%d]", curveID)
 	}
 
-	return NewDeserializerWithProvider(
+	return newDeserializerWithProvider(
 		schema.NewDefaultManager(),
 		schema.DefaultSchema,
 		ipk, csp.ExpectEidNymRhNym, nil, cryptoProvider)
 }
 
-// NewDeserializerWithProvider returns a new deserializer for the passed arguments
-func NewDeserializerWithProvider(
+// newDeserializerWithProvider returns a new deserializer for the passed arguments
+func newDeserializerWithProvider(
 	sm SchemaManager,
-	schema Schema,
+	schema schemaName,
 	ipk []byte,
 	verType csp.VerificationType,
 	nymEID []byte,
 	cryptoProvider csp.BCCSP,
 ) (*Deserializer, error) {
-	return NewDeserializerWithBCCSP(sm, schema, ipk, verType, nymEID, cryptoProvider)
+	return newDeserializerWithBCCSP(sm, schema, ipk, verType, nymEID, cryptoProvider)
 }
 
-// NewDeserializerWithBCCSP returns a new deserializer for the passed arguments given a crypto provider
-func NewDeserializerWithBCCSP(
+// newDeserializerWithBCCSP returns a new deserializer for the passed arguments given a crypto provider
+func newDeserializerWithBCCSP(
 	sm SchemaManager,
-	schema Schema,
+	schema schemaName,
 	ipk []byte,
 	verType csp.VerificationType,
 	nymEID []byte,

@@ -201,13 +201,13 @@ func TestLoadConfigWithIdentityInfo(t *testing.T) {
 	t.Run("Valid Identity Info", func(t *testing.T) {
 		info := &SigningIdentityInfo{
 			PublicSigner: certPEM,
-			PrivateSigner: &KeyInfo{
+			PrivateSigner: &keyInfo{
 				KeyIdentifier: "test-key",
 				KeyMaterial:   []byte("key-material"),
 			},
 		}
 
-		config, err := LoadConfigWithIdentityInfo(info)
+		config, err := loadConfigWithIdentityInfo(info)
 		require.NoError(t, err)
 		assert.NotNil(t, config)
 		assert.Equal(t, ProtobufProtocolVersionV1, config.Version)
@@ -222,7 +222,7 @@ func TestRemovePrivateSigner(t *testing.T) {
 		Version: ProtobufProtocolVersionV1,
 		SigningIdentity: &SigningIdentityInfo{
 			PublicSigner: certPEM,
-			PrivateSigner: &KeyInfo{
+			PrivateSigner: &keyInfo{
 				KeyIdentifier: "test",
 				KeyMaterial:   []byte("material"),
 			},
@@ -281,7 +281,7 @@ func TestGetSigningIdentity(t *testing.T) {
 		config, err := LoadConfig("../testdata/msp", "")
 		require.NoError(t, err)
 
-		identity, err := GetSigningIdentity(config, nil, keyStore)
+		identity, err := getSigningIdentity(config, nil, keyStore)
 		require.NoError(t, err)
 		assert.NotNil(t, identity)
 
@@ -307,7 +307,7 @@ func TestGetSigningIdentity(t *testing.T) {
 			},
 		}
 
-		_, err := GetSigningIdentity(config, nil, keyStore)
+		_, err := getSigningIdentity(config, nil, keyStore)
 		require.Error(t, err)
 	})
 }
@@ -323,7 +323,7 @@ func TestDeserializeIdentity(t *testing.T) {
 		config, err := LoadConfig("../testdata/msp", "")
 		require.NoError(t, err)
 
-		origIdentity, err := GetSigningIdentity(config, nil, keyStore)
+		origIdentity, err := getSigningIdentity(config, nil, keyStore)
 		require.NoError(t, err)
 
 		// Serialize it
@@ -359,7 +359,7 @@ func TestDeserializeIdentity(t *testing.T) {
 
 func TestIdentityFactory(t *testing.T) {
 	keyStore := csp.NewKVSStore(kvs.NewTrackedMemory())
-	cspInstance, err := GetDefaultBCCSP(keyStore)
+	cspInstance, err := getDefaultBCCSP(keyStore)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(cspInstance, bccsp.SHA2)
@@ -429,7 +429,7 @@ func TestIdentityFactory(t *testing.T) {
 // Test using a verifying id to verify a signature
 func TestVerifyingIdentity(t *testing.T) {
 	keyStore := csp.NewKVSStore(kvs.NewTrackedMemory())
-	cspInstance, err := GetDefaultBCCSP(keyStore)
+	cspInstance, err := getDefaultBCCSP(keyStore)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(cspInstance, bccsp.SHA2)
@@ -481,7 +481,7 @@ func TestVerifyingIdentity(t *testing.T) {
 
 func TestFullIdentity_Verify(t *testing.T) {
 	keyStore := csp.NewKVSStore(kvs.NewTrackedMemory())
-	cspInstance, err := GetDefaultBCCSP(keyStore)
+	cspInstance, err := getDefaultBCCSP(keyStore)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(cspInstance, bccsp.SHA2)
@@ -577,7 +577,7 @@ func TestVerifyingIdentity_Serialize(t *testing.T) {
 func TestFullIdentity_SignError(t *testing.T) {
 	// Test failure to sign with a full (signing) id configured with an invalid hash family
 	t.Run("Sign With Invalid Hash Family", func(t *testing.T) {
-		csp, err := GetDefaultBCCSP(nil)
+		csp, err := getDefaultBCCSP(nil)
 		require.NoError(t, err)
 
 		// Generate a key
@@ -588,7 +588,7 @@ func TestFullIdentity_SignError(t *testing.T) {
 		cert, err := PemDecodeCert(certPEM)
 		require.NoError(t, err)
 
-		signer, err := NewSKIBasedSigner(csp, key.SKI(), &priv.PublicKey)
+		signer, err := newSKIBasedSigner(csp, key.SKI(), &priv.PublicKey)
 		require.NoError(t, err)
 
 		fi := &fullIdentity{
@@ -610,7 +610,7 @@ func TestFullIdentity_SignError(t *testing.T) {
 func TestFullIdentity_VerifyError(t *testing.T) {
 	// Test failure to veirfy with a full (sign+verify) id configured with an invalid hash family
 	t.Run("Verify With Invalid Hash Family", func(t *testing.T) {
-		csp, err := GetDefaultBCCSP(nil)
+		csp, err := getDefaultBCCSP(nil)
 		require.NoError(t, err)
 
 		key, err := csp.KeyGen(&bccsp.ECDSAP256KeyGenOpts{Temporary: true})
@@ -636,7 +636,7 @@ func TestFullIdentity_VerifyError(t *testing.T) {
 }
 
 func TestIdentityFactory_GetFullIdentity_Errors(t *testing.T) {
-	csp, err := GetDefaultBCCSP(nil)
+	csp, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(csp, bccsp.SHA2)
@@ -663,7 +663,7 @@ func TestIdentityFactory_GetFullIdentity_Errors(t *testing.T) {
 
 		sidInfo := &SigningIdentityInfo{
 			PublicSigner: certPEM,
-			PrivateSigner: &KeyInfo{
+			PrivateSigner: &keyInfo{
 				KeyIdentifier: "test",
 				KeyMaterial:   nil, // No key material
 			},
@@ -679,7 +679,7 @@ func TestIdentityFactory_GetFullIdentity_Errors(t *testing.T) {
 
 		sidInfo := &SigningIdentityInfo{
 			PublicSigner: certPEM,
-			PrivateSigner: &KeyInfo{
+			PrivateSigner: &keyInfo{
 				KeyIdentifier: "test",
 				KeyMaterial:   []byte("not a pem key"),
 			},
@@ -691,7 +691,7 @@ func TestIdentityFactory_GetFullIdentity_Errors(t *testing.T) {
 }
 
 func TestIdentityFactory_DeserializeFullIdentity_Errors(t *testing.T) {
-	csp, err := GetDefaultBCCSP(nil)
+	csp, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(csp, bccsp.SHA2)
@@ -715,7 +715,7 @@ func TestIdentityFactory_DeserializeFullIdentity_Errors(t *testing.T) {
 }
 
 func TestIdentityFactory_GetIdentity_Errors(t *testing.T) {
-	csp, err := GetDefaultBCCSP(nil)
+	csp, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(csp, bccsp.SHA2)
@@ -738,7 +738,7 @@ func TestIdentityFactory_GetIdentity_Errors(t *testing.T) {
 }
 
 func TestGetIdentityFromConf_Errors(t *testing.T) {
-	csp, err := GetDefaultBCCSP(nil)
+	csp, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(csp, bccsp.SHA2)
@@ -751,7 +751,7 @@ func TestGetIdentityFromConf_Errors(t *testing.T) {
 }
 
 func TestGetCertFromPem_Errors(t *testing.T) {
-	csp, err := GetDefaultBCCSP(nil)
+	csp, err := getDefaultBCCSP(nil)
 	require.NoError(t, err)
 
 	factory := NewIdentityFactory(csp, bccsp.SHA2)

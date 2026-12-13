@@ -117,7 +117,7 @@ func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, own
 		}
 	}
 
-	return &InfoMatcher{AuditInfoMatcher: matchers}, nil
+	return &infoMatcher{AuditInfoMatcher: matchers}, nil
 }
 
 func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ identity.Type, raw []byte) (driver.Verifier, error) {
@@ -138,7 +138,7 @@ func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ
 	if err := validateComponentIdentities(multisigIdentity.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
 		return nil, errors.Wrap(err, "invalid multisig identity")
 	}
-	verifier := &Verifier{}
+	verifier := &multisigVerifier{}
 	verifier.Verifiers = make([]driver.Verifier, len(multisigIdentity.Identities))
 	for k, i := range multisigIdentity.Identities {
 		verifier.Verifiers[k], err = d.VerifierDeserializer.DeserializeVerifier(ctx, i)

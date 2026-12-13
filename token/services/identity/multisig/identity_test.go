@@ -69,7 +69,7 @@ func TestInfoMatcher_Match(t *testing.T) {
 	matcher2.MatchReturns(nil)
 
 	matchers := []driver.Matcher{matcher1, matcher2}
-	infoMatcher := &InfoMatcher{AuditInfoMatcher: matchers}
+	infoMatcher := &infoMatcher{AuditInfoMatcher: matchers}
 
 	err = infoMatcher.Match(context.Background(), serialized)
 	require.NoError(t, err)
@@ -93,7 +93,7 @@ func TestInfoMatcher_Match_Invalid(t *testing.T) {
 	matcher2.MatchReturns(errors.New("mismatch"))
 
 	matchers := []driver.Matcher{matcher1, matcher2}
-	infoMatcher := &InfoMatcher{AuditInfoMatcher: matchers}
+	infoMatcher := &infoMatcher{AuditInfoMatcher: matchers}
 
 	err = infoMatcher.Match(context.Background(), serialized)
 	require.Error(t, err)
@@ -176,7 +176,7 @@ func TestInfoMatcher_Match_ZeroMatchers(t *testing.T) {
 	serialized, err := emptyMI.Serialize()
 	require.NoError(t, err)
 
-	infoMatcher := &InfoMatcher{AuditInfoMatcher: []driver.Matcher{}}
+	infoMatcher := &infoMatcher{AuditInfoMatcher: []driver.Matcher{}}
 
 	// Zero-member InfoMatcher must be rejected rather than vacuously matching.
 	err = infoMatcher.Match(context.Background(), serialized)
@@ -199,7 +199,7 @@ func TestInfoMatcher_Match_Error(t *testing.T) {
 	matcher2 := &FakeMatcher{}
 
 	matchers := []driver.Matcher{matcher1, matcher2}
-	infoMatcher := &InfoMatcher{AuditInfoMatcher: matchers}
+	infoMatcher := &infoMatcher{AuditInfoMatcher: matchers}
 
 	err := infoMatcher.Match(context.Background(), invalidSerialized)
 	require.Error(t, err)
@@ -324,7 +324,7 @@ func TestInfoMatcher_Match_CountMismatch(t *testing.T) {
 	matcher2 := &FakeMatcher{}
 
 	matchers := []driver.Matcher{matcher1, matcher2}
-	infoMatcher := &InfoMatcher{AuditInfoMatcher: matchers}
+	infoMatcher := &infoMatcher{AuditInfoMatcher: matchers}
 
 	err = infoMatcher.Match(context.Background(), serialized)
 	require.Error(t, err)

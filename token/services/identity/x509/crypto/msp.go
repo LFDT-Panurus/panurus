@@ -170,7 +170,7 @@ func (f *IdentityFactory) GetFullIdentity(sidInfo *SigningIdentityInfo) (*fullId
 	}
 
 	// get the peer signer
-	identitySigner, err := NewSKIBasedSigner(f.bccsp, pubKey.SKI(), cryptoPK)
+	identitySigner, err := newSKIBasedSigner(f.bccsp, pubKey.SKI(), cryptoPK)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to create identity signer")
 	}
@@ -207,7 +207,7 @@ func (f *IdentityFactory) DeserializeFullIdentity(raw []byte) (*fullIdentity, er
 	}
 
 	// get the peer signer
-	identitySigner, err := NewSKIBasedSigner(f.bccsp, pubKey.SKI(), cryptoPK)
+	identitySigner, err := newSKIBasedSigner(f.bccsp, pubKey.SKI(), cryptoPK)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to create identity signer")
 	}

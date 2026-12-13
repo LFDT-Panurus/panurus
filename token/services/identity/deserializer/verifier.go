@@ -114,7 +114,7 @@ func (v *TypedVerifierDeserializerMultiplex) GetAuditInfoMatcher(ctx context.Con
 		return nil, errors.Wrapf(err, "failed getting matcher for [%s]", si.Type)
 	}
 
-	return &TypedAuditInfoMatcher{matcher: matcher}, nil
+	return &typedAuditInfoMatcher{matcher: matcher}, nil
 }
 
 func (v *TypedVerifierDeserializerMultiplex) getMatcher(ctx context.Context, idType idriver.IdentityType, id driver.Identity, auditInfo []byte) (driver.Matcher, error) {

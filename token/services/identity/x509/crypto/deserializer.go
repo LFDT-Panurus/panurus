@@ -16,15 +16,15 @@ import (
 )
 
 func DeserializeVerifier(id driver.Identity) (driver.Verifier, error) {
-	genericPublicKey, err := PemDecodeKey(id)
+	genericPublicKey, err := pemDecodeKey(id)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed parsing received public key")
 	}
 	switch publicKey := genericPublicKey.(type) {
 	case *ecdsa.PublicKey:
-		return NewECDSAVerifier(publicKey), nil
+		return newECDSAVerifier(publicKey), nil
 	case *mldsa.PublicKey:
-		return NewMLDSAVerifier(publicKey), nil
+		return newMLDSAVerifier(publicKey), nil
 	default:
 		return nil, errors.Errorf("expected *ecdsa.PublicKey or *mldsa.PublicKey, got [%T]", genericPublicKey)
 	}

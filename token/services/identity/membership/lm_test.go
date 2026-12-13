@@ -852,20 +852,6 @@ func TestLoad_AnonymousFiltering(t *testing.T) {
 	assert.Equal(t, "anon", lm.GetDefaultIdentifier())
 }
 
-func TestPriorityComparison(t *testing.T) {
-	// Smaller number = higher priority
-	a := membership.LocalIdentityWithPriority{Priority: 10}
-	b := membership.LocalIdentityWithPriority{Priority: 0}
-	c := membership.LocalIdentityWithPriority{Priority: 5}
-
-	list := []membership.LocalIdentityWithPriority{a, b, c}
-	slices.SortFunc(list, membership.PriorityComparison)
-
-	assert.Equal(t, 0, list[0].Priority)
-	assert.Equal(t, 5, list[1].Priority)
-	assert.Equal(t, 10, list[2].Priority)
-}
-
 func TestRefreshAndGet_PointQueryLoadsReplicaConfiguration(t *testing.T) {
 	ctx := t.Context()
 

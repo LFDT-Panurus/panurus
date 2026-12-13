@@ -30,13 +30,13 @@ func TestMLDSAFullIdentity(t *testing.T) {
 			leaf := NewTestMLDSACertificate(t, params, NewTestLeafTemplate("alice"), ca)
 
 			keyStore := csp.NewKVSStore(kvs.NewTrackedMemory())
-			cspInstance, err := GetDefaultBCCSP(keyStore)
+			cspInstance, err := getDefaultBCCSP(keyStore)
 			require.NoError(t, err)
 			factory := NewIdentityFactory(cspInstance, bccsp.SHA2)
 
 			info := &SigningIdentityInfo{
 				PublicSigner:  leaf.PEM,
-				PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
+				PrivateSigner: &keyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
 			}
 			id, err := factory.GetFullIdentity(info)
 			require.NoError(t, err)
@@ -108,8 +108,8 @@ func TestIsSupportedPublicKey(t *testing.T) {
 }
 
 func TestMLDSAVerifier_InvalidKey(t *testing.T) {
-	require.Error(t, NewMLDSAVerifier(nil).Verify([]byte("m"), []byte("s")))
-	require.Error(t, NewMLDSAVerifier(&mldsa.PublicKey{}).Verify([]byte("m"), []byte("s")))
+	require.Error(t, newMLDSAVerifier(nil).Verify([]byte("m"), []byte("s")))
+	require.Error(t, newMLDSAVerifier(&mldsa.PublicKey{}).Verify([]byte("m"), []byte("s")))
 }
 
 func TestMLDSAPrivateKeyMustMatchCertificate(t *testing.T) {
@@ -117,11 +117,11 @@ func TestMLDSAPrivateKeyMustMatchCertificate(t *testing.T) {
 	leaf := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("alice"), ca)
 	other := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("bob"), ca)
 
-	cspInstance, err := GetDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
+	cspInstance, err := getDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
 	require.NoError(t, err)
 	_, err = NewIdentityFactory(cspInstance, bccsp.SHA2).GetFullIdentity(&SigningIdentityInfo{
 		PublicSigner:  leaf.PEM,
-		PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, other)},
+		PrivateSigner: &keyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, other)},
 	})
 	require.ErrorContains(t, err, "does not match")
 }
@@ -129,11 +129,11 @@ func TestMLDSAPrivateKeyMustMatchCertificate(t *testing.T) {
 func TestMLDSAInvalidHashFamilyRejected(t *testing.T) {
 	ca := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestCATemplate("ca"), nil)
 	leaf := NewTestMLDSACertificate(t, mldsa.MLDSA65(), NewTestLeafTemplate("alice"), ca)
-	cspInstance, err := GetDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
+	cspInstance, err := getDefaultBCCSP(csp.NewKVSStore(kvs.NewTrackedMemory()))
 	require.NoError(t, err)
 	id, err := NewIdentityFactory(cspInstance, "INVALID").GetFullIdentity(&SigningIdentityInfo{
 		PublicSigner:  leaf.PEM,
-		PrivateSigner: &KeyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
+		PrivateSigner: &keyInfo{KeyIdentifier: "k", KeyMaterial: MLDSAKeyPEM(t, leaf)},
 	})
 	require.NoError(t, err)
 	_, err = id.Sign([]byte("m"))

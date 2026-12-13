@@ -14,11 +14,11 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-type TypedAuditInfoMatcher struct {
+type typedAuditInfoMatcher struct {
 	matcher driver.Matcher
 }
 
-func (t *TypedAuditInfoMatcher) Match(ctx context.Context, id []byte) error {
+func (t *typedAuditInfoMatcher) Match(ctx context.Context, id []byte) error {
 	// match identity and audit info
 	recipient, err := identity.UnmarshalTypedIdentity(id)
 	if err != nil {

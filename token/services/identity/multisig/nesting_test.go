@@ -179,7 +179,7 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 	ctx := driver.WithIdentityNestingLimits(context.Background(), maxDepth, 16)
 
 	// a matcher that recurses into itself, mirroring a nested multisig identity's matcher tree
-	var m *InfoMatcher
+	var m *infoMatcher
 	inner := &FakeMatcher{}
 	inner.MatchCalls(func(ctx context.Context, raw []byte) error {
 		ti, err := identity.UnmarshalTypedIdentity(raw)
@@ -189,7 +189,7 @@ func TestInfoMatcher_Match_RejectsExcessiveDepth(t *testing.T) {
 
 		return m.Match(ctx, ti.Identity)
 	})
-	m = &InfoMatcher{AuditInfoMatcher: []tdriver.Matcher{inner}}
+	m = &infoMatcher{AuditInfoMatcher: []tdriver.Matcher{inner}}
 
 	deep := nestedMultisig(t, maxDepth+2, token.Identity("leaf"))
 	ti, err := identity.UnmarshalTypedIdentity(deep)

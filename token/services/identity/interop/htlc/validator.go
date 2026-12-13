@@ -50,8 +50,8 @@ func VerifyOwner(senderRawOwner []byte, outRawOwner []byte, now time.Time) (*htl
 	if err != nil {
 		return nil, None, err
 	}
-	if sender.Type != ScriptType {
-		return nil, None, errors.Errorf("invalid identity type, expected [%s], got [%s]", ScriptType, sender.Type)
+	if sender.Type != scriptType {
+		return nil, None, errors.Errorf("invalid identity type, expected [%s], got [%s]", scriptType, sender.Type)
 	}
 	script := &htlc.Script{}
 	err = json.Unmarshal(sender.Identity, script)

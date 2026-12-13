@@ -145,7 +145,7 @@ func testDeserializerErrorPaths(t *testing.T, configPath string, curveID math.Cu
 	require.NoError(t, err)
 
 	// Test NewDeserializerWithBCCSP with empty IPK
-	_, err = NewDeserializerWithBCCSP(
+	_, err = newDeserializerWithBCCSP(
 		schema.NewDefaultManager(),
 		schema.DefaultSchema,
 		nil,
@@ -157,7 +157,7 @@ func testDeserializerErrorPaths(t *testing.T, configPath string, curveID math.Cu
 	assert.Contains(t, err.Error(), "no issuer public key provided")
 
 	// Test NewDeserializerWithBCCSP with invalid schema
-	_, err = NewDeserializerWithBCCSP(
+	_, err = newDeserializerWithBCCSP(
 		schema.NewDefaultManager(),
 		"invalid-schema",
 		config.Ipk,

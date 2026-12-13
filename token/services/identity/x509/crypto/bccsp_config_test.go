@@ -70,14 +70,14 @@ func TestGetDefaultBCCSP(t *testing.T) {
 	// Test getting a default (i.e. `SW` provider) bccsp with a given keyStore
 	t.Run("With KeyStore", func(t *testing.T) {
 		keyStore := csp.NewKVSStore(kvs.NewTrackedMemory())
-		csp, err := GetDefaultBCCSP(keyStore)
+		csp, err := getDefaultBCCSP(keyStore)
 		require.NoError(t, err)
 		assert.NotNil(t, csp)
 	})
 
 	// Test getting a default (i.e. `SW` provider) bccsp when no keyStore is provided
 	t.Run("Nil KeyStore", func(t *testing.T) {
-		csp, err := GetDefaultBCCSP(nil)
+		csp, err := getDefaultBCCSP(nil)
 		require.NoError(t, err)
 		assert.NotNil(t, csp)
 	})
@@ -199,7 +199,7 @@ func TestToPKCS11OptsOpts(t *testing.T) {
 		},
 	}
 
-	result := ToPKCS11OptsOpts(input)
+	result := toPKCS11OptsOpts(input)
 	assert.Equal(t, 256, result.Security)
 	assert.Equal(t, "SHA2", result.Hash)
 	assert.Equal(t, "/usr/lib/libpkcs11.so", result.Library)
@@ -271,7 +271,7 @@ func TestGetPKCS11BCCSP_Error(t *testing.T) {
 			Default: "PKCS11",
 			PKCS11:  nil,
 		}
-		_, err := GetPKCS11BCCSP(conf, nil)
+		_, err := getPKCS11BCCSP(conf, nil)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "missing configuration")
 	})
@@ -307,7 +307,7 @@ func TestGetPKCS11BCCSP_WithKeyStore(t *testing.T) {
 		ks.GetKeyReturns(nil, errors.New("not found"))
 		ks.StoreKeyReturns(nil)
 
-		_, err := GetPKCS11BCCSP(conf, ks)
+		_, err := getPKCS11BCCSP(conf, ks)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "pkcs11 not included")
 		assert.Equal(t, 0, ks.ReadOnlyCallCount())
@@ -316,13 +316,13 @@ func TestGetPKCS11BCCSP_WithKeyStore(t *testing.T) {
 	})
 
 	t.Run("Nil Config Returns Error", func(t *testing.T) {
-		_, err := GetPKCS11BCCSP(nil, nil)
+		_, err := getPKCS11BCCSP(nil, nil)
 		require.Error(t, err)
-		assert.NotNil(t, ToPKCS11OptsOpts(nil))
+		assert.NotNil(t, toPKCS11OptsOpts(nil))
 	})
 
 	t.Run("Nil CryptoConfig Does Not Panic", func(t *testing.T) {
-		_, err := GetSigningIdentity(&Config{Version: 1}, nil, nil)
+		_, err := getSigningIdentity(&Config{Version: 1}, nil, nil)
 		require.Error(t, err)
 		_, err = SerializeIdentity(&Config{Version: 1})
 		require.Error(t, err)
@@ -333,7 +333,7 @@ func TestGetDefaultBCCSP_WithNilKeyStore(t *testing.T) {
 	// Test that getting a default BCCSP without setting a KeyStore still works
 	// because a new dummy ks is used in this case
 	t.Run("Nil KeyStore Creates Dummy", func(t *testing.T) {
-		csp, err := GetDefaultBCCSP(nil)
+		csp, err := getDefaultBCCSP(nil)
 		require.NoError(t, err)
 		assert.NotNil(t, csp)
 	})

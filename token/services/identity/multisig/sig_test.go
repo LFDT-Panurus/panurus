@@ -98,7 +98,7 @@ func TestVerifier_Verify_Success(t *testing.T) {
 	verifier2 := &FakeVerifier{}
 	verifier2.VerifyReturns(nil)
 
-	verifier := &Verifier{
+	verifier := &multisigVerifier{
 		Verifiers: []driver.Verifier{verifier1, verifier2},
 	}
 
@@ -129,7 +129,7 @@ func TestVerifier_Verify_InvalidSignature(t *testing.T) {
 	verifier2 := &FakeVerifier{}
 	verifier2.VerifyReturns(assert.AnError)
 
-	verifier := &Verifier{
+	verifier := &multisigVerifier{
 		Verifiers: []driver.Verifier{verifier1, verifier2},
 	}
 
@@ -153,7 +153,7 @@ func TestVerifier_Verify_InvalidSignature(t *testing.T) {
 func TestVerifier_Verify_InvalidMultisigBytes(t *testing.T) {
 	verifier1 := &FakeVerifier{}
 
-	verifier := &Verifier{
+	verifier := &multisigVerifier{
 		Verifiers: []driver.Verifier{verifier1},
 	}
 
@@ -173,7 +173,7 @@ func TestVerifier_Verify_ZeroVerifiers(t *testing.T) {
 	emptyBytes, err := emptyMultiSig.Bytes()
 	require.NoError(t, err)
 
-	verifier := &Verifier{Verifiers: []driver.Verifier{}}
+	verifier := &multisigVerifier{Verifiers: []driver.Verifier{}}
 
 	err = verifier.Verify([]byte("any message"), emptyBytes)
 	require.Error(t, err)
@@ -196,7 +196,7 @@ func TestVerifier_Verify_DuplicateMemberSingleSignerBypass(t *testing.T) {
 	verifierForAlice := &FakeVerifier{}
 	verifierForAlice.VerifyReturns(nil) // any of the 3 slots verifies with Alice's one real key
 
-	verifier := &Verifier{
+	verifier := &multisigVerifier{
 		Verifiers: []driver.Verifier{verifierForAlice, verifierForAlice, verifierForAlice},
 	}
 
@@ -218,7 +218,7 @@ func TestVerifier_Verify_SignatureCountMismatch(t *testing.T) {
 	verifier1 := &FakeVerifier{}
 	verifier2 := &FakeVerifier{}
 
-	verifier := &Verifier{
+	verifier := &multisigVerifier{
 		Verifiers: []driver.Verifier{verifier1, verifier2},
 	}
 
@@ -244,7 +244,7 @@ func TestVerifier_Verify_NilMemberVerifier(t *testing.T) {
 	multiSigBytes, err := multiSig.Bytes()
 	require.NoError(t, err)
 
-	verifier := &Verifier{Verifiers: []driver.Verifier{nil}}
+	verifier := &multisigVerifier{Verifiers: []driver.Verifier{nil}}
 	err = verifier.Verify([]byte("msg"), multiSigBytes)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "verifier at index [0] is nil")

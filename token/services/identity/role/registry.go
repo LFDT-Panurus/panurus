@@ -152,9 +152,9 @@ type Registry struct {
 // by nobody.
 var errRegistryClosed = errors.New("wallet registry is closed")
 
-// NewRegistry returns a new registry for the passed parameters.
+// newRegistry returns a new registry for the passed parameters.
 // A registry is bound to a given role, and it is persistent.
-func NewRegistry(logger logging.Logger, role idriver.Role, storage idriver.WalletStoreService, walletFactory WalletFactory) *Registry {
+func newRegistry(logger logging.Logger, role idriver.Role, storage idriver.WalletStoreService, walletFactory WalletFactory) *Registry {
 	return &Registry{
 		Logger:            logger,
 		Role:              role,
