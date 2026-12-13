@@ -18,8 +18,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// ValidatorDriver contains the static logic of the zkatdlog driver.
-type ValidatorDriver struct {
+// validatorDriver contains the static logic of the zkatdlog driver.
+type validatorDriver struct {
 	PublicParametersDeserializer
 }
 
@@ -27,12 +27,12 @@ type ValidatorDriver struct {
 func NewValidatorDriver() core.NamedFactory[driver.ValidatorDriver] {
 	return core.NamedFactory[driver.ValidatorDriver]{
 		Name:   core.DriverIdentifier(v1.DLogNoGHDriverName, v1.ProtocolV1),
-		Driver: ValidatorDriver{},
+		Driver: validatorDriver{},
 	}
 }
 
 // NewValidator returns a new zkatdlog validator for the passed public parameters.
-func (d ValidatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
+func (d validatorDriver) NewValidator(pp driver.PublicParameters, limits utils.ResourceLimits) (driver.Validator, error) {
 	ppp, ok := pp.(*v1.PublicParams)
 	if !ok {
 		return nil, errors.Errorf("invalid public parameters type [%T]", pp)

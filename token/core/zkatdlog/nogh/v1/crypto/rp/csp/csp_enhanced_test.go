@@ -271,7 +271,7 @@ func TestCSPTamperedMultipleRounds(t *testing.T) {
 			// Test tampering each round
 			for round := range 3 {
 				t.Run("round_"+string(rune('0'+round)), func(t *testing.T) {
-					tamperedProof := &Proof{
+					tamperedProof := &cspProof{
 						Left:   make([]*math.G1, len(proof.Left)),
 						Right:  make([]*math.G1, len(proof.Right)),
 						VLeft:  make([]*math.Zr, len(proof.VLeft)),
@@ -391,29 +391,29 @@ func TestCSPVerifierRejectsWrongNumberOfRounds(t *testing.T) {
 
 			testCases := []struct {
 				name        string
-				modifyProof func(*Proof)
+				modifyProof func(*cspProof)
 			}{
 				{
 					name: "extra_left",
-					modifyProof: func(p *Proof) {
+					modifyProof: func(p *cspProof) {
 						p.Left = append(p.Left, curve.GenG1)
 					},
 				},
 				{
 					name: "missing_right",
-					modifyProof: func(p *Proof) {
+					modifyProof: func(p *cspProof) {
 						p.Right = p.Right[:len(p.Right)-1]
 					},
 				},
 				{
 					name: "extra_vleft",
-					modifyProof: func(p *Proof) {
+					modifyProof: func(p *cspProof) {
 						p.VLeft = append(p.VLeft, curve.NewZrFromInt(0))
 					},
 				},
 				{
 					name: "missing_vright",
-					modifyProof: func(p *Proof) {
+					modifyProof: func(p *cspProof) {
 						p.VRight = p.VRight[:len(p.VRight)-1]
 					},
 				},
@@ -421,7 +421,7 @@ func TestCSPVerifierRejectsWrongNumberOfRounds(t *testing.T) {
 
 			for _, tc := range testCases {
 				t.Run(tc.name, func(t *testing.T) {
-					tamperedProof := &Proof{
+					tamperedProof := &cspProof{
 						Left:   append([]*math.G1{}, proof.Left...),
 						Right:  append([]*math.G1{}, proof.Right...),
 						VLeft:  append([]*math.Zr{}, proof.VLeft...),

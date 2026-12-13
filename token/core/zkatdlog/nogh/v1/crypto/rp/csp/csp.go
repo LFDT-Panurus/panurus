@@ -45,7 +45,7 @@ func collapseTrailingEqualPoints(points []*mathlib.G1, scalars []*mathlib.Zr, cu
 	return points[:start+1], scalars[:start+1]
 }
 
-// Proof is the non-interactive compressed sigma-protocol proof for a linear
+// cspProof is the non-interactive compressed sigma-protocol proof for a linear
 // form evaluation over a Pedersen commitment.
 //
 // At each of the NumberOfRounds folding steps the prover supplies:
@@ -64,7 +64,7 @@ func collapseTrailingEqualPoints(points []*mathlib.G1, scalars []*mathlib.Zr, cu
 // coefficient vector s (see cspSVector), and checks
 //
 //	com_f^{f_f} == gen_f^{val_f}
-type Proof struct {
+type cspProof struct {
 	Left   []*mathlib.G1  // cross commitment MSM(gen_L, wit_R)
 	Right  []*mathlib.G1  // cross commitment MSM(gen_R, wit_L)
 	VLeft  []*mathlib.Zr  // cross scalar <f_L, wit_R>
@@ -125,7 +125,7 @@ func (p *prover) WithTranscript(tr *fiatshamir.Transcript) *prover {
 //	gen'_j = gen_L[j] + c · gen_R[j]
 //	f'_j   = f_L[j]   + c · f_R[j]
 //	w'_j   = c · w_L[j] + w_R[j]
-func (p *prover) Prove() (*Proof, error) {
+func (p *prover) Prove() (*cspProof, error) {
 	// Validate all inputs
 	if err := validateCSPProverInputs(p.Curve, p); err != nil {
 		return nil, errors.Wrap(err, "invalid CSP prover inputs")
@@ -275,7 +275,7 @@ func (p *prover) Prove() (*Proof, error) {
 		witness = witness[:n]
 	}
 
-	return &Proof{
+	return &cspProof{
 		Left:   left,
 		Right:  right,
 		VLeft:  vLeft,
@@ -313,7 +313,7 @@ func (v *verifier) WithTranscript(tr *fiatshamir.Transcript) *verifier {
 // This holds iff there exists w_f : com_f = MSM(gen_f, w_f) ∧ val_f = f_f · w_f.
 // This is similar to the optimisation used in Bulletproof verifier:
 // See: Page 17, Section 3, https://eprint.iacr.org/2017/1066.pdf
-func (v *verifier) Verify(proof *Proof) error {
+func (v *verifier) Verify(proof *cspProof) error {
 	// Validate verifier inputs
 	if err := validateCSPVerifierInputs(v.Curve, v); err != nil {
 		return errors.Wrap(err, "invalid CSP verifier inputs")

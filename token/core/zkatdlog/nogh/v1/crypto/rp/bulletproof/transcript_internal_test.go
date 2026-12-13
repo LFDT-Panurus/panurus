@@ -83,9 +83,9 @@ func TestRangeCorrectnessRequiresTranscript(t *testing.T) {
 	require.ErrorIs(t, e.verifier(nil, e.coms).Verify(rc), fiatshamir.ErrMissingTranscript)
 
 	// The single range prover/verifier too.
-	_, err = NewRangeProver(e.coms[0], e.values[0], e.ped, e.bfs[0], e.left, e.right, e.P, e.Q, e.rounds, e.bitLength, e.curve, nil).Prove()
+	_, err = newRangeProver(e.coms[0], e.values[0], e.ped, e.bfs[0], e.left, e.right, e.P, e.Q, e.rounds, e.bitLength, e.curve, nil).Prove()
 	require.ErrorIs(t, err, fiatshamir.ErrMissingTranscript)
-	err = NewRangeVerifier(e.coms[0], e.ped, e.left, e.right, e.P, e.Q, e.rounds, e.bitLength, e.curve, nil).Verify(rc.Proofs[0])
+	err = newRangeVerifier(e.coms[0], e.ped, e.left, e.right, e.P, e.Q, e.rounds, e.bitLength, e.curve, nil).Verify(rc.Proofs[0])
 	require.ErrorIs(t, err, fiatshamir.ErrMissingTranscript)
 }
 

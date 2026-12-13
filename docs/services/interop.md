@@ -65,7 +65,7 @@ compute it.
 
 ### HTLC Validation Rules
 Spending an HTLC-locked token is validated by each token driver's transfer validator
-(`TransferHTLCValidate` in `token/core/fabtoken/v1/validator` and
+(`TransferHTLCValidate` in `token/core/fabtoken/v1/validator` and `transferHTLCValidate` in
 `token/core/zkatdlog/nogh/v1/validator`). Both drivers enforce the same rules, so an action
 that is valid under one driver is valid under the other:
 

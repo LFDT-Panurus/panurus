@@ -289,7 +289,7 @@ End-to-end audit verification through the high-level Auditor Service API.
 
 #### Includes
 - Action deserialization
-- Pedersen commitment arithmetic (InspectOutput)
+- Pedersen commitment arithmetic (inspectOutput)
 - Identity matching via the driver deserializer
 
 #### Example Commands

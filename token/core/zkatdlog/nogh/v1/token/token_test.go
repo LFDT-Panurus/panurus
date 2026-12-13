@@ -117,7 +117,7 @@ func TestToken_ToClear(t *testing.T) {
 	meta2.Value = c.NewZrFromUint64(200)
 	_, err = tok.ToClear(meta2, pp)
 	require.Error(t, err)
-	assert.Equal(t, ErrTokenMismatch, err)
+	assert.Equal(t, errTokenMismatch, err)
 }
 
 func TestMetadata(t *testing.T) {
@@ -211,7 +211,7 @@ func TestMetadata_Validate(t *testing.T) {
 				Issuer:         validMetadata.Issuer,
 			},
 			checkIssuer: true,
-			wantErr:     ErrEmptyBlindingFactor.Error(),
+			wantErr:     errEmptyBlindingFactor.Error(),
 		},
 		{
 			name: "missing issuer",
@@ -222,7 +222,7 @@ func TestMetadata_Validate(t *testing.T) {
 				Issuer:         nil,
 			},
 			checkIssuer: true,
-			wantErr:     ErrMissingIssuer.Error(),
+			wantErr:     errMissingIssuer.Error(),
 		},
 		{
 			name: "should not have the issuer",
@@ -233,7 +233,7 @@ func TestMetadata_Validate(t *testing.T) {
 				Issuer:         validMetadata.Issuer,
 			},
 			checkIssuer: false,
-			wantErr:     ErrUnexpectedIssuer.Error(),
+			wantErr:     errUnexpectedIssuer.Error(),
 		},
 	}
 
@@ -386,7 +386,7 @@ func TestInternal(t *testing.T) {
 	// Test commit error
 	_, err = commit([]*math.Zr{nil}, gens, c)
 	require.Error(t, err)
-	assert.Equal(t, ErrNilCommitElement, err)
+	assert.Equal(t, errNilCommitElement, err)
 
 	// Test computeTokens error
 	_, err = computeTokens([]*Metadata{{Type: "COIN", Value: nil}}, gens, c)
@@ -701,7 +701,7 @@ func TestToken_ToClear_Extra(t *testing.T) {
 	}
 	_, err = tok.ToClear(meta, pp)
 	require.Error(t, err)
-	assert.True(t, errors.HasCause(err, ErrNilCommitElement))
+	assert.True(t, errors.HasCause(err, errNilCommitElement))
 	assert.Contains(t, err.Error(), "cannot retrieve token in the clear: failed to check token data")
 
 	// Nil BlindingFactor
@@ -712,7 +712,7 @@ func TestToken_ToClear_Extra(t *testing.T) {
 	}
 	_, err = tok.ToClear(meta, pp)
 	require.Error(t, err)
-	assert.True(t, errors.HasCause(err, ErrNilCommitElement))
+	assert.True(t, errors.HasCause(err, errNilCommitElement))
 }
 
 func TestTokensService_New_Extra(t *testing.T) {

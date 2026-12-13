@@ -28,19 +28,19 @@ import (
 // LoadedToken is a type alias for a loaded token containing the token content and its metadata.
 type LoadedToken = common.LoadedToken[[]byte, []byte]
 
-// PreparedTransferInput contains the details of a token input that has been prepared for a transfer.
-type PreparedTransferInput struct {
+// preparedTransferInput contains the details of a token input that has been prepared for a transfer.
+type preparedTransferInput struct {
 	Token          *token.Token
 	Metadata       *token.Metadata
 	UpgradeWitness *token.UpgradeWitness
 	Owner          driver.Identity
 }
 
-// PreparedTransferInputs is a slice of PreparedTransferInput.
-type PreparedTransferInputs []PreparedTransferInput
+// preparedTransferInputs is a slice of preparedTransferInput.
+type preparedTransferInputs []preparedTransferInput
 
 // Owners returns the identities of the owners of the tokens in the slice.
-func (p *PreparedTransferInputs) Owners() []driver.Identity {
+func (p *preparedTransferInputs) Owners() []driver.Identity {
 	owners := make([]driver.Identity, len(*p))
 	for i, input := range *p {
 		owners[i] = input.Owner
@@ -50,7 +50,7 @@ func (p *PreparedTransferInputs) Owners() []driver.Identity {
 }
 
 // Tokens returns the tokens in the slice.
-func (p *PreparedTransferInputs) Tokens() []*token.Token {
+func (p *preparedTransferInputs) Tokens() []*token.Token {
 	tokens := make([]*token.Token, len(*p))
 	for i, input := range *p {
 		tokens[i] = input.Token
@@ -60,7 +60,7 @@ func (p *PreparedTransferInputs) Tokens() []*token.Token {
 }
 
 // Metadata returns the metadata of the tokens in the slice.
-func (p *PreparedTransferInputs) Metadata() []*token.Metadata {
+func (p *preparedTransferInputs) Metadata() []*token.Metadata {
 	metas := make([]*token.Metadata, len(*p))
 	for i, input := range *p {
 		metas[i] = input.Metadata
@@ -401,14 +401,14 @@ func (s *TransferService) DeserializeTransferAction(raw []byte) (driver.Transfer
 }
 
 // prepareInputs prepares the loaded tokens for transfer by deserializing them.
-func (s *TransferService) prepareInputs(ctx context.Context, loadedTokens []LoadedToken) (PreparedTransferInputs, error) {
-	preparedInputs := make([]PreparedTransferInput, len(loadedTokens))
+func (s *TransferService) prepareInputs(ctx context.Context, loadedTokens []LoadedToken) (preparedTransferInputs, error) {
+	preparedInputs := make([]preparedTransferInput, len(loadedTokens))
 	for i, loadedToken := range loadedTokens {
 		tok, tokenMetadata, upgradeWitness, err := s.TokenDeserializer.DeserializeToken(ctx, loadedToken.TokenFormat, loadedToken.Token, loadedToken.Metadata)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed deserializing token [%s]", string(loadedToken.Token))
 		}
-		preparedInputs[i] = PreparedTransferInput{
+		preparedInputs[i] = preparedTransferInput{
 			Token:          tok,
 			Metadata:       tokenMetadata,
 			Owner:          tok.GetOwner(),
@@ -429,8 +429,8 @@ func getTokenData(tokens []*token.Token) []*math.G1 {
 	return tokenData
 }
 
-// OwnerCombiner combines the owners of the inputs of a transfer action into one signing identity.
-type OwnerCombiner interface {
+// ownerCombiner combines the owners of the inputs of a transfer action into one signing identity.
+type ownerCombiner interface {
 	// CombineOwners returns the combination of owners, with the audit info its signer needs.
 	CombineOwners(ctx context.Context, owners []driver.Identity, auditInfos [][]byte, bind []byte) (*driver.AuditableIdentity, error)
 }
@@ -453,7 +453,7 @@ func (s *TransferService) addSameOwnerSignature(
 	if requested, ok := opts.Attributes[sameowner.SignatureAttribute].(bool); !ok || !requested {
 		return nil
 	}
-	combiner, ok := s.IdentityDeserializer.(OwnerCombiner)
+	combiner, ok := s.IdentityDeserializer.(ownerCombiner)
 	if !ok {
 		s.Logger.DebugfContext(ctx, "identity deserializer does not support same-owner signatures")
 

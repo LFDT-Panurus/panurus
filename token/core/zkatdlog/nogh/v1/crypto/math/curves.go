@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	// NumBits is the number of integer values and powers to pre-compute
+	// numBits is the number of integer values and powers to pre-compute
 	// and store in the package-level caches. It bounds the prepopulated
-	// entries for values (0..NumBits-1), powers (2^0..2^(NumBits-1)) and
+	// entries for values (0..numBits-1), powers (2^0..2^(numBits-1)) and
 	// prefix sums of powers.
-	NumBits = 64
+	numBits = 64
 )
 
 var (
@@ -142,7 +142,7 @@ func PowerOfTwo(c *math.Curve, i uint64) *math.Zr {
 
 // init populates valueCache, powerCache and sumOfPowerCache for a set of
 // known curve IDs. This precomputation aims to speed up frequent small
-// integer and power-of-two operations. The loops are bounded by NumBits.
+// integer and power-of-two operations. The loops are bounded by numBits.
 func init() {
 	curveIDs := []math.CurveID{
 		math.BN254,
@@ -153,7 +153,7 @@ func init() {
 	}
 	for _, id := range curveIDs {
 		c := math.Curves[id]
-		l := 2*int(NumBits) + 1
+		l := 2*int(numBits) + 1
 		values := make(map[uint64]*math.Zr, l)
 		valuesNeg := make(map[uint64]*math.Zr, l)
 		for i := range l + 1 {
@@ -165,8 +165,8 @@ func init() {
 		valueCache[id] = values
 		valueNegCache[id] = valuesNeg
 
-		powers := make(map[uint64]*math.Zr, NumBits)
-		for i := range NumBits {
+		powers := make(map[uint64]*math.Zr, numBits)
+		for i := range numBits {
 			// powers[i] = 2^i
 			if i == 0 {
 				powers[0] = values[1]
@@ -179,8 +179,8 @@ func init() {
 		ipy := values[0]
 		ip2 := ipy
 		// ip2s[n] stores sum_{i=0..n-1} 2^i and keys start at 1
-		ip2s := make(map[uint64]*math.Zr, NumBits)
-		for i := range NumBits {
+		ip2s := make(map[uint64]*math.Zr, numBits)
+		for i := range numBits {
 			// ip2 = ip2 + 2^i
 			ip2 = c.ModAdd(ip2, powers[uint64(i)], c.GroupOrder) // #nosec G115
 			ip2s[uint64(i+1)] = ip2                              // #nosec G115

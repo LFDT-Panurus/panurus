@@ -29,11 +29,11 @@ const (
 // of them gets its own root from a separate call, so they are bound to the whole issue but
 // independent of one another. Prover and verifier both call it, so their roots match.
 //
-// The tokens come from the action, so a nil one fails with ErrNilOutputData instead of panicking.
+// The tokens come from the action, so a nil one fails with errNilOutputData instead of panicking.
 func newIssueTranscript(pp *v1.PublicParams, proofType rp.ProofType, tokens []*math.G1) (*fiatshamir.Transcript, error) {
 	for _, t := range tokens {
 		if t == nil {
-			return nil, ErrNilOutputData
+			return nil, errNilOutputData
 		}
 	}
 	ppHash, err := pp.ZKHash()

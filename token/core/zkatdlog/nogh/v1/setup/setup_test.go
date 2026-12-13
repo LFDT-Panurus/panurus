@@ -434,7 +434,7 @@ func TestComputeHash(t *testing.T) {
 
 func TestWithVersion(t *testing.T) {
 	version := driver.TokenDriverVersion(2)
-	pp, err := WithVersion(32, testingHelper(t), math3.BN254, version)
+	pp, err := withVersion(32, testingHelper(t), math3.BN254, version)
 	require.NoError(t, err)
 
 	assert.Equal(t, version, pp.TokenDriverVersion())
@@ -1098,7 +1098,7 @@ func TestValidateRejectsNonDerivedGenerators(t *testing.T) {
 		{
 			name:      "generator domain too long",
 			proofType: rp.RangeProofType,
-			tamper:    func(pp *PublicParams) { pp.GeneratorDomain = strings.Repeat("a", MaxGeneratorDomainLength+1) },
+			tamper:    func(pp *PublicParams) { pp.GeneratorDomain = strings.Repeat("a", maxGeneratorDomainLength+1) },
 			wantErr:   "invalid generator domain",
 		},
 		{
@@ -1145,9 +1145,9 @@ func TestDefaultGeneratorsArePinned(t *testing.T) {
 
 // TestDriverVersionBumpKeepsGenerators checks that the generators do not depend on the driver version.
 func TestDriverVersionBumpKeepsGenerators(t *testing.T) {
-	v1, err := WithVersion(32, testingHelper(t), math3.BN254, ProtocolV1)
+	v1, err := withVersion(32, testingHelper(t), math3.BN254, ProtocolV1)
 	require.NoError(t, err)
-	v2, err := WithVersion(32, testingHelper(t), math3.BN254, driver.TokenDriverVersion(2))
+	v2, err := withVersion(32, testingHelper(t), math3.BN254, driver.TokenDriverVersion(2))
 	require.NoError(t, err)
 	require.NoError(t, v2.Validate())
 
@@ -1205,7 +1205,7 @@ func TestGeneratorDomain(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, pp.PedersenGenerators[0].Equals(def.PedersenGenerators[0]))
 
-	for _, bad := range []string{strings.Repeat("a", MaxGeneratorDomainLength+1), "tab\there", "caf\xc3\xa9"} {
+	for _, bad := range []string{strings.Repeat("a", maxGeneratorDomainLength+1), "tab\there", "caf\xc3\xa9"} {
 		_, err := NewWith(SetupParams{
 			DriverName: DLogNoGHDriverName, DriverVersion: ProtocolV1, BitLength: 32,
 			IdemixIssuerPK: issuerPK, CurveID: math3.BN254, ProofType: rp.RangeProofType,
@@ -1403,4 +1403,9 @@ func TestPublicParams_HardeningRegressions(t *testing.T) {
 		_, err = NewPublicParamsFromBytes(tampered, DLogNoGHDriverName, ProtocolV1)
 		require.ErrorContains(t, err, "invalid inner driver identifier")
 	})
+}
+
+// withVersion is like Setup with the additional possibility to specify the version number
+func withVersion(bitLength uint64, idemixIssuerPK []byte, curveID math3.CurveID, version driver.TokenDriverVersion) (*PublicParams, error) {
+	return WithVersionAndProofType(bitLength, idemixIssuerPK, curveID, version, rp.RangeProofType)
 }

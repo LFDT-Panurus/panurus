@@ -16,13 +16,13 @@ import (
 // validateCurve checks if the curve is non-nil and supported.
 func validateCurve(curve *mathlib.Curve) error {
 	if curve == nil {
-		return ErrNilCurve
+		return errNilCurve
 	}
 	if curve.GroupOrder == nil {
-		return errors.Wrapf(ErrInvalidCurve, "group order cannot be nil")
+		return errors.Wrapf(errInvalidCurve, "group order cannot be nil")
 	}
 	if curve.GenG1 == nil {
-		return errors.Wrapf(ErrInvalidCurve, "generator G1 cannot be nil")
+		return errors.Wrapf(errInvalidCurve, "generator G1 cannot be nil")
 	}
 
 	return nil
@@ -37,7 +37,7 @@ func validateG1Slice(name string, elements []*mathlib.G1, curve *mathlib.Curve, 
 		return errors.Errorf("%s cannot be nil", name)
 	}
 	if expectedLen > 0 && len(elements) != expectedLen {
-		return errors.Wrapf(ErrInvalidLength, "%s expected %d, got %d", name, expectedLen, len(elements))
+		return errors.Wrapf(errInvalidLength, "%s expected %d, got %d", name, expectedLen, len(elements))
 	}
 	if err := math.CheckElements(elements, curve.ID(), uint64(len(elements))); err != nil {
 		return errors.Wrapf(err, "%s validation failed", name)
@@ -52,7 +52,7 @@ func validateZrSlice(name string, elements []*mathlib.Zr, curve *mathlib.Curve, 
 		return errors.Errorf("%s cannot be nil", name)
 	}
 	if expectedLen > 0 && len(elements) != expectedLen {
-		return errors.Wrapf(ErrInvalidLength, "%s expected %d, got %d", name, expectedLen, len(elements))
+		return errors.Wrapf(errInvalidLength, "%s expected %d, got %d", name, expectedLen, len(elements))
 	}
 	if err := math.CheckZrElements(elements, curve.ID(), uint64(len(elements))); err != nil {
 		return errors.Wrapf(err, "%s validation failed", name)
@@ -67,10 +67,10 @@ func validateCSPProverInputs(curve *mathlib.Curve, p *prover) error {
 		return errors.Wrapf(err, "invalid curve")
 	}
 	if p.Commitment == nil {
-		return ErrNilCommitment
+		return errNilCommitment
 	}
 	if p.Value == nil {
-		return ErrNilValue
+		return errNilValue
 	}
 
 	if p.NumberOfRounds == 0 || p.NumberOfRounds >= 63 {
@@ -96,10 +96,10 @@ func validateCSPVerifierInputs(curve *mathlib.Curve, v *verifier) error {
 		return errors.Wrapf(err, "invalid curve")
 	}
 	if v.Commitment == nil {
-		return ErrNilCommitment
+		return errNilCommitment
 	}
 	if v.Value == nil {
-		return ErrNilValue
+		return errNilValue
 	}
 
 	if v.NumberOfRounds == 0 || v.NumberOfRounds >= 63 {
@@ -139,9 +139,9 @@ const maxCSPRounds = 16
 // mutually consistent in length and within maxCSPRounds, independent of what expectedRounds
 // says; verifier.Verify's own call (with a real expectedRounds) keeps relying on the
 // authoritative check above it.
-func validateCSPProof(curve *mathlib.Curve, proof *Proof, expectedRounds uint64) error {
+func validateCSPProof(curve *mathlib.Curve, proof *cspProof, expectedRounds uint64) error {
 	if proof == nil {
-		return ErrNilProof
+		return errNilProof
 	}
 	if err := validateCurve(curve); err != nil {
 		return errors.Wrapf(err, "invalid proof curve")
@@ -150,13 +150,13 @@ func validateCSPProof(curve *mathlib.Curve, proof *Proof, expectedRounds uint64)
 		return errors.New("proof.Left cannot be nil")
 	}
 	if uint64(len(proof.Left)) != expectedRounds {
-		return errors.Wrapf(ErrInvalidLength, "proof.Left expected %d, got %d", expectedRounds, len(proof.Left))
+		return errors.Wrapf(errInvalidLength, "proof.Left expected %d, got %d", expectedRounds, len(proof.Left))
 	}
 	if proof.Right == nil {
 		return errors.New("proof.Right cannot be nil")
 	}
 	if uint64(len(proof.Right)) != expectedRounds {
-		return errors.Wrapf(ErrInvalidLength, "proof.Right expected %d, got %d", expectedRounds, len(proof.Right))
+		return errors.Wrapf(errInvalidLength, "proof.Right expected %d, got %d", expectedRounds, len(proof.Right))
 	}
 	if err := math.CheckElements(proof.Left, curve.ID(), expectedRounds); err != nil {
 		return errors.Wrapf(err, "proof.Left validation failed")
@@ -166,10 +166,10 @@ func validateCSPProof(curve *mathlib.Curve, proof *Proof, expectedRounds uint64)
 	}
 	// For Zr slices, validate length using uint64 comparison
 	if uint64(len(proof.VLeft)) != expectedRounds {
-		return errors.Wrapf(ErrInvalidLength, "proof.VLeft expected %d, got %d", expectedRounds, len(proof.VLeft))
+		return errors.Wrapf(errInvalidLength, "proof.VLeft expected %d, got %d", expectedRounds, len(proof.VLeft))
 	}
 	if uint64(len(proof.VRight)) != expectedRounds {
-		return errors.Wrapf(ErrInvalidLength, "proof.VRight expected %d, got %d", expectedRounds, len(proof.VRight))
+		return errors.Wrapf(errInvalidLength, "proof.VRight expected %d, got %d", expectedRounds, len(proof.VRight))
 	}
 	if err := math.CheckZrElements(proof.VLeft, curve.ID(), expectedRounds); err != nil {
 		return errors.Wrapf(err, "proof.VLeft validation failed")
@@ -183,7 +183,7 @@ func validateCSPProof(curve *mathlib.Curve, proof *Proof, expectedRounds uint64)
 	// independent of expectedRounds. The slices' mutual equality is already implied by
 	// each matching expectedRounds above; this only adds the constant bound.
 	if uint64(len(proof.Left)) > maxCSPRounds {
-		return errors.Wrapf(ErrInvalidLength, "proof.Left exceeds maximum of %d rounds, got %d", maxCSPRounds, len(proof.Left))
+		return errors.Wrapf(errInvalidLength, "proof.Left exceeds maximum of %d rounds, got %d", maxCSPRounds, len(proof.Left))
 	}
 
 	return nil
@@ -195,19 +195,19 @@ func validateRangeProverInputs(curve *mathlib.Curve, p *rangeProver) error {
 		return errors.Wrapf(err, "invalid curve")
 	}
 	if p.VCommitment == nil {
-		return ErrNilCommitment
+		return errNilCommitment
 	}
 	if p.v == nil {
-		return ErrNilValue
+		return errNilValue
 	}
 	if p.r == nil {
-		return ErrNilRandomness
+		return errNilRandomness
 	}
 	if p.NumberOfBits == 0 {
-		return errors.Wrapf(ErrInvalidBitCount, "must be greater than 0")
+		return errors.Wrapf(errInvalidBitCount, "must be greater than 0")
 	}
 	if p.NumberOfBits > 64 {
-		return errors.Wrapf(ErrInvalidBitCount, "cannot exceed 64")
+		return errors.Wrapf(errInvalidBitCount, "cannot exceed 64")
 	}
 
 	if err := validateG1Slice("VGenerators", p.VGenerators, curve, 2); err != nil {
@@ -229,13 +229,13 @@ func validateRangeVerifierInputs(curve *mathlib.Curve, v *rangeVerifier) error {
 		return errors.Wrapf(err, "invalid curve")
 	}
 	if v.VCommitment == nil {
-		return ErrNilCommitment
+		return errNilCommitment
 	}
 	if v.NumberOfBits == 0 {
-		return errors.Wrapf(ErrInvalidBitCount, "must be greater than 0")
+		return errors.Wrapf(errInvalidBitCount, "must be greater than 0")
 	}
 	if v.NumberOfBits > 64 {
-		return errors.Wrapf(ErrInvalidBitCount, "cannot exceed 64")
+		return errors.Wrapf(errInvalidBitCount, "cannot exceed 64")
 	}
 
 	if err := validateG1Slice("VGenerators", v.VGenerators, curve, 2); err != nil {
@@ -254,25 +254,25 @@ func validateRangeVerifierInputs(curve *mathlib.Curve, v *rangeVerifier) error {
 // validateRangeProof validates the structure of a range proof.
 func validateRangeProof(curve *mathlib.Curve, proof *RangeProof) error {
 	if proof == nil {
-		return ErrNilProof
+		return errNilProof
 	}
 	if err := validateCurve(curve); err != nil {
 		return errors.Wrapf(err, "invalid curve")
 	}
 	if proof.pComm == nil {
-		return errors.Wrap(ErrNilCommitment, "proof.pComm cannot be nil")
+		return errors.Wrap(errNilCommitment, "proof.pComm cannot be nil")
 	}
 	if proof.pComm.CurveID() != curve.ID() {
-		return errors.Wrapf(ErrWrongCurveID, "proof.pComm")
+		return errors.Wrapf(errWrongCurveID, "proof.pComm")
 	}
 	if proof.pComm.IsInfinity() {
 		return errors.New("proof.pComm cannot be point at infinity")
 	}
 	if proof.pokV.A == nil {
-		return errors.Wrap(ErrNilCommitment, "proof.pokV.A cannot be nil")
+		return errors.Wrap(errNilCommitment, "proof.pokV.A cannot be nil")
 	}
 	if proof.pokV.A.CurveID() != curve.ID() {
-		return errors.Wrapf(ErrWrongCurveID, "proof.pokV.A")
+		return errors.Wrapf(errWrongCurveID, "proof.pokV.A")
 	}
 	if proof.pokV.A.IsInfinity() {
 		return errors.New("proof.pokV.A cannot be point at infinity")
@@ -281,29 +281,29 @@ func validateRangeProof(curve *mathlib.Curve, proof *RangeProof) error {
 		return err
 	}
 	if proof.u == nil {
-		return errors.Wrap(ErrNilValue, "proof.u cannot be nil")
+		return errors.Wrap(errNilValue, "proof.u cannot be nil")
 	}
 	// proof.u is deserialized with an attacker-controlled CurveID; without this
 	// check a foreign-curve element reaches rv.Curve.ModSub(proof.u, ...) and
 	// panics via a cross-curve backend type assertion (unauthenticated DoS).
 	if proof.u.CurveID() != curve.ID() {
-		return errors.Wrapf(ErrWrongCurveID, "proof.u")
+		return errors.Wrapf(errWrongCurveID, "proof.u")
 	}
 	if proof.sComm == nil {
-		return errors.Wrap(ErrNilCommitment, "proof.sComm cannot be nil")
+		return errors.Wrap(errNilCommitment, "proof.sComm cannot be nil")
 	}
 	if proof.sComm.CurveID() != curve.ID() {
-		return errors.Wrapf(ErrWrongCurveID, "proof.sComm")
+		return errors.Wrapf(errWrongCurveID, "proof.sComm")
 	}
 	if proof.sComm.IsInfinity() {
 		return errors.New("proof.sComm cannot be point at infinity")
 	}
 	if proof.sEval == nil {
-		return errors.Wrap(ErrNilValue, "proof.sEval cannot be nil")
+		return errors.Wrap(errNilValue, "proof.sEval cannot be nil")
 	}
 	// Same cross-curve hazard as proof.u: sEval is used in curve arithmetic.
 	if proof.sEval.CurveID() != curve.ID() {
-		return errors.Wrapf(ErrWrongCurveID, "proof.sEval")
+		return errors.Wrapf(errWrongCurveID, "proof.sEval")
 	}
 
 	return validateCSPProof(curve, &proof.cspProof, uint64(len(proof.cspProof.Left)))

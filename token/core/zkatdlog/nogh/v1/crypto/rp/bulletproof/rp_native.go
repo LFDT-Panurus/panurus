@@ -342,7 +342,7 @@ func nativeRPVerifyIPA[T any, E math2.GnarkFr[T]](v *rangeVerifier, rp *RangePro
 
 	com := v.Curve.MultiScalarMul(allPoints, allScalars)
 
-	ipv := NewIPAVerifier(
+	ipv := newIPAVerifier(
 		rp.Data.InnerProduct,
 		v.Q,
 		v.LeftGenerators,

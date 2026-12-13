@@ -23,14 +23,14 @@ import (
 )
 
 const (
-	ChallengeSize = 32
-	// MaxUpgradeRequestTokens bounds the number of tokens a single upgrade request may carry.
+	challengeSize = 32
+	// maxUpgradeRequestTokens bounds the number of tokens a single upgrade request may carry.
 	// The request arrives from a counterparty and is processed before its signatures are
 	// verified: every entry costs at least a signature verification and, for a commitment, a
 	// lookup in the public parameters history, so an unbounded list turns one request into
 	// unbounded work. The value matches token.DefaultResourceLimits().MaxInputs, the number of
 	// inputs the re-issue action built from the request could carry anyway.
-	MaxUpgradeRequestTokens = 256
+	maxUpgradeRequestTokens = 256
 )
 
 type (
@@ -145,14 +145,14 @@ func NewService(
 // NewUpgradeChallenge generates a new 32-byte random challenge for the upgrade process.
 func (s *Service) NewUpgradeChallenge() (driver.TokensUpgradeChallenge, error) {
 	// generate a 32 bytes secure random slice
-	key := make([]byte, ChallengeSize)
+	key := make([]byte, challengeSize)
 	_, err := rand.Read(key)
 	if err != nil {
 		return nil, errors.Wrap(err, "error getting random bytes")
 	}
-	// rand.Read guarantees that len(key) == ChallengeSize, let's check it anyway
-	if len(key) != ChallengeSize {
-		return nil, errors.Errorf("invalid key size, got only [%d], expected [%d]", len(key), ChallengeSize)
+	// rand.Read guarantees that len(key) == challengeSize, let's check it anyway
+	if len(key) != challengeSize {
+		return nil, errors.Errorf("invalid key size, got only [%d], expected [%d]", len(key), challengeSize)
 	}
 
 	return key, nil
@@ -164,8 +164,8 @@ func (s *Service) NewUpgradeChallenge() (driver.TokensUpgradeChallenge, error) {
 // produced each token, so that the issuer can open the commitment with the right Pedersen
 // bases without having to search for them.
 func (s *Service) GenUpgradeProof(ctx context.Context, ch driver.TokensUpgradeChallenge, ledgerTokens []token.LedgerToken, witness driver.TokensUpgradeWitness) (driver.TokensUpgradeProof, error) {
-	if len(ch) != ChallengeSize {
-		return nil, errors.Errorf("invalid challenge size, got [%d], expected [%d]", len(ch), ChallengeSize)
+	if len(ch) != challengeSize {
+		return nil, errors.Errorf("invalid challenge size, got [%d], expected [%d]", len(ch), challengeSize)
 	}
 	if len(ledgerTokens) == 0 {
 		return nil, errors.Errorf("no ledger tokens provided")
@@ -174,7 +174,7 @@ func (s *Service) GenUpgradeProof(ctx context.Context, ch driver.TokensUpgradeCh
 		return nil, errors.Errorf("proof witness not expected")
 	}
 
-	digest, err := SHA256Digest(ch, ledgerTokens)
+	digest, err := sha256Digest(ch, ledgerTokens)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get sha256 digest")
 	}
@@ -226,11 +226,11 @@ func (s *Service) ProcessTokensUpgradeRequest(ctx context.Context, utp *driver.T
 		return nil, errors.New("nil token upgrade request")
 	}
 
-	if len(utp.Tokens) > MaxUpgradeRequestTokens {
+	if len(utp.Tokens) > maxUpgradeRequestTokens {
 		return nil, errors.Errorf(
 			"upgrade request carries too many tokens, got [%d], maximum is [%d]",
 			len(utp.Tokens),
-			MaxUpgradeRequestTokens,
+			maxUpgradeRequestTokens,
 		)
 	}
 
@@ -365,7 +365,7 @@ func (s *Service) processTokensWith(ctx context.Context, ledgerTokens []token.Le
 		}
 		pp, err := s.PublicParamsHistory.ByHashAndFormat(ctx, ppHashes[i], tok.Format)
 		if err != nil {
-			if !errors.Is(err, ErrPublicParamsNotFound) {
+			if !errors.Is(err, errPublicParamsNotFound) {
 				return nil, errors.Wrapf(err, "failed to resolve the public parameters of token [%s]", tok.ID)
 			}
 			// The hint names a generation this node does not store. The authority is the format
@@ -478,17 +478,17 @@ func (s *Service) processCommToken(tok token.LedgerToken, pp *setup.PublicParams
 }
 
 func (s *Service) checkUpgradeProof(ctx context.Context, ch driver.TokensUpgradeChallenge, proofRaw driver.TokensUpgradeProof, ledgerTokens []token.LedgerToken) ([]token.Token, bool, error) {
-	if len(ch) != ChallengeSize {
-		return nil, false, errors.Errorf("invalid challenge size, got [%d], expected [%d]", len(ch), ChallengeSize)
+	if len(ch) != challengeSize {
+		return nil, false, errors.Errorf("invalid challenge size, got [%d], expected [%d]", len(ch), challengeSize)
 	}
 	if len(ledgerTokens) == 0 {
 		return nil, false, errors.Errorf("no ledger tokens provided")
 	}
-	if len(ledgerTokens) > MaxUpgradeRequestTokens {
+	if len(ledgerTokens) > maxUpgradeRequestTokens {
 		return nil, false, errors.Errorf(
 			"too many ledger tokens provided, got [%d], maximum is [%d]",
 			len(ledgerTokens),
-			MaxUpgradeRequestTokens,
+			maxUpgradeRequestTokens,
 		)
 	}
 	if len(proofRaw) == 0 {
@@ -512,7 +512,7 @@ func (s *Service) checkUpgradeProof(ctx context.Context, ch driver.TokensUpgrade
 		return nil, false, errors.Errorf("proof with invalid number of token signatures")
 	}
 
-	digest, err := SHA256Digest(proof.Challenge, proof.Tokens)
+	digest, err := sha256Digest(proof.Challenge, proof.Tokens)
 	if err != nil {
 		return nil, false, errors.Wrapf(err, "failed to get sha256 digest")
 	}

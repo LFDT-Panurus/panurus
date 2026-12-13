@@ -111,7 +111,7 @@ func TestIssueProofIsBoundToTheProofType(t *testing.T) {
 	curve := math.Curves[pp.Curve]
 	tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", pp.PedersenGenerators, curve, pp.HashID)
 	require.NoError(t, err)
-	prover, err := NewBulletProofProver(tw, tokens, pp)
+	prover, err := newBulletProofProver(tw, tokens, pp)
 	require.NoError(t, err)
 	proof, err := prover.Prove()
 	require.NoError(t, err)
@@ -134,7 +134,7 @@ func TestIssueRangeProofsDoNotVerifyUnderATransferRoot(t *testing.T) {
 	curve := math.Curves[pp.Curve]
 	tokens, tw, err := token.GetTokensWithWitness([]uint64{10, 20}, "ABC", pp.PedersenGenerators, curve, pp.HashID)
 	require.NoError(t, err)
-	prover, err := NewBulletProofProver(tw, tokens, pp)
+	prover, err := newBulletProofProver(tw, tokens, pp)
 	require.NoError(t, err)
 
 	issueRoot := func() *fiatshamir.Transcript {
@@ -158,7 +158,7 @@ func TestIssueRangeProofsDoNotVerifyUnderATransferRoot(t *testing.T) {
 	rc, err := prover.RangeCorrectness.WithTranscript(issueRoot()).Prove()
 	require.NoError(t, err)
 
-	verifier := NewBulletProofVerifier(tokens, pp)
+	verifier := newBulletProofVerifier(tokens, pp)
 	coms := make([]*math.G1, len(tokens))
 	for i := range tokens {
 		coms[i] = tokens[i].Copy()

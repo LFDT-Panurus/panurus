@@ -44,8 +44,8 @@ func (p *Proof) Deserialize(raw []byte) error {
 // upgradeDigestDomain separates upgrade proof digests from all other hashes.
 const upgradeDigestDomain = "Panurus-Upgrade-SHA256-v1"
 
-// SHA256Digest computes a domain-separated, length-prefixed SHA256 hash of the challenge and tokens.
-func SHA256Digest(ch driver.TokensUpgradeChallenge, tokens []token.LedgerToken) ([]byte, error) {
+// sha256Digest computes a domain-separated, length-prefixed SHA256 hash of the challenge and tokens.
+func sha256Digest(ch driver.TokensUpgradeChallenge, tokens []token.LedgerToken) ([]byte, error) {
 	h := utils.NewSHA256Hasher()
 	if err := errors.Join(
 		h.AddUInt64(uint64(len(upgradeDigestDomain))),

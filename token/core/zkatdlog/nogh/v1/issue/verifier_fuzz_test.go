@@ -37,7 +37,7 @@ func fuzzTokens(tb testing.TB, curve *math.Curve, pedersen []*math.G1) ([]*math.
 	return tokens, tw
 }
 
-// FuzzBulletProofVerifierNoPanic fuzzes BulletProofVerifier.Verify with arbitrary
+// FuzzBulletProofVerifierNoPanic fuzzes bulletProofVerifier.Verify with arbitrary
 // proof bytes. This is the exact call IssueValidate makes on unauthenticated
 // wire bytes (validator_issue.go's zkVerifier.Verify(action.GetProof())), so any
 // panic anywhere in Deserialize/Validate/Verify's chain is an unauthenticated
@@ -49,7 +49,7 @@ func FuzzBulletProofVerifierNoPanic(f *testing.F) {
 	require.NoError(f, err)
 
 	tokens, tw := fuzzTokens(f, curve, pp.PedersenGenerators)
-	prover, err := NewBulletProofProver(tw, tokens, pp)
+	prover, err := newBulletProofProver(tw, tokens, pp)
 	require.NoError(f, err)
 	proofBytes, err := prover.Prove()
 	require.NoError(f, err)
@@ -59,7 +59,7 @@ func FuzzBulletProofVerifierNoPanic(f *testing.F) {
 	f.Add([]byte("malformed"))
 	f.Add(proofBytes[:len(proofBytes)/2])
 
-	verifier := NewBulletProofVerifier(tokens, pp)
+	verifier := newBulletProofVerifier(tokens, pp)
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		if len(raw) > maxFuzzIssueProofBytes {
 			t.Skip()
@@ -84,7 +84,7 @@ func FuzzCSPVerifierNoPanic(f *testing.F) {
 	require.NoError(f, err)
 
 	tokens, tw := fuzzTokens(f, curve, pp.PedersenGenerators)
-	prover, err := NewCSPBasedProver(tw, tokens, pp)
+	prover, err := newCSPBasedProver(tw, tokens, pp)
 	require.NoError(f, err)
 	proofBytes, err := prover.Prove()
 	require.NoError(f, err)
@@ -94,7 +94,7 @@ func FuzzCSPVerifierNoPanic(f *testing.F) {
 	f.Add([]byte("malformed"))
 	f.Add(proofBytes[:len(proofBytes)/2])
 
-	verifier := NewCSPVerifier(tokens, pp)
+	verifier := newCSPVerifier(tokens, pp)
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		if len(raw) > maxFuzzIssueProofBytes {
 			t.Skip()

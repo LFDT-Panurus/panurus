@@ -471,7 +471,7 @@ func commit(vector []*math.Zr, generators []*math.G1, c *math.Curve) (*math.G1, 
     com := c.NewG1()
     for i := range vector {
         if vector[i] == nil {
-            return nil, ErrNilCommitElement
+            return nil, errNilCommitElement
         }
         com.Add(generators[i].Mul(vector[i]))
     }
@@ -614,7 +614,7 @@ type RangeProof struct {
 **CSP Proof Structure**:
 
 ```go
-type CSPProof struct {
+type cspProof struct {
     Left   []*mathlib.G1  // Cross-commitment MSM(gen_L, wit_R)
     Right  []*mathlib.G1  // Cross-commitment MSM(gen_R, wit_L)
     VLeft  []*mathlib.Zr  // Cross scalar ⟨f_L, wit_R⟩
@@ -767,8 +767,8 @@ sequenceDiagram
 The transfer service loads tokens from the vault and deserializes them:
 
 ```go
-func (s *TransferService) prepareInputs(ctx context.Context, loadedTokens []LoadedToken) (PreparedTransferInputs, error) {
-    preparedInputs := make([]PreparedTransferInput, len(loadedTokens))
+func (s *TransferService) prepareInputs(ctx context.Context, loadedTokens []LoadedToken) (preparedTransferInputs, error) {
+    preparedInputs := make([]preparedTransferInput, len(loadedTokens))
     for i, loadedToken := range loadedTokens {
         tok, tokenMetadata, upgradeWitness, err := s.TokenDeserializer.DeserializeToken(
             ctx, 
@@ -779,7 +779,7 @@ func (s *TransferService) prepareInputs(ctx context.Context, loadedTokens []Load
         if err != nil {
             return nil, errors.Wrapf(err, "failed deserializing token")
         }
-        preparedInputs[i] = PreparedTransferInput{
+        preparedInputs[i] = preparedTransferInput{
             Token:          tok,
             Metadata:       tokenMetadata,
             Owner:          tok.GetOwner(),
@@ -819,7 +819,7 @@ func (t *Token) ToClear(meta *Metadata, pp *PublicParams) (*token.Token, error) 
     
     // Verify commitment matches
     if !com.Equals(t.Data) {
-        return nil, ErrTokenMismatch
+        return nil, errTokenMismatch
     }
     
     return &token.Token{
@@ -1012,8 +1012,8 @@ For **Transfer Actions** ([`checkTransferAction()`](../../token/core/zkatdlog/no
 
 **Common Validation Methods**:
 - [`validateOutputReceivers()`](../../token/core/zkatdlog/nogh/v1/audit/auditor.go): Extracts recipients from owner, validates count matches, verifies identity matching (with configurable empty identity handling)
-- [`InspectOutput()`](../../token/core/zkatdlog/nogh/v1/audit/auditor.go): Recomputes and verifies Pedersen commitments
-- [`InspectIdentity()`](../../token/core/zkatdlog/nogh/v1/audit/auditor.go): Verifies audit info matches identity via `InfoMatcher.MatchIdentity()`
+- [`inspectOutput()`](../../token/core/zkatdlog/nogh/v1/audit/auditor.go): Recomputes and verifies Pedersen commitments
+- [`inspectIdentity()`](../../token/core/zkatdlog/nogh/v1/audit/auditor.go): Verifies audit info matches identity via `InfoMatcher.MatchIdentity()`
 
 **Privacy Guarantee**: Only authorized auditors with the correct audit keys can decrypt the metadata. The ledger itself stores only commitments, preserving privacy for all other participants.
 
@@ -1139,7 +1139,7 @@ func FromG1Proto(p *math.G1, curve mathlib.CurveID) (*mathlib.G1, error) {
 ```
 
 Tokens, metadata, actions and public parameters decode every element with these functions, so an element on another curve is rejected at decode time.
-The composite proofs (`transfer.Proof`, `transfer.CSPProof`, `issue.BulletProof`, `issue.CSPProof`) take the expected curve in `Deserialize` and validate every element before returning. The sub-proof `Deserialize` methods do not check the curve.
+The composite proofs (`transfer.proof`, `transfer.cspProof`, `issue.BulletProof`, `issue.cspProof`) take the expected curve in `Deserialize` and validate every element before returning. The sub-proof `Deserialize` methods do not check the curve.
 
 ### 10.3 Token Serialization
 

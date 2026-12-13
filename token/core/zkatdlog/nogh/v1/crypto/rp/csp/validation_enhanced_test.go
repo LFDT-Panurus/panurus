@@ -23,7 +23,7 @@ func TestValidateCurveEnhanced(t *testing.T) {
 		}
 		err := validateCurve(curve)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidCurve)
+		require.ErrorIs(t, err, errInvalidCurve)
 		assert.Contains(t, err.Error(), "group order cannot be nil")
 	})
 
@@ -34,7 +34,7 @@ func TestValidateCurveEnhanced(t *testing.T) {
 		}
 		err := validateCurve(curve)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidCurve)
+		require.ErrorIs(t, err, errInvalidCurve)
 		assert.Contains(t, err.Error(), "generator G1 cannot be nil")
 	})
 }
@@ -86,7 +86,7 @@ func TestValidateCSPProverInputsEnhanced(t *testing.T) {
 		pCopy.Value = nil
 		err := validateCSPProverInputs(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilValue)
+		require.ErrorIs(t, err, errNilValue)
 	})
 
 	t.Run("InvalidLinearForm", func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestValidateCSPVerifierInputs(t *testing.T) {
 	t.Run("NilCurve", func(t *testing.T) {
 		err := validateCSPVerifierInputs(nil, v)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCurve)
+		require.ErrorIs(t, err, errNilCurve)
 		assert.Contains(t, err.Error(), "invalid curve")
 	})
 
@@ -142,7 +142,7 @@ func TestValidateCSPVerifierInputs(t *testing.T) {
 		vCopy.Commitment = nil
 		err := validateCSPVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCommitment)
+		require.ErrorIs(t, err, errNilCommitment)
 	})
 
 	t.Run("NilValue", func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestValidateCSPVerifierInputs(t *testing.T) {
 		vCopy.Value = nil
 		err := validateCSPVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilValue)
+		require.ErrorIs(t, err, errNilValue)
 	})
 
 	t.Run("InvalidGenerators", func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestValidateCSPVerifierInputs(t *testing.T) {
 		vCopy.Generators = gens[:1]
 		err := validateCSPVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidLinearForm", func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestValidateCSPProof(t *testing.T) {
 	curve := mathlib.Curves[mathlib.BN254]
 	rounds := uint64(1)
 
-	proof := &Proof{
+	proof := &cspProof{
 		Left:   []*mathlib.G1{curve.GenG1},
 		Right:  []*mathlib.G1{curve.GenG1},
 		VLeft:  []*mathlib.Zr{curve.NewZrFromInt(1)},
@@ -191,13 +191,13 @@ func TestValidateCSPProof(t *testing.T) {
 	t.Run("NilProof", func(t *testing.T) {
 		err := validateCSPProof(curve, nil, rounds)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilProof)
+		require.ErrorIs(t, err, errNilProof)
 	})
 
 	t.Run("InvalidCurve", func(t *testing.T) {
 		err := validateCSPProof(nil, proof, rounds)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCurve)
+		require.ErrorIs(t, err, errNilCurve)
 		assert.Contains(t, err.Error(), "invalid proof curve")
 	})
 
@@ -214,7 +214,7 @@ func TestValidateCSPProof(t *testing.T) {
 		pCopy.Left = []*mathlib.G1{}
 		err := validateCSPProof(curve, &pCopy, rounds)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("NilRight", func(t *testing.T) {
@@ -230,7 +230,7 @@ func TestValidateCSPProof(t *testing.T) {
 		pCopy.Right = []*mathlib.G1{}
 		err := validateCSPProof(curve, &pCopy, rounds)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("NilInLeft", func(t *testing.T) {
@@ -292,7 +292,7 @@ func TestValidateCSPProof(t *testing.T) {
 		pCopy.VLeft = []*mathlib.Zr{}
 		err := validateCSPProof(curve, &pCopy, rounds)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("WrongVRightLength", func(t *testing.T) {
@@ -300,7 +300,7 @@ func TestValidateCSPProof(t *testing.T) {
 		pCopy.VRight = []*mathlib.Zr{}
 		err := validateCSPProof(curve, &pCopy, rounds)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidVLeft", func(t *testing.T) {
@@ -347,7 +347,7 @@ func TestValidateRangeProverInputsEnhanced(t *testing.T) {
 		pCopy.VCommitment = nil
 		err := validateRangeProverInputs(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCommitment)
+		require.ErrorIs(t, err, errNilCommitment)
 	})
 
 	t.Run("NilR", func(t *testing.T) {
@@ -355,7 +355,7 @@ func TestValidateRangeProverInputsEnhanced(t *testing.T) {
 		pCopy.r = nil
 		err := validateRangeProverInputs(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilRandomness)
+		require.ErrorIs(t, err, errNilRandomness)
 	})
 
 	t.Run("InvalidVGenerators", func(t *testing.T) {
@@ -363,7 +363,7 @@ func TestValidateRangeProverInputsEnhanced(t *testing.T) {
 		pCopy.VGenerators = vGens[:1]
 		err := validateRangeProverInputs(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidAGenerators", func(t *testing.T) {
@@ -371,7 +371,7 @@ func TestValidateRangeProverInputsEnhanced(t *testing.T) {
 		pCopy.AGenerators = aGens[:1]
 		err := validateRangeProverInputs(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidBGenerators", func(t *testing.T) {
@@ -379,13 +379,13 @@ func TestValidateRangeProverInputsEnhanced(t *testing.T) {
 		pCopy.BGenerators = bGens[:1]
 		err := validateRangeProverInputs(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidCurve", func(t *testing.T) {
 		err := validateRangeProverInputs(nil, p)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCurve)
+		require.ErrorIs(t, err, errNilCurve)
 		assert.Contains(t, err.Error(), "invalid curve")
 	})
 }
@@ -415,7 +415,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 	t.Run("NilCurve", func(t *testing.T) {
 		err := validateRangeVerifierInputs(nil, v)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCurve)
+		require.ErrorIs(t, err, errNilCurve)
 		assert.Contains(t, err.Error(), "invalid curve")
 	})
 
@@ -424,7 +424,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 		vCopy.VCommitment = nil
 		err := validateRangeVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCommitment)
+		require.ErrorIs(t, err, errNilCommitment)
 	})
 
 	t.Run("ZeroBits", func(t *testing.T) {
@@ -432,7 +432,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 		vCopy.NumberOfBits = 0
 		err := validateRangeVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidBitCount)
+		require.ErrorIs(t, err, errInvalidBitCount)
 	})
 
 	t.Run("TooManyBits", func(t *testing.T) {
@@ -440,7 +440,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 		vCopy.NumberOfBits = 65
 		err := validateRangeVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidBitCount)
+		require.ErrorIs(t, err, errInvalidBitCount)
 	})
 
 	t.Run("InvalidVGenerators", func(t *testing.T) {
@@ -448,7 +448,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 		vCopy.VGenerators = vGens[:1]
 		err := validateRangeVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidAGenerators", func(t *testing.T) {
@@ -456,7 +456,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 		vCopy.AGenerators = aGens[:1]
 		err := validateRangeVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 
 	t.Run("InvalidBGenerators", func(t *testing.T) {
@@ -464,7 +464,7 @@ func TestValidateRangeVerifierInputs(t *testing.T) {
 		vCopy.BGenerators = bGens[:1]
 		err := validateRangeVerifierInputs(curve, &vCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrInvalidLength)
+		require.ErrorIs(t, err, errInvalidLength)
 	})
 }
 
@@ -482,7 +482,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		u:     curve.NewZrFromInt(1),
 		sComm: curve.GenG1,
 		sEval: curve.NewZrFromInt(1),
-		cspProof: Proof{
+		cspProof: cspProof{
 			Curve:  curve,
 			Left:   []*mathlib.G1{curve.GenG1},
 			Right:  []*mathlib.G1{curve.GenG1},
@@ -496,7 +496,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.pComm = curveBLS.GenG1
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrWrongCurveID)
+		require.ErrorIs(t, err, errWrongCurveID)
 	})
 
 	t.Run("NilPokVA", func(t *testing.T) {
@@ -504,7 +504,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.pokV.A = nil
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCommitment)
+		require.ErrorIs(t, err, errNilCommitment)
 		assert.Contains(t, err.Error(), "proof.pokV.A cannot be nil")
 	})
 
@@ -513,7 +513,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.pokV.A = curveBLS.GenG1
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrWrongCurveID)
+		require.ErrorIs(t, err, errWrongCurveID)
 	})
 
 	t.Run("InvalidPokVZ", func(t *testing.T) {
@@ -529,7 +529,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.u = nil
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilValue)
+		require.ErrorIs(t, err, errNilValue)
 		assert.Contains(t, err.Error(), "proof.u cannot be nil")
 	})
 
@@ -538,7 +538,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.sComm = nil
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCommitment)
+		require.ErrorIs(t, err, errNilCommitment)
 		assert.Contains(t, err.Error(), "proof.sComm cannot be nil")
 	})
 
@@ -547,7 +547,7 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.sComm = curveBLS.GenG1
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrWrongCurveID)
+		require.ErrorIs(t, err, errWrongCurveID)
 	})
 
 	t.Run("NilSEval", func(t *testing.T) {
@@ -555,14 +555,14 @@ func TestValidateRangeProofEnhanced(t *testing.T) {
 		pCopy.sEval = nil
 		err := validateRangeProof(curve, &pCopy)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilValue)
+		require.ErrorIs(t, err, errNilValue)
 		assert.Contains(t, err.Error(), "proof.sEval cannot be nil")
 	})
 
 	t.Run("InvalidCurve", func(t *testing.T) {
 		err := validateRangeProof(nil, proof)
 		require.Error(t, err)
-		require.ErrorIs(t, err, ErrNilCurve)
+		require.ErrorIs(t, err, errNilCurve)
 		assert.Contains(t, err.Error(), "invalid curve")
 	})
 }

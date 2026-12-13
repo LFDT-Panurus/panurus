@@ -152,7 +152,7 @@ func testRangeProofBasic(t *testing.T, curve *mathlib.Curve) {
 	vComm := curve.MultiScalarMul(vGens, []*mathlib.Zr{v, r})
 
 	// Create prover and generate proof
-	prover := NewRangeProver(vComm, v, r, vGens, aGens, bGens, n, curve)
+	prover := newRangeProver(vComm, v, r, vGens, aGens, bGens, n, curve)
 	prover.WithTranscript(testRoot(prover.Curve))
 	proof, err := prover.WithTranscript(testRoot(prover.Curve)).Prove()
 	if err != nil {
@@ -160,7 +160,7 @@ func testRangeProofBasic(t *testing.T, curve *mathlib.Curve) {
 	}
 
 	// Verify proof
-	verifier := NewRangeVerifier(vGens, aGens, bGens, vComm, n, curve)
+	verifier := newRangeVerifier(vGens, aGens, bGens, vComm, n, curve)
 	verifier.WithTranscript(testRoot(verifier.Curve))
 	err = verifier.WithTranscript(testRoot(verifier.Curve)).Verify(proof)
 	if err != nil {

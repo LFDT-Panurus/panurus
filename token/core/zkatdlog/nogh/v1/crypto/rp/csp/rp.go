@@ -34,7 +34,7 @@ type RangeProof struct {
 	sComm *mathlib.G1 // commitment to blinding vector s_0...s_{2n+1}
 	sEval *mathlib.Zr // linear form on the blinding vector
 	// CSP proof for: Com(wit) = pExt + \epsilon\cdot sComm, L(wit) = L(x) + \epsilon\cdot sEval
-	cspProof Proof
+	cspProof cspProof
 }
 
 func (p *RangeProof) Serialize() ([]byte, error) {
@@ -130,10 +130,10 @@ func (p *RangeProof) Deserialize(raw []byte) error {
 // here rather than relying solely on the deeper checks in rangeVerifier.Verify.
 func (p *RangeProof) Validate(curve mathlib.CurveID) error {
 	if p == nil {
-		return ErrNilProof
+		return errNilProof
 	}
 	if curve < 0 || int(curve) >= len(mathlib.Curves) {
-		return errors.Wrapf(ErrWrongCurveID, "curve id [%d] out of range", curve)
+		return errors.Wrapf(errWrongCurveID, "curve id [%d] out of range", curve)
 	}
 	c := mathlib.Curves[curve]
 	p.cspProof.Curve = c
@@ -141,9 +141,9 @@ func (p *RangeProof) Validate(curve mathlib.CurveID) error {
 	return validateRangeProof(c, p)
 }
 
-// TranscriptDomain is the Fiat-Shamir domain label of the CSP range proof, absorbed together
+// transcriptDomain is the Fiat-Shamir domain label of the CSP range proof, absorbed together
 // with its statement into the transcript given by the caller.
-const TranscriptDomain = "CSPRange-v1"
+const transcriptDomain = "CSPRange-v1"
 
 // absorbRangeStatement absorbs the range proof's label and statement into tr, the transcript
 // given by the caller, before any prover message. Prover and verifier both call it, with the
@@ -153,7 +153,7 @@ const TranscriptDomain = "CSPRange-v1"
 // absorbed: they come from the public parameters and are bound by the pp hash in the root
 // transcript.
 func absorbRangeStatement(tr *fiatshamir.Transcript, numberOfBits uint64, vCommitment *mathlib.G1) {
-	tr.AbsorbLabeled(TranscriptDomain, fiatshamir.Uint64(numberOfBits), vCommitment.Bytes())
+	tr.AbsorbLabeled(transcriptDomain, fiatshamir.Uint64(numberOfBits), vCommitment.Bytes())
 }
 
 type rangeProver struct {
@@ -171,7 +171,7 @@ type rangeProver struct {
 	transcript *fiatshamir.Transcript
 }
 
-func NewRangeProver(
+func newRangeProver(
 	VCommitment *mathlib.G1,
 	v *mathlib.Zr,
 	r *mathlib.Zr,
@@ -482,7 +482,7 @@ type rangeVerifier struct {
 	transcript *fiatshamir.Transcript
 }
 
-func NewRangeVerifier(VGenerators []*mathlib.G1, AGenerators []*mathlib.G1, BGenerators []*mathlib.G1, VCommitment *mathlib.G1, numberOfBits uint64, curve *mathlib.Curve) *rangeVerifier {
+func newRangeVerifier(VGenerators []*mathlib.G1, AGenerators []*mathlib.G1, BGenerators []*mathlib.G1, VCommitment *mathlib.G1, numberOfBits uint64, curve *mathlib.Curve) *rangeVerifier {
 	return &rangeVerifier{VGenerators: VGenerators, AGenerators: AGenerators, BGenerators: BGenerators, VCommitment: VCommitment, NumberOfBits: numberOfBits, Curve: curve}
 }
 

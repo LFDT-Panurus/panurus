@@ -159,11 +159,11 @@ metadata):
 
 | Key | Exercises | Outcome |
 |---|---|---|
-| `upgrade_witness_0` | `TransferUpgradeWitnessValidate` (input loaded from a fabtoken-precision `TokenFormat`, auto-upgraded via `ActionInput.UpgradeWitness`) | positive |
+| `upgrade_witness_0` | `transferUpgradeWitnessValidate` (input loaded from a fabtoken-precision `TokenFormat`, auto-upgraded via `ActionInput.UpgradeWitness`) | positive |
 | `pub_metadata_issue_0` | `IssueApplicationDataValidate` (`"pub."`-prefixed issue attribute) | positive |
 | `pub_metadata_transfer_0` | `TransferApplicationDataValidate` (`"pub."`-prefixed transfer attribute) | positive |
 | `multi_auditor_0` | `AuditingSignaturesValidate`'s 1-of-N policy, signed by a second registered auditor key | positive |
-| `open_policy_issue_0` / `open_policy_redeem_0` | `IssueValidate` / `TransferSignatureValidate` issuer-membership checks when `PP.Issuers()` is empty (open issuer policy) | positive |
+| `open_policy_issue_0` / `open_policy_redeem_0` | `issueValidate` / `transferSignatureValidate` issuer-membership checks when `PP.Issuers()` is empty (open issuer policy) | positive |
 | `unclaimed_metadata_0` | The metadata-counter invariant ("more metadata than those validated") — a transfer attribute key that no validator branch claims | **negative** |
 | `extra_signature_0` | `Backend.EnsureExhausted` ("unconsumed signatures") — a token request with one spurious extra signature | **negative** |
 

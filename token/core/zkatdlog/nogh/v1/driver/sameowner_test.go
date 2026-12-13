@@ -124,7 +124,7 @@ func TestCombinedOwnerRejects(t *testing.T) {
 
 	t.Run("owners with different enrollment ids", func(t *testing.T) {
 		_, err := d.CombineOwners(t.Context(), []driver.Identity{aliceOwners[0], bobOwners[0]}, [][]byte{aliceAIs[0], bobAIs[0]}, bind)
-		require.ErrorIs(t, err, ErrSameOwnerNotSupported)
+		require.ErrorIs(t, err, errSameOwnerNotSupported)
 	})
 	t.Run("alice cannot sign for a combination with bob", func(t *testing.T) {
 		mixed := []driver.Identity{aliceOwners[0], bobOwners[0]}
@@ -143,9 +143,9 @@ func TestCombinedOwnerRejects(t *testing.T) {
 		x509Owner, err := identity.WrapWithType(x509.IdentityType, []byte("cert"))
 		require.NoError(t, err)
 		_, _, err = d.GetCombinedOwnerVerifier(t.Context(), []driver.Identity{aliceOwners[0], x509Owner}, bind)
-		require.ErrorIs(t, err, ErrSameOwnerNotSupported)
+		require.ErrorIs(t, err, errSameOwnerNotSupported)
 		_, err = d.CombineOwners(t.Context(), []driver.Identity{aliceOwners[0], x509Owner}, aliceAIs, bind)
-		require.ErrorIs(t, err, ErrSameOwnerNotSupported)
+		require.ErrorIs(t, err, errSameOwnerNotSupported)
 	})
 	t.Run("untyped owner", func(t *testing.T) {
 		_, _, err := d.GetCombinedOwnerVerifier(t.Context(), []driver.Identity{aliceOwners[0], []byte("garbage")}, bind)
@@ -153,14 +153,14 @@ func TestCombinedOwnerRejects(t *testing.T) {
 	})
 	t.Run("single owner", func(t *testing.T) {
 		_, _, err := d.GetCombinedOwnerVerifier(t.Context(), aliceOwners[:1], bind)
-		require.ErrorIs(t, err, ErrSameOwnerNotSupported)
+		require.ErrorIs(t, err, errSameOwnerNotSupported)
 	})
 	t.Run("no idemix issuer", func(t *testing.T) {
 		empty := newSameOwnerTestDeserializer(t)
 		_, _, err := empty.GetCombinedOwnerVerifier(t.Context(), aliceOwners, bind)
-		require.ErrorIs(t, err, ErrSameOwnerNotSupported)
+		require.ErrorIs(t, err, errSameOwnerNotSupported)
 		_, err = empty.CombineOwners(t.Context(), aliceOwners, aliceAIs, bind)
-		require.ErrorIs(t, err, ErrSameOwnerNotSupported)
+		require.ErrorIs(t, err, errSameOwnerNotSupported)
 	})
 }
 

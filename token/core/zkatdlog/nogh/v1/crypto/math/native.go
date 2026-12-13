@@ -33,13 +33,13 @@ type GnarkFr[T any] interface {
 	Bytes() [32]byte
 }
 
-// NativeElem allocates and returns a new zero-valued field element of type E.
-func NativeElem[T any, E GnarkFr[T]]() E { return E(new(T)) }
+// nativeElem allocates and returns a new zero-valued field element of type E.
+func nativeElem[T any, E GnarkFr[T]]() E { return E(new(T)) }
 
 // NativeFromZr converts *mathlib.Zr to a native field element via big.Int.
 // Only one big.Int conversion happens here.
 func NativeFromZr[T any, E GnarkFr[T]](z *mathlib.Zr) E {
-	e := NativeElem[T, E]()
+	e := nativeElem[T, E]()
 	e.SetBigInt(z.BigInt())
 
 	return e

@@ -100,7 +100,7 @@ func (t *Token) ToClear(meta *Metadata, pp *noghv1.PublicParams) (*token.Token, 
 	}
 	// check that token matches meta
 	if !com.Equals(t.Data) {
-		return nil, ErrTokenMismatch
+		return nil, errTokenMismatch
 	}
 
 	return &token.Token{
@@ -242,7 +242,7 @@ func (m *Metadata) Deserialize(b []byte, curve math.CurveID) error {
 		return errors.Wrapf(err, "failed to deserialize metadata")
 	}
 	if bf == nil {
-		return errors.Wrap(ErrEmptyBlindingFactor, "failed to deserialize metadata")
+		return errors.Wrap(errEmptyBlindingFactor, "failed to deserialize metadata")
 	}
 	if err := math2.CheckBaseElement(bf, curve); err != nil {
 		return errors.Wrapf(err, "failed to deserialize metadata: invalid blinding factor")
@@ -378,13 +378,13 @@ func (m *Metadata) Validate(checkIssuer bool) error {
 		return ErrEmptyValue
 	}
 	if m.BlindingFactor == nil {
-		return ErrEmptyBlindingFactor
+		return errEmptyBlindingFactor
 	}
 	if checkIssuer && len(m.Issuer) == 0 {
-		return ErrMissingIssuer
+		return errMissingIssuer
 	}
 	if !checkIssuer && len(m.Issuer) != 0 {
-		return ErrUnexpectedIssuer
+		return errUnexpectedIssuer
 	}
 
 	return nil
@@ -398,7 +398,7 @@ func commit(vector []*math.Zr, generators []*math.G1, c *math.Curve) (*math.G1, 
 	com := c.NewG1()
 	for i := range vector {
 		if vector[i] == nil {
-			return nil, ErrNilCommitElement
+			return nil, errNilCommitElement
 		}
 		com.Add(generators[i].Mul(vector[i]))
 	}

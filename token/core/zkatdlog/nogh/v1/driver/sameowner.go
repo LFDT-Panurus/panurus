@@ -17,8 +17,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// ErrSameOwnerNotSupported is returned when the owners do not support the same-owner signature.
-var ErrSameOwnerNotSupported = errors.New("same-owner signature not supported for these owners")
+// errSameOwnerNotSupported is returned when the owners do not support the same-owner signature.
+var errSameOwnerNotSupported = errors.New("same-owner signature not supported for these owners")
 
 // nymIssuer is an idemix issuer key for idemixnym owners.
 type nymIssuer struct {
@@ -34,7 +34,7 @@ func (d *Deserializer) CombineOwners(ctx context.Context, owners []driver.Identi
 	if err != nil {
 		return nil, err
 	}
-	errs := []error{ErrSameOwnerNotSupported}
+	errs := []error{errSameOwnerNotSupported}
 	for _, issuer := range d.nymIssuers {
 		combined, ref, err := idemixnym.CombinedReferenceAuditInfo(math.Curves[issuer.curveID], nymEIDs, auditInfos, bind)
 		if err != nil {
@@ -62,7 +62,7 @@ func (d *Deserializer) GetCombinedOwnerVerifier(ctx context.Context, owners []dr
 	if err != nil {
 		return nil, nil, err
 	}
-	errs := []error{ErrSameOwnerNotSupported}
+	errs := []error{errSameOwnerNotSupported}
 	var combinedID driver.Identity
 	var combinedRaw []byte
 	verifiers := make(anyVerifier, 0, len(d.nymIssuers))
@@ -125,7 +125,7 @@ func unwrapNymEIDs(owners []driver.Identity) ([][]byte, error) {
 			return nil, errors.Wrapf(err, "failed unmarshalling owner [%d]", i)
 		}
 		if ti.Type != idemixnym.IdentityType {
-			return nil, errors.Wrapf(ErrSameOwnerNotSupported, "owner [%d] has type [%v]", i, ti.Type)
+			return nil, errors.Wrapf(errSameOwnerNotSupported, "owner [%d] has type [%v]", i, ti.Type)
 		}
 		nymEIDs[i] = ti.Identity
 	}

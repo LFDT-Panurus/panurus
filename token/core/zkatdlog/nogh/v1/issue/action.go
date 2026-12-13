@@ -87,10 +87,10 @@ func (i *Action) effectiveLimits() utils2.ResourceLimits {
 	return *i.limits
 }
 
-// NewAction instantiates an Action given the issuer's identity, token commitments, owners, and a proof.
-func NewAction(issuer []byte, coms []*math.G1, owners [][]byte, proof []byte) (*Action, error) {
+// newAction instantiates an Action given the issuer's identity, token commitments, owners, and a proof.
+func newAction(issuer []byte, coms []*math.G1, owners [][]byte, proof []byte) (*Action, error) {
 	if len(owners) != len(coms) {
-		return nil, ErrOwnerTokenMismatch
+		return nil, errOwnerTokenMismatch
 	}
 
 	outputs := make([]*token.Token, len(coms))
@@ -176,12 +176,12 @@ func (i *Action) GetSerializedOutputs() ([][]byte, error) {
 	res := make([][]byte, len(i.Outputs))
 	for i, tok := range i.Outputs {
 		if tok == nil {
-			return nil, ErrNilOutput
+			return nil, errNilOutput
 		}
 		var err error
 		res[i], err = tok.Serialize()
 		if err != nil {
-			return nil, errors.Join(ErrSerializeOutputFailed, err)
+			return nil, errors.Join(errSerializeOutputFailed, err)
 		}
 	}
 
@@ -201,35 +201,35 @@ func (i *Action) IsGraphHiding() bool {
 // Validate ensures the Action is well-formed.
 func (i *Action) Validate() error {
 	if i.Issuer.IsNone() {
-		return ErrIssuerNotSet
+		return errIssuerNotSet
 	}
 	for _, input := range i.Inputs {
 		if input == nil {
-			return ErrNilInput
+			return errNilInput
 		}
 		if len(input.Token) == 0 {
-			return ErrNilInputToken
+			return errNilInputToken
 		}
 		if len(input.ID.TxId) == 0 {
-			return ErrNilInputID
+			return errNilInputID
 		}
 	}
 	if len(i.Outputs) == 0 {
-		return ErrNoOutputs
+		return errNoOutputs
 	}
 	for _, output := range i.Outputs {
 		if output == nil {
-			return ErrNilOutput
+			return errNilOutput
 		}
 		if err := output.Validate(false); err != nil {
-			return errors.Join(ErrInvalidOutput, err)
+			return errors.Join(errInvalidOutput, err)
 		}
 	}
 	if i.ProofType != rp.RangeProofType && i.ProofType != rp.CSPRangeProofType {
-		return ErrInvalidProofType
+		return errInvalidProofType
 	}
 	if len(i.Proof) == 0 {
-		return ErrEmptyProof
+		return errEmptyProof
 	}
 	limits := i.effectiveLimits()
 	if len(i.Proof) > limits.MaxProofBytes {
@@ -258,14 +258,14 @@ func (i *Action) Serialize() ([]byte, error) {
 	// inputs
 	inputs, err := protos.ToProtosSlice[actions.IssueActionInput, *ActionInput](i.Inputs)
 	if err != nil {
-		return nil, errors.Join(ErrSerializeInputsFailed, err)
+		return nil, errors.Join(errSerializeInputsFailed, err)
 	}
 
 	// outputs
 	outputs, err := protos.ToProtosSliceFunc(i.Outputs, func(output *token.Token) (*actions.IssueActionOutput, error) {
 		data, err := utils.ToProtoG1(output.Data)
 		if err != nil {
-			return nil, errors.Join(ErrSerializeOutputFailed, err)
+			return nil, errors.Join(errSerializeOutputFailed, err)
 		}
 
 		return &actions.IssueActionOutput{
@@ -276,7 +276,7 @@ func (i *Action) Serialize() ([]byte, error) {
 		}, nil
 	})
 	if err != nil {
-		return nil, errors.Join(ErrSerializeOutputsFailed, err)
+		return nil, errors.Join(errSerializeOutputsFailed, err)
 	}
 
 	var proof *actions.Proof
@@ -294,7 +294,7 @@ func (i *Action) Serialize() ([]byte, error) {
 			},
 		}
 	default:
-		return nil, ErrInvalidProofType
+		return nil, errInvalidProofType
 	}
 
 	issueAction := &actions.IssueAction{
@@ -317,12 +317,12 @@ func (i *Action) Deserialize(raw []byte, curve math.CurveID) error {
 	issueAction := &actions.IssueAction{}
 	err := proto.Unmarshal(raw, issueAction)
 	if err != nil {
-		return errors.Join(ErrDeserializeIssueActionFailed, err)
+		return errors.Join(errDeserializeIssueActionFailed, err)
 	}
 
 	// assert version
 	if issueAction.Version != ProtocolV1 {
-		return errors.Join(ErrInvalidProtocolVersion, errors.Errorf("expected [%d], got [%d]", ProtocolV1, issueAction.Version))
+		return errors.Join(errInvalidProtocolVersion, errors.Errorf("expected [%d], got [%d]", ProtocolV1, issueAction.Version))
 	}
 
 	// enforce resource limits before any allocation proportional to attacker-controlled counts
@@ -359,7 +359,7 @@ func (i *Action) Deserialize(raw []byte, curve math.CurveID) error {
 		}
 		data, err := utils.FromG1Proto(output.Token.Data, curve)
 		if err != nil {
-			return errors.Join(ErrDeserializeOutputFailed, err)
+			return errors.Join(errDeserializeOutputFailed, err)
 		}
 		i.Outputs[j] = &token.Token{
 			Owner: output.Token.Owner,
@@ -376,7 +376,7 @@ func (i *Action) Deserialize(raw []byte, curve math.CurveID) error {
 			i.ProofType = rp.RangeProofType
 			i.Proof = issueAction.Proof.GetProof()
 		default:
-			return ErrInvalidProofType
+			return errInvalidProofType
 		}
 	} else {
 		i.ProofType = 0
@@ -397,10 +397,10 @@ func (i *Action) GetCommitments() ([]*math.G1, error) {
 	com := make([]*math.G1, len(i.Outputs))
 	for j := range com {
 		if i.Outputs[j] == nil {
-			return nil, ErrNilOutput
+			return nil, errNilOutput
 		}
 		if i.Outputs[j].Data == nil {
-			return nil, ErrNilOutputData
+			return nil, errNilOutputData
 		}
 		com[j] = i.Outputs[j].Data
 	}

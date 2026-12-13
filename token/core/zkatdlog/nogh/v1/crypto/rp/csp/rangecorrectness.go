@@ -159,7 +159,7 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 		// Derived here, not inside the task, so each task owns its transcript.
 		tr := p.transcript.CloneWithIndex(outputLabel, i)
 		exec.Submit(func() {
-			bp := NewRangeProver(
+			bp := newRangeProver(
 				p.Commitments[i],
 				math2.NewCachedZrFromInt(p.Curve, p.Values[i]),
 				p.BlindingFactors[i],
@@ -269,7 +269,7 @@ func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
 				return
 			}
 
-			bv := NewRangeVerifier(
+			bv := newRangeVerifier(
 				v.PedersenParameters,
 				v.LeftGenerators,
 				v.RightGenerators,

@@ -42,7 +42,7 @@ func TestValidateCurve(t *testing.T) {
 				// Verify that nil curve is rejected to prevent nil pointer dereferences
 				err := validateCurve(nil)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilCurve)
+				require.ErrorIs(t, err, errNilCurve)
 				assert.Contains(t, err.Error(), "curve cannot be nil")
 			})
 		})
@@ -85,7 +85,7 @@ func TestValidateG1Slice(t *testing.T) {
 				elements := []*mathlib.G1{curve.GenG1}
 				err := validateG1Slice("test", elements, curve, 2)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidLength)
+				require.ErrorIs(t, err, errInvalidLength)
 				assert.Contains(t, err.Error(), "invalid length")
 			})
 
@@ -145,7 +145,7 @@ func TestValidateZrSlice(t *testing.T) {
 				elements := []*mathlib.Zr{curve.NewZrFromInt(1)}
 				err := validateZrSlice("test", elements, curve, 2)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidLength)
+				require.ErrorIs(t, err, errInvalidLength)
 				assert.Contains(t, err.Error(), "invalid length")
 			})
 
@@ -213,7 +213,7 @@ func TestValidateCSPProverInputs(t *testing.T) {
 				pCopy.Curve = nil
 				err := validateCSPProverInputs(nil, &pCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilCurve)
+				require.ErrorIs(t, err, errNilCurve)
 				assert.Contains(t, err.Error(), "invalid curve")
 			})
 
@@ -223,7 +223,7 @@ func TestValidateCSPProverInputs(t *testing.T) {
 				pCopy.Commitment = nil
 				err := validateCSPProverInputs(curve, &pCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilCommitment)
+				require.ErrorIs(t, err, errNilCommitment)
 				assert.Contains(t, err.Error(), "commitment cannot be nil")
 			})
 
@@ -233,7 +233,7 @@ func TestValidateCSPProverInputs(t *testing.T) {
 				pCopy.Generators = gens[:size-1]
 				err := validateCSPProverInputs(curve, &pCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidLength)
+				require.ErrorIs(t, err, errInvalidLength)
 				assert.Contains(t, err.Error(), "invalid length")
 			})
 		})
@@ -292,7 +292,7 @@ func TestValidateRangeProverInputs(t *testing.T) {
 				pCopy.v = nil
 				err := validateRangeProverInputs(curve, &pCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilValue)
+				require.ErrorIs(t, err, errNilValue)
 				assert.Contains(t, err.Error(), "value cannot be nil")
 			})
 
@@ -302,7 +302,7 @@ func TestValidateRangeProverInputs(t *testing.T) {
 				pCopy.NumberOfBits = 0
 				err := validateRangeProverInputs(curve, &pCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidBitCount)
+				require.ErrorIs(t, err, errInvalidBitCount)
 				assert.Contains(t, err.Error(), "invalid number of bits")
 				assert.Contains(t, err.Error(), "must be greater than 0")
 			})
@@ -313,7 +313,7 @@ func TestValidateRangeProverInputs(t *testing.T) {
 				pCopy.NumberOfBits = 65
 				err := validateRangeProverInputs(curve, &pCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidBitCount)
+				require.ErrorIs(t, err, errInvalidBitCount)
 				assert.Contains(t, err.Error(), "invalid number of bits")
 				assert.Contains(t, err.Error(), "cannot exceed 64")
 			})
@@ -348,7 +348,7 @@ func TestValidateRangeProof(t *testing.T) {
 				u:     curve.NewZrFromInt(1),
 				sComm: curve.GenG1,
 				sEval: curve.NewZrFromInt(1),
-				cspProof: Proof{
+				cspProof: cspProof{
 					Curve:  curve,
 					Left:   []*mathlib.G1{curve.GenG1},
 					Right:  []*mathlib.G1{curve.GenG1},
@@ -367,7 +367,7 @@ func TestValidateRangeProof(t *testing.T) {
 				// Verify that nil proof is rejected to prevent nil pointer dereferences
 				err := validateRangeProof(curve, nil)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilProof)
+				require.ErrorIs(t, err, errNilProof)
 				assert.Contains(t, err.Error(), "proof cannot be nil")
 			})
 
@@ -377,7 +377,7 @@ func TestValidateRangeProof(t *testing.T) {
 				proofCopy.pComm = nil
 				err := validateRangeProof(curve, &proofCopy)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilCommitment)
+				require.ErrorIs(t, err, errNilCommitment)
 				assert.Contains(t, err.Error(), "pComm cannot be nil")
 			})
 		})

@@ -14,10 +14,10 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// BulletProofVerifier coordinates the verification of zero-knowledge proofs for an issue action.
-type BulletProofVerifier struct {
+// bulletProofVerifier coordinates the verification of zero-knowledge proofs for an issue action.
+type bulletProofVerifier struct {
 	// SameType is the verifier for the same-type property.
-	SameType *SameTypeVerifier
+	SameType *sameTypeVerifier
 	// RangeCorrectness is the verifier for the range correctness property.
 	RangeCorrectness *bulletproof.RangeCorrectnessVerifier
 	// curveID is the curve the proof elements are expected to belong to.
@@ -26,10 +26,10 @@ type BulletProofVerifier struct {
 	pp *v1.PublicParams
 }
 
-// NewBulletProofVerifier instantiates a BulletProofVerifier for the given token commitments and public parameters.
-func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProofVerifier {
-	v := &BulletProofVerifier{curveID: pp.Curve, pp: pp}
-	v.SameType = NewSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
+// newBulletProofVerifier instantiates a bulletProofVerifier for the given token commitments and public parameters.
+func newBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *bulletProofVerifier {
+	v := &bulletProofVerifier{curveID: pp.Curve, pp: pp}
+	v.SameType = newSameTypeVerifier(tokens, pp.PedersenGenerators, math.Curves[pp.Curve])
 	v.RangeCorrectness = bulletproof.NewRangeCorrectnessVerifier(
 		pp.PedersenGenerators[1:],
 		pp.RangeProofParams.LeftGenerators,
@@ -47,21 +47,21 @@ func NewBulletProofVerifier(tokens []*math.G1, pp *v1.PublicParams) *BulletProof
 
 // Verify checks the validity of the zero-knowledge proof for an issue action.
 // It verifies both the same-type property and the range correctness of the issued tokens.
-func (v *BulletProofVerifier) Verify(proof []byte) error {
+func (v *bulletProofVerifier) Verify(proof []byte) error {
 	tp := &BulletProof{}
 	// Unmarshal the proof.
 	err := tp.Deserialize(proof, v.curveID)
 	if err != nil {
-		return errors.Join(ErrDeserializeProofFailed, err)
+		return errors.Join(errDeserializeProofFailed, err)
 	}
 	// Verify the same-type proof, on its own fresh root of the issue proof.
 	root, err := newIssueTranscript(v.pp, rp.RangeProofType, v.SameType.Tokens)
 	if err != nil {
-		return errors.Join(ErrInvalidIssueProof, err)
+		return errors.Join(errInvalidIssueProof, err)
 	}
 	err = v.SameType.WithTranscript(root).Verify(tp.SameType)
 	if err != nil {
-		return errors.Join(ErrInvalidIssueProof, err)
+		return errors.Join(errInvalidIssueProof, err)
 	}
 	// Verify the range correctness proof.
 	// The range proof is performed on tokens[i] / commitmentToType to show they commit to a positive value.
@@ -69,7 +69,7 @@ func (v *BulletProofVerifier) Verify(proof []byte) error {
 	coms := make([]*math.G1, len(v.SameType.Tokens))
 	for i := range len(v.SameType.Tokens) {
 		if v.SameType.Tokens[i] == nil {
-			return errors.Join(ErrInvalidIssueProof, ErrNilOutputData)
+			return errors.Join(errInvalidIssueProof, errNilOutputData)
 		}
 		coms[i] = v.SameType.Tokens[i].Copy()
 		coms[i].Sub(commitmentToType)
@@ -78,11 +78,11 @@ func (v *BulletProofVerifier) Verify(proof []byte) error {
 	// The range proofs get their own fresh root of the issue proof.
 	rcRoot, err := newIssueTranscript(v.pp, rp.RangeProofType, v.SameType.Tokens)
 	if err != nil {
-		return errors.Join(ErrInvalidIssueProof, err)
+		return errors.Join(errInvalidIssueProof, err)
 	}
 	err = v.RangeCorrectness.WithTranscript(rcRoot).Verify(tp.RangeCorrectness)
 	if err != nil {
-		return errors.Join(ErrInvalidIssueProof, err)
+		return errors.Join(errInvalidIssueProof, err)
 	}
 
 	return nil

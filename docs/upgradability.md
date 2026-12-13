@@ -45,7 +45,7 @@ To shorten that window, owners can spend their tokens to themselves.
 *   **Existing metadata**: it has no mode field, so it reads as `DIRECT`. Stored data and test vectors stay valid.
 *   **Unknown modes**: a reader rejects a mode it does not know. It never falls back to `DIRECT`.
 *   **Hash ID**: `TokenMetadata.hash_id` names the hash that derives `y` in `HASHED` mode. Absent means SHA2-256, so existing metadata stay valid. A reader rejects an unknown `hash_id`, and any `hash_id` in `DIRECT` mode. See [Hash Agility](drivers/dlogwogh-hash-agility.md#blinding-factor-hash).
-*   **Mixed versions**: a node without this change ignores the mode and reads `r` as `y`. The opening check then fails. It fails safe, but the error is not specific: `output does not match provided opening` (`ErrTokenMismatch`).
+*   **Mixed versions**: a node without this change ignores the mode and reads `r` as `y`. The opening check then fails. It fails safe, but the error is not specific: `output does not match provided opening` (`errTokenMismatch` in `nogh/v1/token`).
     An upgraded node always writes `HASHED` metadata when it issues or transfers, and no setting turns this off.
 
     **Rollout order**:
@@ -120,7 +120,7 @@ demonstrably produced that token; and because the opening must match the commitm
 cannot inflate the type or the value it gets back.
 
 An upgrade request is processed before its signatures are verified, so its size is bounded: at most
-`upgrade.MaxUpgradeRequestTokens` (256, matching `token.DefaultResourceLimits().MaxInputs`) tokens
+256 (`maxUpgradeRequestTokens` in `nogh/v1/crypto/upgrade`, matching `token.DefaultResourceLimits().MaxInputs`) tokens
 per request, and each distinct format is resolved once per request rather than once per token.
 
 #### Tracing a token back to its public parameters
@@ -342,7 +342,7 @@ The commitment upgrade path is covered at two levels.
     is upgraded.
 
 ### Recommendations for Token Upgrades
-*   **Batching**: Upgrade tokens in batches (e.g., 10-20 at a time). Large upgrades can exceed the maximum transaction or block size limits of the underlying ledger (e.g., Fabric's 10MB limit). A single request is also capped at `upgrade.MaxUpgradeRequestTokens` (256) tokens, but that ceiling is a denial-of-service bound, not a batch size to aim for: the ledger limits bite first.
+*   **Batching**: Upgrade tokens in batches (e.g., 10-20 at a time). Large upgrades can exceed the maximum transaction or block size limits of the underlying ledger (e.g., Fabric's 10MB limit). A single request is also capped at 256 tokens, but that ceiling is a denial-of-service bound, not a batch size to aim for: the ledger limits bite first.
 *   **Offline Owners**: Owners must be online to initiate an upgrade. Consider providing a UI notification when "Unspendable" tokens are detected.
 *   **Verification**: Always verify the `PublicParameters` of the new driver before initiating a mass upgrade to ensure the target format is correct.
 

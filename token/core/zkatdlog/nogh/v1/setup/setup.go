@@ -47,8 +47,8 @@ const (
 	defaultGeneratorLabel = "lfdt-panurus.zkatdlognogh.1."
 	// customGeneratorLabelPrefix prefixes the label derived from a GeneratorDomain.
 	customGeneratorLabelPrefix = "lfdt-panurus.zkatdlognogh.custom."
-	// MaxGeneratorDomainLength is the maximum length in bytes of a GeneratorDomain.
-	MaxGeneratorDomainLength = 128
+	// maxGeneratorDomainLength is the maximum length in bytes of a GeneratorDomain.
+	maxGeneratorDomainLength = 128
 )
 
 // SetupParams contains all parameters needed to setup public parameters
@@ -332,13 +332,8 @@ func Setup(bitLength uint64, idemixIssuerPK []byte, curveID mathlib.CurveID) (*P
 	})
 }
 
-// WithVersion is like Setup with the additional possibility to specify the version number
-func WithVersion(bitLength uint64, idemixIssuerPK []byte, curveID mathlib.CurveID, version driver.TokenDriverVersion) (*PublicParams, error) {
-	return WithVersionAndProofType(bitLength, idemixIssuerPK, curveID, version, rp.RangeProofType)
-}
-
-// WithVersionAndProofType is like WithVersion but also lets the caller choose the
-// range-proof backend (rp.RangeProofType for BulletProof, rp.CSPRangeProofType for CSP).
+// WithVersionAndProofType is like Setup but also lets the caller choose the version
+// number and the range-proof backend (rp.RangeProofType for BulletProof, rp.CSPRangeProofType for CSP).
 func WithVersionAndProofType(bitLength uint64, idemixIssuerPK []byte, curveID mathlib.CurveID, version driver.TokenDriverVersion, proofType rp.ProofType) (*PublicParams, error) {
 	return NewWith(SetupParams{
 		DriverName:     DLogNoGHDriverName,
@@ -648,11 +643,11 @@ func (p *PublicParams) generatorLabel() string {
 	return customGeneratorLabelPrefix + strconv.Itoa(len(p.GeneratorDomain)) + ":" + p.GeneratorDomain + "."
 }
 
-// validateGeneratorDomain checks that domain is empty, or at most MaxGeneratorDomainLength
+// validateGeneratorDomain checks that domain is empty, or at most maxGeneratorDomainLength
 // bytes of printable ASCII.
 func validateGeneratorDomain(domain string) error {
-	if len(domain) > MaxGeneratorDomainLength {
-		return errors.Errorf("invalid generator domain: length [%d] exceeds [%d]", len(domain), MaxGeneratorDomainLength)
+	if len(domain) > maxGeneratorDomainLength {
+		return errors.Errorf("invalid generator domain: length [%d] exceeds [%d]", len(domain), maxGeneratorDomainLength)
 	}
 	for i := range len(domain) {
 		if domain[i] < 0x20 || domain[i] > 0x7e {

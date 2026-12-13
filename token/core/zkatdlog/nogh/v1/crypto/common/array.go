@@ -9,16 +9,10 @@ SPDX-License-Identifier: Apache-2.0
 package common
 
 import (
-	"hash"
-
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
-
-// Separator is used to delimit the end of an array of bytes.
-// The bytes are the bytes of a hex-encoded string.
-const Separator = "||"
 
 // G1Array is an array of G1 elements.
 type G1Array []*math.G1
@@ -69,20 +63,4 @@ func GetG1Array(elements ...[]*math.G1) G1Array {
 	}
 
 	return s
-}
-
-// HashG1Array computes and returns the digest of the provided G1 elements
-// using the supplied hash.Hash. The hash is reset before use.
-// It returns an error if any element is nil.
-func HashG1Array(h hash.Hash, elements ...*math.G1) ([]byte, error) {
-	h.Reset()
-
-	for _, e := range elements {
-		if e == nil {
-			return nil, errors.Errorf("failed to hash array of G1: nil element")
-		}
-		_, _ = h.Write(e.Bytes())
-	}
-
-	return h.Sum(nil), nil
 }

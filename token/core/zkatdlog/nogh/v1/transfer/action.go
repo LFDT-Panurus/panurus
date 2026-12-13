@@ -205,8 +205,8 @@ func (t *Action) effectiveLimits() utils2.ResourceLimits {
 	return *t.limits
 }
 
-// NewAction returns the Action that matches the passed arguments
-func NewAction(
+// newAction returns the Action that matches the passed arguments
+func newAction(
 	tokenIDs []*token2.ID,
 	inputToken []*token.Token,
 	commitments []*math.G1,
@@ -215,10 +215,10 @@ func NewAction(
 	proofType rp.ProofType,
 ) (*Action, error) {
 	if len(commitments) != len(owners) {
-		return nil, errors.Wrapf(ErrMismatchedRecipientsOutputs, "number of recipients [%d] does not match number of outputs [%d]", len(commitments), len(owners))
+		return nil, errors.Wrapf(errMismatchedRecipientsOutputs, "number of recipients [%d] does not match number of outputs [%d]", len(commitments), len(owners))
 	}
 	if len(tokenIDs) != len(inputToken) {
-		return nil, errors.Wrapf(ErrMismatchedInputsTokens, "number of inputs [%d] does not match number of input tokens [%d]", len(tokenIDs), len(inputToken))
+		return nil, errors.Wrapf(errMismatchedInputsTokens, "number of inputs [%d] does not match number of input tokens [%d]", len(tokenIDs), len(inputToken))
 	}
 
 	inputs := make([]*ActionInput, len(tokenIDs))
@@ -242,17 +242,6 @@ func NewAction(
 		Issuer:    nil,
 		ProofType: proofType,
 	}, nil
-}
-
-// NewActionFromProtos creates a new action from protos, rejecting elements not on curve.
-func NewActionFromProtos(raw []byte, curve math.CurveID) (*Action, error) {
-	action := &Action{}
-	err := action.Deserialize(raw, curve)
-	if err != nil {
-		return nil, err
-	}
-
-	return action, nil
 }
 
 // NumInputs returns the number of inputs in the Action
@@ -405,16 +394,16 @@ func (t *Action) GetIssuer() driver.Identity {
 // validateActionInput validates the i-th transfer input, including its upgrade witness if any.
 func validateActionInput(i int, in *ActionInput) error {
 	if in == nil {
-		return errors.Wrapf(ErrEmptyInput, "invalid input at index [%d], empty input", i)
+		return errors.Wrapf(errEmptyInput, "invalid input at index [%d], empty input", i)
 	}
 	if in.ID == nil {
 		return errors.Wrapf(ErrEmptyInputID, "invalid input's ID at index [%d], it is empty", i)
 	}
 	if len(in.ID.TxId) == 0 {
-		return errors.Wrapf(ErrEmptyInputTxID, "invalid input's ID at index [%d], tx id is empty", i)
+		return errors.Wrapf(errEmptyInputTxID, "invalid input's ID at index [%d], tx id is empty", i)
 	}
 	if in.Token == nil {
-		return errors.Wrapf(ErrEmptyInputToken, "invalid input's token at index [%d], empty token", i)
+		return errors.Wrapf(errEmptyInputToken, "invalid input's token at index [%d], empty token", i)
 	}
 	if err := in.Token.Validate(true); err != nil {
 		return errors.Wrapf(err, "invalid input token at index [%d]", i)
@@ -432,7 +421,7 @@ func validateActionInput(i int, in *ActionInput) error {
 // Validate ensures the Action is well-formed
 func (t *Action) Validate() error {
 	if len(t.Inputs) == 0 {
-		return ErrInvalidInputs
+		return errInvalidInputs
 	}
 	limits := t.effectiveLimits()
 	if len(t.Inputs) > limits.MaxInputs {
@@ -444,14 +433,14 @@ func (t *Action) Validate() error {
 		}
 	}
 	if len(t.Outputs) == 0 {
-		return ErrInvalidOutputs
+		return errInvalidOutputs
 	}
 	if len(t.Outputs) > limits.MaxOutputs {
 		return errors.Wrapf(ErrTooManyOutputs, "limit [%d]", limits.MaxOutputs)
 	}
 	for i, out := range t.Outputs {
 		if out == nil {
-			return errors.Wrapf(ErrEmptyOutputToken, "invalid output token at index [%d]", i)
+			return errors.Wrapf(errEmptyOutputToken, "invalid output token at index [%d]", i)
 		}
 		if err := out.Validate(false); err != nil {
 			return errors.Wrapf(err, "invalid output at index [%d]", i)
@@ -460,13 +449,13 @@ func (t *Action) Validate() error {
 	// The following check must happen only if the public parameters contain issuers.
 	// The validator enforces the signature of an issuer only in that case.
 	// if t.IsRedeem() && (t.Issuer == nil) {
-	// 	return ErrMissingIssuer
+	// 	return errMissingIssuer
 	// }
 	if t.ProofType != rp.RangeProofType && t.ProofType != rp.CSPRangeProofType {
-		return ErrInvalidProofType
+		return errInvalidProofType
 	}
 	if len(t.Proof) == 0 {
-		return ErrEmptyProof
+		return errEmptyProof
 	}
 	if len(t.Proof) > limits.MaxProofBytes {
 		return errors.Wrapf(ErrProofTooLarge, "limit [%d] bytes", limits.MaxProofBytes)
@@ -535,7 +524,7 @@ func (t *Action) Serialize() ([]byte, error) {
 			},
 		}
 	default:
-		return nil, ErrInvalidProofType
+		return nil, errInvalidProofType
 	}
 
 	action := &actions.TransferAction{
@@ -563,7 +552,7 @@ func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
 
 	// assert version
 	if action.Version != ProtocolV1 {
-		return errors.Wrapf(ErrInvalidVersion, "expected [%d], got [%d]", ProtocolV1, action.Version)
+		return errors.Wrapf(errInvalidVersion, "expected [%d], got [%d]", ProtocolV1, action.Version)
 	}
 
 	// enforce resource limits before any allocation proportional to attacker-controlled counts
@@ -623,7 +612,7 @@ func (t *Action) Deserialize(raw []byte, curve math.CurveID) error {
 			t.ProofType = rp.RangeProofType
 			t.Proof = action.Proof.GetProof()
 		default:
-			return ErrInvalidProofType
+			return errInvalidProofType
 		}
 	} else {
 		t.ProofType = 0

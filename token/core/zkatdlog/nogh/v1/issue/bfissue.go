@@ -36,22 +36,22 @@ func (p *BulletProof) Deserialize(bytes []byte, curve math.CurveID) error {
 	p.RangeCorrectness = &bulletproof.RangeCorrectness{}
 
 	if err := asn1.Unmarshal[asn1.Serializer](bytes, p.SameType, p.RangeCorrectness); err != nil {
-		return errors.Join(ErrDeserializeProofFailed, err)
+		return errors.Join(errDeserializeProofFailed, err)
 	}
 	if err := p.SameType.Validate(curve); err != nil {
-		return errors.Join(ErrInvalidIssueProof, err)
+		return errors.Join(errInvalidIssueProof, err)
 	}
 	if err := p.RangeCorrectness.Validate(curve); err != nil {
-		return errors.Join(ErrInvalidIssueProof, err)
+		return errors.Join(errInvalidIssueProof, err)
 	}
 
 	return nil
 }
 
-// BulletProofProver produces a proof of validity for an IssueAction.
-type BulletProofProver struct {
+// bulletProofProver produces a proof of validity for an IssueAction.
+type bulletProofProver struct {
 	// SameType is the prover for the same-type property.
-	SameType *SameTypeProver
+	SameType *sameTypeProver
 	// PP are the public parameters; their hash seeds the root transcripts.
 	PP *v1.PublicParams
 	// Tokens are the commitments to the issued tokens, part of the issue statement.
@@ -60,33 +60,33 @@ type BulletProofProver struct {
 	RangeCorrectness *bulletproof.RangeCorrectnessProver
 }
 
-// NewBulletProofProver instantiates a BulletProofProver for an issue action using the provided witnesses, tokens, and public parameters.
-func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicParams) (*BulletProofProver, error) {
+// newBulletProofProver instantiates a bulletProofProver for an issue action using the provided witnesses, tokens, and public parameters.
+func newBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.PublicParams) (*bulletProofProver, error) {
 	if len(tw) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create bulletproof prover: no token witnesses")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create bulletproof prover: no token witnesses")
 	}
 	for i := range tw {
 		if tw[i] == nil || tw[i].BlindingFactor == nil || tw[i].Value == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 	}
 	for i := range tokens {
 		if tokens[i] == nil {
-			return nil, ErrNilOutputData
+			return nil, errNilOutputData
 		}
 	}
 	c := math.Curves[pp.Curve]
-	p := &BulletProofProver{PP: pp, Tokens: tokens}
+	p := &bulletProofProver{PP: pp, Tokens: tokens}
 	tokenType := c.HashToZr([]byte(tw[0].Type))
 	commitmentToType := pp.PedersenGenerators[0].Mul(tokenType)
 
 	rand, err := c.Rand()
 	if err != nil {
-		return nil, errors.Join(ErrGetIssueProverFailed, err)
+		return nil, errors.Join(errGetIssueProverFailed, err)
 	}
 	typeBF := c.NewRandomZr(rand)
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
-	p.SameType = NewSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
+	p.SameType = newSameTypeProver(tw[0].Type, typeBF, commitmentToType, pp.PedersenGenerators, c)
 
 	values := make([]uint64, len(tw))
 	blindingFactors := make([]*math.Zr, len(tw))
@@ -94,7 +94,7 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 		// tw[i] = tw[i].Clone()
 		values[i], err = tw[i].Value.Uint()
 		if err != nil {
-			return nil, errors.Join(ErrInvalidTokenWitnessValues, err)
+			return nil, errors.Join(errInvalidTokenWitnessValues, err)
 		}
 		blindingFactors[i] = c.ModSub(tw[i].BlindingFactor, p.SameType.blindingFactor, c.GroupOrder)
 	}
@@ -123,25 +123,25 @@ func NewBulletProofProver(tw []*token.Metadata, tokens []*math.G1, pp *v1.Public
 }
 
 // Prove generates the zero-knowledge proof of validity.
-func (p *BulletProofProver) Prove() ([]byte, error) {
+func (p *bulletProofProver) Prove() ([]byte, error) {
 	// Generate same-type proof, on its own fresh root of the issue proof.
 	root, err := newIssueTranscript(p.PP, rp.RangeProofType, p.Tokens)
 	if err != nil {
-		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
+		return nil, errors.Join(errGenerateIssueProofFailed, err)
 	}
 	st, err := p.SameType.WithTranscript(root).Prove()
 	if err != nil {
-		return nil, errors.Join(ErrGenerateIssueProofFailed, err)
+		return nil, errors.Join(errGenerateIssueProofFailed, err)
 	}
 
 	// Generate range correctness proof; the range proofs get their own fresh root.
 	rcRoot, err := newIssueTranscript(p.PP, rp.RangeProofType, p.Tokens)
 	if err != nil {
-		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
+		return nil, errors.Join(errGenerateRangeProofFailed, err)
 	}
 	rc, err := p.RangeCorrectness.WithTranscript(rcRoot).Prove()
 	if err != nil {
-		return nil, errors.Join(ErrGenerateRangeProofFailed, err)
+		return nil, errors.Join(errGenerateRangeProofFailed, err)
 	}
 
 	proof := &BulletProof{
@@ -153,6 +153,6 @@ func (p *BulletProofProver) Prove() ([]byte, error) {
 }
 
 // RangeProofType returns the type of range proof used by this prover.
-func (p *BulletProofProver) RangeProofType() rp.ProofType {
+func (p *bulletProofProver) RangeProofType() rp.ProofType {
 	return rp.RangeProofType
 }

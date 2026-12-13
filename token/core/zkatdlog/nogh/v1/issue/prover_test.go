@@ -26,11 +26,11 @@ func TestNewProverErrors(t *testing.T) {
 	// tw[i] is nil
 	validMeta := &token.Metadata{Type: "ABC", BlindingFactor: curve.NewRandomZr(randReader), Value: curve.NewZrFromInt(100)}
 	_, err = NewProver([]*token.Metadata{validMeta, nil}, []*math.G1{curve.GenG1, curve.GenG1}, pp)
-	require.ErrorIs(t, err, ErrInvalidTokenWitness)
+	require.ErrorIs(t, err, errInvalidTokenWitness)
 
 	// tw[i].BlindingFactor is nil
 	_, err = NewProver([]*token.Metadata{validMeta, {Type: "ABC"}}, []*math.G1{curve.GenG1, curve.GenG1}, pp)
-	require.ErrorIs(t, err, ErrInvalidTokenWitness)
+	require.ErrorIs(t, err, errInvalidTokenWitness)
 
 	// tw[i].Value is nil or invalid for Uint()
 	tw := &token.Metadata{
@@ -44,10 +44,10 @@ func TestNewProverErrors(t *testing.T) {
 	// But the previous run showed it already fails with NewRandomZr.
 
 	_, err = NewProver([]*token.Metadata{validMeta, tw}, []*math.G1{curve.GenG1, curve.GenG1}, pp)
-	require.ErrorIs(t, err, ErrInvalidTokenWitnessValues)
+	require.ErrorIs(t, err, errInvalidTokenWitnessValues)
 }
 
-// TestNewBulletProofProver_EmptyTokenWitness is T-GAP-C17: NewBulletProofProver
+// TestNewBulletProofProver_EmptyTokenWitness is T-GAP-C17: newBulletProofProver
 // indexed tw[0] (to compute the commitment to the token type) without first
 // checking that tw was non-empty. An empty token-witness slice caused an
 // index-out-of-range panic instead of returning an error.
@@ -57,13 +57,13 @@ func TestNewBulletProofProver_EmptyTokenWitness(t *testing.T) {
 
 	var proverErr error
 	require.NotPanics(t, func() {
-		_, proverErr = NewBulletProofProver(nil, nil, pp)
+		_, proverErr = newBulletProofProver(nil, nil, pp)
 	})
 	require.Error(t, proverErr)
-	require.ErrorIs(t, proverErr, ErrInvalidInputs)
+	require.ErrorIs(t, proverErr, errInvalidInputs)
 }
 
-// TestNewCSPBasedProver_EmptyTokenWitness is T-GAP-C17: NewCSPBasedProver
+// TestNewCSPBasedProver_EmptyTokenWitness is T-GAP-C17: newCSPBasedProver
 // indexed tw[0] (to compute the commitment to the token type) without first
 // checking that tw was non-empty. An empty token-witness slice caused an
 // index-out-of-range panic instead of returning an error.
@@ -79,18 +79,18 @@ func TestNewCSPBasedProver_EmptyTokenWitness(t *testing.T) {
 
 	var proverErr error
 	require.NotPanics(t, func() {
-		_, proverErr = NewCSPBasedProver(nil, nil, pp)
+		_, proverErr = newCSPBasedProver(nil, nil, pp)
 	})
 	require.Error(t, proverErr)
-	require.ErrorIs(t, proverErr, ErrInvalidInputs)
+	require.ErrorIs(t, proverErr, errInvalidInputs)
 }
 
 // TestBulletProofVerifier_TokenCountMismatch is T-GAP-C3: verifies that a
-// BulletProofVerifier configured for N+1 tokens (commitments) rejects a proof
+// bulletProofVerifier configured for N+1 tokens (commitments) rejects a proof
 // that was generated for N tokens.
 //
 // The SameType proof does not encode the token count. The range-proof count
-// check in BulletProofVerifier.Verify is the only enforcement point. This test
+// check in bulletProofVerifier.Verify is the only enforcement point. This test
 // confirms that passing an extra commitment to the verifier causes the
 // RangeCorrectness verifier to reject with a count-mismatch error.
 func TestBulletProofVerifier_TokenCountMismatch(t *testing.T) {
@@ -111,25 +111,25 @@ func TestBulletProofVerifier_TokenCountMismatch(t *testing.T) {
 	require.NoError(t, err)
 
 	// Construct a verifier with N=1 tokens — must succeed.
-	verifier := NewBulletProofVerifier(tokens, pp)
+	verifier := newBulletProofVerifier(tokens, pp)
 	require.NoError(t, verifier.Verify(proofBytes))
 
 	// Now construct a verifier with N+1=2 tokens by appending a second commitment.
 	// The range proof was generated for 1 token so the count check will fail.
 	extraToken := curve.GenG1.Mul(curve.NewRandomZr(randReader))
-	verifierWithExtra := NewBulletProofVerifier(append(tokens, extraToken), pp)
+	verifierWithExtra := newBulletProofVerifier(append(tokens, extraToken), pp)
 	err = verifierWithExtra.Verify(proofBytes)
 	require.Error(t, err, "T-GAP-C3: N+1 token verifier must reject a proof generated for N tokens")
 }
 
 // TestBulletProofVerifier_HeterogeneousTokenTypesRejected is F-06 (zkatdlog security
 // report): "SameType Proof Does Not Verify Tokens Encode the Proven Type Commitment"
-// claims that SameTypeVerifier.Verify only recomputes the Fiat-Shamir challenge over
+// claims that sameTypeVerifier.Verify only recomputes the Fiat-Shamir challenge over
 // CommitmentToType and the proof's own responses, never inspecting v.Tokens, so a
 // rogue issuer could commit tokens of different types while a self-consistent
 // SameType proof claims a single type — the two are, on paper, unlinked.
 //
-// This is refuted end-to-end. NewBulletProofProver derives CommitmentToType from
+// This is refuted end-to-end. newBulletProofProver derives CommitmentToType from
 // tw[0].Type alone (bfissue.go) and, for every token, subtracts that single
 // commitment to obtain coms[i] := tokens[i] - CommitmentToType before handing coms
 // to the range prover as the value/blinding-factor commitment. Because
@@ -162,15 +162,15 @@ func TestBulletProofVerifier_HeterogeneousTokenTypesRejected(t *testing.T) {
 	tokens := []*math.G1{tokens0[0], tokens1[0]}
 	tw := []*token.Metadata{tw0[0], tw1[0]}
 
-	prover, err := NewBulletProofProver(tw, tokens, pp)
+	prover, err := newBulletProofProver(tw, tokens, pp)
 	require.NoError(t, err)
 	proofBytes, err := prover.Prove()
 	require.NoError(t, err)
 
-	verifier := NewBulletProofVerifier(tokens, pp)
+	verifier := newBulletProofVerifier(tokens, pp)
 	err = verifier.Verify(proofBytes)
 	require.Error(t, err, "F-06: heterogeneous-type issue proof (USD, EUR) must be rejected")
-	require.ErrorIs(t, err, ErrInvalidIssueProof)
+	require.ErrorIs(t, err, errInvalidIssueProof)
 }
 
 // TestCSPVerifier_HeterogeneousTokenTypesRejected mirrors
@@ -210,5 +210,5 @@ func TestCSPVerifier_HeterogeneousTokenTypesRejected(t *testing.T) {
 	require.NoError(t, err)
 	err = verifier.Verify(proofBytes)
 	require.Error(t, err, "F-06: heterogeneous-type CSP issue proof (USD, EUR) must be rejected")
-	require.ErrorIs(t, err, ErrInvalidIssueProof)
+	require.ErrorIs(t, err, errInvalidIssueProof)
 }

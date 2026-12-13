@@ -30,14 +30,14 @@ type ValidateAuditingFunc = common.ValidateAuditingFunc[*v1.PublicParams, *token
 // Context is the context used by the validator
 type Context = common.Context[*v1.PublicParams, *token.Token, *transfer.Action, *issue.Action, driver.Deserializer]
 
-// ActionDeserializer is a deserializer for actions
-type ActionDeserializer struct {
+// actionDeserializer is a deserializer for actions
+type actionDeserializer struct {
 	PublicParams *v1.PublicParams
 	Limits       utils.ResourceLimits
 }
 
 // DeserializeActions deserializes the actions from the token request
-func (a *ActionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*issue.Action, []*transfer.Action, error) {
+func (a *actionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*issue.Action, []*transfer.Action, error) {
 	if a.PublicParams == nil {
 		return nil, nil, errors.New("public parameters not set")
 	}
@@ -80,17 +80,17 @@ func New(
 	extraAuditorValidators []ValidateAuditingFunc,
 ) *Validator {
 	transferValidators := []ValidateTransferFunc{
-		TransferActionValidate,
-		TransferSignatureValidate,
-		TransferUpgradeWitnessValidate,
-		TransferZKProofValidate,
-		TransferHTLCValidate,
+		transferActionValidate,
+		transferSignatureValidate,
+		transferUpgradeWitnessValidate,
+		transferZKProofValidate,
+		transferHTLCValidate,
 		common.TransferApplicationDataValidate[*v1.PublicParams, *token.Token, *transfer.Action, *issue.Action, driver.Deserializer],
 	}
 	transferValidators = append(transferValidators, extraTransferValidators...)
 
 	issueValidators := []ValidateIssueFunc{
-		IssueValidate,
+		issueValidate,
 		common.IssueApplicationDataValidate[*v1.PublicParams, *token.Token, *transfer.Action, *issue.Action, driver.Deserializer],
 	}
 	issueValidators = append(issueValidators, extraIssuerValidators...)
@@ -105,7 +105,7 @@ func New(
 		pp,
 		deserializer,
 		limits,
-		&ActionDeserializer{PublicParams: pp, Limits: limits},
+		&actionDeserializer{PublicParams: pp, Limits: limits},
 		transferValidators,
 		issueValidators,
 		auditingValidators,

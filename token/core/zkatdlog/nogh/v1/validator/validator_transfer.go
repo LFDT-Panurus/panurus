@@ -25,8 +25,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// TransferActionValidate validates the transfer action
-func TransferActionValidate(c context.Context, ctx *Context) error {
+// transferActionValidate validates the transfer action
+func transferActionValidate(c context.Context, ctx *Context) error {
 	return ctx.TransferAction.Validate()
 }
 
@@ -34,7 +34,7 @@ func TransferActionValidate(c context.Context, ctx *Context) error {
 // verifies the i-th input's sender signature, returning the input's token and its signature.
 func verifyTransferInputSignature(c context.Context, ctx *Context, i int, in *transfer.ActionInput) (*token.Token, []byte, error) {
 	// Guard against a nil ActionInput or a nil Token inside it so that
-	// this function cannot panic even if TransferActionValidate was skipped.
+	// this function cannot panic even if transferActionValidate was skipped.
 	if in == nil || in.Token == nil {
 		return nil, nil, errors.Errorf("invalid input at index [%d]: nil input or nil token", i)
 	}
@@ -64,7 +64,7 @@ func verifyTransferInputSignature(c context.Context, ctx *Context, i int, in *tr
 // tokens (an output has an empty owner), an issuer listed in the public parameters signed the action.
 //
 // Redeem detection uses Token.IsRedeem() (len(Owner) == 0), the same predicate used by
-// the rest of the pipeline: TransferHTLCValidate below, Action.IsRedeem/IsRedeemAt, the
+// the rest of the pipeline: transferHTLCValidate below, Action.IsRedeem/IsRedeemAt, the
 // auditor and the transfer service. An empty-but-non-nil owner is therefore classified
 // as a redeem here too, and cannot skip the issuer-signature requirement.
 // Action.IsRedeem() is not called here on purpose: it dereferences nil output entries,
@@ -73,12 +73,12 @@ func verifyTransferInputSignature(c context.Context, ctx *Context, i int, in *tr
 // Open-policy redeem behaviour: when PP.IssuerIDs is empty (len(ctx.PP.Issuers()) == 0),
 // the issuer-signature requirement for redeem actions is skipped entirely and any
 // transfer (including those with ownerless outputs) is accepted without an issuer signature.
-// This mirrors the open-policy issuer behaviour in IssueValidate and is intentional for
+// This mirrors the open-policy issuer behaviour in issueValidate and is intentional for
 // deployments that do not restrict which identities may authorize redemptions.
 //
 // When PP.IssuerIDs is populated, a redeem must carry an Issuer that is a member of
 // PP.Issuers() and must be signed by it; an issuer identity outside that list is rejected
-// with ErrIssuerNotAuthorized, mirroring the membership check IssueValidate performs for
+// with errIssuerNotAuthorized, mirroring the membership check issueValidate performs for
 // issuance.
 func verifyTransferRedeemIssuerSignature(c context.Context, ctx *Context) error {
 	issuers := ctx.PP.Issuers()
@@ -110,13 +110,13 @@ func verifyTransferRedeemIssuerSignature(c context.Context, ctx *Context) error 
 	ctx.Logger.Debugf("action is a redeem, verify the signature of the issuer")
 	issuer := ctx.TransferAction.GetIssuer()
 	if issuer == nil {
-		return ErrMissingIssuer
+		return errMissingIssuer
 	}
 	// the redeem-approving issuer must be one of the issuers listed in the public
 	// parameters; otherwise any token holder could nominate themselves (or any
 	// identity they control) as the approving issuer of their own redeem
 	if !slices.ContainsFunc(issuers, issuer.Equal) {
-		return ErrIssuerNotAuthorized
+		return errIssuerNotAuthorized
 	}
 	issuerVerifier, err := ctx.Deserializer.GetIssuerVerifier(c, issuer)
 	if err != nil {
@@ -131,13 +131,13 @@ func verifyTransferRedeemIssuerSignature(c context.Context, ctx *Context) error 
 	return nil
 }
 
-// TransferSignatureValidate validates the signatures of the transfer action.
-// It assumes TransferActionValidate has been called first; however it also
+// transferSignatureValidate validates the signatures of the transfer action.
+// It assumes transferActionValidate has been called first; however it also
 // performs its own nil guards so that it cannot panic even when called in
 // isolation (e.g., in a custom validation pipeline).
-func TransferSignatureValidate(c context.Context, ctx *Context) error {
+func transferSignatureValidate(c context.Context, ctx *Context) error {
 	if len(ctx.TransferAction.Inputs) == 0 {
-		return ErrInvalidInputs
+		return errInvalidInputs
 	}
 
 	if ctx.TransferAction.SameOwnerSignature {
@@ -182,7 +182,7 @@ func verifyTransferSameOwnerSignature(c context.Context, ctx *Context) error {
 	}
 	provider, ok := ctx.Deserializer.(CombinedOwnerVerifierProvider)
 	if !ok {
-		return errors.Wrap(ErrSameOwnerNotEnabled, "deserializer does not support same-owner signatures")
+		return errors.Wrap(errSameOwnerNotEnabled, "deserializer does not support same-owner signatures")
 	}
 	if utils.IsNil(ctx.SignatureProvider) {
 		return common.ErrNilSignatureProvider
@@ -220,7 +220,7 @@ func verifyTransferSameOwnerSignature(c context.Context, ctx *Context) error {
 //
 // Owner check: both the input token owner and the FabToken owner are required to be
 // non-empty. An empty (nil or zero-length) owner on either side is rejected with
-// ErrOwnersMismatch to prevent a free-claim of ownerless tokens via upgrade.
+// errOwnersMismatch to prevent a free-claim of ownerless tokens via upgrade.
 func validateInputUpgradeWitness(ctx *Context, input *transfer.ActionInput) error {
 	if input == nil {
 		return errors.New("nil transfer input")
@@ -231,7 +231,7 @@ func validateInputUpgradeWitness(ctx *Context, input *transfer.ActionInput) erro
 	}
 	// check that the corresponding input is compatible with the witness
 	if witness.FabToken == nil {
-		return ErrFabTokenNotFound
+		return errFabTokenNotFound
 	}
 	// recompute commitment to ensure the witness matches the input token's data
 	// deserialize quantity witness.FabToken.Quantity
@@ -244,26 +244,26 @@ func validateInputUpgradeWitness(ctx *Context, input *transfer.ActionInput) erro
 		return errors.Wrapf(err, "failed to compute commitment")
 	}
 	if input.Token == nil || input.Token.Data == nil {
-		return errors.Wrap(ErrCommitmentMismatch, "input token commitment is missing")
+		return errors.Wrap(errCommitmentMismatch, "input token commitment is missing")
 	}
 	if !input.Token.Data.Equals(tokens[0]) {
-		return ErrCommitmentMismatch
+		return errCommitmentMismatch
 	}
 	// check owner — both sides must be non-empty; an empty owner would allow
 	// a free-claim of an ownerless token (FR-2 guard).
 	if len(input.Token.Owner) == 0 || len(witness.FabToken.Owner) == 0 {
-		return ErrOwnersMismatch
+		return errOwnersMismatch
 	}
 	if !bytes.Equal(input.Token.Owner, witness.FabToken.Owner) {
-		return ErrOwnersMismatch
+		return errOwnersMismatch
 	}
 
 	return nil
 }
 
-// TransferUpgradeWitnessValidate validates that inputs that want to be upgraded, have a valid witness.
-func TransferUpgradeWitnessValidate(c context.Context, ctx *Context) error {
-	// recall that TransferActionValidate has been called before this function
+// transferUpgradeWitnessValidate validates that inputs that want to be upgraded, have a valid witness.
+func transferUpgradeWitnessValidate(c context.Context, ctx *Context) error {
+	// recall that transferActionValidate has been called before this function
 
 	for _, input := range ctx.TransferAction.Inputs {
 		if err := validateInputUpgradeWitness(ctx, input); err != nil {
@@ -274,10 +274,10 @@ func TransferUpgradeWitnessValidate(c context.Context, ctx *Context) error {
 	return nil
 }
 
-// TransferZKProofValidate validates the ZK proof of the transfer action.
+// transferZKProofValidate validates the ZK proof of the transfer action.
 // It guards against nil entries in ctx.InputTokens so that it cannot panic
 // even if an earlier validator stage left the slice in an inconsistent state.
-func TransferZKProofValidate(c context.Context, ctx *Context) error {
+func transferZKProofValidate(c context.Context, ctx *Context) error {
 	in := make([]*math.G1, len(ctx.InputTokens))
 	for i, tok := range ctx.InputTokens {
 		if tok == nil {
@@ -293,10 +293,10 @@ func TransferZKProofValidate(c context.Context, ctx *Context) error {
 		ctx.TransferAction.ProofType,
 	)
 	if err != nil {
-		return errors.Join(err, ErrInvalidZKP)
+		return errors.Join(err, errInvalidZKP)
 	}
 	if err := verifier.Verify(ctx.TransferAction.GetProof()); err != nil {
-		return errors.Join(err, ErrInvalidZKP)
+		return errors.Join(err, errInvalidZKP)
 	}
 
 	return nil
@@ -318,12 +318,12 @@ func validateHTLCTransferInput(ctx *Context, i int, in *token.Token, now time.Ti
 	}
 	// HTLC script must be a 1-to-1 transfer of ownership
 	if len(ctx.InputTokens) != 1 || len(ctx.TransferAction.GetOutputs()) != 1 {
-		return ErrInvalidHTLCAction
+		return errInvalidHTLCAction
 	}
 
 	out, ok := ctx.TransferAction.GetOutputs()[0].(*token.Token)
 	if !ok || out == nil {
-		return ErrHTLCOutputNotFound
+		return errHTLCOutputNotFound
 	}
 
 	// check that owner field in output is correct based on HTLC script (lock, claim, or reclaim)
@@ -333,7 +333,7 @@ func validateHTLCTransferInput(ctx *Context, i int, in *token.Token, now time.Ti
 	}
 
 	// guard against a missing signature at index i (e.g., when this validator
-	// runs without TransferSignatureValidate having populated ctx.Signatures)
+	// runs without transferSignatureValidate having populated ctx.Signatures)
 	if i >= len(ctx.Signatures) {
 		return errors.Errorf("missing signature for input at index [%d]", i)
 	}
@@ -383,11 +383,11 @@ func validateHTLCTransferOutput(ctx *Context, o *token.Token, now time.Time) err
 	return nil
 }
 
-// TransferHTLCValidate validates the HTLC scripts in the transfer action.
+// transferHTLCValidate validates the HTLC scripts in the transfer action.
 // It ensures that HTLC scripts only transfer ownership of a single token and that the script conditions are met.
 // Nil entries in ctx.InputTokens and ctx.TransferAction.Outputs are guarded against explicitly
 // so that this function never panics, regardless of pipeline order.
-func TransferHTLCValidate(c context.Context, ctx *Context) error {
+func transferHTLCValidate(c context.Context, ctx *Context) error {
 	now := htlc.ValidationTime(c)
 
 	for i, in := range ctx.InputTokens {

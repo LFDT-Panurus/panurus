@@ -14,7 +14,7 @@ import (
 )
 
 func TestSerialExecutorBasic(t *testing.T) {
-	exec := SerialExecutor{}
+	exec := serialExecutor{}
 
 	result := 0
 
@@ -29,7 +29,7 @@ func TestSerialExecutorBasic(t *testing.T) {
 }
 
 func TestSerialExecutorOrder(t *testing.T) {
-	exec := SerialExecutor{}
+	exec := serialExecutor{}
 
 	var result []int
 
@@ -49,14 +49,14 @@ func TestSerialExecutorOrder(t *testing.T) {
 }
 
 func TestSerialExecutorEmpty(t *testing.T) {
-	exec := SerialExecutor{}
+	exec := serialExecutor{}
 
 	// should not panic
 	exec.Wait()
 }
 
 func TestSerialExecutorReuse(t *testing.T) {
-	exec := SerialExecutor{}
+	exec := serialExecutor{}
 
 	result := 0
 
@@ -72,7 +72,7 @@ func TestSerialExecutorReuse(t *testing.T) {
 }
 
 func TestSerialExecutorBatching(t *testing.T) {
-	exec := SerialExecutor{}
+	exec := serialExecutor{}
 
 	counter := 0
 
@@ -88,7 +88,7 @@ func TestSerialExecutorBatching(t *testing.T) {
 }
 
 func TestSerialExecutor_SingleTask(t *testing.T) {
-	executor := SerialExecutor{}
+	executor := serialExecutor{}
 	called := false
 	executor.Submit(func() { called = true })
 	executor.Wait()
@@ -98,7 +98,7 @@ func TestSerialExecutor_SingleTask(t *testing.T) {
 func TestSerialExecutor_TasksMutateSharedSlice(t *testing.T) {
 	// Mirrors the real usage in reduceGenerators and Prove():
 	// tasks write to disjoint indices of a shared slice.
-	executor := SerialExecutor{}
+	executor := serialExecutor{}
 	n := 64
 	output := make([]int, n)
 	for i := range n {
@@ -113,7 +113,7 @@ func TestSerialExecutor_TasksMutateSharedSlice(t *testing.T) {
 }
 
 func TestUnboundedExecutor_RunsAllTasks(t *testing.T) {
-	executor := &UnboundedExecutor{}
+	executor := &unboundedExecutor{}
 	n := 64
 	results := make([]int, n)
 
@@ -130,7 +130,7 @@ func TestUnboundedExecutor_RunsAllTasks(t *testing.T) {
 }
 
 func TestUnboundedExecutor_WaitBlocksUntilDone(t *testing.T) {
-	executor := &UnboundedExecutor{}
+	executor := &unboundedExecutor{}
 	done := make([]bool, 10)
 
 	for i := range 10 {
@@ -146,7 +146,7 @@ func TestUnboundedExecutor_WaitBlocksUntilDone(t *testing.T) {
 }
 
 func TestUnboundedExecutor_EmptyBatch(t *testing.T) {
-	executor := &UnboundedExecutor{}
+	executor := &unboundedExecutor{}
 	executor.Wait() // must not block or panic
 }
 

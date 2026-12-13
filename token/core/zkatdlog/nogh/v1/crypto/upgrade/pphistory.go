@@ -20,11 +20,11 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// ErrPublicParamsNotFound reports that the store holds no public parameters under a hash.
+// errPublicParamsNotFound reports that the store holds no public parameters under a hash.
 // It is distinct from public parameters that are stored but unusable, or that do not generate
 // the format they were looked up for: only a genuine absence lets a caller fall back to
 // resolving the generation by format.
-var ErrPublicParamsNotFound = errors.New("public parameters not found")
+var errPublicParamsNotFound = errors.New("public parameters not found")
 
 // PublicParamsStore gives read access to every generation of public parameters this node
 // has observed so far. The token store never overwrites a public parameters entry, so it
@@ -198,7 +198,7 @@ func (h *PublicParamsHistory) byHashCached(ctx context.Context, hash driver.PPHa
 		return nil, errors.Wrapf(err, "failed to load the public parameters with hash [%s]", hash)
 	}
 	if len(raw) == 0 {
-		return nil, errors.Wrapf(ErrPublicParamsNotFound, "no public parameters stored with hash [%s]", hash)
+		return nil, errors.Wrapf(errPublicParamsNotFound, "no public parameters stored with hash [%s]", hash)
 	}
 	pp, err = setup.NewPublicParamsFromBytes(raw, setup.DLogNoGHDriverName, setup.ProtocolV1)
 	if err != nil {

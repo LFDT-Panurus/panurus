@@ -130,7 +130,7 @@ func TestAction_Validate_MetadataLimits(t *testing.T) {
 		}
 		require.NoError(t, mk(limits.MaxMetadataEntries-1).Validate())
 		require.NoError(t, mk(limits.MaxMetadataEntries).Validate())
-		require.ErrorIs(t, mk(limits.MaxMetadataEntries+1).Validate(), ErrTooManyMetadataEntries)
+		require.ErrorIs(t, mk(limits.MaxMetadataEntries+1).Validate(), errTooManyMetadataEntries)
 	})
 	t.Run("key bytes", func(t *testing.T) {
 		mk := func(n int) *Action {
@@ -141,7 +141,7 @@ func TestAction_Validate_MetadataLimits(t *testing.T) {
 		}
 		require.NoError(t, mk(limits.MaxMetadataKeyBytes-1).Validate())
 		require.NoError(t, mk(limits.MaxMetadataKeyBytes).Validate())
-		require.ErrorIs(t, mk(limits.MaxMetadataKeyBytes+1).Validate(), ErrMetadataKeyTooLarge)
+		require.ErrorIs(t, mk(limits.MaxMetadataKeyBytes+1).Validate(), errMetadataKeyTooLarge)
 	})
 	t.Run("value bytes", func(t *testing.T) {
 		mk := func(n int) *Action {
@@ -152,7 +152,7 @@ func TestAction_Validate_MetadataLimits(t *testing.T) {
 		}
 		require.NoError(t, mk(limits.MaxMetadataValueBytes-1).Validate())
 		require.NoError(t, mk(limits.MaxMetadataValueBytes).Validate())
-		require.ErrorIs(t, mk(limits.MaxMetadataValueBytes+1).Validate(), ErrMetadataValueTooLarge)
+		require.ErrorIs(t, mk(limits.MaxMetadataValueBytes+1).Validate(), errMetadataValueTooLarge)
 	})
 }
 

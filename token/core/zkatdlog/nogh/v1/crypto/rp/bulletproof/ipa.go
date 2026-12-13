@@ -18,9 +18,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// IPADomain is the Fiat-Shamir domain label of the inner-product argument, absorbed into the
+// ipaDomain is the Fiat-Shamir domain label of the inner-product argument, absorbed into the
 // transcript it continues before its statement.
-const IPADomain = "IPA-v1"
+const ipaDomain = "IPA-v1"
 
 // absorbIPAStatement absorbs the IPA's label and statement into tr, the transcript it continues,
 // before any prover message. Prover and verifier both call it, so their transcripts cannot diverge.
@@ -34,7 +34,7 @@ func absorbIPAStatement(tr *common.Transcript, rightGenerators, leftGenerators [
 	if err != nil {
 		return err
 	}
-	tr.AbsorbLabeled(IPADomain)
+	tr.AbsorbLabeled(ipaDomain)
 	tr.Absorb(genBytes)
 	tr.Absorb(innerProduct.Bytes())
 
@@ -179,12 +179,12 @@ type ipaProver struct {
 	Provider executor.ExecutorProvider
 }
 
-// NewIPAProver returns a new ipaProver instance.
+// newIPAProver returns a new ipaProver instance.
 // tr is the running Fiat-Shamir transcript to derive challenges from; it must be non-nil
 // and already seeded by the caller (see the Transcript field doc on ipaProver).
 // exec controls how generator reduction is parallelised; pass nil
-// to use SerialExecutor (equivalent to the previous behaviour).
-func NewIPAProver(
+// to run serially, as SerialProvider does (equivalent to the previous behaviour).
+func newIPAProver(
 	innerProduct *mathlib.Zr,
 	leftVector, rightVector []*mathlib.Zr,
 	Q *mathlib.G1,
@@ -267,7 +267,7 @@ func (p *ipaProver) reduce(X, com *mathlib.G1) (*mathlib.Zr, *mathlib.Zr, []*mat
 			s = []*mathlib.Zr{math.One(p.Curve)}
 			sInv = []*mathlib.Zr{math.One(p.Curve)}
 		} else {
-			s, sInv = ComputeSVector(1<<i, xList, p.Curve)
+			s, sInv = computeSVector(1<<i, xList, p.Curve)
 		}
 
 		pointsL := make([]*mathlib.G1, 0, len(p.LeftGenerators)+1)
@@ -355,13 +355,13 @@ type ipaVerifier struct {
 	Provider executor.ExecutorProvider
 }
 
-// NewIPAVerifier returns an ipaVerifier instance.
+// newIPAVerifier returns an ipaVerifier instance.
 // tr is the running Fiat-Shamir transcript to replay challenges from; it must be non-nil
 // and seeded identically to the prover's transcript (see the Transcript field doc on
 // ipaProver).
 // exec controls how generator reduction is parallelised; pass nil
-// to use SerialExecutor (equivalent to the previous behaviour).
-func NewIPAVerifier(
+// to run serially, as SerialProvider does (equivalent to the previous behaviour).
+func newIPAVerifier(
 	innerProduct *mathlib.Zr,
 	Q *mathlib.G1,
 	leftGens, rightGens []*mathlib.G1,
@@ -397,11 +397,11 @@ func (v *ipaVerifier) Verify(proof *IPA) error {
 	if len(proof.L) != len(proof.R) || uint64(len(proof.L)) != v.NumberOfRounds {
 		return errors.New("invalid IPA proof")
 	}
-	// LeftGenerators must have exactly 2^NumberOfRounds entries: ComputeSVector(1<<rounds,
+	// LeftGenerators must have exactly 2^NumberOfRounds entries: computeSVector(1<<rounds,
 	// ...) below produces an s of that length, which is then copy'd into the final MSM's
 	// scalar slice alongside leftGen/rightGen (ipa.go generators/scalars construction). copy
 	// silently truncates on a length mismatch rather than failing, so a caller-introduced
-	// mismatch (NewIPAVerifier is exported and does not itself enforce this) would
+	// mismatch (newIPAVerifier is exported and does not itself enforce this) would
 	// otherwise produce a wrong-but-quiet verification instead of an error here.
 	if v.NumberOfRounds >= 64 || uint64(len(v.LeftGenerators)) != 1<<v.NumberOfRounds || len(v.LeftGenerators) != len(v.RightGenerators) {
 		return errors.New("invalid IPA verifier: generator count does not match 2^NumberOfRounds")
@@ -426,7 +426,7 @@ func (v *ipaVerifier) Verify(proof *IPA) error {
 
 	X := v.Q.Mul(x)
 
-	leftGen, rightGen := CloneGenerators(v.LeftGenerators, v.RightGenerators)
+	leftGen, rightGen := cloneGenerators(v.LeftGenerators, v.RightGenerators)
 	xSquareList := make([]*mathlib.Zr, v.NumberOfRounds)
 	xSquareInvList := make([]*mathlib.Zr, v.NumberOfRounds)
 	xList := make([]*mathlib.Zr, v.NumberOfRounds)
@@ -464,7 +464,7 @@ func (v *ipaVerifier) Verify(proof *IPA) error {
 	// - scalars:    proof.Left.s || proof.Right.s^{-1} || xsquareInvList || xSqureList || proof.Left * proof.Right
 	generators := make([]*mathlib.G1, len(leftGen)+len(rightGen)+len(proof.L)+len(proof.R)+1)
 	scalars := make([]*mathlib.Zr, len(generators))
-	s, sInv := ComputeSVector(1<<v.NumberOfRounds, xList, v.Curve)
+	s, sInv := computeSVector(1<<v.NumberOfRounds, xList, v.Curve)
 	for i := range s {
 		s[i] = v.Curve.ModMul(s[i], proof.Left, v.Curve.GroupOrder)
 		sInv[i] = v.Curve.ModMul(sInv[i], proof.Right, v.Curve.GroupOrder)
@@ -525,7 +525,7 @@ func reduceVectors(left, right []*mathlib.Zr, x, xInv *mathlib.Zr, c *mathlib.Cu
 	return leftPrime, rightPrime
 }
 
-func CommitVector(
+func commitVector(
 	left []*mathlib.Zr,
 	right []*mathlib.Zr,
 	leftgen []*mathlib.G1,
@@ -543,7 +543,7 @@ func CommitVector(
 	return c.MultiScalarMul(points, scalars)
 }
 
-func CommitVectorPlusOne(
+func commitVectorPlusOne(
 	left []*mathlib.Zr,
 	right []*mathlib.Zr,
 	leftgen []*mathlib.G1,
@@ -565,7 +565,7 @@ func CommitVectorPlusOne(
 	return c.MultiScalarMul(points, scalars)
 }
 
-func CloneGenerators(LeftGenerators, RightGenerators []*mathlib.G1) ([]*mathlib.G1, []*mathlib.G1) {
+func cloneGenerators(LeftGenerators, RightGenerators []*mathlib.G1) ([]*mathlib.G1, []*mathlib.G1) {
 	leftGen := make([]*mathlib.G1, len(LeftGenerators))
 	for i := range LeftGenerators {
 		leftGen[i] = LeftGenerators[i].Copy()
@@ -578,7 +578,7 @@ func CloneGenerators(LeftGenerators, RightGenerators []*mathlib.G1) ([]*mathlib.
 	return leftGen, rightGen
 }
 
-// ComputeSVector computes the s vector and its entry-wise inverse using
+// computeSVector computes the s vector and its entry-wise inverse using
 // a dual-butterfly (doubling) recurrence in O(n) multiplications.
 //
 // Each entry is defined as:
@@ -603,7 +603,7 @@ func CloneGenerators(LeftGenerators, RightGenerators []*mathlib.G1) ([]*mathlib.
 //
 // Input: n, challenges = [x_0, …, x_{k-1}] where n = 2^k.
 // Returns (s, sInv) where sInv[i] = s[i]^{-1}.
-func ComputeSVector(n int, challenges []*mathlib.Zr, curve *mathlib.Curve) ([]*mathlib.Zr, []*mathlib.Zr) {
+func computeSVector(n int, challenges []*mathlib.Zr, curve *mathlib.Curve) ([]*mathlib.Zr, []*mathlib.Zr) {
 	log2n := len(challenges)
 
 	// Verify n is consistent with number of challenges.

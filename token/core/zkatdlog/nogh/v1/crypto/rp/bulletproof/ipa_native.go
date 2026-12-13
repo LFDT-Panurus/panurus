@@ -14,7 +14,7 @@ import (
 // nativeComputeSVector computes the s vector and its entry-wise inverse using
 // native gnark-crypto field arithmetic to avoid big.Int allocations.
 //
-// The dual-butterfly recurrence is identical to ComputeSVector, but all
+// The dual-butterfly recurrence is identical to computeSVector, but all
 // intermediate multiplications use in-place gnark field operations (T) rather
 // than mathlib.Zr wrappers around big.Int.  This eliminates the O(n) heap
 // allocations per butterfly round that the mathlib path incurs.

@@ -56,19 +56,19 @@ func NewDeserializer(pp *v1.PublicParams) (*Deserializer, error) {
 	return &Deserializer{Deserializer: common.NewDeserializer(des, des, des, des, des), nymIssuers: nymIssuers}, nil
 }
 
-// PublicParamsDeserializer deserializes zkatdlog public parameters.
-type PublicParamsDeserializer struct{}
+// publicParamsDeserializer deserializes zkatdlog public parameters.
+type publicParamsDeserializer struct{}
 
 // DeserializePublicParams deserializes the passed bytes into zkatdlog public parameters.
-func (p *PublicParamsDeserializer) DeserializePublicParams(raw []byte, name driver.TokenDriverName, version driver.TokenDriverVersion) (*v1.PublicParams, error) {
+func (p *publicParamsDeserializer) DeserializePublicParams(raw []byte, name driver.TokenDriverName, version driver.TokenDriverVersion) (*v1.PublicParams, error) {
 	return v1.NewPublicParamsFromBytes(raw, name, version)
 }
 
-// EIDRHDeserializer returns enrollment ID and revocation handle behind the owners of token.
-type EIDRHDeserializer = deserializer.EIDRHDeserializer
+// eidrhDeserializer returns enrollment ID and revocation handle behind the owners of token.
+type eidrhDeserializer = deserializer.EIDRHDeserializer
 
-// NewEIDRHDeserializer returns a new zkatdlog EIDRHDeserializer.
-func NewEIDRHDeserializer() *EIDRHDeserializer {
+// newEIDRHDeserializer returns a new zkatdlog EIDRHDeserializer.
+func newEIDRHDeserializer() *eidrhDeserializer {
 	d := deserializer.NewEIDRHDeserializer()
 	d.AddDeserializer(idemix.IdentityType, &idemix.AuditInfoDeserializer{})
 	d.AddDeserializer(idemixnym.IdentityType, &idemixnym.AuditInfoDeserializer{})

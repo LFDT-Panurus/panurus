@@ -19,7 +19,7 @@ import (
 // and that callers can use errors.Is() for error checking.
 // Given various invalid input scenarios,
 // When the validation functions are called,
-// Then they should return specific typed errors (e.g., ErrNilCurve, ErrInvalidLength).
+// Then they should return specific typed errors (e.g., errNilCurve, errInvalidLength).
 func TestTypedErrors(t *testing.T) {
 	curves := []mathlib.CurveID{
 		mathlib.BLS12_381_BBS_GURVY,
@@ -34,7 +34,7 @@ func TestTypedErrors(t *testing.T) {
 				// Test validateCurve with nil curve
 				err := validateCurve(nil)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilCurve)
+				require.ErrorIs(t, err, errNilCurve)
 			})
 
 			t.Run("InvalidLengthError", func(t *testing.T) {
@@ -42,7 +42,7 @@ func TestTypedErrors(t *testing.T) {
 				elements := []*mathlib.G1{curve.GenG1}
 				err := validateG1Slice("test", elements, curve, 2)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidLength)
+				require.ErrorIs(t, err, errInvalidLength)
 			})
 
 			t.Run("NilElementError", func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestTypedErrors(t *testing.T) {
 
 				err = validateCSPProverInputs(curve, p)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilCommitment)
+				require.ErrorIs(t, err, errNilCommitment)
 			})
 
 			t.Run("NilValueError", func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestTypedErrors(t *testing.T) {
 
 				err := validateRangeProverInputs(curve, p)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilValue)
+				require.ErrorIs(t, err, errNilValue)
 			})
 
 			t.Run("InvalidBitCountError", func(t *testing.T) {
@@ -141,14 +141,14 @@ func TestTypedErrors(t *testing.T) {
 
 				err := validateRangeProverInputs(curve, p)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrInvalidBitCount)
+				require.ErrorIs(t, err, errInvalidBitCount)
 			})
 
 			t.Run("NilProofError", func(t *testing.T) {
 				// Test validateRangeProof with nil proof
 				err := validateRangeProof(curve, nil)
 				require.Error(t, err)
-				require.ErrorIs(t, err, ErrNilProof)
+				require.ErrorIs(t, err, errNilProof)
 			})
 		})
 	}

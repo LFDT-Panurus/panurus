@@ -29,17 +29,17 @@ const (
 // of them gets its own root from a separate call, so they are bound to the whole transfer but
 // independent of one another. Prover and verifier both call it, so their roots match.
 //
-// The inputs and outputs come from the action, so a nil one fails with ErrEmptyInputToken or
-// ErrEmptyOutputToken instead of panicking.
+// The inputs and outputs come from the action, so a nil one fails with errEmptyInputToken or
+// errEmptyOutputToken instead of panicking.
 func newTransferTranscript(pp *v1.PublicParams, proofType rp.ProofType, inputs, outputs []*math.G1) (*fiatshamir.Transcript, error) {
 	for _, in := range inputs {
 		if in == nil {
-			return nil, ErrEmptyInputToken
+			return nil, errEmptyInputToken
 		}
 	}
 	for _, out := range outputs {
 		if out == nil {
-			return nil, ErrEmptyOutputToken
+			return nil, errEmptyOutputToken
 		}
 	}
 	ppHash, err := pp.ZKHash()

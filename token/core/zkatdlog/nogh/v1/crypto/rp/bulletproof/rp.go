@@ -18,9 +18,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// TranscriptDomain is the Fiat-Shamir domain label of the Bulletproof range proof,
+// transcriptDomain is the Fiat-Shamir domain label of the Bulletproof range proof,
 // absorbed together with its statement into the transcript given by the caller.
-const TranscriptDomain = "Bulletproof-RangeProof-v1"
+const transcriptDomain = "Bulletproof-RangeProof-v1"
 
 // absorbRangeStatement absorbs the range proof's label and statement into tr, the transcript
 // given by the caller, before any prover message. Prover and verifier both call it, with the
@@ -30,7 +30,7 @@ const TranscriptDomain = "Bulletproof-RangeProof-v1"
 // The commitment generators (G, H) and the left/right generator vectors are not absorbed: they
 // come from the public parameters and are bound by the pp hash in the root transcript.
 func absorbRangeStatement(tr *fiatshamir.Transcript, bitLength uint64, P, Q, commitment *math.G1) {
-	tr.AbsorbLabeled(TranscriptDomain, fiatshamir.Uint64(bitLength), P.Bytes(), Q.Bytes(), commitment.Bytes())
+	tr.AbsorbLabeled(transcriptDomain, fiatshamir.Uint64(bitLength), P.Bytes(), Q.Bytes(), commitment.Bytes())
 }
 
 // RangeProofData contains the elements of a Bulletproof-style range proof.
@@ -225,8 +225,8 @@ type rangeProver struct {
 	transcript *fiatshamir.Transcript
 }
 
-// NewRangeProver returns a rangeProver based on  the passed arguments
-func NewRangeProver(
+// newRangeProver returns a rangeProver based on  the passed arguments
+func newRangeProver(
 	com *math.G1,
 	value uint64,
 	commitmentGen []*math.G1,
@@ -290,11 +290,11 @@ func (p *rangeProver) Prove() (*RangeProof, error) {
 		yInv2i = p.Curve.ModMul(yInv2i, yInv, p.Curve.GroupOrder)
 	}
 	// compute the commitment to left and right
-	com := CommitVector(left, right, p.LeftGenerators, rightGeneratorsPrime, p.Curve)
+	com := commitVector(left, right, p.LeftGenerators, rightGeneratorsPrime, p.Curve)
 	rp.Data.InnerProduct = math2.InnerProduct(left, right, p.Curve)
 	// produce the IPA, continuing the same transcript used for y, z, x, T1, T2 above so
 	// the IPA's own challenges are bound to the enclosing range proof's statement too.
-	ipp := NewIPAProver(
+	ipp := newIPAProver(
 		rp.Data.InnerProduct,
 		left,
 		right,
@@ -347,12 +347,12 @@ func (p *rangeProver) preprocess() ([]*math.Zr, []*math.Zr, *math.Zr, *RangeProo
 	}
 
 	// C commits to L = (b_0, ..., b_{p.BitLength}) and R = (b_0 - 1 , ..., b_{p.BitLength} - 1)
-	C := CommitVectorPlusOne(left, right, p.LeftGenerators, p.RightGenerators, rho, p.P, p.Curve)
+	C := commitVectorPlusOne(left, right, p.LeftGenerators, p.RightGenerators, rho, p.P, p.Curve)
 	// C is a hiding commitment thanks to rho
 	// C.Add(p.P.Mul(rho))
 
 	// D commits two random vectors U and V
-	D := CommitVectorPlusOne(randomLeft, randomRight, p.LeftGenerators, p.RightGenerators, eta, p.P, p.Curve)
+	D := commitVectorPlusOne(randomLeft, randomRight, p.LeftGenerators, p.RightGenerators, eta, p.P, p.Curve)
 	// D is a hiding commitment thanks to eta
 	// D.Add(p.P.Mul(eta))
 
@@ -517,8 +517,8 @@ type rangeVerifier struct {
 	transcript *fiatshamir.Transcript
 }
 
-// NewRangeVerifier returns a rangeVerifier based on the passed arguments
-func NewRangeVerifier(
+// newRangeVerifier returns a rangeVerifier based on the passed arguments
+func newRangeVerifier(
 	com *math.G1,
 	commitmentGen []*math.G1,
 	leftGen []*math.G1,
@@ -574,7 +574,7 @@ func (v *rangeVerifier) Verify(rp *RangeProof) error {
 		return errors.New("invalid range proof: nil elements")
 	}
 	// LeftGenerators/RightGenerators/BitLength are expected to be consistent (enforced by
-	// RangeProofParams.Validate on the public-parameters path), but NewRangeVerifier is
+	// RangeProofParams.Validate on the public-parameters path), but newRangeVerifier is
 	// exported and bypasses that check, and yPow below is sized from RightGenerators while
 	// verifyIPA's n is sized from LeftGenerators — a caller-introduced mismatch would
 	// otherwise reach an index-out-of-range deep inside verifyIPA instead of failing here.
@@ -733,7 +733,7 @@ func (v *rangeVerifier) verifyIPA(rp *RangeProof, x *math.Zr, yPow []*math.Zr, z
 	com := v.Curve.MultiScalarMul(allPoints, allScalars)
 
 	// Run the IPA verifier with the reconstructed basis and commitment
-	ipv := NewIPAVerifier(
+	ipv := newIPAVerifier(
 		rp.Data.InnerProduct,
 		v.Q,
 		v.LeftGenerators,

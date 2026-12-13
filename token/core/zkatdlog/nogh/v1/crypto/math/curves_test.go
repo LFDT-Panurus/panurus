@@ -115,8 +115,8 @@ func TestPowerOfTwoAndSum(t *testing.T) {
 	require.True(t, ok)
 	zrEquals(t, s1, SumOfPowersOfTwo(c, 1))
 
-	// compute a larger power not in cache (use an index beyond NumBits)
-	bigIndex := uint64(NumBits + 5)
+	// compute a larger power not in cache (use an index beyond numBits)
+	bigIndex := uint64(numBits + 5)
 	computed := c.NewZrFromUint64(2).PowMod(c.NewZrFromUint64(bigIndex))
 	zrEquals(t, computed, PowerOfTwo(c, bigIndex))
 

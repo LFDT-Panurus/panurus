@@ -26,12 +26,12 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 )
 
-type BaseWalletServiceFactory struct {
+type baseWalletServiceFactory struct {
 	PublicParametersDeserializer
 }
 
 // NewWalletService returns a new zkatdlog wallet service.
-func (d *BaseWalletServiceFactory) NewWalletService(
+func (d *baseWalletServiceFactory) NewWalletService(
 	tmsConfig core.Config,
 	binder identity.NetworkBinderService,
 	storageProvider identity.StorageProvider,
@@ -65,7 +65,7 @@ func (d *BaseWalletServiceFactory) NewWalletService(
 		return nil, errors.WithMessagef(err, "failed to create identity config")
 	}
 	identityProvider := identity.NewProvider(
-		logger.Named("identity"), identityDB, deserializerManager, binder, NewEIDRHDeserializer(), identityMetrics,
+		logger.Named("identity"), identityDB, deserializerManager, binder, newEIDRHDeserializer(), identityMetrics,
 	)
 	identityProvider.SetSignerRouter(signerRouter)
 
@@ -141,9 +141,9 @@ func (d *BaseWalletServiceFactory) NewWalletService(
 	), nil
 }
 
-// WalletServiceFactory is a factory for creating zkatdlog wallet services.
-type WalletServiceFactory struct {
-	*BaseWalletServiceFactory
+// walletServiceFactory is a factory for creating zkatdlog wallet services.
+type walletServiceFactory struct {
+	*baseWalletServiceFactory
 
 	storageProvider identity.StorageProvider
 }
@@ -152,15 +152,15 @@ type WalletServiceFactory struct {
 func NewWalletServiceFactory(storageProvider identity.StorageProvider) core.NamedFactory[driver.WalletServiceFactory] {
 	return core.NamedFactory[driver.WalletServiceFactory]{
 		Name: core.DriverIdentifier(v1.DLogNoGHDriverName, v1.ProtocolV1),
-		Driver: &WalletServiceFactory{
-			BaseWalletServiceFactory: &BaseWalletServiceFactory{},
+		Driver: &walletServiceFactory{
+			baseWalletServiceFactory: &baseWalletServiceFactory{},
 			storageProvider:          storageProvider,
 		},
 	}
 }
 
 // NewWalletService returns a new zkatdlog wallet service for the passed configuration and public parameters.
-func (d *WalletServiceFactory) NewWalletService(tmsConfig driver.Configuration, params driver.PublicParameters) (driver.WalletService, error) {
+func (d *walletServiceFactory) NewWalletService(tmsConfig driver.Configuration, params driver.PublicParameters) (driver.WalletService, error) {
 	tmsID := tmsConfig.ID()
 	logger := logging.DriverLogger("panurus.driver.zkatdlog", tmsID.Network, tmsID.Channel, tmsID.Namespace)
 
@@ -169,7 +169,7 @@ func (d *WalletServiceFactory) NewWalletService(tmsConfig driver.Configuration, 
 		return nil, errors.Errorf("invalid public parameters type [%T]", params)
 	}
 
-	ws, err := d.BaseWalletServiceFactory.NewWalletService(
+	ws, err := d.baseWalletServiceFactory.NewWalletService(
 		tmsConfig,
 		&membership.NoBinder{},
 		d.storageProvider,
@@ -186,7 +186,7 @@ func (d *WalletServiceFactory) NewWalletService(tmsConfig driver.Configuration, 
 	}
 
 	// Decorate with circuit breaker protection loaded from the TMS configuration.
-	// A disabled.Provider is passed because the standalone WalletServiceFactory does
+	// A disabled.Provider is passed because the standalone walletServiceFactory does
 	// not have access to TMS-scoped metrics from the container.
 	cbConfig := observability.LoadCircuitBreakerConfig(tmsConfig)
 

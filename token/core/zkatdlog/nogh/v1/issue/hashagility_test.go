@@ -36,9 +36,9 @@ func TestIssueHashAgility(t *testing.T) {
 				var p prover
 				var err error
 				if pt == rp.CSPRangeProofType {
-					p, err = NewCSPBasedProver(tw, tokens, pp)
+					p, err = newCSPBasedProver(tw, tokens, pp)
 				} else {
-					p, err = NewBulletProofProver(tw, tokens, pp)
+					p, err = newBulletProofProver(tw, tokens, pp)
 				}
 				require.NoError(t, err)
 				raw, err := p.Prove()
@@ -48,10 +48,10 @@ func TestIssueHashAgility(t *testing.T) {
 			}
 			verify := func(pp *v1.PublicParams, raw []byte) error {
 				if pt == rp.CSPRangeProofType {
-					return NewCSPVerifier(tokens, pp).Verify(raw)
+					return newCSPVerifier(tokens, pp).Verify(raw)
 				}
 
-				return NewBulletProofVerifier(tokens, pp).Verify(raw)
+				return newBulletProofVerifier(tokens, pp).Verify(raw)
 			}
 
 			p2, p3 := prove(sha2PP), prove(sha3PP)

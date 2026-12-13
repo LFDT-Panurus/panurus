@@ -16,26 +16,26 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// CSPProof is a zero-knowledge proof that shows that a Transfer Action is valid.
+// cspProof is a zero-knowledge proof that shows that a Transfer Action is valid.
 // It ensures that:
 // 1. Inputs and outputs have the same total value.
 // 2. Inputs and outputs have the same token type.
 // 3. Output values are within the authorized range (to prevent overflows).
-type CSPProof struct {
+type cspProof struct {
 	// TypeAndSum is a cSPProof that inputs and outputs have the same total value and token type.
-	TypeAndSum *TypeAndSumProof
+	TypeAndSum *typeAndSumProof
 	// RangeCorrectness is a cSPProof that the outputs have values in the authorized range.
 	RangeCorrectness *csp.RangeCorrectness
 }
 
 // Serialize marshals the CSPProof to bytes.
-func (p *CSPProof) Serialize() ([]byte, error) {
+func (p *cspProof) Serialize() ([]byte, error) {
 	return asn1.Marshal[asn1.Serializer](p.TypeAndSum, p.RangeCorrectness)
 }
 
 // Deserialize unmarshals the CSPProof from bytes and validates it: every element must be non-nil and on curve.
-func (p *CSPProof) Deserialize(bytes []byte, curve math.CurveID) error {
-	p.TypeAndSum = &TypeAndSumProof{}
+func (p *cspProof) Deserialize(bytes []byte, curve math.CurveID) error {
+	p.TypeAndSum = &typeAndSumProof{}
 	p.RangeCorrectness = &csp.RangeCorrectness{}
 
 	if err := asn1.Unmarshal[asn1.Serializer](bytes, p.TypeAndSum, p.RangeCorrectness); err != nil {
@@ -46,43 +46,43 @@ func (p *CSPProof) Deserialize(bytes []byte, curve math.CurveID) error {
 }
 
 // Validate ensures the cSPProof components are present and well-formed.
-func (p *CSPProof) Validate(curve math.CurveID) error {
+func (p *cspProof) Validate(curve math.CurveID) error {
 	if p.TypeAndSum == nil {
-		return errors.Join(ErrMissingTypeAndSumProof, ErrInvalidTransferProof)
+		return errors.Join(errMissingTypeAndSumProof, errInvalidTransferProof)
 	}
 	if err := p.TypeAndSum.Validate(curve); err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof, ErrInvalidTransferProof)
+		return errors.Join(err, errInvalidSumAndTypeProof, errInvalidTransferProof)
 	}
 	if p.RangeCorrectness == nil {
 		return nil
 	}
 	err := p.RangeCorrectness.Validate(curve)
 	if err != nil {
-		return errors.Join(err, ErrInvalidRangeProof, ErrInvalidTransferProof)
+		return errors.Join(err, errInvalidRangeProof, errInvalidTransferProof)
 	}
 
 	return nil
 }
 
-// CSPBasedProver produces a zero-knowledge proof that a Transfer Action is valid.
-type CSPBasedProver struct {
+// cspBasedProver produces a zero-knowledge proof that a Transfer Action is valid.
+type cspBasedProver struct {
 	PP               *v1.PublicParams
-	TypeAndSum       *TypeAndSumProver
+	TypeAndSum       *typeAndSumProver
 	RangeCorrectness *csp.RangeCorrectnessProver
 }
 
-// NewCSPBasedProver returns a new CSPBasedProver instance.
-func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, outputs []*math.G1, pp *v1.PublicParams) (*CSPBasedProver, error) {
+// newCSPBasedProver returns a new cspBasedProver instance.
+func newCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, outputs []*math.G1, pp *v1.PublicParams) (*cspBasedProver, error) {
 	if len(inputWitness) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create CSP-based prover: no input witnesses")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create CSP-based prover: no input witnesses")
 	}
 	c := math.Curves[pp.Curve]
-	p := &CSPBasedProver{PP: pp}
+	p := &cspBasedProver{PP: pp}
 	inW := make([]*token.Metadata, len(inputWitness))
 	outW := make([]*token.Metadata, len(outputWitness))
 	for i := range inputWitness {
 		if inputWitness[i] == nil || inputWitness[i].BlindingFactor == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 		inW[i] = inputWitness[i].Clone()
 	}
@@ -98,22 +98,22 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 	typeBF := c.NewRandomZr(rand)
 	for i := range outputWitness {
 		if outputWitness[i] == nil || outputWitness[i].BlindingFactor == nil || outputWitness[i].Value == nil {
-			return nil, ErrInvalidTokenWitness
+			return nil, errInvalidTokenWitness
 		}
 		outW[i] = outputWitness[i].Clone()
 		values[i], err = outW[i].Value.Uint()
 		if err != nil {
-			return nil, errors.Wrapf(ErrInvalidTokenWitnessValue, "invalid token witness values [%s]", err)
+			return nil, errors.Wrapf(errInvalidTokenWitnessValue, "invalid token witness values [%s]", err)
 		}
 		blindingFactors[i] = c.ModSub(outW[i].BlindingFactor, typeBF, c.GroupOrder)
 	}
 	commitmentToType.Add(pp.PedersenGenerators[2].Mul(typeBF))
 
-	tsWitness, err := NewTypeAndSumWitness(typeBF, inW, outW, c)
+	tsWitness, err := newTypeAndSumWitness(typeBF, inW, outW, c)
 	if err != nil {
 		return nil, err
 	}
-	p.TypeAndSum = NewTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c)
+	p.TypeAndSum = newTypeAndSumProver(tsWitness, pp.PedersenGenerators, inputs, outputs, commitmentToType, c)
 
 	// check if this is an ownership transfer
 	// if so, skip range proof, well-formedness proof is enough
@@ -122,7 +122,7 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 		// The range prover takes as input commitments outputs[i]/commitmentToType
 		for i := range outputs {
 			if outputs[i] == nil {
-				return nil, ErrEmptyOutputToken
+				return nil, errEmptyOutputToken
 			}
 			coms[i] = outputs[i].Copy()
 			coms[i].Sub(commitmentToType)
@@ -144,8 +144,8 @@ func NewCSPBasedProver(inputWitness, outputWitness []*token.Metadata, inputs, ou
 }
 
 // Prove produces a serialized zero-knowledge Proof.
-func (p *CSPBasedProver) Prove() ([]byte, error) {
-	var tsProof *TypeAndSumProof
+func (p *cspBasedProver) Prove() ([]byte, error) {
+	var tsProof *typeAndSumProof
 	var rangeProof *csp.RangeCorrectness
 	if p.RangeCorrectness != nil {
 		// The range proofs are NIZKs of the transfer proof: they get their own fresh root.
@@ -169,7 +169,7 @@ func (p *CSPBasedProver) Prove() ([]byte, error) {
 		return nil, errors.Wrapf(err, "failed to generate transfer proof")
 	}
 
-	proof := &CSPProof{
+	proof := &cspProof{
 		TypeAndSum:       tsProof,
 		RangeCorrectness: rangeProof,
 	}
@@ -177,19 +177,19 @@ func (p *CSPBasedProver) Prove() ([]byte, error) {
 	return proof.Serialize()
 }
 
-func (p *CSPBasedProver) RangeProofType() rp.ProofType {
+func (p *cspBasedProver) RangeProofType() rp.ProofType {
 	return rp.CSPRangeProofType
 }
 
-// CSPVerifier verifies if a Transfer Action is valid.
-type CSPVerifier struct {
+// cspVerifier verifies if a Transfer Action is valid.
+type cspVerifier struct {
 	PP               *v1.PublicParams
-	TypeAndSum       *TypeAndSumVerifier
+	TypeAndSum       *typeAndSumVerifier
 	RangeCorrectness *csp.RangeCorrectnessVerifier
 }
 
-// NewCSPVerifier returns a new CSPVerifier instance.
-func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifier {
+// newCSPVerifier returns a new CSPVerifier instance.
+func newCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *cspVerifier {
 	// check if this is an ownership transfer (1 input, 1 output)
 	// if so, skip range proof as well-formedness proof is sufficient.
 	var rangeCorrectness *csp.RangeCorrectnessVerifier
@@ -204,16 +204,16 @@ func NewCSPVerifier(inputs, outputs []*math.G1, pp *v1.PublicParams) *CSPVerifie
 		)
 	}
 
-	return &CSPVerifier{
+	return &cspVerifier{
 		PP:               pp,
-		TypeAndSum:       NewTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]),
+		TypeAndSum:       newTypeAndSumVerifier(pp.PedersenGenerators, inputs, outputs, math.Curves[pp.Curve]),
 		RangeCorrectness: rangeCorrectness,
 	}
 }
 
 // Verify checks the validity of a serialized Proof.
-func (v *CSPVerifier) Verify(proofRaw []byte) error {
-	proof := CSPProof{}
+func (v *cspVerifier) Verify(proofRaw []byte) error {
+	proof := cspProof{}
 	err := proof.Deserialize(proofRaw, v.PP.Curve)
 	if err != nil {
 		return errors.Wrap(err, "invalid transfer proof")
@@ -233,7 +233,7 @@ func (v *CSPVerifier) Verify(proofRaw []byte) error {
 	// verify range proof if necessary
 	if v.RangeCorrectness != nil {
 		if proof.RangeCorrectness == nil {
-			return ErrMissingRangeProof
+			return errMissingRangeProof
 		} else {
 			commitmentToType := proof.TypeAndSum.CommitmentToType.Copy()
 			coms := make([]*math.G1, len(v.TypeAndSum.Outputs))

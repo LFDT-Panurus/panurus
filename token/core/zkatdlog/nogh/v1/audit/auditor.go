@@ -44,46 +44,46 @@ type InfoMatcher interface {
 	Recipients(raw driver.Identity) ([]driver.Identity, error)
 }
 
-// InspectableIdentity contains the identity and its corresponding audit info.
-type InspectableIdentity struct {
+// inspectableIdentity contains the identity and its corresponding audit info.
+type inspectableIdentity struct {
 	Identity         driver.Identity
 	IdentityFromMeta driver.Identity
 	AuditInfo        []byte
 }
 
-// InspectableData contains the token data and its opening.
-type InspectableData struct {
+// inspectableData contains the token data and its opening.
+type inspectableData struct {
 	Data      *math.G1
 	TokenType token2.Type
 	Value     *math.Zr
 	BF        *math.Zr
 }
 
-// InspectableToken contains a zkat token and the information that allows
+// inspectableToken contains a zkat token and the information that allows
 // an auditor to learn its content.
-type InspectableToken struct {
-	Identity InspectableIdentity
-	Data     InspectableData
+type inspectableToken struct {
+	Identity inspectableIdentity
+	Data     inspectableData
 }
 
-// NewInspectableToken creates a new InspectableToken.
-func NewInspectableToken(
+// newInspectableToken creates a new inspectableToken.
+func newInspectableToken(
 	token *token.Token,
 	ownerAuditInfo []byte,
 	tokenType token2.Type,
 	value *math.Zr,
 	bf *math.Zr,
-) (*InspectableToken, error) {
+) (*inspectableToken, error) {
 	if token == nil {
 		return nil, errors.New("cannot create inspectable token: nil token")
 	}
 
-	return &InspectableToken{
-		Identity: InspectableIdentity{
+	return &inspectableToken{
+		Identity: inspectableIdentity{
 			Identity:  token.Owner,
 			AuditInfo: ownerAuditInfo,
 		},
-		Data: InspectableData{
+		Data: inspectableData{
 			Data:      token.Data,
 			TokenType: tokenType,
 			Value:     value,
@@ -92,23 +92,23 @@ func NewInspectableToken(
 	}, nil
 }
 
-// ValidateIssueAuditFunc is a function type for validating issue actions during audit.
-type ValidateIssueAuditFunc = common.ValidateIssueAuditFunc[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer]
+// validateIssueAuditFunc is a function type for validating issue actions during audit.
+type validateIssueAuditFunc = common.ValidateIssueAuditFunc[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer]
 
-// ValidateTransferAuditFunc is a function type for validating transfer actions during audit.
-type ValidateTransferAuditFunc = common.ValidateTransferAuditFunc[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer]
+// validateTransferAuditFunc is a function type for validating transfer actions during audit.
+type validateTransferAuditFunc = common.ValidateTransferAuditFunc[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer]
 
-// AuditContext is the context for zkatdlog auditing operations.
-type AuditContext = common.AuditContext[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer]
+// auditContext is the context for zkatdlog auditing operations.
+type auditContext = common.AuditContext[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer]
 
-// ActionDeserializer deserializes zkatdlog actions.
-type ActionDeserializer struct {
+// actionDeserializer deserializes zkatdlog actions.
+type actionDeserializer struct {
 	// PublicParams provides the curve every decoded element must belong to.
 	PublicParams *v1.PublicParams
 }
 
 // DeserializeActions deserializes issue and transfer actions from a token request.
-func (a *ActionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*issue.Action, []*transfer.Action, error) {
+func (a *actionDeserializer) DeserializeActions(tr *driver.TokenRequest) ([]*issue.Action, []*transfer.Action, error) {
 	if a.PublicParams == nil {
 		return nil, nil, errors.New("public parameters not set")
 	}
@@ -147,12 +147,12 @@ func NewAuditor(logger logging.Logger, tracer trace.Tracer, infoMatcher InfoMatc
 		IssuerIDs:          issuers,
 	}
 
-	issueValidators := []ValidateIssueAuditFunc{
-		IssueAuditValidate(infoMatcher, pp, c),
+	issueValidators := []validateIssueAuditFunc{
+		issueAuditValidate(infoMatcher, pp, c),
 	}
 
-	transferValidators := []ValidateTransferAuditFunc{
-		TransferAuditValidate(infoMatcher, pp, c),
+	transferValidators := []validateTransferAuditFunc{
+		transferAuditValidate(infoMatcher, pp, c),
 	}
 
 	auditor := common.NewAuditor[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer](
@@ -160,7 +160,7 @@ func NewAuditor(logger logging.Logger, tracer trace.Tracer, infoMatcher InfoMatc
 		tracer,
 		publicParams,
 		nil, // deserializer not needed for zkatdlog auditor
-		&ActionDeserializer{PublicParams: publicParams},
+		&actionDeserializer{PublicParams: publicParams},
 		issueValidators,
 		transferValidators,
 	)
@@ -168,37 +168,9 @@ func NewAuditor(logger logging.Logger, tracer trace.Tracer, infoMatcher InfoMatc
 	return auditor
 }
 
-// AuditorWrapper wraps the generic auditor with zkatdlog-specific helper methods.
-type AuditorWrapper struct {
-	*Auditor
-	InfoMatcher    InfoMatcher
-	PedersenParams []*math.G1
-	Curve          *math.Curve
-}
-
-// NewAuditorWrapper creates a wrapper around the auditor with helper methods.
-func NewAuditorWrapper(logger logging.Logger, tracer trace.Tracer, infoMatcher InfoMatcher, pp []*math.G1, c *math.Curve, precision uint64, issuers []driver.Identity) *AuditorWrapper {
-	return &AuditorWrapper{
-		Auditor:        NewAuditor(logger, tracer, infoMatcher, pp, c, precision, issuers),
-		InfoMatcher:    infoMatcher,
-		PedersenParams: pp,
-		Curve:          c,
-	}
-}
-
-// InspectOutput is a convenience method that wraps the standalone InspectOutput function.
-func (a *AuditorWrapper) InspectOutput(ctx context.Context, output *InspectableToken, index int) error {
-	return InspectOutput(ctx, a.InfoMatcher, a.PedersenParams, a.Curve, output, index)
-}
-
-// InspectIdentity is a convenience method that wraps the standalone InspectIdentity function.
-func (a *AuditorWrapper) InspectIdentity(ctx context.Context, matcher InfoMatcher, identity *InspectableIdentity, index int) error {
-	return InspectIdentity(ctx, matcher, identity, index)
-}
-
 // validateIssueAuditAction validates auditCtx's issue action and its metadata: structural
 // correspondence, inputs, outputs, token types, and the issuer identity.
-func validateIssueAuditAction(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, auditCtx *AuditContext) error {
+func validateIssueAuditAction(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, auditCtx *auditContext) error {
 	// Get the issue action
 	action := auditCtx.IssueAction
 	if action == nil {
@@ -256,16 +228,16 @@ func validateIssueAuditAction(ctx context.Context, infoMatcher InfoMatcher, pede
 	return nil
 }
 
-// IssueAuditValidate returns a validation function for issue actions.
-func IssueAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve) ValidateIssueAuditFunc {
-	return func(ctx context.Context, auditCtx *AuditContext) error {
+// issueAuditValidate returns a validation function for issue actions.
+func issueAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve) validateIssueAuditFunc {
+	return func(ctx context.Context, auditCtx *auditContext) error {
 		return validateIssueAuditAction(ctx, infoMatcher, pedersenParams, curve, auditCtx)
 	}
 }
 
-// TransferAuditValidate returns a validation function for transfer actions.
-func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve) ValidateTransferAuditFunc {
-	return func(ctx context.Context, auditCtx *AuditContext) error {
+// transferAuditValidate returns a validation function for transfer actions.
+func transferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve) validateTransferAuditFunc {
+	return func(ctx context.Context, auditCtx *auditContext) error {
 		// Get the transfer action
 		action := auditCtx.TransferAction
 		if action == nil {
@@ -340,7 +312,7 @@ func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, c
 // validateTransferValueConservation cross-checks that the sum of a transfer's input values equals
 // the sum of its output values, using the cleartext openings the auditor already holds and has
 // verified: input quantities come from the audit-token store (auditTokens), and output values come
-// from the output metadata whose commitments validateTransferOutputs/InspectOutput have already
+// from the output metadata whose commitments validateTransferOutputs/inspectOutput have already
 // confirmed open to exactly these values. It is an independent, defense-in-depth restatement of the
 // guarantee the transfer proof's TypeAndSumVerifier enforces cryptographically, so a regression in
 // proof wiring cannot silently let a non-conserving transfer pass audit. Redeem outputs carry a real
@@ -551,7 +523,7 @@ func validateIssueOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersen
 		}
 
 		// Create inspectable token and validate commitment
-		inspectable, err := NewInspectableToken(
+		inspectable, err := newInspectableToken(
 			output,
 			outputMetadata.OutputAuditInfo,
 			tokenMetadata.Type,
@@ -562,7 +534,7 @@ func validateIssueOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersen
 			return nil, errors.Wrapf(err, "failed to create inspectable token for output [%d]", i)
 		}
 
-		if err := InspectOutput(ctx, infoMatcher, pedersenParams, curve, inspectable, i); err != nil {
+		if err := inspectOutput(ctx, infoMatcher, pedersenParams, curve, inspectable, i); err != nil {
 			return nil, errors.Wrapf(err, "failed inspecting output [%d]", i)
 		}
 
@@ -580,12 +552,12 @@ func validateIssueOutputs(ctx context.Context, infoMatcher InfoMatcher, pedersen
 // issuers listed in the public parameters. When the public parameters do not list any issuer,
 // issuance is open-policy (mirrors the validator's IssueValidate) and membership is not enforced.
 func validateIssuer(ctx context.Context, infoMatcher InfoMatcher, issuers []driver.Identity, issuer driver.Identity, issuerMetadata *driver.AuditableIdentity) error {
-	issuerIdentity := InspectableIdentity{
+	issuerIdentity := inspectableIdentity{
 		Identity:         issuer,
 		IdentityFromMeta: issuerMetadata.Identity,
 		AuditInfo:        issuerMetadata.AuditInfo,
 	}
-	if err := InspectIdentity(ctx, infoMatcher, &issuerIdentity, 0); err != nil {
+	if err := inspectIdentity(ctx, infoMatcher, &issuerIdentity, 0); err != nil {
 		return errors.Wrapf(err, "failed checking issuer identity")
 	}
 
@@ -640,7 +612,7 @@ func validateTransferInput(ctx context.Context, infoMatcher InfoMatcher, i int, 
 	}
 
 	// Create inspectable token for input (only need audit info for sender)
-	inspectable, err := NewInspectableToken(
+	inspectable, err := newInspectableToken(
 		actionInput.Token,
 		inputMetadata.Senders[0].AuditInfo,
 		tokenTypeNotNeeded,
@@ -655,7 +627,7 @@ func validateTransferInput(ctx context.Context, infoMatcher InfoMatcher, i int, 
 	if inspectable.Identity.Identity.IsNone() {
 		return errors.Errorf("input at index [%d] has empty owner", i)
 	}
-	if err := InspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
+	if err := inspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
 		return errors.Wrapf(err, "failed inspecting input sender at index [%d]", i)
 	}
 
@@ -700,7 +672,7 @@ func validateTransferOutput(ctx context.Context, infoMatcher InfoMatcher, peders
 	}
 
 	// Create inspectable token using OutputAuditInfo (primary audit info for transfer outputs)
-	inspectable, err := NewInspectableToken(
+	inspectable, err := newInspectableToken(
 		output,
 		outputMetadata.OutputAuditInfo,
 		tokenMetadata.Type,
@@ -712,7 +684,7 @@ func validateTransferOutput(ctx context.Context, infoMatcher InfoMatcher, peders
 	}
 
 	// Validate output commitment and identity
-	if err := InspectOutput(ctx, infoMatcher, pedersenParams, curve, inspectable, i); err != nil {
+	if err := inspectOutput(ctx, infoMatcher, pedersenParams, curve, inspectable, i); err != nil {
 		return nil, errors.Wrapf(err, "failed inspecting output at index [%d]", i)
 	}
 
@@ -801,20 +773,20 @@ func validateOutputReceiver(ctx context.Context, infoMatcher InfoMatcher, receiv
 	}
 
 	// Inspect receiver identity
-	receiverInspectable := InspectableIdentity{
+	receiverInspectable := inspectableIdentity{
 		Identity:  receiver.Identity,
 		AuditInfo: receiver.AuditInfo,
 	}
-	if err := InspectIdentity(ctx, infoMatcher, &receiverInspectable, outputIndex); err != nil {
+	if err := inspectIdentity(ctx, infoMatcher, &receiverInspectable, outputIndex); err != nil {
 		return errors.Wrapf(err, "failed inspecting receiver [%d] at output [%d]", j, outputIndex)
 	}
 
 	return nil
 }
 
-// InspectOutput verifies that the commitments in an output token of a given index
+// inspectOutput verifies that the commitments in an output token of a given index
 // match the information provided in the clear.
-func InspectOutput(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, output *InspectableToken, index int) error {
+func inspectOutput(ctx context.Context, infoMatcher InfoMatcher, pedersenParams []*math.G1, curve *math.Curve, output *inspectableToken, index int) error {
 	if output == nil || output.Data.Data == nil || output.Data.Value == nil || output.Data.BF == nil {
 		return errors.Errorf("invalid output at index [%d]", index)
 	}
@@ -836,7 +808,7 @@ func InspectOutput(ctx context.Context, infoMatcher InfoMatcher, pedersenParams 
 	}
 	// Verify owner identity if it's not a redeemed output
 	if !output.Identity.Identity.IsNone() { // this is not a redeemed output
-		if err := InspectIdentity(ctx, infoMatcher, &output.Identity, index); err != nil {
+		if err := inspectIdentity(ctx, infoMatcher, &output.Identity, index); err != nil {
 			return errors.Wrapf(err, "failed inspecting output at index [%d]", index)
 		}
 	}
@@ -844,8 +816,8 @@ func InspectOutput(ctx context.Context, infoMatcher InfoMatcher, pedersenParams 
 	return nil
 }
 
-// InspectIdentity verifies that the audit info matches the token owner.
-func InspectIdentity(ctx context.Context, matcher InfoMatcher, identity *InspectableIdentity, index int) error {
+// inspectIdentity verifies that the audit info matches the token owner.
+func inspectIdentity(ctx context.Context, matcher InfoMatcher, identity *inspectableIdentity, index int) error {
 	if identity == nil || identity.Identity.IsNone() {
 		return errors.Errorf("identity at index [%d] is nil, cannot inspect it", index)
 	}

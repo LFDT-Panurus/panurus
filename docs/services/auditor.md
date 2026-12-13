@@ -76,7 +76,7 @@ Each such input is resolved from its own spent token:
 **Why a disagreement warns instead of failing.** Three reasons, none of which a failure would address:
 
 - The two blobs can differ without either being wrong: a stale local registration, a re-registration under a different encoding, or a sender distributing audit info this node never registered. The comparison is on raw bytes, which nothing canonicalises — for a composite owner the sender's node *derives* the blob from its members (`multisig.TypedIdentityDeserializer.GetAuditInfo`) while the local one is whatever was stored, so two openings of the same identity need not be byte-equal.
-- Failing would reject on the strength of the weaker side. The zkatdlog driver's `AuditorCheck` already matches the **carried** blob against the spent token's owner (`validateTransferInputs` → `InspectIdentity` → `MatchIdentity`); nothing in the request binds the local copy to it.
+- Failing would reject on the strength of the weaker side. The zkatdlog driver's `AuditorCheck` already matches the **carried** blob against the spent token's owner (`validateTransferInputs` → `inspectIdentity` → `MatchIdentity`); nothing in the request binds the local copy to it.
 - The comparison cannot be a security boundary anyway: it is silent whenever the auditor holds no local audit info for the owner, the normal case for a counterparty and precisely the case a lying sender would be in.
 
 For the same reason, a failed local lookup only warns when the input carries audit info: the local copy feeds nothing but this comparison. It fails the audit only for an input carrying none, where the local copy is the one the record uses.

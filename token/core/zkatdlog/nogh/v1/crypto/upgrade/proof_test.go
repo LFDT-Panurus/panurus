@@ -64,11 +64,11 @@ func TestSHA256Digest(t *testing.T) {
 	}
 
 	// Test
-	digest, err := SHA256Digest(p.Challenge, p.Tokens)
+	digest, err := sha256Digest(p.Challenge, p.Tokens)
 	require.NoError(t, err)
 
 	// Assert
-	assert.Len(t, digest, ChallengeSize)
+	assert.Len(t, digest, challengeSize)
 	assert.Equal(
 		t,
 		[]byte{0xff, 0x62, 0x6a, 0x21, 0x9f, 0x62, 0xe3, 0x8e, 0x05, 0x82, 0xf3, 0xbf, 0x02, 0x9c, 0x7c, 0x7e, 0x2e, 0xe1, 0x62, 0x2a, 0xa4, 0x8f, 0x09, 0xe1, 0xfd, 0x70, 0x75, 0xed, 0xce, 0x61, 0x66, 0x3f},
@@ -76,11 +76,11 @@ func TestSHA256Digest(t *testing.T) {
 	)
 
 	// Distinct field boundaries must produce distinct digests.
-	d1, err := SHA256Digest(p.Challenge, []token.LedgerToken{{
+	d1, err := sha256Digest(p.Challenge, []token.LedgerToken{{
 		ID: token.ID{TxId: "tx1", Index: 0}, Token: []byte("ab"), TokenMetadata: []byte("c"), Format: "f",
 	}})
 	require.NoError(t, err)
-	d2, err := SHA256Digest(p.Challenge, []token.LedgerToken{{
+	d2, err := sha256Digest(p.Challenge, []token.LedgerToken{{
 		ID: token.ID{TxId: "tx1", Index: 0}, Token: []byte("a"), TokenMetadata: []byte("bc"), Format: "f",
 	}})
 	require.NoError(t, err)
@@ -110,7 +110,7 @@ func TestEdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := SHA256Digest(tt.Challenge, tt.Tokens)
+			_, err := sha256Digest(tt.Challenge, tt.Tokens)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {

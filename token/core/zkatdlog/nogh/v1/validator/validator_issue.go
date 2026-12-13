@@ -19,7 +19,7 @@ import (
 
 var logger = logging.MustGetLogger()
 
-// IssueValidate validates the issue action by checking its structure, verifying the zero-knowledge proof,
+// issueValidate validates the issue action by checking its structure, verifying the zero-knowledge proof,
 // and ensuring the issuer is authorized and has signed the action.
 //
 // Open-policy issuer behaviour: when PP.IssuerIDs is empty (len(ctx.PP.Issuers()) == 0),
@@ -32,7 +32,7 @@ var logger = logging.MustGetLogger()
 // are bound neither in value, type, nor format to the outputs: every issuer in PP.IssuerIDs is
 // trusted to consume any output in the namespace. Under an open policy that set is anyone, so
 // issue actions with inputs are rejected (GHSA-8pg9-2ph5-j563, see issue.CheckInputsPolicy).
-func IssueValidate(c context.Context, ctx *Context) error {
+func issueValidate(c context.Context, ctx *Context) error {
 	action := ctx.IssueAction
 
 	if err := action.Validate(); err != nil {
@@ -45,7 +45,7 @@ func IssueValidate(c context.Context, ctx *Context) error {
 
 	// Check issuer authorization and signature before running expensive ZK proof verification.
 	if issuers := ctx.PP.Issuers(); len(issuers) != 0 && !slices.ContainsFunc(issuers, action.Issuer.Equal) {
-		return ErrIssuerNotAuthorized
+		return errIssuerNotAuthorized
 	}
 	logger.Debugf("Found issue owner [%s]", action.Issuer)
 	verifier, err := ctx.Deserializer.GetIssuerVerifier(c, action.Issuer)
@@ -61,15 +61,15 @@ func IssueValidate(c context.Context, ctx *Context) error {
 
 	commitments, err := action.GetCommitments()
 	if err != nil {
-		return errors.Join(ErrIssueVerificationFailed, err)
+		return errors.Join(errIssueVerificationFailed, err)
 	}
 	// Verify the zero-knowledge proof that the commitments are well-formed
 	zkVerifier, err := issue.NewVerifier(commitments, ctx.PP, action.ProofType)
 	if err != nil {
-		return errors.Join(err, ErrInvalidZKP)
+		return errors.Join(err, errInvalidZKP)
 	}
 	if err := zkVerifier.Verify(action.GetProof()); err != nil {
-		return errors.Join(err, ErrInvalidZKP)
+		return errors.Join(err, errInvalidZKP)
 	}
 
 	return nil

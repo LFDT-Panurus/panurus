@@ -8,10 +8,12 @@ package common
 
 import (
 	"crypto/sha256"
+	"hash"
 	"testing"
 
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/require"
 )
 
@@ -83,7 +85,7 @@ func TestHashG1Array(t *testing.T) {
 	g2 := randomG1(t, curve)
 
 	h := sha256.New()
-	hRes, err := HashG1Array(h, g1, g2)
+	hRes, err := hashG1Array(h, g1, g2)
 	require.NoError(t, err)
 
 	// compute expected by hand
@@ -95,7 +97,7 @@ func TestHashG1Array(t *testing.T) {
 	require.Equal(t, exp, hRes)
 }
 
-// TestHashG1ArrayWithNilElementErrors is T-GAP-C14. HashG1Array called
+// TestHashG1ArrayWithNilElementErrors is T-GAP-C14. hashG1Array called
 // e.Bytes() on every element without checking for nil first. A nil *math.G1
 // in the slice (e.g. a caller passing through a partially-deserialized or
 // corrupted commitment) caused a nil-pointer-dereference panic instead of a
@@ -109,7 +111,23 @@ func TestHashG1ArrayWithNilElementErrors(t *testing.T) {
 
 	var err error
 	require.NotPanics(t, func() {
-		_, err = HashG1Array(h, g1, nil)
+		_, err = hashG1Array(h, g1, nil)
 	})
 	require.Error(t, err)
+}
+
+// hashG1Array computes and returns the digest of the provided G1 elements
+// using the supplied hash.Hash. The hash is reset before use.
+// It returns an error if any element is nil.
+func hashG1Array(h hash.Hash, elements ...*math.G1) ([]byte, error) {
+	h.Reset()
+
+	for _, e := range elements {
+		if e == nil {
+			return nil, errors.Errorf("failed to hash array of G1: nil element")
+		}
+		_, _ = h.Write(e.Bytes())
+	}
+
+	return h.Sum(nil), nil
 }

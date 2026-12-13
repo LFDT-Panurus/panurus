@@ -36,7 +36,7 @@ Panurus now implements **Compressed Sigma Protocol-Based Range Proofs**, providi
 
 - **Reduced Proof Size:** Compressed proofs are substantially smaller than traditional Bulletproofs, reducing on-chain storage and network bandwidth requirements.
 - **Faster Verification:** Optimized verification algorithms improve transaction validation throughput.
-- **Configurable Executor Patterns:** Introduction of `ExecutorProvider`, `WorkerPoolExecutor`, and `UnboundedExecutor` allows fine-tuned control over proof generation and verification parallelism.
+- **Configurable Executor Patterns:** Introduction of `ExecutorProvider` and its `SerialProvider`, `WorkerPoolProvider` and `UnboundedProvider` implementations allows fine-tuned control over proof generation and verification parallelism.
 - **Constructor Injection:** Executor patterns are threaded through cryptographic components (`RangeCorrectnessProver`, `RangeCorrectnessVerifier`) enabling flexible performance tuning.
 
 ## Token Transaction (TTX) Service Modernization

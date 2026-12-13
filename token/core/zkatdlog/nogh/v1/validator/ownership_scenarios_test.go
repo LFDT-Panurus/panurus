@@ -279,7 +279,7 @@ func checkSpendIsAuthorised(
 
 	logger := logging.MustGetLogger()
 
-	return TransferSignatureValidate(context.Background(), &Context{
+	return transferSignatureValidate(context.Background(), &Context{
 		Logger:            logger,
 		PP:                pp,
 		Deserializer:      des,
@@ -515,11 +515,11 @@ func TestScenario2_AliceTakesHerPaymentBackFromBob(t *testing.T) {
 		what string
 		fn   ValidateTransferFunc
 	}{
-		{"TransferActionValidate", "is the transaction well-formed?", TransferActionValidate},
-		{"TransferSignatureValidate", "did the owner authorise this?", TransferSignatureValidate},
-		{"TransferUpgradeWitnessValidate", "are any legacy-token upgrades valid?", TransferUpgradeWitnessValidate},
-		{"TransferZKProofValidate", "do the amounts add up, with no money created?", TransferZKProofValidate},
-		{"TransferHTLCValidate", "are any hash/time-lock rules respected?", TransferHTLCValidate},
+		{"TransferActionValidate", "is the transaction well-formed?", transferActionValidate},
+		{"TransferSignatureValidate", "did the owner authorise this?", transferSignatureValidate},
+		{"TransferUpgradeWitnessValidate", "are any legacy-token upgrades valid?", transferUpgradeWitnessValidate},
+		{"TransferZKProofValidate", "do the amounts add up, with no money created?", transferZKProofValidate},
+		{"TransferHTLCValidate", "are any hash/time-lock rules respected?", transferHTLCValidate},
 		{"TransferApplicationDataValidate", "is the attached app metadata ok?", common.TransferApplicationDataValidate[
 			*v1.PublicParams, *zktoken.Token, *transfer.Action, *issue.Action, tdriver.Deserializer]},
 	}

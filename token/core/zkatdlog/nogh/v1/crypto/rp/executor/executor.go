@@ -30,51 +30,51 @@ type ExecutorProvider interface {
 	New() Executor
 }
 
-// SerialExecutor runs each submitted task immediately and synchronously
+// serialExecutor runs each submitted task immediately and synchronously
 // on the calling goroutine. Wait is a no-op. This implementation uses
 // no locks and has zero scheduling overhead.
-type SerialExecutor struct{}
+type serialExecutor struct{}
 
-func (s *SerialExecutor) Submit(task func()) { task() }
-func (s *SerialExecutor) Wait()              {}
+func (s *serialExecutor) Submit(task func()) { task() }
+func (s *serialExecutor) Wait()              {}
 
-// SerialProvider creates SerialExecutor instances.
+// SerialProvider creates serialExecutor instances.
 type SerialProvider struct{}
 
-// New returns a new SerialExecutor.
-func (SerialProvider) New() Executor { return &SerialExecutor{} }
+// New returns a new serialExecutor.
+func (SerialProvider) New() Executor { return &serialExecutor{} }
 
-// UnboundedExecutor runs each submitted task in a new goroutine.
+// unboundedExecutor runs each submitted task in a new goroutine.
 // Wait blocks until all goroutines have finished.
-type UnboundedExecutor struct {
+type unboundedExecutor struct {
 	wg sync.WaitGroup
 }
 
-func (e *UnboundedExecutor) Submit(task func()) {
+func (e *unboundedExecutor) Submit(task func()) {
 	e.wg.Go(func() {
 		task()
 	})
 }
 
-func (e *UnboundedExecutor) Wait() { e.wg.Wait() }
+func (e *unboundedExecutor) Wait() { e.wg.Wait() }
 
-// UnboundedProvider creates UnboundedExecutor instances.
+// UnboundedProvider creates unboundedExecutor instances.
 type UnboundedProvider struct{}
 
-// New returns a fresh UnboundedExecutor.
-func (UnboundedProvider) New() Executor { return &UnboundedExecutor{} }
+// New returns a fresh unboundedExecutor.
+func (UnboundedProvider) New() Executor { return &unboundedExecutor{} }
 
-// WorkerPoolExecutor runs tasks using a fixed-size pool of goroutines.
+// workerPoolExecutor runs tasks using a fixed-size pool of goroutines.
 // It bounds concurrency and avoids per-task goroutine creation overhead.
 // Close must be called when the executor is no longer needed.
-type WorkerPoolExecutor struct {
+type workerPoolExecutor struct {
 	tasks     chan func()
 	wg        sync.WaitGroup
 	closeOnce sync.Once
 }
 
-func newWorkerPoolExecutor(numWorkers int) *WorkerPoolExecutor {
-	e := &WorkerPoolExecutor{
+func newWorkerPoolExecutor(numWorkers int) *workerPoolExecutor {
+	e := &workerPoolExecutor{
 		tasks: make(chan func(), numWorkers*2),
 	}
 	for range numWorkers {
@@ -91,17 +91,17 @@ func newWorkerPoolExecutor(numWorkers int) *WorkerPoolExecutor {
 	return e
 }
 
-func (e *WorkerPoolExecutor) Submit(task func()) {
+func (e *workerPoolExecutor) Submit(task func()) {
 	e.wg.Add(1)
 	e.tasks <- task
 }
 
-func (e *WorkerPoolExecutor) Wait() { e.wg.Wait() }
+func (e *workerPoolExecutor) Wait() { e.wg.Wait() }
 
 // Close shuts down the worker pool. Calling Close more than once is a no-op.
-func (e *WorkerPoolExecutor) Close() { e.closeOnce.Do(func() { close(e.tasks) }) }
+func (e *workerPoolExecutor) Close() { e.closeOnce.Do(func() { close(e.tasks) }) }
 
-// WorkerPoolProvider creates WorkerPoolExecutor instances.
+// WorkerPoolProvider creates workerPoolExecutor instances.
 // Each call to New creates a fresh pool with NumWorkers goroutines
 // and closes it automatically after Wait returns.
 // If NumWorkers <= 0, runtime.NumCPU() is used.
@@ -109,7 +109,7 @@ type WorkerPoolProvider struct {
 	NumWorkers int
 }
 
-// New returns a fresh WorkerPoolExecutor wrapped in an auto-closing adapter.
+// New returns a fresh workerPoolExecutor wrapped in an auto-closing adapter.
 func (p WorkerPoolProvider) New() Executor {
 	n := p.NumWorkers
 	if n <= 0 {
@@ -119,11 +119,11 @@ func (p WorkerPoolProvider) New() Executor {
 	return &autoClosePoolExecutor{pool: newWorkerPoolExecutor(n)}
 }
 
-// autoClosePoolExecutor wraps WorkerPoolExecutor and closes the pool
+// autoClosePoolExecutor wraps workerPoolExecutor and closes the pool
 // automatically when Wait returns, so callers do not need to manage
 // the pool lifecycle explicitly.
 type autoClosePoolExecutor struct {
-	pool *WorkerPoolExecutor
+	pool *workerPoolExecutor
 }
 
 func (a *autoClosePoolExecutor) Submit(task func()) { a.pool.Submit(task) }

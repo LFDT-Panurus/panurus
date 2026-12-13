@@ -99,7 +99,7 @@ type RangeCorrectnessProver struct {
 
 // NewRangeCorrectnessProver returns a new RangeCorrectnessProver.
 // exec controls how independent range proofs are executed; pass nil
-// to use SerialExecutor (equivalent to the previous behaviour).
+// to run serially, as SerialProvider does (equivalent to the previous behaviour).
 func NewRangeCorrectnessProver(
 	coms []*math.G1,
 	values []uint64,
@@ -167,7 +167,7 @@ func (p *RangeCorrectnessProver) Prove() (*RangeCorrectness, error) {
 		// Derived here, not inside the task, so each task owns its transcript.
 		tr := p.transcript.CloneWithIndex(outputLabel, i)
 		executor.Submit(func() {
-			bp := NewRangeProver(
+			bp := newRangeProver(
 				p.Commitments[i],
 				p.Values[i],
 				p.PedersenParameters,
@@ -225,7 +225,7 @@ type RangeCorrectnessVerifier struct {
 
 // NewRangeCorrectnessVerifier returns a new RangeCorrectnessVerifier.
 // exec controls how independent range proofs are verified; pass nil
-// to use SerialExecutor (equivalent to the previous behaviour).
+// to run serially, as SerialProvider does (equivalent to the previous behaviour).
 func NewRangeCorrectnessVerifier(
 	pedersenParameters, leftGenerators, rightGenerators []*math.G1,
 	P, Q *math.G1,
@@ -287,7 +287,7 @@ func (v *RangeCorrectnessVerifier) Verify(rc *RangeCorrectness) error {
 				return
 			}
 
-			bv := NewRangeVerifier(
+			bv := newRangeVerifier(
 				v.Commitments[i],
 				v.PedersenParameters,
 				v.LeftGenerators,

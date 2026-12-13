@@ -15,9 +15,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// TypeAndSumProof is zero-knowledge proof that shows that the inputs of a transaction
+// typeAndSumProof is zero-knowledge proof that shows that the inputs of a transaction
 // have the same total value and the same type as its outputs.
-type TypeAndSumProof struct {
+type typeAndSumProof struct {
 	// CommitmentToType is a Pedersen commitment to the token type of the inputs and outputs.
 	CommitmentToType *math.G1
 	// InputBlindingFactors is a proof of knowledge of the randomness used in Pedersen commitments in the inputs.
@@ -34,15 +34,15 @@ type TypeAndSumProof struct {
 	Challenge *math.Zr
 }
 
-// Serialize marshals the TypeAndSumProof to bytes.
-func (p *TypeAndSumProof) Serialize() ([]byte, error) {
+// Serialize marshals the typeAndSumProof to bytes.
+func (p *typeAndSumProof) Serialize() ([]byte, error) {
 	ibf, err := asn1.NewElementArray(p.InputBlindingFactors)
 	if err != nil {
-		return nil, errors.Join(err, ErrInvalidSumAndTypeProof)
+		return nil, errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	iv, err := asn1.NewElementArray(p.InputValues)
 	if err != nil {
-		return nil, errors.Join(err, ErrInvalidSumAndTypeProof)
+		return nil, errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	raw, err := asn1.MarshalMath(
@@ -55,80 +55,80 @@ func (p *TypeAndSumProof) Serialize() ([]byte, error) {
 		p.Challenge,
 	)
 	if err != nil {
-		return nil, errors.Join(err, ErrInvalidSumAndTypeProof)
+		return nil, errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	return raw, nil
 }
 
-// Deserialize un-marshals the TypeAndSumProof from bytes.
-func (p *TypeAndSumProof) Deserialize(bytes []byte) error {
+// Deserialize un-marshals the typeAndSumProof from bytes.
+func (p *typeAndSumProof) Deserialize(bytes []byte) error {
 	unmarshaller, err := asn1.NewUnmarshaller(bytes)
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	p.CommitmentToType, err = unmarshaller.NextG1()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.InputBlindingFactors, err = unmarshaller.NextZrArray()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.InputValues, err = unmarshaller.NextZrArray()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.Type, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.TypeBlindingFactor, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.EqualityOfSum, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 	p.Challenge, err = unmarshaller.NextZr()
 	if err != nil {
-		return errors.Join(err, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidSumAndTypeProof)
 	}
 
 	return nil
 }
 
 // Validate ensures the proof elements are valid for the given curve.
-func (p *TypeAndSumProof) Validate(curveID math.CurveID) error {
+func (p *typeAndSumProof) Validate(curveID math.CurveID) error {
 	if err := math2.CheckElement(p.CommitmentToType, curveID); err != nil {
-		return errors.Join(err, ErrInvalidCommitmentToType, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidCommitmentToType, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckZrElements(p.InputBlindingFactors, curveID, uint64(len(p.InputValues))); err != nil {
-		return errors.Join(err, ErrInvalidInputBlindingFactors, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidInputBlindingFactors, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckZrElements(p.InputValues, curveID, uint64(len(p.InputValues))); err != nil {
-		return errors.Join(err, ErrInvalidInputValues, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidInputValues, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.Type, curveID); err != nil {
-		return errors.Join(err, ErrInvalidProofType, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidProofType, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.TypeBlindingFactor, curveID); err != nil {
-		return errors.Join(err, ErrInvalidTypeBlindingFactor, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidTypeBlindingFactor, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.EqualityOfSum, curveID); err != nil {
-		return errors.Join(err, ErrInvalidEqualityOfSum, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidEqualityOfSum, errInvalidSumAndTypeProof)
 	}
 	if err := math2.CheckBaseElement(p.Challenge, curveID); err != nil {
-		return errors.Join(err, ErrInvalidChallenge, ErrInvalidSumAndTypeProof)
+		return errors.Join(err, errInvalidChallenge, errInvalidSumAndTypeProof)
 	}
 
 	return nil
 }
 
-// TypeAndSumWitness contains the secret information used to produce a TypeAndSumProof.
-type TypeAndSumWitness struct {
+// typeAndSumWitness contains the secret information used to produce a typeAndSumProof.
+type typeAndSumWitness struct {
 	// inValues carries the values of the inputs.
 	inValues []*math.Zr
 	// outValues carries the values of the outputs.
@@ -143,11 +143,11 @@ type TypeAndSumWitness struct {
 	typeBlindingFactor *math.Zr
 }
 
-// NewTypeAndSumWitness returns a new TypeAndSumWitness instance.
+// newTypeAndSumWitness returns a new typeAndSumWitness instance.
 // It returns an error if in is empty.
-func NewTypeAndSumWitness(bf *math.Zr, in, out []*token.Metadata, c *math.Curve) (*TypeAndSumWitness, error) {
+func newTypeAndSumWitness(bf *math.Zr, in, out []*token.Metadata, c *math.Curve) (*typeAndSumWitness, error) {
 	if len(in) == 0 {
-		return nil, errors.Wrap(ErrInvalidInputs, "cannot create type-and-sum witness: no inputs")
+		return nil, errors.Wrap(errInvalidInputs, "cannot create type-and-sum witness: no inputs")
 	}
 	inValues := make([]*math.Zr, len(in))
 	outValues := make([]*math.Zr, len(out))
@@ -162,11 +162,11 @@ func NewTypeAndSumWitness(bf *math.Zr, in, out []*token.Metadata, c *math.Curve)
 		outBF[i] = out[i].BlindingFactor
 	}
 
-	return &TypeAndSumWitness{inValues: inValues, outValues: outValues, Type: c.HashToZr([]byte(in[0].Type)), inBlindingFactors: inBF, outBlindingFactors: outBF, typeBlindingFactor: bf}, nil
+	return &typeAndSumWitness{inValues: inValues, outValues: outValues, Type: c.HashToZr([]byte(in[0].Type)), inBlindingFactors: inBF, outBlindingFactors: outBF, typeBlindingFactor: bf}, nil
 }
 
-// TypeAndSumProofRandomness holds the randomness used in the generation of a TypeAndSumProof.
-type TypeAndSumProofRandomness struct {
+// typeAndSumProofRandomness holds the randomness used in the generation of a typeAndSumProof.
+type typeAndSumProofRandomness struct {
 	inValues []*math.Zr
 	inBF     []*math.Zr
 	ttype    *math.Zr
@@ -174,15 +174,15 @@ type TypeAndSumProofRandomness struct {
 	sumBF    *math.Zr
 }
 
-// TypeAndSumProofCommitments are commitments to the randomness used in a TypeAndSumProof.
-type TypeAndSumProofCommitments struct {
+// typeAndSumProofCommitments are commitments to the randomness used in a typeAndSumProof.
+type typeAndSumProofCommitments struct {
 	Inputs           []*math.G1
 	Sum              *math.G1
 	CommitmentToType *math.G1
 }
 
-// TypeAndSumProver produces a TypeAndSumProof.
-type TypeAndSumProver struct {
+// typeAndSumProver produces a typeAndSumProof.
+type typeAndSumProver struct {
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Inputs are Pedersen commitments to (Type, Value) of the inputs to be spent.
@@ -192,37 +192,37 @@ type TypeAndSumProver struct {
 	// CommitmentToType is a Pedersen commitment to the token Type.
 	CommitmentToType *math.G1
 	// witness is the secret information used to produce the proof.
-	witness *TypeAndSumWitness
+	witness *typeAndSumWitness
 	// Curve is the elliptic curve in which Pedersen commitments are computed.
 	Curve *math.Curve
 	// transcript is the Fiat-Shamir transcript inherited from the caller (see WithTranscript).
 	transcript *fiatshamir.Transcript
 }
 
-// NewTypeAndSumProver returns a new TypeAndSumProver instance. Before Prove, the caller must hand
+// newTypeAndSumProver returns a new typeAndSumProver instance. Before Prove, the caller must hand
 // it its Fiat-Shamir transcript with WithTranscript.
-func NewTypeAndSumProver(witness *TypeAndSumWitness, pp []*math.G1, inputs []*math.G1, outputs []*math.G1, comType *math.G1, c *math.Curve) *TypeAndSumProver {
-	return &TypeAndSumProver{witness: witness, CommitmentToType: comType, Inputs: inputs, Outputs: outputs, Curve: c, PedParams: pp}
+func newTypeAndSumProver(witness *typeAndSumWitness, pp []*math.G1, inputs []*math.G1, outputs []*math.G1, comType *math.G1, c *math.Curve) *typeAndSumProver {
+	return &typeAndSumProver{witness: witness, CommitmentToType: comType, Inputs: inputs, Outputs: outputs, Curve: c, PedParams: pp}
 }
 
 // WithTranscript sets the Fiat-Shamir transcript that Prove continues, inherited from the caller
 // (the root transcript of the transfer proof). It returns the receiver.
-func (p *TypeAndSumProver) WithTranscript(tr *fiatshamir.Transcript) *TypeAndSumProver {
+func (p *typeAndSumProver) WithTranscript(tr *fiatshamir.Transcript) *typeAndSumProver {
 	p.transcript = tr
 
 	return p
 }
 
 // Transcript returns the transcript set by WithTranscript, or nil.
-func (p *TypeAndSumProver) Transcript() *fiatshamir.Transcript {
+func (p *typeAndSumProver) Transcript() *fiatshamir.Transcript {
 	return p.transcript
 }
 
-// Prove generates a TypeAndSumProof. Its challenge is drawn from the inherited transcript, so it
-// fails with ErrMissingTranscript if WithTranscript was not called.
-func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
+// Prove generates a typeAndSumProof. Its challenge is drawn from the inherited transcript, so it
+// fails with errMissingTranscript if WithTranscript was not called.
+func (p *typeAndSumProver) Prove() (*typeAndSumProof, error) {
 	if p.transcript == nil {
-		return nil, ErrMissingTranscript
+		return nil, errMissingTranscript
 	}
 	// generate randomness for the proof and compute the corresponding commitments
 	commitments, randomness, err := p.computeCommitments()
@@ -232,12 +232,12 @@ func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
 	// the challenge serializes every input and output, so reject nil tokens first
 	for i := range len(p.Inputs) {
 		if p.Inputs[i] == nil {
-			return nil, ErrEmptyInputToken
+			return nil, errEmptyInputToken
 		}
 	}
 	for i := range len(p.Outputs) {
 		if p.Outputs[i] == nil {
-			return nil, ErrEmptyOutputToken
+			return nil, errEmptyOutputToken
 		}
 	}
 
@@ -256,8 +256,8 @@ func (p *TypeAndSumProver) Prove() (*TypeAndSumProof, error) {
 }
 
 // computeProof computes the proof based on the provided randomness and challenge.
-func (p *TypeAndSumProver) computeProof(randomness *TypeAndSumProofRandomness, chal *math.Zr) (*TypeAndSumProof, error) {
-	stp := &TypeAndSumProof{CommitmentToType: p.CommitmentToType, Challenge: chal}
+func (p *typeAndSumProver) computeProof(randomness *typeAndSumProofRandomness, chal *math.Zr) (*typeAndSumProof, error) {
+	stp := &typeAndSumProof{CommitmentToType: p.CommitmentToType, Challenge: chal}
 
 	// generate zk proof for commitment to type
 	stp.Type = p.Curve.ModMul(chal, p.witness.Type, p.Curve.GroupOrder)
@@ -294,14 +294,14 @@ func (p *TypeAndSumProver) computeProof(randomness *TypeAndSumProofRandomness, c
 }
 
 // computeCommitments generates the randomness and corresponding commitments for the proof.
-func (p *TypeAndSumProver) computeCommitments() (*TypeAndSumProofCommitments, *TypeAndSumProofRandomness, error) {
+func (p *typeAndSumProver) computeCommitments() (*typeAndSumProofCommitments, *typeAndSumProofRandomness, error) {
 	rand, err := p.Curve.Rand()
 	if err != nil {
 		return nil, nil, err
 	}
 
-	commitments := &TypeAndSumProofCommitments{}
-	randomness := &TypeAndSumProofRandomness{}
+	commitments := &typeAndSumProofCommitments{}
+	randomness := &typeAndSumProofRandomness{}
 
 	// for commitment to type
 	randomness.ttype = p.Curve.NewRandomZr(rand)
@@ -327,8 +327,8 @@ func (p *TypeAndSumProver) computeCommitments() (*TypeAndSumProofCommitments, *T
 	return commitments, randomness, nil
 }
 
-// TypeAndSumVerifier verifies the validity of a TypeAndSumProof.
-type TypeAndSumVerifier struct {
+// typeAndSumVerifier verifies the validity of a typeAndSumProof.
+type typeAndSumVerifier struct {
 	// PedParams corresponds to the generators used to compute Pedersen commitments (g_1, g_2, h).
 	PedParams []*math.G1
 	// Curve is the elliptic curve in which Pedersen commitments are computed.
@@ -341,39 +341,39 @@ type TypeAndSumVerifier struct {
 	transcript *fiatshamir.Transcript
 }
 
-// NewTypeAndSumVerifier returns a new TypeAndSumVerifier instance. Before Verify, the caller must
+// newTypeAndSumVerifier returns a new typeAndSumVerifier instance. Before Verify, the caller must
 // hand it its Fiat-Shamir transcript with WithTranscript.
-func NewTypeAndSumVerifier(pp []*math.G1, inputs []*math.G1, outputs []*math.G1, c *math.Curve) *TypeAndSumVerifier {
-	return &TypeAndSumVerifier{Inputs: inputs, Outputs: outputs, PedParams: pp, Curve: c}
+func newTypeAndSumVerifier(pp []*math.G1, inputs []*math.G1, outputs []*math.G1, c *math.Curve) *typeAndSumVerifier {
+	return &typeAndSumVerifier{Inputs: inputs, Outputs: outputs, PedParams: pp, Curve: c}
 }
 
 // WithTranscript sets the Fiat-Shamir transcript that Verify continues, inherited from the caller
 // (the root transcript of the transfer proof). It returns the receiver.
-func (v *TypeAndSumVerifier) WithTranscript(tr *fiatshamir.Transcript) *TypeAndSumVerifier {
+func (v *typeAndSumVerifier) WithTranscript(tr *fiatshamir.Transcript) *typeAndSumVerifier {
 	v.transcript = tr
 
 	return v
 }
 
 // Transcript returns the transcript set by WithTranscript, or nil.
-func (v *TypeAndSumVerifier) Transcript() *fiatshamir.Transcript {
+func (v *typeAndSumVerifier) Transcript() *fiatshamir.Transcript {
 	return v.transcript
 }
 
-// Verify checks the validity of a TypeAndSumProof against the inherited transcript. It fails with
-// ErrMissingTranscript if WithTranscript was not called.
-func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
+// Verify checks the validity of a typeAndSumProof against the inherited transcript. It fails with
+// errMissingTranscript if WithTranscript was not called.
+func (v *typeAndSumVerifier) Verify(stp *typeAndSumProof) error {
 	if v.transcript == nil {
-		return ErrMissingTranscript
+		return errMissingTranscript
 	}
 	if stp == nil || stp.TypeBlindingFactor == nil || stp.Type == nil || stp.CommitmentToType == nil || stp.EqualityOfSum == nil || stp.Challenge == nil {
-		return ErrMissingSumAndTypeComponents
+		return errMissingSumAndTypeComponents
 	}
 	if len(stp.InputBlindingFactors) != len(v.Inputs) {
-		return ErrMissingSumAndTypeComponents
+		return errMissingSumAndTypeComponents
 	}
 	if len(stp.InputValues) != len(v.Inputs) {
-		return ErrMissingSumAndTypeComponents
+		return errMissingSumAndTypeComponents
 	}
 
 	inputs := make([]*math.G1, len(v.Inputs))
@@ -390,10 +390,10 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 
 	for i := range len(v.Inputs) {
 		if stp.InputValues[i] == nil {
-			return ErrMissingSumAndTypeInputValue
+			return errMissingSumAndTypeInputValue
 		}
 		if stp.InputBlindingFactors[i] == nil || v.Inputs[i] == nil {
-			return ErrMissingSumAndTypeComponents
+			return errMissingSumAndTypeComponents
 		}
 		inputs[i] = v.Inputs[i].Copy()
 		inputs[i].Sub(stp.CommitmentToType)
@@ -410,7 +410,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 
 	for i := range len(v.Outputs) {
 		if v.Outputs[i] == nil {
-			return ErrMissingSumAndTypeComponents
+			return errMissingSumAndTypeComponents
 		}
 		out := v.Outputs[i].Copy()
 		out.Sub(stp.CommitmentToType)
@@ -426,7 +426,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 	typeCom.Mul2InPlace(one, stp.CommitmentToType, negChal)
 
 	// compute challenge and verify mismatch
-	chal, err := typeAndSumChallenge(v.transcript, v.Inputs, v.Outputs, stp.CommitmentToType, &TypeAndSumProofCommitments{
+	chal, err := typeAndSumChallenge(v.transcript, v.Inputs, v.Outputs, stp.CommitmentToType, &typeAndSumProofCommitments{
 		Inputs:           inComs,
 		Sum:              sumCom,
 		CommitmentToType: typeCom,
@@ -435,7 +435,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 		return errors.Wrap(err, "cannot verify sum and type proof")
 	}
 	if !chal.Equals(stp.Challenge) {
-		return ErrSumAndTypeChallengeMismatch
+		return errSumAndTypeChallengeMismatch
 	}
 
 	return nil
@@ -444,7 +444,7 @@ func (v *TypeAndSumVerifier) Verify(stp *TypeAndSumProof) error {
 // typeAndSumChallenge absorbs the TypeAndSum statement and the prover's first message into tr,
 // which continues the caller's transcript, and squeezes the challenge. It is the one place that
 // defines the absorb order: the prover and the verifier both call it.
-func typeAndSumChallenge(tr *fiatshamir.Transcript, inputs, outputs []*math.G1, commitmentToType *math.G1, commitments *TypeAndSumProofCommitments) (*math.Zr, error) {
+func typeAndSumChallenge(tr *fiatshamir.Transcript, inputs, outputs []*math.G1, commitmentToType *math.G1, commitments *typeAndSumProofCommitments) (*math.Zr, error) {
 	// Statement: the input and output commitments. AbsorbLabeled frames their counts.
 	// Inside a transfer the root already binds them too; they are absorbed again so that
 	// TypeAndSum binds its own statement whatever root it is given.

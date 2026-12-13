@@ -53,7 +53,7 @@ func TestGetTokensWithWitness_HashedBlinding(t *testing.T) {
 			tampered.BlindingFactor, err = deriveBlindingFactor(hashsuite.SHA2_256(), c, tampered.Type, tampered.Value, tampered.Randomness)
 			require.NoError(t, err)
 			_, err = (&Token{Data: coms[0]}).ToClear(tampered, pp)
-			require.ErrorIs(t, err, ErrTokenMismatch)
+			require.ErrorIs(t, err, errTokenMismatch)
 		})
 	}
 }
@@ -144,7 +144,7 @@ func TestMetadataDeserialize_MissingBlindingFactor(t *testing.T) {
 		typed, err := comm.WrapTokenWithType(raw)
 		require.NoError(t, err)
 		require.NotPanics(t, func() { err = (&Metadata{}).Deserialize(typed, math.BN254) })
-		require.ErrorIs(t, err, ErrEmptyBlindingFactor)
+		require.ErrorIs(t, err, errEmptyBlindingFactor)
 	}
 }
 
@@ -302,7 +302,7 @@ func TestDLogAttackFails(t *testing.T) {
 	got := &Metadata{}
 	require.NoError(t, got.Deserialize(raw, math.BN254))
 	_, err = tok.ToClear(got, pp)
-	require.ErrorIs(t, err, ErrTokenMismatch)
+	require.ErrorIs(t, err, errTokenMismatch)
 }
 
 // TestMetadataSerialize_RejectsInconsistentHashed pins that Serialize refuses hashed metadata

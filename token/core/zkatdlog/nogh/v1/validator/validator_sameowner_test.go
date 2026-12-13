@@ -119,7 +119,7 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 		{
 			name:    "deserializer without combiner",
 			plainDe: true,
-			wantErr: ErrSameOwnerNotEnabled,
+			wantErr: errSameOwnerNotEnabled,
 		},
 		{
 			name:   "nil input",
@@ -152,7 +152,7 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 				c.pp.IssuerIDs = []driver.Identity{issuer}
 				c.action.Outputs = []*zktoken.Token{{Owner: nil}}
 			},
-			wantErr: ErrMissingIssuer,
+			wantErr: errMissingIssuer,
 		},
 		{
 			name: "redeem with issuers and issuer signature",
@@ -177,7 +177,7 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 				c.action.Outputs = []*zktoken.Token{{Owner: nil}}
 				c.action.Issuer = driver.Identity("other")
 			},
-			wantErr: ErrIssuerNotAuthorized,
+			wantErr: errIssuerNotAuthorized,
 		},
 		{
 			name: "flag false keeps per-input path",
@@ -206,7 +206,7 @@ func TestTransferSignatureValidateSameOwner(t *testing.T) {
 				des = c.des.Deserializer
 			}
 			ctx := c.ctx(des)
-			err := TransferSignatureValidate(context.Background(), ctx)
+			err := transferSignatureValidate(context.Background(), ctx)
 			switch {
 			case tt.wantErr != nil:
 				require.ErrorIs(t, err, tt.wantErr)
@@ -226,5 +226,5 @@ func TestTransferSignatureValidateSameOwnerNilSignatureProvider(t *testing.T) {
 	c := newSameOwnerCtx()
 	ctx := c.ctx(c.des)
 	ctx.SignatureProvider = nil
-	require.Error(t, TransferSignatureValidate(context.Background(), ctx))
+	require.Error(t, transferSignatureValidate(context.Background(), ctx))
 }

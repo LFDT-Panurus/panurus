@@ -22,12 +22,12 @@ var (
 	ErrTooManyInputs = errors.New("issue action exceeds maximum allowed number of inputs")
 	// ErrTooManyOutputs is returned when an issue action issues more outputs than allowed.
 	ErrTooManyOutputs = errors.New("issue action exceeds maximum allowed number of outputs")
-	// ErrTooManyMetadataEntries is returned when an issue action has more metadata entries than allowed.
-	ErrTooManyMetadataEntries = errors.New("issue action exceeds maximum allowed number of metadata entries")
-	// ErrMetadataKeyTooLarge is returned when a metadata key exceeds the configured limit.
-	ErrMetadataKeyTooLarge = errors.New("issue action metadata key exceeds maximum allowed size")
-	// ErrMetadataValueTooLarge is returned when a metadata value exceeds the configured limit.
-	ErrMetadataValueTooLarge = errors.New("issue action metadata value exceeds maximum allowed size")
+	// errTooManyMetadataEntries is returned when an issue action has more metadata entries than allowed.
+	errTooManyMetadataEntries = errors.New("issue action exceeds maximum allowed number of metadata entries")
+	// errMetadataKeyTooLarge is returned when a metadata key exceeds the configured limit.
+	errMetadataKeyTooLarge = errors.New("issue action metadata key exceeds maximum allowed size")
+	// errMetadataValueTooLarge is returned when a metadata value exceeds the configured limit.
+	errMetadataValueTooLarge = errors.New("issue action metadata value exceeds maximum allowed size")
 	// ErrProofTooLarge is returned when the action's proof exceeds the configured limit.
 	ErrProofTooLarge = errors.New("issue action proof exceeds maximum allowed size")
 )
@@ -36,14 +36,14 @@ var (
 // on a deserialized issue action's metadata map.
 func checkMetadataLimits(metadata map[string][]byte, maxEntries, maxKeyBytes, maxValueBytes int) error {
 	if len(metadata) > maxEntries {
-		return errors.Wrapf(ErrTooManyMetadataEntries, "limit [%d]", maxEntries)
+		return errors.Wrapf(errTooManyMetadataEntries, "limit [%d]", maxEntries)
 	}
 	for k, v := range metadata {
 		if len(k) > maxKeyBytes {
-			return errors.Wrapf(ErrMetadataKeyTooLarge, "limit [%d] bytes", maxKeyBytes)
+			return errors.Wrapf(errMetadataKeyTooLarge, "limit [%d] bytes", maxKeyBytes)
 		}
 		if len(v) > maxValueBytes {
-			return errors.Wrapf(ErrMetadataValueTooLarge, "limit [%d] bytes", maxValueBytes)
+			return errors.Wrapf(errMetadataValueTooLarge, "limit [%d] bytes", maxValueBytes)
 		}
 	}
 
