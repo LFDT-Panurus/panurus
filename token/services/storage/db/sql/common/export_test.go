@@ -11,3 +11,10 @@ import (
 func NewTestInterpreter() common2.CondInterpreter {
 	return newTestInterpreter()
 }
+
+const ConfigKeyPoolMetricsInterval = configKeyPoolMetricsInterval
+const ConfigKeySkipPrefix = configKeySkipPrefix
+const ConfigKeyTableNames = configKeyTableNames
+
+var GetTableNamesWithOverridesSkipPrefix = getTableNamesWithOverridesSkipPrefix
+var LoadTableNamesConfig = loadTableNamesConfig

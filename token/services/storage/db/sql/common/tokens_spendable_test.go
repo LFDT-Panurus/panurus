@@ -15,15 +15,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestTokenTransaction(t *testing.T) *sqlFixture[*TokenTransaction] {
+func newTestTokenTransaction(t *testing.T) *sqlFixture[*tokenTransaction] {
 	t.Helper()
 
-	return newSQLFixture(t, func(db *sql.DB, mock sqlmock.Sqlmock) *TokenTransaction {
+	return newSQLFixture(t, func(db *sql.DB, mock sqlmock.Sqlmock) *tokenTransaction {
 		mock.ExpectBegin()
 		tx, err := db.Begin()
 		require.NoError(t, err)
 
-		return &TokenTransaction{
+		return &tokenTransaction{
 			ci:    newTestInterpreter(),
 			table: &tokenTables{Tokens: "TOKENS"},
 			tx:    tx,

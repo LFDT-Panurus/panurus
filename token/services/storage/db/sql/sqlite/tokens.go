@@ -20,7 +20,7 @@ func NewTokenStore(
 ) (*TokenStore, error) {
 	return sqlcommon.NewTokenStoreWithNotifier(
 		dbs.ReadDB,
-		NewBusyRetryWriteDB(dbs.WriteDB),
+		newBusyRetryWriteDB(dbs.WriteDB),
 		tableNames,
 		NewConditionInterpreter(),
 		nil,

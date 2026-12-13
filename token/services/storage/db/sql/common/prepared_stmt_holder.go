@@ -12,7 +12,7 @@ import (
 	"sync"
 )
 
-// PreparedStmtHolder caches prepared statements keyed by K, executing a
+// stmtHolder caches prepared statements keyed by K, executing a
 // query built by the caller and falling back to an unprepared query if
 // preparing or executing the cached statement fails. It centralizes the
 // get-or-prepare-and-execute logic shared by any query that runs
@@ -20,7 +20,7 @@ import (
 // (see #1183). TokenStore instantiates one holder per query that benefits
 // from this treatment. Exported as an interface so stores can inject a
 // fake for unit testing.
-type PreparedStmtHolder[K comparable] interface {
+type stmtHolder[K comparable] interface {
 	// Execute prepares (or reuses) the statement cached under key and runs
 	// it. buildQuery is called on every invocation (hit or miss) since it
 	// captures the caller's real argument values via closure; only its
@@ -38,7 +38,7 @@ type PreparedStmtHolder[K comparable] interface {
 	Close() error
 }
 
-// preparedStmtHolder is the default PreparedStmtHolder implementation.
+// preparedStmtHolder is the default stmtHolder implementation.
 // Statements are written once per key on a miss (double-checked under the
 // mutex) and are removed again only when one is found to be unusable, which is
 // rare and never happens for a key that is working. So reads vastly outnumber

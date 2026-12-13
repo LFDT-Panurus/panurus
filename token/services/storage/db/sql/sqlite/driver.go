@@ -76,15 +76,15 @@ type Driver struct {
 func NewNamedDriver(config driver3.Config, dbProvider fscSqlite.DbProvider) driver3.NamedDriver {
 	return driver3.NamedDriver{
 		Name:   fscSqlite.Persistence,
-		Driver: NewDriverWithDbProvider(config, dbProvider),
+		Driver: newDriverWithDbProvider(config, dbProvider),
 	}
 }
 
 func NewDriver(config driver3.Config) *Driver {
-	return NewDriverWithDbProvider(config, fscSqlite.NewDbProvider())
+	return newDriverWithDbProvider(config, fscSqlite.NewDbProvider())
 }
 
-func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvider) *Driver {
+func newDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvider) *Driver {
 	storageConfig, err := common2.LoadStorageConfig(config)
 	if err != nil {
 		logger.Warnf("failed to load storage config: %v — using defaults", err)
@@ -101,10 +101,10 @@ func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvi
 	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
 	d.Wallet = newWalletStoreProvider(d, dbProvider, tableNamesConfig, limits)
 	d.Token = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenStore, tableNamesConfig, limits)
-	d.AuditTx = newProviderWithKeyMapper(d.cp, dbProvider, NewAuditTransactionStore, tableNamesConfig, limits)
-	d.OwnerTx = newProviderWithKeyMapper(d.cp, dbProvider, NewTransactionStore, tableNamesConfig, limits)
-	d.Endorser = newProviderWithKeyMapper(d.cp, dbProvider, NewEndorserStore, tableNamesConfig, limits)
-	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, tableNamesConfig, limits)
+	d.AuditTx = newProviderWithKeyMapper(d.cp, dbProvider, newAuditTransactionStore, tableNamesConfig, limits)
+	d.OwnerTx = newProviderWithKeyMapper(d.cp, dbProvider, newTransactionStore, tableNamesConfig, limits)
+	d.Endorser = newProviderWithKeyMapper(d.cp, dbProvider, newEndorserStore, tableNamesConfig, limits)
+	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, newKeystoreStore, tableNamesConfig, limits)
 
 	return d
 }
@@ -122,7 +122,7 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider
 
 		p, err := common2.NewIdentityStoreWithNotifier(
 			dbs.ReadDB,
-			NewBusyRetryWriteDB(dbs.WriteDB),
+			newBusyRetryWriteDB(dbs.WriteDB),
 			tableNames,
 			cache2.NewSecondChanceCache[bool](5000, 1),
 			cache2.NewSecondChanceCache[[]byte](5000, 1),
@@ -161,7 +161,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, tableNam
 		if err != nil {
 			return nil, err
 		}
-		p, err := NewWalletStore(dbs, tableNames)
+		p, err := newWalletStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}

@@ -47,11 +47,11 @@ func newWalletStore(readDB *sql.DB, writeDB WriteDB, tables walletTables, ci com
 		table:   tables,
 		ci:      ci,
 		timeout: timeout,
-		limits:  DefaultLimits(),
+		limits:  defaultLimits(),
 	}
 }
 
-// ApplyLimits implements LimitsConfigurable; see limits.go.
+// ApplyLimits implements limitsConfigurable; see limits.go.
 func (db *WalletStore) ApplyLimits(l Limits) { db.limits = l }
 
 // NewWalletStore returns a WalletStore. timeout bounds each statement; zero adds no deadline.
@@ -234,5 +234,5 @@ func (db *WalletStore) StoreName() string { return db.table.Wallets }
 func (db *WalletStore) Steps() []migrate.Step { return db.walletSchema().steps() }
 
 func (db *WalletStore) Close() error {
-	return CloseRWDB(db.readDB, db.writeDB)
+	return closeRWDB(db.readDB, db.writeDB)
 }

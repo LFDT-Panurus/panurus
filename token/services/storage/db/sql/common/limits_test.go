@@ -12,7 +12,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// stubLimitsConfig is a minimal driver.Config for exercising LoadLimits.
+// stubLimitsConfig is a minimal driver.Config for exercising loadLimits.
 type stubLimitsConfig struct {
 	values       map[string]int
 	unmarshalErr error
@@ -36,31 +36,31 @@ func (c *stubLimitsConfig) UnmarshalKey(key string, rawVal any) error {
 }
 
 func TestLoadLimitsDefaults(t *testing.T) {
-	l, err := LoadLimits(&stubLimitsConfig{values: map[string]int{}})
+	l, err := loadLimits(&stubLimitsConfig{values: map[string]int{}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if l != DefaultLimits() {
+	if l != defaultLimits() {
 		t.Fatalf("expected default limits, got %+v", l)
 	}
 }
 
 func TestLoadLimitsNilConfig(t *testing.T) {
-	l, err := LoadLimits(nil)
+	l, err := loadLimits(nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if l != DefaultLimits() {
+	if l != defaultLimits() {
 		t.Fatalf("expected default limits for nil config, got %+v", l)
 	}
 }
 
 func TestLoadLimitsOverrideAndDisable(t *testing.T) {
 	// An explicit 0 disables a check; the others are overridden.
-	l, err := LoadLimits(&stubLimitsConfig{values: map[string]int{
-		ConfigKeyMaxResultRows:  0,
-		ConfigKeyMaxQueryIDs:    250,
-		ConfigKeyMaxPayloadSize: 1 << 20,
+	l, err := loadLimits(&stubLimitsConfig{values: map[string]int{
+		configKeyMaxResultRows:  0,
+		configKeyMaxQueryIDs:    250,
+		configKeyMaxPayloadSize: 1 << 20,
 	}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -77,8 +77,8 @@ func TestLoadLimitsOverrideAndDisable(t *testing.T) {
 }
 
 func TestLoadLimitsNegativeRejected(t *testing.T) {
-	for _, key := range []string{ConfigKeyMaxResultRows, ConfigKeyMaxQueryIDs, ConfigKeyMaxPayloadSize} {
-		l, err := LoadLimits(&stubLimitsConfig{values: map[string]int{key: -1}})
+	for _, key := range []string{configKeyMaxResultRows, configKeyMaxQueryIDs, configKeyMaxPayloadSize} {
+		l, err := loadLimits(&stubLimitsConfig{values: map[string]int{key: -1}})
 		if err == nil {
 			t.Fatalf("%s: expected an error for a negative value", key)
 		}
@@ -91,8 +91,8 @@ func TestLoadLimitsNegativeRejected(t *testing.T) {
 func TestLoadLimitsUnmarshalError(t *testing.T) {
 	broken := errors.New("malformed value")
 
-	for _, key := range []string{ConfigKeyMaxResultRows, ConfigKeyMaxQueryIDs, ConfigKeyMaxPayloadSize} {
-		l, err := LoadLimits(&stubLimitsConfig{
+	for _, key := range []string{configKeyMaxResultRows, configKeyMaxQueryIDs, configKeyMaxPayloadSize} {
+		l, err := loadLimits(&stubLimitsConfig{
 			values:       map[string]int{key: 1},
 			unmarshalErr: broken,
 		})
@@ -155,7 +155,7 @@ func TestCheckPayloadSize(t *testing.T) {
 }
 
 // applyLimitsTarget records whether ApplyLimits was invoked, verifying the
-// generic ApplyLimits helper dispatches on LimitsConfigurable.
+// generic ApplyLimits helper dispatches on limitsConfigurable.
 type applyLimitsTarget struct{ got Limits }
 
 func (a *applyLimitsTarget) ApplyLimits(l Limits) { a.got = l }
@@ -167,6 +167,6 @@ func TestApplyLimitsDispatch(t *testing.T) {
 	if target.got != want {
 		t.Fatalf("expected ApplyLimits to set %+v, got %+v", want, target.got)
 	}
-	// A target that does not implement LimitsConfigurable is a safe no-op.
+	// A target that does not implement limitsConfigurable is a safe no-op.
 	ApplyLimits(struct{}{}, want)
 }

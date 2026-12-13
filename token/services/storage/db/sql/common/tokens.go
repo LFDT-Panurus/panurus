@@ -64,18 +64,18 @@ type TokenStore struct {
 	// unspentTokensStmts caches prepared statements for UnspentTokensIteratorBy,
 	// keyed by argument shape (walletID present/absent, tokenType
 	// present/absent). See #1183.
-	unspentTokensStmts PreparedStmtHolder[string]
+	unspentTokensStmts stmtHolder[string]
 
 	// spendableTokensStmts caches prepared statements for QuerySpendableTokens (and hence for
 	// SpendableTokensIteratorBy, which delegates to it). Keyed by the wider shape that query
 	// has: wallet and type presence as above, plus the amount bounds, the order and whether a
 	// limit applies. See #1919 and #2020.
-	spendableTokensStmts PreparedStmtHolder[string]
+	spendableTokensStmts stmtHolder[string]
 
 	// balanceStmts caches prepared statements for balance, keyed by the shape of the
 	// QueryTokenDetailsParams balance renders: wallet and type presence as above, plus the
 	// amount bounds. See balanceStmtKey.
-	balanceStmts PreparedStmtHolder[string]
+	balanceStmts stmtHolder[string]
 }
 
 func newTokenStore(
@@ -95,7 +95,7 @@ func newTokenStore(
 		notifier:             notifier,
 		cleanupLeaderFactory: cleanupLeaderFactory,
 		timeout:              timeout,
-		limits:               DefaultLimits(),
+		limits:               defaultLimits(),
 	}
 	ts.unspentTokensStmts = newPreparedStmtHolder[string]()
 	ts.spendableTokensStmts = newPreparedStmtHolder[string]()
@@ -104,7 +104,7 @@ func newTokenStore(
 	return ts
 }
 
-// ApplyLimits implements LimitsConfigurable; see limits.go.
+// ApplyLimits implements limitsConfigurable; see limits.go.
 func (db *TokenStore) ApplyLimits(l Limits) { db.limits = l }
 
 // NewTokenStoreWithNotifier returns a TokenStore. timeout bounds each statement it runs; zero adds no deadline.
@@ -225,11 +225,11 @@ func (db *TokenStore) DeleteTokens(ctx context.Context, deletedBy string, ids ..
 		Set("is_deleted", true).
 		Set("spent_by", deletedBy).
 		Set("spent_at", time.Now().UTC()).
-		Where(HasTokens("tx_id", "idx", ids...)).
+		Where(hasTokensByName("tx_id", "idx", ids...)).
 		Format(db.ci)
 	ownershipQuery, ownershipArgs := q.Update(db.table.Ownership).
 		Set("spent", true).
-		Where(HasTokens("tx_id", "idx", ids...)).
+		Where(hasTokensByName("tx_id", "idx", ids...)).
 		Format(db.ci)
 
 	ctx, cancel := db.timeout.Context(ctx)
@@ -538,7 +538,7 @@ func buildSpendableTokensQuery(db *TokenStore, params driver.SpendableTokensQuer
 		FieldsByName("tx_id", "idx", "token_type", "quantity", "owner_wallet_id").
 		From(tokenTable).
 		Where(cond.And(
-			HasTokenDetails(driver.QueryTokenDetailsParams{
+			hasTokenDetails(driver.QueryTokenDetailsParams{
 				WalletID:           params.WalletID,
 				TokenType:          params.TokenType,
 				Spendable:          driver.SpendableOnly,
@@ -618,7 +618,7 @@ func orderKeyByte(order driver.AmountOrder) byte {
 // and that INSERT; this anti-join only stops selectors from starting a race
 // they are very likely to lose.
 //
-// This is deliberately not folded into HasTokenDetails: balance and audit
+// This is deliberately not folded into hasTokenDetails: balance and audit
 // queries need to see locked tokens too, only the spendable-tokens query
 // used by the selector should exclude them.
 func notLocked(tokenTable, tokenLocksTable common3.Table) cond.Condition {
@@ -669,7 +669,7 @@ func (db *TokenStore) QuerySpendableTokens(ctx context.Context, params driver.Sp
 func buildHasEnoughSpendableTokensQuery(db *TokenStore, walletID string, typ token.Type) (string, []any) {
 	return q.Select().FieldsByName("SUM(amount)").
 		From(q.Table(db.table.Tokens)).
-		Where(HasTokenDetails(driver.QueryTokenDetailsParams{
+		Where(hasTokenDetails(driver.QueryTokenDetailsParams{
 			WalletID:           walletID,
 			TokenType:          typ,
 			Spendable:          driver.SpendableOnly,
@@ -694,7 +694,7 @@ func (db *TokenStore) HasEnoughSpendableTokens(ctx context.Context, walletID str
 	}
 	defer Close(rows)
 
-	var sum BigInt
+	var sum bigInt
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return false, err
@@ -739,7 +739,7 @@ func (db *TokenStore) UnsupportedTokensIteratorBy(ctx context.Context, walletID 
 func (db *TokenStore) queryLedgerTokens(ctx context.Context, details driver.QueryTokenDetailsParams) (tdriver.UnsupportedTokensIterator, error) {
 	query, args := q.Select().FieldsByName("tx_id", "idx", "ledger", "ledger_metadata", "ledger_type").
 		From(q.Table(db.table.Tokens)).
-		Where(HasTokenDetails(details, nil)).
+		Where(hasTokenDetails(details, nil)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -778,18 +778,18 @@ func buildBalanceQuery(db *TokenStore, opts driver.QueryTokenDetailsParams) (str
 			cond.Cmp(tokenTable.Field("tx_id"), "=", ownershipTable.Field("tx_id")),
 			cond.Cmp(tokenTable.Field("idx"), "=", ownershipTable.Field("idx"))),
 		)).
-		Where(HasTokenDetails(opts, tokenTable)).
+		Where(hasTokenDetails(opts, tokenTable)).
 		Format(db.ci)
 }
 
 // balanceStmtKey returns the cache key for the argument shape of a balance call.
 //
-// buildBalanceQuery renders HasTokenDetails, whose SQL varies with more than wallet and type:
+// buildBalanceQuery renders hasTokenDetails, whose SQL varies with more than wallet and type:
 // the amount bounds add predicates when present. The key therefore covers the bounds too,
 // otherwise a bounded and an unbounded call of the same wallet and type would share a
 // statement and one of them would run the other's SQL.
 //
-// Only the dimensions balance's callers can vary are encoded. HasTokenDetails also branches on
+// Only the dimensions balance's callers can vary are encoded. hasTokenDetails also branches on
 // IDs, TransactionIDs, WalletIDs, OwnerType, LedgerTokenFormats, IncludeDeleted and Spendable,
 // and its SQL depends on the length of the list-valued ones, not merely their presence. No
 // caller sets any of those here; one that starts to must extend this key with them.
@@ -817,7 +817,7 @@ func (db *TokenStore) balance(ctx context.Context, opts driver.QueryTokenDetails
 	}
 	defer func() { _ = rows.Close() }()
 
-	var sum BigInt
+	var sum bigInt
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return nil, err
@@ -882,7 +882,7 @@ func (db *TokenStore) ListAuditTokens(ctx context.Context, ids ...*token.ID) ([]
 		FieldsByName("tx_id", "idx", "owner_raw", "token_type", "quantity").
 		From(q.Table(db.table.Tokens)).
 		Where(cond.And(
-			HasTokens("tx_id", "idx", ids...),
+			hasTokensByName("tx_id", "idx", ids...),
 			cond.Eq("auditor", true)),
 		).
 		Format(db.ci)
@@ -977,7 +977,7 @@ func (db *TokenStore) issuerBalance(ctx context.Context, redeemed bool, opts tdr
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
-	var sum BigInt
+	var sum bigInt
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
 	err := db.readDB.QueryRowContext(ctx, query, args...).Scan(&sum)
@@ -1068,7 +1068,7 @@ func (db *TokenStore) getLedgerToken(ctx context.Context, ids []*token.ID) ([][]
 	query, args := q.Select().
 		FieldsByName("tx_id, idx, ledger").
 		From(q.Table(db.table.Tokens)).
-		Where(HasTokens("tx_id", "idx", ids...)).
+		Where(hasTokensByName("tx_id", "idx", ids...)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -1116,7 +1116,7 @@ func (db *TokenStore) getLedgerTokenAndMeta(ctx context.Context, ids []*token.ID
 	query, args := q.Select().
 		FieldsByName("tx_id", "idx", "ledger", "ledger_type", "ledger_metadata").
 		From(q.Table(db.table.Tokens)).
-		Where(HasTokens("tx_id", "idx", ids...)).
+		Where(hasTokensByName("tx_id", "idx", ids...)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -1173,7 +1173,7 @@ func (db *TokenStore) GetTokens(ctx context.Context, inputs ...*token.ID) ([]*to
 		FieldsByName("tx_id", "idx", "owner_raw", "token_type", "quantity").
 		From(q.Table(db.table.Tokens)).
 		Where(cond.And(
-			HasTokens("tx_id", "idx", inputs...),
+			hasTokensByName("tx_id", "idx", inputs...),
 			cond.Eq("is_deleted", false),
 			cond.Eq("owner", true),
 		)).
@@ -1273,7 +1273,7 @@ func (db *TokenStore) QueryTokenDetails(ctx context.Context, params driver.Query
 			cond.Cmp(tokenTable.Field("tx_id"), "=", ownershipTable.Field("tx_id")),
 			cond.Cmp(tokenTable.Field("idx"), "=", ownershipTable.Field("idx"))),
 		)).
-		Where(HasTokenDetails(params, tokenTable)).
+		Where(hasTokenDetails(params, tokenTable)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -1286,7 +1286,7 @@ func (db *TokenStore) QueryTokenDetails(ctx context.Context, params driver.Query
 	}
 
 	return newCancelIterator(rows, func(td *driver.TokenDetails) error {
-		var amount BigInt
+		var amount bigInt
 		// Both are NULL-able: wallet_id when the token has no Ownership row (LEFT JOIN),
 		// owner_wallet_id when the token has no owner wallet.
 		var walletID, ownerWalletID sql.NullString
@@ -1313,7 +1313,7 @@ func (db *TokenStore) WhoDeletedTokens(ctx context.Context, inputs ...*token.ID)
 	query, args := q.Select().
 		FieldsByName("tx_id", "idx", "spent_by", "is_deleted").
 		From(q.Table(db.table.Tokens)).
-		Where(HasTokens("tx_id", "idx", inputs...)).
+		Where(hasTokensByName("tx_id", "idx", inputs...)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -1514,7 +1514,7 @@ func (db *TokenStore) ExistsCertification(ctx context.Context, tokenID *token.ID
 	query, args := q.Select().
 		FieldsByName("certification").
 		From(q.Table(db.table.Certifications)).
-		Where(HasTokens("tx_id", "idx", tokenID)).
+		Where(hasTokensByName("tx_id", "idx", tokenID)).
 		Format(db.ci)
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
@@ -1542,7 +1542,7 @@ func (db *TokenStore) GetCertifications(ctx context.Context, ids []*token.ID) ([
 	query, args := q.Select().
 		FieldsByName("tx_id", "idx", "certification").
 		From(q.Table(db.table.Certifications)).
-		Where(HasTokens("tx_id", "idx", ids...)).
+		Where(hasTokensByName("tx_id", "idx", ids...)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -1847,7 +1847,7 @@ func (db *TokenStore) Close() error {
 	_ = db.spendableTokensStmts.Close()
 	_ = db.balanceStmts.Close()
 
-	return CloseRWDB(db.readDB, db.writeDB)
+	return closeRWDB(db.readDB, db.writeDB)
 }
 
 func (db *TokenStore) NewTokenDBTransaction() (driver.TokenStoreTransaction, error) {
@@ -1856,7 +1856,7 @@ func (db *TokenStore) NewTokenDBTransaction() (driver.TokenStoreTransaction, err
 		return nil, errors.Errorf("failed starting a db transaction")
 	}
 
-	return &TokenTransaction{ci: db.ci, table: &db.table, tx: tx, timeout: db.timeout}, nil
+	return &tokenTransaction{ci: db.ci, table: &db.table, tx: tx, timeout: db.timeout}, nil
 }
 
 func (db *TokenStore) ContinueTokenDBTransaction(tx driver.Transaction) (driver.TokenStoreTransaction, error) {
@@ -1865,7 +1865,7 @@ func (db *TokenStore) ContinueTokenDBTransaction(tx driver.Transaction) (driver.
 		return nil, errors.Errorf("failed continuing a db transaction, expecting an sql transaction")
 	}
 
-	return &TokenTransaction{ci: db.ci, table: &db.table, tx: sqlTx, timeout: db.timeout}, nil
+	return &tokenTransaction{ci: db.ci, table: &db.table, tx: sqlTx, timeout: db.timeout}, nil
 }
 
 func (db *TokenStore) SetSupportedTokenFormats(formats []token.Format) error {
@@ -1888,7 +1888,7 @@ func (db *TokenStore) unspendableTokenFormats(ctx context.Context, walletID stri
 	query, args := q.SelectDistinct().
 		FieldsByName("ledger_type").
 		From(q.Table(db.table.Tokens)).
-		Where(HasTokenDetails(driver.QueryTokenDetailsParams{
+		Where(hasTokenDetails(driver.QueryTokenDetailsParams{
 			WalletID:  walletID,
 			TokenType: tokenType,
 			Spendable: driver.Any,
@@ -1914,7 +1914,7 @@ func (db *TokenStore) unspendableTokenFormats(ctx context.Context, walletID stri
 	return iterators.ReadAllValues(unsupported)
 }
 
-type TokenTransaction struct {
+type tokenTransaction struct {
 	table *tokenTables
 	ci    common3.CondInterpreter
 	tx    *sql.Tx
@@ -1922,7 +1922,7 @@ type TokenTransaction struct {
 	timeout QueryTimeout
 }
 
-func (t *TokenTransaction) GetToken(ctx context.Context, tokenID token.ID, includeDeleted bool) (*token.Token, []string, error) {
+func (t *tokenTransaction) GetToken(ctx context.Context, tokenID token.ID, includeDeleted bool) (*token.Token, []string, error) {
 	ctx, cancel := t.timeout.Context(ctx)
 	defer cancel()
 
@@ -1936,7 +1936,7 @@ func (t *TokenTransaction) GetToken(ctx context.Context, tokenID token.ID, inclu
 			cond.Cmp(tokenTable.Field("tx_id"), "=", ownershipTable.Field("tx_id")),
 			cond.Cmp(tokenTable.Field("idx"), "=", ownershipTable.Field("idx"))),
 		)).
-		Where(HasTokenDetails(driver.QueryTokenDetailsParams{
+		Where(hasTokenDetails(driver.QueryTokenDetailsParams{
 			IDs:            []*token.ID{&tokenID},
 			IncludeDeleted: includeDeleted,
 		}, tokenTable)).
@@ -1985,7 +1985,7 @@ func (t *TokenTransaction) GetToken(ctx context.Context, tokenID token.ID, inclu
 	}, owners, nil
 }
 
-func (t *TokenTransaction) Delete(ctx context.Context, tokenID token.ID, deletedBy string) error {
+func (t *tokenTransaction) Delete(ctx context.Context, tokenID token.ID, deletedBy string) error {
 	ctx, cancel := t.timeout.Context(ctx)
 	defer cancel()
 
@@ -2016,13 +2016,13 @@ func (t *TokenTransaction) Delete(ctx context.Context, tokenID token.ID, deleted
 	return nil
 }
 
-func (t *TokenTransaction) StoreToken(ctx context.Context, tr driver.TokenRecord, owners []string) error {
+func (t *tokenTransaction) StoreToken(ctx context.Context, tr driver.TokenRecord, owners []string) error {
 	_, err := t.StoreTokenIfAbsent(ctx, tr, owners)
 
 	return err
 }
 
-func (t *TokenTransaction) StoreTokenIfAbsent(ctx context.Context, tr driver.TokenRecord, owners []string) (bool, error) {
+func (t *tokenTransaction) StoreTokenIfAbsent(ctx context.Context, tr driver.TokenRecord, owners []string) (bool, error) {
 	ctx, cancel := t.timeout.Context(ctx)
 	defer cancel()
 
@@ -2101,7 +2101,7 @@ func (t *TokenTransaction) StoreTokenIfAbsent(ctx context.Context, tr driver.Tok
 	return inserted, nil
 }
 
-func (t *TokenTransaction) SetSpendable(ctx context.Context, tokenID token.ID, spendable bool) error {
+func (t *tokenTransaction) SetSpendable(ctx context.Context, tokenID token.ID, spendable bool) error {
 	ctx, cancel := t.timeout.Context(ctx)
 	defer cancel()
 
@@ -2127,7 +2127,7 @@ func (t *TokenTransaction) SetSpendable(ctx context.Context, tokenID token.ID, s
 // the whole table unconditionally - as this used to do, by clearing every flag
 // before setting the supported ones - costs a full-table rewrite and the
 // attendant MVCC bloat on every call, however little has changed.
-func (t *TokenTransaction) SetSpendableBySupportedTokenFormats(ctx context.Context, formats []token.Format) error {
+func (t *tokenTransaction) SetSpendableBySupportedTokenFormats(ctx context.Context, formats []token.Format) error {
 	ctx, cancel := t.timeout.Context(ctx)
 	defer cancel()
 
@@ -2187,11 +2187,11 @@ func (t *TokenTransaction) SetSpendableBySupportedTokenFormats(ctx context.Conte
 	return nil
 }
 
-func (t *TokenTransaction) Commit() error {
+func (t *tokenTransaction) Commit() error {
 	return t.tx.Commit()
 }
 
-func (t *TokenTransaction) Rollback() error {
+func (t *tokenTransaction) Rollback() error {
 	return t.tx.Rollback()
 }
 

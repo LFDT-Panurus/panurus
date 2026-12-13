@@ -12,11 +12,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 )
 
-const (
-	NoStringLimit = ""
-	NoIntLimit    = -1
-)
-
 type Operator = string
 
 type cmp struct {
@@ -78,34 +73,6 @@ func (c *isNil) WriteString(_ common.CondInterpreter, sb common.Builder) {
 
 func IsNil(f common.Serializable) Condition { return &isNil{f: f} }
 
-func BetweenInts(f common.FieldName, start, end int) Condition {
-	return FieldBetweenInts(f, start, end)
-}
-
-func FieldBetweenInts(f common.Serializable, start, end int) Condition {
-	return fieldBetween(f, start, end, func(t int) bool { return t == NoIntLimit })
-}
-
-func BetweenBytes(f common.FieldName, start, end []byte) Condition {
-	var conds []Condition
-	if len(start) != 0 {
-		conds = append(conds, CmpVal(f, ">=", start))
-	}
-	if len(end) != 0 {
-		conds = append(conds, CmpVal(f, "<", end))
-	}
-
-	return And(conds...)
-}
-
-func BetweenStrings(f common.FieldName, start, end string) Condition {
-	return FieldBetweenStrings(f, start, end)
-}
-
-func FieldBetweenStrings(f common.Serializable, start, end string) Condition {
-	return fieldBetween(f, start, end, func(t string) bool { return t == NoStringLimit })
-}
-
 func BetweenTimestamps(f common.FieldName, start, end time.Time) Condition {
 	return FieldBetweenTimestamps(f, start, end)
 }
@@ -117,18 +84,6 @@ func FieldBetweenTimestamps(f common.Serializable, start, end time.Time) Conditi
 	}
 	if !end.IsZero() {
 		conds = append(conds, CmpVal(f, "<=", end))
-	}
-
-	return And(conds...)
-}
-
-func fieldBetween[T comparable](f common.Serializable, start, end T, isNone func(T) bool) Condition {
-	var conds []Condition
-	if !isNone(start) {
-		conds = append(conds, CmpVal(f, ">=", start))
-	}
-	if !isNone(end) {
-		conds = append(conds, CmpVal(f, "<", end))
 	}
 
 	return And(conds...)

@@ -96,11 +96,11 @@ type TransactionStore struct {
 	// Unlike the token-store queries, this query has exactly one shape
 	// (tx_id = ?, always present), so the holder always uses the same
 	// constant key.
-	getStatusStmt PreparedStmtHolder[string]
+	getStatusStmt stmtHolder[string]
 
 	// getTokenRequestStmt caches the single prepared statement for
 	// GetTokenRequest, same single-shape reasoning as getStatusStmt.
-	getTokenRequestStmt PreparedStmtHolder[string]
+	getTokenRequestStmt stmtHolder[string]
 
 	// limits bounds GetTokenRequests; see limits.go.
 	limits Limits
@@ -129,7 +129,7 @@ func newTransactionStore(
 		notifier:              notifier,
 		recoveryLeaderFactory: recoveryLeaderFactory,
 		timeout:               timeout,
-		limits:                DefaultLimits(),
+		limits:                defaultLimits(),
 	}
 	ts.getStatusStmt = newPreparedStmtHolder[string]()
 	ts.getTokenRequestStmt = newPreparedStmtHolder[string]()
@@ -137,7 +137,7 @@ func newTransactionStore(
 	return ts
 }
 
-// ApplyLimits implements LimitsConfigurable; see limits.go.
+// ApplyLimits implements limitsConfigurable; see limits.go.
 func (db *TransactionStore) ApplyLimits(l Limits) { db.limits = l }
 
 // PrefixedTableName returns the formatted table name for the given logical name.
@@ -278,7 +278,7 @@ func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.
 		From(movementsTable.Join(requestsTable,
 			cond.Cmp(movementsTable.Field("tx_id"), "=", requestsTable.Field("tx_id"))),
 		).
-		Where(HasMovementsParams(params)).
+		Where(hasMovementsParams(params)).
 		OrderBy(orderBy(movementsTable.Field("stored_at"), params.SearchDirection)).
 		Limit(params.NumRecords).
 		Format(db.ci)
@@ -293,7 +293,7 @@ func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.
 	}
 
 	it := newCancelIterator(rows, func(r *dbdriver.MovementRecord) error {
-		var amount BigInt
+		var amount bigInt
 		if err := rows.Scan(&r.TxID, &r.EnrollmentID, &r.TokenType, &amount, &r.Status); err != nil {
 			return err
 		}
@@ -318,7 +318,7 @@ func (db *TransactionStore) QueryTransactions(ctx context.Context, params dbdriv
 		From(transactionsTable.Join(requestsTable,
 			cond.Cmp(transactionsTable.Field("tx_id"), "=", requestsTable.Field("tx_id"))),
 		).
-		Where(HasTransactionParams(params, transactionsTable)).
+		Where(hasTransactionParams(params, transactionsTable)).
 		// tx_id breaks ties deterministically, so every movement row of a given
 		// transaction is contiguous in the ordering (and thus never split across a
 		// page boundary) even when several share the same stored_at value.
@@ -341,7 +341,7 @@ func (db *TransactionStore) QueryTransactions(ctx context.Context, params dbdriv
 	}
 
 	results := newCancelIterator(rows, func(r *dbdriver.TransactionRecord) error {
-		var amount BigInt
+		var amount bigInt
 		var appMeta []byte
 		var pubMeta []byte
 		if err := rows.Scan(&r.TxID, &r.ActionType, &r.SenderEID, &r.RecipientEID, &r.TokenType, &amount, &r.Status, &appMeta, &pubMeta, &r.Timestamp); err != nil {
@@ -608,7 +608,7 @@ func (db *TransactionStore) Close() error {
 	_ = db.getStatusStmt.Close()
 	_ = db.getTokenRequestStmt.Close()
 
-	return CloseRWDB(db.readDB, db.writeDB)
+	return closeRWDB(db.readDB, db.writeDB)
 }
 
 func (db *TransactionStore) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
@@ -714,7 +714,7 @@ func (db *TransactionStore) NewTransactionStoreTransaction() (dbdriver.Transacti
 		return nil, err
 	}
 
-	return &TransactionStoreTransaction{
+	return &transactionStoreTransaction{
 		txn:     txn,
 		table:   &db.table,
 		ci:      db.ci,
@@ -722,7 +722,7 @@ func (db *TransactionStore) NewTransactionStoreTransaction() (dbdriver.Transacti
 	}, nil
 }
 
-type TransactionStoreTransaction struct {
+type transactionStoreTransaction struct {
 	txn   *sql.Tx
 	table *transactionTables
 	ci    common3.CondInterpreter
@@ -730,11 +730,11 @@ type TransactionStoreTransaction struct {
 	timeout QueryTimeout
 }
 
-func (w *TransactionStoreTransaction) Impl() dbdriver.TransactionImpl {
+func (w *transactionStoreTransaction) Impl() dbdriver.TransactionImpl {
 	return w.txn
 }
 
-func (w *TransactionStoreTransaction) Commit() error {
+func (w *transactionStoreTransaction) Commit() error {
 	if err := w.txn.Commit(); err != nil {
 		return errors.Wrap(err, "could not commit transaction")
 	}
@@ -743,7 +743,7 @@ func (w *TransactionStoreTransaction) Commit() error {
 	return nil
 }
 
-func (w *TransactionStoreTransaction) Rollback() {
+func (w *transactionStoreTransaction) Rollback() {
 	if w.txn == nil {
 		logging.Debug(logger, "nothing to roll back")
 
@@ -755,7 +755,7 @@ func (w *TransactionStoreTransaction) Rollback() {
 	w.txn = nil
 }
 
-func (w *TransactionStoreTransaction) AddTransaction(ctx context.Context, rs ...dbdriver.TransactionRecord) error {
+func (w *transactionStoreTransaction) AddTransaction(ctx context.Context, rs ...dbdriver.TransactionRecord) error {
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
 
@@ -795,7 +795,7 @@ func (w *TransactionStoreTransaction) AddTransaction(ctx context.Context, rs ...
 // is a row that no later check could act on: an empty transaction id, empty
 // request bytes, or an empty public parameters hash. See
 // docs/security/store_integrity_verification.md.
-func (w *TransactionStoreTransaction) AddTokenRequest(ctx context.Context, txID string, tr []byte, applicationMetadata, publicMetadata map[string][]byte, ppHash driver2.PPHash) error {
+func (w *transactionStoreTransaction) AddTokenRequest(ctx context.Context, txID string, tr []byte, applicationMetadata, publicMetadata map[string][]byte, ppHash driver2.PPHash) error {
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
 
@@ -832,7 +832,7 @@ func (w *TransactionStoreTransaction) AddTokenRequest(ctx context.Context, txID 
 	return ttxDBError(err)
 }
 
-func (w *TransactionStoreTransaction) AddMovement(ctx context.Context, rs ...dbdriver.MovementRecord) error {
+func (w *transactionStoreTransaction) AddMovement(ctx context.Context, rs ...dbdriver.MovementRecord) error {
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
 
@@ -871,7 +871,7 @@ func (w *TransactionStoreTransaction) AddMovement(ctx context.Context, rs ...dbd
 	return ttxDBError(err)
 }
 
-func (w *TransactionStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
+func (w *transactionStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
 

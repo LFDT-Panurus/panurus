@@ -15,6 +15,6 @@ import (
 
 type KeystoreStore = common3.KeystoreStore
 
-func NewKeystoreStore(dbs *common2.RWDB, tableNames common3.TableNames) (*KeystoreStore, error) {
-	return common3.NewKeystoreStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, common3.QueryTimeout(dbs.QueryTimeout))
+func newKeystoreStore(dbs *common2.RWDB, tableNames common3.TableNames) (*KeystoreStore, error) {
+	return common3.NewKeystoreStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, common3.QueryTimeout(dbs.QueryTimeout))
 }

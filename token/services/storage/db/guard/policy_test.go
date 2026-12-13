@@ -42,11 +42,11 @@ func TestLoadPolicyDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if p.MaxPayloadSize != DefaultMaxPayloadSize {
-		t.Fatalf("expected default payload size %d, got %d", DefaultMaxPayloadSize, p.MaxPayloadSize)
+	if p.MaxPayloadSize != defaultMaxPayloadSize {
+		t.Fatalf("expected default payload size %d, got %d", defaultMaxPayloadSize, p.MaxPayloadSize)
 	}
-	if p.MaxPageSize != DefaultMaxPageSize {
-		t.Fatalf("expected default page size %d, got %d", DefaultMaxPageSize, p.MaxPageSize)
+	if p.MaxPageSize != defaultMaxPageSize {
+		t.Fatalf("expected default page size %d, got %d", defaultMaxPageSize, p.MaxPageSize)
 	}
 }
 
@@ -63,8 +63,8 @@ func TestLoadPolicyNilConfig(t *testing.T) {
 func TestLoadPolicyOverrideAndDisable(t *testing.T) {
 	// An explicit 0 disables the payload check; page size is overridden.
 	p, err := LoadPolicy(&stubConfig{values: map[string]int{
-		ConfigKeyMaxPayloadSize: 0,
-		ConfigKeyMaxPageSize:    250,
+		configKeyMaxPayloadSize: 0,
+		configKeyMaxPageSize:    250,
 	}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -83,7 +83,7 @@ func TestLoadPolicyOverrideAndDisable(t *testing.T) {
 func TestLoadPolicyUnmarshalError(t *testing.T) {
 	broken := errors.New("malformed value")
 
-	for _, key := range []string{ConfigKeyMaxPayloadSize, ConfigKeyMaxPageSize} {
+	for _, key := range []string{configKeyMaxPayloadSize, configKeyMaxPageSize} {
 		p, err := LoadPolicy(&stubConfig{
 			values:       map[string]int{key: 1},
 			unmarshalErr: broken,

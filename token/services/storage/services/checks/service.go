@@ -31,14 +31,14 @@ func ConfigFor(configuration Configuration, tmsID token.TMSID) Config {
 	if err != nil {
 		logger.Warnf("failed to get configuration for [%s], using default checks config: %v", tmsID, err)
 
-		return DefaultConfig()
+		return defaultConfig()
 	}
 
-	checksConfig, err := LoadConfig(cfg)
+	checksConfig, err := loadConfig(cfg)
 	if err != nil {
 		logger.Warnf("failed to load checks config for [%s], using defaults: %v", tmsID, err)
 
-		return DefaultConfig()
+		return defaultConfig()
 	}
 
 	return checksConfig

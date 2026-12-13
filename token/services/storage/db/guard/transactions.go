@@ -153,7 +153,7 @@ func (g *guardedOwnerTx) QueryTransactions(ctx context.Context, params driver.Qu
 // it does take a pagination argument, so rejecting an unbounded page is actionable.
 
 func (g *guardedOwnerTx) AddTransactionEndorsementAck(ctx context.Context, txID string, endorser token.Identity, sigma []byte) error {
-	if err := CheckPayload("AddTransactionEndorsementAck", len(txID)+len(endorser)+len(sigma), g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("AddTransactionEndorsementAck", len(txID)+len(endorser)+len(sigma), g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -207,7 +207,7 @@ func (w *guardedStoreTx) AddTransaction(ctx context.Context, records ...driver.T
 	for _, r := range records {
 		size += len(r.TxID) + len(r.SenderEID) + len(r.RecipientEID) + len(r.TokenType) + amountLen(r.Amount)
 	}
-	if err := CheckPayload("AddTransaction", size, w.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("AddTransaction", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -219,7 +219,7 @@ func (w *guardedStoreTx) AddMovement(ctx context.Context, records ...driver.Move
 	for _, r := range records {
 		size += len(r.TxID) + len(r.EnrollmentID) + len(r.TokenType) + amountLen(r.Amount)
 	}
-	if err := CheckPayload("AddMovement", size, w.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("AddMovement", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -227,8 +227,8 @@ func (w *guardedStoreTx) AddMovement(ctx context.Context, records ...driver.Move
 }
 
 func (w *guardedStoreTx) AddTokenRequest(ctx context.Context, txID string, tr []byte, applicationMetadata, publicMetadata map[string][]byte, ppHash tdriver.PPHash) error {
-	size := len(tr) + BlobMapSize(applicationMetadata) + BlobMapSize(publicMetadata)
-	if err := CheckPayload("AddTokenRequest", size, w.policy.MaxPayloadSize); err != nil {
+	size := len(tr) + blobMapSize(applicationMetadata) + blobMapSize(publicMetadata)
+	if err := checkPayload("AddTokenRequest", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 

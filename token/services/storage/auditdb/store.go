@@ -8,7 +8,6 @@ package auditdb
 
 import (
 	"context"
-	"reflect"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -29,8 +28,7 @@ import (
 )
 
 var (
-	managerType = reflect.TypeFor[*StoreServiceManager]()
-	logger      = logging.MustGetLogger()
+	logger = logging.MustGetLogger()
 )
 
 type tokenRequest interface {
@@ -68,7 +66,7 @@ func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver, rep
 			if err != nil {
 				return nil, err
 			}
-			lockerCfg := DefaultLockerConfig()
+			lockerCfg := defaultLockerConfig()
 			_ = cfg.UnmarshalKey("auditor.locker", &lockerCfg)
 
 			l, err := locker.NewFromConfig(lockerCfg, store, replicaID)
@@ -79,19 +77,6 @@ func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver, rep
 			return NewStoreService(store, WithLocker(l))
 		}),
 	}
-}
-
-func GetByTMSID(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, error) {
-	s, err := sp.GetService(managerType)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get manager service")
-	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
-	}
-
-	return c, nil
 }
 
 // TxStatus is the status of a transaction
@@ -112,25 +97,6 @@ const (
 
 // TxStatusMessage maps TxStatus to string
 var TxStatusMessage = dbdriver.TxStatusMessage
-
-// ActionType is the type of action performed by a transaction.
-type ActionType = dbdriver.ActionType
-
-const (
-	// Issue is the action type for issuing tokens.
-	Issue ActionType = iota
-	// Transfer is the action type for transferring tokens.
-	Transfer
-	// Redeem is the action type for redeeming tokens.
-	Redeem
-)
-
-// MovementRecord is a record of a movement of assets.
-// Given a Token Transaction, a movement record is created for each enrollment ID that participated in the transaction
-// and each token type that was transferred.
-// The movement record contains the total amount of the token type that was transferred to/from the enrollment ID
-// in a given token transaction.
-type MovementRecord = dbdriver.MovementRecord
 
 // TransactionRecord is a more finer-grained version of a movement record.
 // Given a Token Transaction, for each token action in the Token Request,
@@ -154,14 +120,6 @@ type Pagination = cdriver.Pagination
 
 // PageTransactionsIterator iterator defines the pagination iterator for movements query results
 type PageTransactionsIterator = cdriver.PageIterator[*TransactionRecord]
-
-// Wallet models a wallet
-type Wallet interface {
-	// ID returns the wallet ID
-	ID() string
-	// TMS returns the TMS of the wallet
-	TMS() *token.ManagementService
-}
 
 // StoreService is a database that stores token transactions related information
 type StoreService struct {

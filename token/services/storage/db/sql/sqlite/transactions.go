@@ -18,10 +18,10 @@ type (
 	OwnerTransactionStore = common3.TransactionStore
 )
 
-func NewAuditTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*AuditTransactionStore, error) {
-	return common3.NewAuditTransactionStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
+func newAuditTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*AuditTransactionStore, error) {
+	return common3.NewAuditTransactionStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 }
 
-func NewTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*OwnerTransactionStore, error) {
-	return common3.NewOwnerTransactionStore(dbs.ReadDB, NewBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
+func newTransactionStore(dbs *common2.RWDB, tableNames common3.TableNames) (*OwnerTransactionStore, error) {
+	return common3.NewOwnerTransactionStore(dbs.ReadDB, newBusyRetryWriteDB(dbs.WriteDB), tableNames, NewConditionInterpreter(), pagination.NewDefaultInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 }

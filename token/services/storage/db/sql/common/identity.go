@@ -101,32 +101,12 @@ func newIdentityStore(
 		errorWrapper:    errorWrapper,
 		notifier:        notifier,
 		timeout:         timeout,
-		limits:          DefaultLimits(),
+		limits:          defaultLimits(),
 	}
 }
 
-// ApplyLimits implements LimitsConfigurable; see limits.go.
+// ApplyLimits implements limitsConfigurable; see limits.go.
 func (db *IdentityStore) ApplyLimits(l Limits) { db.limits = l }
-
-func NewCachedIdentityStore(
-	readDB *sql.DB,
-	writeDB WriteDB,
-	tables TableNames,
-	ci common3.CondInterpreter,
-	errorWrapper driver2.SQLErrorWrapper,
-	timeout QueryTimeout,
-) (*IdentityStore, error) {
-	return NewIdentityStore(
-		readDB,
-		writeDB,
-		tables,
-		cache2.NewSecondChanceCache[bool](5000, 1),
-		cache2.NewSecondChanceCache[[]byte](5000, 1),
-		ci,
-		errorWrapper,
-		timeout,
-	)
-}
 
 func NewNoCacheIdentityStore(
 	readDB *sql.DB,
@@ -136,7 +116,7 @@ func NewNoCacheIdentityStore(
 	errorWrapper driver2.SQLErrorWrapper,
 	timeout QueryTimeout,
 ) (*IdentityStore, error) {
-	return NewIdentityStore(
+	return newIdentityStoreFromNames(
 		readDB,
 		writeDB,
 		tables,
@@ -148,7 +128,7 @@ func NewNoCacheIdentityStore(
 	)
 }
 
-func NewIdentityStore(
+func newIdentityStoreFromNames(
 	readDB *sql.DB,
 	writeDB WriteDB,
 	tables TableNames,
@@ -858,7 +838,7 @@ func (db *IdentityStore) insertIdempotently(ctx context.Context, tx dbTransactio
 }
 
 func (db *IdentityStore) Close() error {
-	return CloseRWDB(db.readDB, db.writeDB)
+	return closeRWDB(db.readDB, db.writeDB)
 }
 
 // identitySchema returns the DDL of the identity store: the IdentityConfigurations, IdentityInfo

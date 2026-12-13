@@ -66,8 +66,8 @@ type BusyRetryWriteDB struct {
 // The wrapper must remain usable wherever a store expects its write handle.
 var _ common4.WriteDB = (*BusyRetryWriteDB)(nil)
 
-// NewBusyRetryWriteDB wraps a SQLite write pool with a bounded SQLITE_BUSY retry.
-func NewBusyRetryWriteDB(db *sql.DB) *BusyRetryWriteDB {
+// newBusyRetryWriteDB wraps a SQLite write pool with a bounded SQLITE_BUSY retry.
+func newBusyRetryWriteDB(db *sql.DB) *BusyRetryWriteDB {
 	return &BusyRetryWriteDB{
 		DB:           db,
 		errorWrapper: &fscsqlite.ErrorMapper{},

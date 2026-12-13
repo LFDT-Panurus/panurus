@@ -34,8 +34,8 @@ func (s *WalletStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// NewWalletStore returns a new WalletStore for the given RWDB and table names.
-func NewWalletStore(dbs *common2.RWDB, tableNames common3.TableNames) (*WalletStore, error) {
+// newWalletStore returns a new WalletStore for the given RWDB and table names.
+func newWalletStore(dbs *common2.RWDB, tableNames common3.TableNames) (*WalletStore, error) {
 	baseStore, err := common3.NewWalletStore(dbs.ReadDB, dbs.WriteDB, tableNames, NewConditionInterpreter(), common3.QueryTimeout(dbs.QueryTimeout))
 	if err != nil {
 		return nil, err

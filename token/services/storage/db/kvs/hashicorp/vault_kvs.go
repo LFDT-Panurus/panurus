@@ -22,10 +22,10 @@ import (
 )
 
 const (
-	Keys         = "keys"
-	Data         = "data"
-	Value        = "value"
-	CompositeKey = "\x00"
+	keys         = "keys"
+	data         = "data"
+	value        = "value"
+	compositeKey = "\x00"
 
 	// pathSeparator separates the components of a composite key once it is mapped onto a
 	// Vault path.
@@ -73,7 +73,7 @@ func NewWithClient(client *vault.Client, path string) (*KVS, error) {
 // walking out of this KVS' path prefix. Ids that are not composite keys are appended as they
 // are.
 func (v *KVS) NormalizeID(id string) string {
-	if !strings.Contains(id, CompositeKey) {
+	if !strings.Contains(id, compositeKey) {
 		return v.path + id
 	}
 
@@ -96,14 +96,14 @@ func (v *KVS) deNormalizeID(id string) (string, error) {
 	trimmed = strings.TrimSuffix(trimmed, pathSeparator)
 
 	var sb strings.Builder
-	sb.WriteString(CompositeKey)
+	sb.WriteString(compositeKey)
 	for component := range strings.SplitSeq(trimmed, pathSeparator) {
 		unescaped, err := unescapeComponent(component)
 		if err != nil {
 			return "", errors.Wrapf(err, "failed to decode component [%s] of vault path [%s]", component, id)
 		}
 		sb.WriteString(unescaped)
-		sb.WriteString(CompositeKey)
+		sb.WriteString(compositeKey)
 	}
 
 	return sb.String(), nil
@@ -114,9 +114,9 @@ func (v *KVS) deNormalizeID(id string) (string, error) {
 // every component with one, so exactly one leading and one trailing delimiter are dropped;
 // trimming any more of them would merge an empty component into its neighbour.
 func splitCompositeKey(id string) []string {
-	id = strings.TrimSuffix(strings.TrimPrefix(id, CompositeKey), CompositeKey)
+	id = strings.TrimSuffix(strings.TrimPrefix(id, compositeKey), compositeKey)
 
-	return strings.Split(id, CompositeKey)
+	return strings.Split(id, compositeKey)
 }
 
 // escapeComponent encodes a single composite-key component as one Vault path component.
@@ -185,7 +185,7 @@ func ownEntry(secret *vault.Secret) (map[string]any, bool) {
 	if secret == nil || secret.Data == nil {
 		return nil, false
 	}
-	data, ok := secret.Data[Data].(map[string]any)
+	data, ok := secret.Data[data].(map[string]any)
 	if !ok || len(data) == 0 {
 		return nil, false
 	}
@@ -224,8 +224,8 @@ func (v *KVS) Put(ctx context.Context, id string, state any) error {
 		return errors.Wrapf(err, "cannot marshal state with id [%s]", id)
 	}
 
-	value := map[string]any{Value: base64.StdEncoding.EncodeToString(raw)}
-	_, err = v.client.Logical().WriteWithContext(ctx, id, map[string]any{Data: value})
+	value := map[string]any{value: base64.StdEncoding.EncodeToString(raw)}
+	_, err = v.client.Logical().WriteWithContext(ctx, id, map[string]any{data: value})
 	if err == nil {
 		logger.Debugf("put state of id [%s] successfully", id)
 
@@ -283,7 +283,7 @@ func (v *KVS) read(ctx context.Context, id string) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 
-	value, ok := data[Value]
+	value, ok := data[value]
 	if !ok {
 		return nil, false, errors.Errorf("missing 'value' key in data")
 	}
@@ -417,7 +417,7 @@ func (v *KVS) list(ctx context.Context, path string) ([]string, error) {
 		return nil, nil
 	}
 
-	raw, ok := secret.Data[Keys].([]any)
+	raw, ok := secret.Data[keys].([]any)
 	if !ok {
 		return nil, errors.Errorf("unable to extract the keys from the response for key [%s]", path)
 	}

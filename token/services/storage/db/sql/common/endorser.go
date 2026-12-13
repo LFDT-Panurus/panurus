@@ -24,9 +24,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
-// DefaultMaxValidationFailureRecords caps retained rejected rows, which are keyed by
+// defaultMaxValidationFailureRecords caps retained rejected rows, which are keyed by
 // client-supplied anchors and would otherwise grow without bound.
-const DefaultMaxValidationFailureRecords = 10000
+const defaultMaxValidationFailureRecords = 10000
 
 // EndorserStore manages validation records for token transaction endorsements
 type EndorserStore struct {
@@ -62,7 +62,7 @@ func NewEndorserStore(
 		pi:          pi,
 		timeout:     timeout,
 
-		maxFailureRecords: DefaultMaxValidationFailureRecords,
+		maxFailureRecords: defaultMaxValidationFailureRecords,
 	}, nil
 }
 
@@ -139,7 +139,7 @@ func (db *EndorserStore) NewEndorserStoreTransaction() (dbdriver.EndorserStoreTr
 		return nil, errors.Wrap(err, "failed to begin transaction")
 	}
 
-	return &EndorserStoreTransaction{
+	return &endorserStoreTransaction{
 		tx:      tx,
 		table:   db.table,
 		ci:      db.ci,
@@ -156,7 +156,7 @@ func (db *EndorserStore) QueryValidations(ctx context.Context, params dbdriver.Q
 			validationsTable.Field("stored_at"),
 		).
 		From(validationsTable).
-		Where(HasValidationParams(params, db.table)).
+		Where(hasValidationParams(params, db.table)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -309,7 +309,7 @@ func (db *EndorserStore) QueryValidationFailures(ctx context.Context, params dbd
 			validationsTable.Field("stored_at"),
 		).
 		From(validationsTable).
-		Where(HasValidationFailureParams(params, db.table)).
+		Where(hasValidationFailureParams(params, db.table)).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -331,8 +331,8 @@ func (db *EndorserStore) QueryValidationFailures(ctx context.Context, params dbd
 	return iterators.Filter(it, params.Filter), nil
 }
 
-// EndorserStoreTransaction represents a database transaction for endorser operations
-type EndorserStoreTransaction struct {
+// endorserStoreTransaction represents a database transaction for endorser operations
+type endorserStoreTransaction struct {
 	tx    *sql.Tx
 	table string
 	ci    common3.CondInterpreter
@@ -341,12 +341,12 @@ type EndorserStoreTransaction struct {
 }
 
 // Impl returns the underlying transaction implementation
-func (w *EndorserStoreTransaction) Impl() dbdriver.TransactionImpl {
+func (w *endorserStoreTransaction) Impl() dbdriver.TransactionImpl {
 	return w.tx
 }
 
 // Commit commits the transaction
-func (w *EndorserStoreTransaction) Commit() error {
+func (w *endorserStoreTransaction) Commit() error {
 	return w.tx.Commit()
 }
 
@@ -354,7 +354,7 @@ func (w *EndorserStoreTransaction) Commit() error {
 // (the interface returns nothing) but is logged rather than dropped, so a
 // transaction that outlived its rollback leaves a trace. sql.ErrTxDone is
 // expected when the transaction has already been committed or rolled back.
-func (w *EndorserStoreTransaction) Rollback() {
+func (w *endorserStoreTransaction) Rollback() {
 	if err := w.tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
 		logger.Errorf("error rolling back endorser transaction (ignoring...): %s", err)
 	}
@@ -362,7 +362,7 @@ func (w *EndorserStoreTransaction) Rollback() {
 
 // AddValidationRecord adds an approved (rejected = false) validation record to the database.
 //
-// Verification: as for TransactionStoreTransaction.AddTokenRequest, this layer
+// Verification: as for transactionStoreTransaction.AddTokenRequest, this layer
 // does not interpret tokenRequest — the wire-format check lives in the
 // endorserdb service. What is refused here is a row no later check could act
 // on: an empty transaction id, empty request bytes, or an empty public
@@ -374,7 +374,7 @@ func (w *EndorserStoreTransaction) Rollback() {
 // touch an existing approved row. A duplicate approval therefore affects no rows, which is
 // reported as an error: this is the atomic single-approval backstop that prevents a second
 // endorsement being produced for an anchor this endorser already approved.
-func (w *EndorserStoreTransaction) AddValidationRecord(ctx context.Context, txID string, tokenRequest []byte, meta map[string][]byte, ppHash driver2.PPHash) error {
+func (w *endorserStoreTransaction) AddValidationRecord(ctx context.Context, txID string, tokenRequest []byte, meta map[string][]byte, ppHash driver2.PPHash) error {
 	logger.DebugfContext(ctx, "adding validation record [%s]", txID)
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
@@ -429,7 +429,7 @@ func (w *EndorserStoreTransaction) AddValidationRecord(ctx context.Context, txID
 
 // DeleteValidationRecord removes the validation record for txID. Deleting a txID that has
 // no record is not an error: the DELETE simply affects no rows.
-func (w *EndorserStoreTransaction) DeleteValidationRecord(ctx context.Context, txID string) error {
+func (w *endorserStoreTransaction) DeleteValidationRecord(ctx context.Context, txID string) error {
 	logger.DebugfContext(ctx, "deleting validation record [%s]", txID)
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
@@ -449,7 +449,7 @@ func (w *EndorserStoreTransaction) DeleteValidationRecord(ctx context.Context, t
 // SetStatus sets the status of an approved validation record. The rejected = false guard
 // keeps it from ever promoting a rejected audit row into something GetStatus would report: a
 // status only belongs to an approval.
-func (w *EndorserStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
+func (w *endorserStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	logger.DebugfContext(ctx, "setting validation record status [%s][%s]", txID, status)
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()

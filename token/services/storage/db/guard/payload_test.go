@@ -26,7 +26,7 @@ func TestCheckPayload(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := CheckPayload("op", c.size, c.max)
+			err := checkPayload("op", c.size, c.max)
 			if c.wantErr && err == nil {
 				t.Fatalf("expected error, got nil")
 			}
@@ -45,10 +45,10 @@ func TestBlobMapSize(t *testing.T) {
 		"a":  []byte("xy"),  // 1 + 2
 		"bb": []byte("zzz"), // 2 + 3
 	}
-	if got := BlobMapSize(m); got != 8 {
+	if got := blobMapSize(m); got != 8 {
 		t.Fatalf("expected 8, got %d", got)
 	}
-	if got := BlobMapSize(nil); got != 0 {
+	if got := blobMapSize(nil); got != 0 {
 		t.Fatalf("expected 0 for nil map, got %d", got)
 	}
 }

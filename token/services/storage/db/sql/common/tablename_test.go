@@ -64,14 +64,14 @@ func TestEscapeTableNameError(t *testing.T) {
 
 func TestNewTableNameCreator(t *testing.T) {
 	t.Parallel()
-	creator := NewTableNameCreator("default")
+	creator := newTableNameCreator("default")
 	require.NotNil(t, creator)
 	require.NotNil(t, creator.formatterProvider)
 }
 
 func TestTableNameCreator_GetFormatter(t *testing.T) {
 	t.Parallel()
-	creator := NewTableNameCreator("default")
+	creator := newTableNameCreator("default")
 
 	t.Run("valid prefix", func(t *testing.T) {
 		t.Parallel()
@@ -130,7 +130,7 @@ func TestTableNameCreator_GetFormatter(t *testing.T) {
 
 func TestTableNameCreator_MustGetTableName(t *testing.T) {
 	t.Parallel()
-	creator := NewTableNameCreator("fsc")
+	creator := newTableNameCreator("fsc")
 
 	t.Run("valid table name", func(t *testing.T) {
 		t.Parallel()
@@ -161,7 +161,7 @@ func TestTableNameCreator_MustGetTableName(t *testing.T) {
 
 func TestTableNameCreator_CreateTableName(t *testing.T) {
 	t.Parallel()
-	creator := NewTableNameCreator("default")
+	creator := newTableNameCreator("default")
 
 	t.Run("valid table name", func(t *testing.T) {
 		t.Parallel()
@@ -634,7 +634,7 @@ func TestTableNameCreator_DefaultPrefix(t *testing.T) {
 
 	t.Run("empty default prefix", func(t *testing.T) {
 		t.Parallel()
-		creator := NewTableNameCreator("")
+		creator := newTableNameCreator("")
 		formatter, err := creator.GetFormatter("")
 		require.NoError(t, err)
 		require.Empty(t, formatter.prefix)
@@ -642,7 +642,7 @@ func TestTableNameCreator_DefaultPrefix(t *testing.T) {
 
 	t.Run("non-empty default prefix", func(t *testing.T) {
 		t.Parallel()
-		creator := NewTableNameCreator("mydefault")
+		creator := newTableNameCreator("mydefault")
 		formatter, err := creator.GetFormatter("")
 		require.NoError(t, err)
 		require.Equal(t, "mydefault_", formatter.prefix)
@@ -650,7 +650,7 @@ func TestTableNameCreator_DefaultPrefix(t *testing.T) {
 
 	t.Run("override default prefix", func(t *testing.T) {
 		t.Parallel()
-		creator := NewTableNameCreator("mydefault")
+		creator := newTableNameCreator("mydefault")
 		formatter, err := creator.GetFormatter("custom")
 		require.NoError(t, err)
 		require.Equal(t, "custom_", formatter.prefix)
@@ -659,7 +659,7 @@ func TestTableNameCreator_DefaultPrefix(t *testing.T) {
 
 func TestTableNameCreator_CaseInsensitivePrefix(t *testing.T) {
 	t.Parallel()
-	creator := NewTableNameCreator("default")
+	creator := newTableNameCreator("default")
 
 	t.Run("uppercase prefix converted to lowercase", func(t *testing.T) {
 		t.Parallel()

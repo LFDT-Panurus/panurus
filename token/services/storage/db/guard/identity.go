@@ -37,7 +37,7 @@ type guardedIdentityStore struct {
 
 func (g *guardedIdentityStore) AddConfiguration(ctx context.Context, wp idriver.IdentityConfiguration) error {
 	size := len(wp.ID) + len(wp.Type) + len(wp.URL) + len(wp.Config) + len(wp.Raw)
-	if err := CheckPayload("AddConfiguration", size, g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("AddConfiguration", size, g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -46,7 +46,7 @@ func (g *guardedIdentityStore) AddConfiguration(ctx context.Context, wp idriver.
 
 func (g *guardedIdentityStore) StoreIdentityData(ctx context.Context, id []byte, identityAudit []byte, tokenMetadata []byte, tokenMetadataAudit []byte) error {
 	size := len(id) + len(identityAudit) + len(tokenMetadata) + len(tokenMetadataAudit)
-	if err := CheckPayload("StoreIdentityData", size, g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("StoreIdentityData", size, g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -54,7 +54,7 @@ func (g *guardedIdentityStore) StoreIdentityData(ctx context.Context, id []byte,
 }
 
 func (g *guardedIdentityStore) StoreSignerInfo(ctx context.Context, id tokendriver.Identity, info []byte) error {
-	if err := CheckPayload("StoreSignerInfo", len(id)+len(info), g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("StoreSignerInfo", len(id)+len(info), g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -66,7 +66,7 @@ func (g *guardedIdentityStore) RegisterIdentityDescriptor(ctx context.Context, d
 	if descriptor != nil {
 		size += len(descriptor.Identity) + len(descriptor.AuditInfo) + len(descriptor.SignerInfo)
 	}
-	if err := CheckPayload("RegisterIdentityDescriptor", size, g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("RegisterIdentityDescriptor", size, g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 

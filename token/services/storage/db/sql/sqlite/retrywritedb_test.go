@@ -209,7 +209,7 @@ func TestNewBusyRetryWriteDBSatisfiesWriteDB(t *testing.T) {
 	t.Parallel()
 
 	f := newBusyFixture(t)
-	wrapped := NewBusyRetryWriteDB(f.contender)
+	wrapped := newBusyRetryWriteDB(f.contender)
 
 	conn, err := wrapped.Conn(t.Context())
 	require.NoError(t, err)

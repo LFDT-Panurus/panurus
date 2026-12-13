@@ -100,7 +100,7 @@ token:
 
 func TestLoadConfig_EnabledStaysDefaultTrueWhenKeyPresentButUnset(t *testing.T) {
 	// Setting the checks key at all, without an explicit "enabled", must not
-	// disable the sweep: LoadConfig checks IsSet on the "enabled" leaf rather
+	// disable the sweep: loadConfig checks IsSet on the "enabled" leaf rather
 	// than trusting the unmarshalled bool's zero value, so a block that only
 	// tunes another field (e.g. scanInterval) keeps the documented default of
 	// true.
@@ -142,7 +142,7 @@ token:
 
 func TestLoadConfig_ExplicitTimeoutExceedingScanIntervalIsClamped(t *testing.T) {
 	// An explicit timeout that exceeds scanInterval fails validateConfig, which
-	// takes down the whole owner/auditor service at startup. LoadConfig clamps
+	// takes down the whole owner/auditor service at startup. loadConfig clamps
 	// it instead of leaving a checks-only misconfiguration able to disable
 	// token transaction processing for the node.
 	cfg := loadConfig(t, `

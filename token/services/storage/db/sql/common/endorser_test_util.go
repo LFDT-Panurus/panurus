@@ -156,7 +156,7 @@ func TestRecordValidationFailure(t *testing.T, store endorserStoreConstructor) {
 	mockDB.
 		ExpectExec("DELETE FROM VALIDATIONS WHERE rejected = \\$1 AND tx_id NOT IN "+
 			"\\(SELECT tx_id FROM VALIDATIONS WHERE rejected = \\$1 ORDER BY stored_at DESC, tx_id DESC LIMIT \\$2\\)").
-		WithArgs(true, DefaultMaxValidationFailureRecords).
+		WithArgs(true, defaultMaxValidationFailureRecords).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	gomega.Expect(store(db).RecordValidationFailure(t.Context(), txID, tokenRequest, ppHash, reason)).To(gomega.Succeed())

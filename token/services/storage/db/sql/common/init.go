@@ -24,7 +24,7 @@ const (
 
 var (
 	logger     = logging.MustGetLogger()
-	ncProvider = NewTableNameCreator(defaultPrefix)
+	ncProvider = newTableNameCreator(defaultPrefix)
 )
 
 // knownShortCodes is the set of valid override keys, used to warn on unknown entries.
@@ -84,7 +84,7 @@ func GetTableNames(prefix string, params ...string) (TableNames, error) {
 // GetTableNamesWithConfig returns the SQL table names using all options from cfg.
 func GetTableNamesWithConfig(prefix string, cfg StorageConfig, params ...string) (TableNames, error) {
 	if cfg.SkipPrefix {
-		return GetTableNamesWithOverridesSkipPrefix(prefix, cfg.TableNames, params...)
+		return getTableNamesWithOverridesSkipPrefix(prefix, cfg.TableNames, params...)
 	}
 
 	return GetTableNamesWithOverrides(prefix, cfg.TableNames, params...)
@@ -106,9 +106,9 @@ func GetTableNamesWithOverrides(prefix string, overrides TableNamesConfig, param
 	return buildTableNames(prefix, params, overrides, nc.Format)
 }
 
-// GetTableNamesWithOverridesSkipPrefix is like GetTableNamesWithOverrides but
+// getTableNamesWithOverridesSkipPrefix is like GetTableNamesWithOverrides but
 // omits the FSC-generated prefix from every table name.
-func GetTableNamesWithOverridesSkipPrefix(prefix string, overrides TableNamesConfig, params ...string) (TableNames, error) {
+func getTableNamesWithOverridesSkipPrefix(prefix string, overrides TableNamesConfig, params ...string) (TableNames, error) {
 	nc, err := ncProvider.GetFormatter(prefix)
 	if err != nil {
 		return TableNames{}, err

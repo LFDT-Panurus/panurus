@@ -46,7 +46,7 @@ func (g *guardedEndorserStore) NewEndorserStoreTransaction() (driver.EndorserSto
 // untrusted, potentially oversized input the payload guard exists to bound.
 func (g *guardedEndorserStore) RecordValidationFailure(ctx context.Context, txID string, tokenRequest []byte, ppHash tokendriver.PPHash, reason string) error {
 	size := len(txID) + len(tokenRequest) + len(ppHash) + len(reason)
-	if err := CheckPayload("RecordValidationFailure", size, g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("RecordValidationFailure", size, g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -59,8 +59,8 @@ type guardedEndorserStoreTx struct {
 }
 
 func (w *guardedEndorserStoreTx) AddValidationRecord(ctx context.Context, txID string, tokenRequest []byte, meta map[string][]byte, ppHash tokendriver.PPHash) error {
-	size := len(txID) + len(tokenRequest) + BlobMapSize(meta)
-	if err := CheckPayload("AddValidationRecord", size, w.policy.MaxPayloadSize); err != nil {
+	size := len(txID) + len(tokenRequest) + blobMapSize(meta)
+	if err := checkPayload("AddValidationRecord", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 

@@ -28,13 +28,13 @@ func TestAdvisoryLock_Acquisition(t *testing.T) {
 	lockID := int64(12345)
 
 	// Test: Acquire lock successfully
-	lock1, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+	lock1, acquired, err := newAdvisoryLock(ctx, db, lockID)
 	require.NoError(t, err)
 	require.True(t, acquired, "First lock acquisition should succeed")
 	require.NotNil(t, lock1)
 
 	// Test: Second acquisition should fail (lock is held)
-	lock2, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+	lock2, acquired, err := newAdvisoryLock(ctx, db, lockID)
 	require.NoError(t, err)
 	require.False(t, acquired, "Second lock acquisition should fail while first lock is held")
 	require.Nil(t, lock2)
@@ -44,7 +44,7 @@ func TestAdvisoryLock_Acquisition(t *testing.T) {
 	require.NoError(t, err)
 
 	// Test: After release, lock should be acquirable again
-	lock3, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+	lock3, acquired, err := newAdvisoryLock(ctx, db, lockID)
 	require.NoError(t, err)
 	require.True(t, acquired, "Lock acquisition should succeed after release")
 	require.NotNil(t, lock3)
@@ -69,13 +69,13 @@ func TestAdvisoryLock_MultipleInstances(t *testing.T) {
 	lockID := int64(99999)
 
 	// Instance 1 acquires lock
-	lock1, acquired, err := NewAdvisoryLock(ctx, db1, lockID)
+	lock1, acquired, err := newAdvisoryLock(ctx, db1, lockID)
 	require.NoError(t, err)
 	require.True(t, acquired)
 	require.NotNil(t, lock1)
 
 	// Instance 2 tries to acquire same lock (should fail)
-	lock2, acquired, err := NewAdvisoryLock(ctx, db2, lockID)
+	lock2, acquired, err := newAdvisoryLock(ctx, db2, lockID)
 	require.NoError(t, err)
 	require.False(t, acquired)
 	require.Nil(t, lock2)
@@ -85,7 +85,7 @@ func TestAdvisoryLock_MultipleInstances(t *testing.T) {
 	require.NoError(t, err)
 
 	// Instance 2 can now acquire the lock
-	lock3, acquired, err := NewAdvisoryLock(ctx, db2, lockID)
+	lock3, acquired, err := newAdvisoryLock(ctx, db2, lockID)
 	require.NoError(t, err)
 	require.True(t, acquired)
 	require.NotNil(t, lock3)
@@ -105,7 +105,7 @@ func TestAdvisoryLock_DoubleClose(t *testing.T) {
 	ctx := context.Background()
 	lockID := int64(54321)
 
-	lock, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+	lock, acquired, err := newAdvisoryLock(ctx, db, lockID)
 	require.NoError(t, err)
 	require.True(t, acquired)
 	require.NotNil(t, lock)
@@ -137,7 +137,7 @@ func TestAdvisoryLock_ContextCancellation(t *testing.T) {
 	// against the container, which on a loaded runner takes far longer than acquiring the
 	// lock does. A short deadline here covered that setup too and failed the test
 	// spuriously with "failed SASL auth: context deadline exceeded".
-	lock, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+	lock, acquired, err := newAdvisoryLock(ctx, db, lockID)
 	require.NoError(t, err)
 	require.True(t, acquired)
 	require.NotNil(t, lock)
@@ -147,7 +147,7 @@ func TestAdvisoryLock_ContextCancellation(t *testing.T) {
 	cancel()
 
 	// Verify lock is still held by trying to acquire it again
-	lock2, acquired, err := NewAdvisoryLock(context.Background(), db, lockID)
+	lock2, acquired, err := newAdvisoryLock(context.Background(), db, lockID)
 	require.NoError(t, err)
 	require.False(t, acquired, "Lock should still be held after context cancellation")
 	require.Nil(t, lock2)
@@ -168,7 +168,7 @@ func TestAdvisoryLockFactory(t *testing.T) {
 	ctx := context.Background()
 
 	// The factory binds its lock id at construction, so callers cannot pass one in.
-	factory := NewAdvisoryLockFactoryForID(int64(77777))
+	factory := newAdvisoryLockFactoryForID(int64(77777))
 	require.NotNil(t, factory)
 
 	// Use factory to create lock
@@ -200,12 +200,12 @@ func TestAdvisoryLock_DifferentLockIDs(t *testing.T) {
 	lockID2 := int64(22222)
 
 	// Acquire two different locks
-	lock1, acquired, err := NewAdvisoryLock(ctx, db, lockID1)
+	lock1, acquired, err := newAdvisoryLock(ctx, db, lockID1)
 	require.NoError(t, err)
 	require.True(t, acquired)
 	require.NotNil(t, lock1)
 
-	lock2, acquired, err := NewAdvisoryLock(ctx, db, lockID2)
+	lock2, acquired, err := newAdvisoryLock(ctx, db, lockID2)
 	require.NoError(t, err)
 	require.True(t, acquired, "Different lock IDs should not conflict")
 	require.NotNil(t, lock2)
@@ -267,7 +267,7 @@ func TestRecoveryIntegration(t *testing.T) {
 }
 
 // TestAuditRecoveryIntegration mirrors TestRecoveryIntegration for the audit
-// store. NewAuditTransactionStore used to leave recoveryLeaderFactory nil, so
+// store. newAuditTransactionStore used to leave recoveryLeaderFactory nil, so
 // AcquireRecoveryLeadership fell back to a no-op that always "wins" - every
 // replica sharing the database would believe itself the leader of the audit
 // store's recovery and checks sweeps at once. This asserts the audit store

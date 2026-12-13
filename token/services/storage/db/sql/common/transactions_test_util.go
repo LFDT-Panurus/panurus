@@ -243,9 +243,9 @@ func TestSetStatus(t *testing.T, store transactionsStoreConstructor) {
 	gomega.Expect(err).ToNot(gomega.HaveOccurred())
 }
 
-type AnyUUID struct{}
+type anyUUID struct{}
 
-func (a AnyUUID) Match(v driver2.Value) bool {
+func (a anyUUID) Match(v driver2.Value) bool {
 	_, ok := v.(string)
 
 	return ok
@@ -269,7 +269,7 @@ func TestAWAddTransaction(t *testing.T, store transactionsStoreConstructor) {
 	mockDB.ExpectBegin()
 	mockDB.
 		ExpectExec("INSERT INTO TRANSACTIONS \\(id, tx_id, action_type, sender_eid, recipient_eid, token_type, amount, stored_at\\) VALUES \\(\\$1, \\$2, \\$3, \\$4, \\$5, \\$6, \\$7, \\$8\\)").
-		WithArgs(AnyUUID{}, input.TxID, 1, input.SenderEID, input.RecipientEID, input.TokenType, input.Amount.String(), input.Timestamp.UTC()).
+		WithArgs(anyUUID{}, input.TxID, 1, input.SenderEID, input.RecipientEID, input.TokenType, input.Amount.String(), input.Timestamp.UTC()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mockDB.ExpectCommit()
 
@@ -326,7 +326,7 @@ func TestAWAddMovement(t *testing.T, store transactionsStoreConstructor) {
 	mockDB.
 		ExpectExec("INSERT INTO MOVEMENTS \\(id, tx_id, enrollment_id, token_type, amount, stored_at\\) "+
 			"VALUES \\(\\$1, \\$2, \\$3, \\$4, \\$5, \\$6\\)").
-		WithArgs(AnyUUID{}, input.TxID, input.EnrollmentID, input.TokenType, input.Amount.String(), now).
+		WithArgs(anyUUID{}, input.TxID, input.EnrollmentID, input.TokenType, input.Amount.String(), now).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mockDB.ExpectCommit()
 
@@ -406,7 +406,7 @@ func TestSetStatusContextCancelled(t *testing.T, store transactionsStoreConstruc
 }
 
 // TestAWAddTransactionContextCancelled verifies that a cancelled context is propagated
-// from ExecContext through AddTransaction inside a TransactionStoreTransaction.
+// from ExecContext through AddTransaction inside a transactionStoreTransaction.
 func TestAWAddTransactionContextCancelled(t *testing.T, store transactionsStoreConstructor) {
 	gomega.RegisterTestingT(t)
 	db, mockDB, err := sqlmock.New()
@@ -441,7 +441,7 @@ func TestAWAddTransactionContextCancelled(t *testing.T, store transactionsStoreC
 }
 
 // TestAWAddTokenRequestContextCancelled verifies that a cancelled context is propagated
-// from ExecContext through AddTokenRequest inside a TransactionStoreTransaction.
+// from ExecContext through AddTokenRequest inside a transactionStoreTransaction.
 func TestAWAddTokenRequestContextCancelled(t *testing.T, store transactionsStoreConstructor) {
 	gomega.RegisterTestingT(t)
 	db, mockDB, err := sqlmock.New()
@@ -466,7 +466,7 @@ func TestAWAddTokenRequestContextCancelled(t *testing.T, store transactionsStore
 }
 
 // TestAWAddMovementContextCancelled verifies that a cancelled context is propagated
-// from ExecContext through AddMovement inside a TransactionStoreTransaction.
+// from ExecContext through AddMovement inside a transactionStoreTransaction.
 func TestAWAddMovementContextCancelled(t *testing.T, store transactionsStoreConstructor) {
 	gomega.RegisterTestingT(t)
 	db, mockDB, err := sqlmock.New()

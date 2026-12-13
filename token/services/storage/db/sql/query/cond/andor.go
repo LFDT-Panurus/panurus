@@ -12,7 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 )
 
-func Constant(s string) *constant {
+func newConstant(s string) *constant {
 	c := constant(s)
 
 	return &c
@@ -25,8 +25,8 @@ func (c *constant) WriteString(_ common.CondInterpreter, sb common.Builder) {
 }
 
 var (
-	AlwaysTrue  = Constant("1 = 1")
-	AlwaysFalse = Constant("1 = 0")
+	AlwaysTrue  = newConstant("1 = 1")
+	AlwaysFalse = newConstant("1 = 0")
 )
 
 type andOr struct {

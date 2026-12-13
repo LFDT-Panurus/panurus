@@ -33,10 +33,6 @@ func (k *empty) Serialize() ([]byte, error) {
 	return []byte{}, nil
 }
 
-func EmptyFromRaw(raw []byte) (*empty, error) {
-	return &empty{}, nil
-}
-
 type none struct{}
 
 // None returns a pagination instance that will force a query to return everything in one shot
@@ -60,8 +56,4 @@ func (e *none) Equal(other driver.Pagination) bool {
 
 func (k *none) Serialize() ([]byte, error) {
 	return []byte{}, nil
-}
-
-func NoneFromRaw(raw []byte) (*none, error) {
-	return &none{}, nil
 }

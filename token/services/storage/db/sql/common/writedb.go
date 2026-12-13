@@ -38,7 +38,7 @@ type WriteDB interface {
 	Conn(ctx context.Context) (*sql.Conn, error)
 }
 
-// CloseRWDB closes a store's read and write handles, joining their errors.
+// closeRWDB closes a store's read and write handles, joining their errors.
 //
 // It replaces FSC's Close, which takes two *sql.DB and compares them to avoid
 // closing the same pool twice. That comparison cannot survive a decorated write
@@ -48,7 +48,7 @@ type WriteDB interface {
 // A handle that is nil is skipped rather than dereferenced, so closing a store
 // that failed part-way through construction reports the errors it has instead of
 // panicking.
-func CloseRWDB(readDB *sql.DB, writeDB WriteDB) error {
+func closeRWDB(readDB *sql.DB, writeDB WriteDB) error {
 	var errs []error
 	if readDB != nil {
 		errs = append(errs, readDB.Close())

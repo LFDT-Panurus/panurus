@@ -120,7 +120,7 @@ func TestTransactionSql(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actualSql, actualArgs := evalCondition(HasTransactionParams(tc.params, q.Table("tbl")))
+			actualSql, actualArgs := evalCondition(hasTransactionParams(tc.params, q.Table("tbl")))
 			assert.Equal(t, tc.expectedSql, actualSql)
 			compareArgs(t, tc.expectedArgs, actualArgs)
 		})
@@ -236,7 +236,7 @@ func TestMovementConditions(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actualSql, actualArgs := evalCondition(HasMovementsParams(tc.params))
+			actualSql, actualArgs := evalCondition(hasMovementsParams(tc.params))
 			assert.Equal(t, tc.expectedSql, actualSql)
 			compareArgs(t, tc.expectedArgs, actualArgs)
 		})
@@ -357,13 +357,13 @@ func TestTokenSql(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actualSql, actualArgs := evalCondition(HasTokenDetails(tc.params, nil))
+			actualSql, actualArgs := evalCondition(hasTokenDetails(tc.params, nil))
 			assert.Equal(t, tc.expectedSql, actualSql, tc.name)
 			compareArgs(t, tc.expectedArgs, actualArgs)
 		})
 	}
 	// with join
-	where, args := evalCondition(HasTokenDetails(driver2.QueryTokenDetailsParams{
+	where, args := evalCondition(hasTokenDetails(driver2.QueryTokenDetailsParams{
 		IDs:      []*token.ID{{TxId: "a", Index: 1}},
 		WalletID: "me",
 	}, q.Table("A")))
@@ -454,7 +454,7 @@ func TestTokenSqlNoJoin(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actualSql, actualArgs := evalCondition(HasTokenDetails(tc.params, nil))
+			actualSql, actualArgs := evalCondition(hasTokenDetails(tc.params, nil))
 			assert.Equal(t, tc.expectedSql, actualSql, tc.name)
 			compareArgs(t, tc.expectedArgs, actualArgs)
 		})
@@ -465,7 +465,7 @@ func TestHasTokenDetails_JoinedOwnershipSpent(t *testing.T) {
 	tokenTable := q.Table("tokens")
 
 	t.Run("unspent query filters ownership wallet_id branch on literal spent=false", func(t *testing.T) {
-		actualSQL, actualArgs := evalCondition(HasTokenDetails(driver2.QueryTokenDetailsParams{
+		actualSQL, actualArgs := evalCondition(hasTokenDetails(driver2.QueryTokenDetailsParams{
 			WalletID:  "me",
 			TokenType: "USD",
 		}, tokenTable))
@@ -474,7 +474,7 @@ func TestHasTokenDetails_JoinedOwnershipSpent(t *testing.T) {
 	})
 
 	t.Run("IncludeDeleted omits spent=false on ownership wallet_id branch", func(t *testing.T) {
-		actualSQL, actualArgs := evalCondition(HasTokenDetails(driver2.QueryTokenDetailsParams{
+		actualSQL, actualArgs := evalCondition(hasTokenDetails(driver2.QueryTokenDetailsParams{
 			WalletID:       "me",
 			IncludeDeleted: true,
 		}, tokenTable))

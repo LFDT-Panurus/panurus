@@ -25,7 +25,7 @@ func newSQLOnlyTokenStore() *TokenStore {
 	}
 }
 
-// baseInner is the predicate HasTokenDetails renders for a wallet-and-type query, before
+// baseInner is the predicate hasTokenDetails renders for a wallet-and-type query, before
 // the anti-join is combined with it.
 const baseInner = "(owner = $1) AND (token_type = $2) AND (owner_wallet_id = $3) AND (is_deleted = $4) AND (spendable = $5)"
 

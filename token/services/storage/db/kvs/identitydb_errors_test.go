@@ -118,7 +118,7 @@ func TestIdentityStoreReadsDoNotSwallowErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "GetAuditInfo", decodes: true, hit: mustJSON(t, RecipientData{Identity: id, AuditInfo: []byte("audit")}),
+			name: "GetAuditInfo", decodes: true, hit: mustJSON(t, recipientData{Identity: id, AuditInfo: []byte("audit")}),
 			run: func(t *testing.T, ctx context.Context, db *IdentityStore) (bool, error) {
 				t.Helper()
 				a, err := db.GetAuditInfo(ctx, id)
@@ -127,7 +127,7 @@ func TestIdentityStoreReadsDoNotSwallowErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "GetTokenInfo", decodes: true, hit: mustJSON(t, RecipientData{Identity: id, TokenMetadata: []byte("meta")}),
+			name: "GetTokenInfo", decodes: true, hit: mustJSON(t, recipientData{Identity: id, TokenMetadata: []byte("meta")}),
 			run: func(t *testing.T, ctx context.Context, db *IdentityStore) (bool, error) {
 				t.Helper()
 				m, _, err := db.GetTokenInfo(ctx, id)

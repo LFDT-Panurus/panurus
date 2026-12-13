@@ -17,74 +17,74 @@ import (
 // a result over the ceiling errors rather than truncating, since consumers treat
 // it as a complete set. 0 disables a check.
 const (
-	// DefaultMaxResultRows caps a materialised read's rows; far above MaxPageSize
+	// defaultMaxResultRows caps a materialised read's rows; far above MaxPageSize
 	// because these reads cannot be paged. 0 disables.
-	DefaultMaxResultRows = 100000
+	defaultMaxResultRows = 100000
 
-	// DefaultMaxQueryIDs caps a variadic id-list input, bounding the IN (...)
+	// defaultMaxQueryIDs caps a variadic id-list input, bounding the IN (...)
 	// expansion and (for reads) the result size. 0 disables.
-	DefaultMaxQueryIDs = 1000
+	defaultMaxQueryIDs = 1000
 
-	// DefaultMaxPayloadSize caps an opaque Keystore.Put value after marshaling,
+	// defaultMaxPayloadSize caps an opaque Keystore.Put value after marshaling,
 	// mirroring the guard's payload limit. 0 disables.
-	DefaultMaxPayloadSize = 4 << 20 // 4 MiB
+	defaultMaxPayloadSize = 4 << 20 // 4 MiB
 )
 
 const (
-	// ConfigKeyMaxResultRows configures MaxResultRows; absent means default.
-	ConfigKeyMaxResultRows = "token.storage.maxResultRows"
+	// configKeyMaxResultRows configures MaxResultRows; absent means default.
+	configKeyMaxResultRows = "token.storage.maxResultRows"
 
-	// ConfigKeyMaxQueryIDs configures MaxQueryIDs; absent means default.
-	ConfigKeyMaxQueryIDs = "token.storage.maxQueryIDs"
+	// configKeyMaxQueryIDs configures MaxQueryIDs; absent means default.
+	configKeyMaxQueryIDs = "token.storage.maxQueryIDs"
 
-	// ConfigKeyMaxPayloadSize configures MaxPayloadSize; shared with the guard
+	// configKeyMaxPayloadSize configures MaxPayloadSize; shared with the guard
 	// layer, so one value bounds both. Absent means default.
-	ConfigKeyMaxPayloadSize = "token.storage.maxPayloadSize"
+	configKeyMaxPayloadSize = "token.storage.maxPayloadSize"
 )
 
 // Limits holds the store-level resource limits; 0 on a field disables that
-// check. DefaultLimits and LoadLimits produce the effective values.
+// check. defaultLimits and loadLimits produce the effective values.
 type Limits struct {
 	MaxResultRows  int // fail-closed ceiling on a materialised read's rows
 	MaxQueryIDs    int // ceiling on a variadic id-list input
 	MaxPayloadSize int // ceiling in bytes on a marshaled Keystore.Put value
 }
 
-// LimitsConfigurable lets a driver apply operator-configured limits to a store
+// limitsConfigurable lets a driver apply operator-configured limits to a store
 // without knowing its concrete type.
-type LimitsConfigurable interface {
+type limitsConfigurable interface {
 	ApplyLimits(Limits)
 }
 
-// ApplyLimits sets l on target when it implements LimitsConfigurable, else is a
+// ApplyLimits sets l on target when it implements limitsConfigurable, else is a
 // no-op. Lets a driver apply limits uniformly across the stores it builds.
 func ApplyLimits(target any, l Limits) {
-	if s, ok := target.(LimitsConfigurable); ok {
+	if s, ok := target.(limitsConfigurable); ok {
 		s.ApplyLimits(l)
 	}
 }
 
-// DefaultLimits returns the built-in limits.
-func DefaultLimits() Limits {
+// defaultLimits returns the built-in limits.
+func defaultLimits() Limits {
 	return Limits{
-		MaxResultRows:  DefaultMaxResultRows,
-		MaxQueryIDs:    DefaultMaxQueryIDs,
-		MaxPayloadSize: DefaultMaxPayloadSize,
+		MaxResultRows:  defaultMaxResultRows,
+		MaxQueryIDs:    defaultMaxQueryIDs,
+		MaxPayloadSize: defaultMaxPayloadSize,
 	}
 }
 
-// LoadLimits reads the limits from cfg, using the default for any absent key.
+// loadLimits reads the limits from cfg, using the default for any absent key.
 // An explicit value (including 0) overrides it; a malformed value errors.
-func LoadLimits(cfg driver2.Config) (Limits, error) {
-	l := DefaultLimits()
+func loadLimits(cfg driver2.Config) (Limits, error) {
+	l := defaultLimits()
 
 	for _, item := range []struct {
 		key string
 		dst *int
 	}{
-		{ConfigKeyMaxResultRows, &l.MaxResultRows},
-		{ConfigKeyMaxQueryIDs, &l.MaxQueryIDs},
-		{ConfigKeyMaxPayloadSize, &l.MaxPayloadSize},
+		{configKeyMaxResultRows, &l.MaxResultRows},
+		{configKeyMaxQueryIDs, &l.MaxQueryIDs},
+		{configKeyMaxPayloadSize, &l.MaxPayloadSize},
 	} {
 		v, err := loadOptionalInt(cfg, item.key)
 		if err != nil {

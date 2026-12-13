@@ -15,11 +15,11 @@ import (
 
 type EndorserStore = common.EndorserStore
 
-// NewEndorserStore creates a new EndorserStore for SQLite
-func NewEndorserStore(dbs *common2.RWDB, tables common.TableNames) (*EndorserStore, error) {
+// newEndorserStore creates a new EndorserStore for SQLite
+func newEndorserStore(dbs *common2.RWDB, tables common.TableNames) (*EndorserStore, error) {
 	return common.NewEndorserStore(
 		dbs.ReadDB,
-		NewBusyRetryWriteDB(dbs.WriteDB),
+		newBusyRetryWriteDB(dbs.WriteDB),
 		tables,
 		NewConditionInterpreter(),
 		pagination.NewDefaultInterpreter(),

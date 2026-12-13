@@ -9,6 +9,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
 )
 
-func NewPaginationInterpreter() common.PagInterpreter {
+func newPaginationInterpreter() common.PagInterpreter {
 	return pagination.NewDefaultInterpreter()
 }

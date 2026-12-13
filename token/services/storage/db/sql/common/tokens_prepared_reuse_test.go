@@ -21,7 +21,7 @@ import (
 // stubCondInterpreter is a Postgres-equivalent CondInterpreter for tests
 // that construct a TokenStore without a real DB driver package (avoiding an
 // import cycle, since postgres/sqlite both import common). Mirrors
-// postgres.interpreter exactly: SpendableTokensIteratorBy's HasTokenDetails
+// postgres.interpreter exactly: SpendableTokensIteratorBy's hasTokenDetails
 // does exercise InTuple (for LedgerTokenFormats membership), so this must
 // produce real, correctly bound SQL rather than a placeholder/no-op.
 type stubCondInterpreter struct{}

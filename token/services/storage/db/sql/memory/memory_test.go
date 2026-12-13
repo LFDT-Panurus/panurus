@@ -17,31 +17,31 @@ import (
 )
 
 func TestTokens(t *testing.T) {
-	dbtest2.TokensTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.TokensTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 func TestTransactions(t *testing.T) {
-	dbtest2.TransactionsTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.TransactionsTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 func TestTokenLocks(t *testing.T) {
-	dbtest2.TokenLocksTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.TokenLocksTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 func TestIdentity(t *testing.T) {
-	dbtest2.IdentityTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.IdentityTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 func TestKeyStore(t *testing.T) {
-	dbtest2.KeyStoreTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.KeyStoreTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 func TestWallet(t *testing.T) {
-	dbtest2.WalletTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.WalletTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 func TestEndorser(t *testing.T) {
-	dbtest2.EndorserTest(t, func(string) driver.Driver { return NewDriver() })
+	dbtest2.EndorserTest(t, func(string) driver.Driver { return newDriver() })
 }
 
 // TestMemoryDriverInheritsBusyRetry pins what #2043 item 4 pointed out about the
@@ -52,7 +52,7 @@ func TestEndorser(t *testing.T) {
 func TestMemoryDriverInheritsBusyRetry(t *testing.T) {
 	t.Parallel()
 
-	store, err := NewDriver().NewTokenLock("")
+	store, err := newDriver().NewTokenLock("")
 	require.NoError(t, err)
 
 	tokenLock, ok := store.(*sqlite.TokenLockStore)

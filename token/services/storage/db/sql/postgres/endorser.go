@@ -35,14 +35,14 @@ func (s *EndorserStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// NewEndorserStore creates a new EndorserStore for Postgres
-func NewEndorserStore(dbs *scommon.RWDB, tables common3.TableNames) (*EndorserStore, error) {
+// newEndorserStore creates a new EndorserStore for Postgres
+func newEndorserStore(dbs *scommon.RWDB, tables common3.TableNames) (*EndorserStore, error) {
 	baseStore, err := common3.NewEndorserStore(
 		dbs.ReadDB,
 		dbs.WriteDB,
 		tables,
 		NewConditionInterpreter(),
-		NewPaginationInterpreter(),
+		newPaginationInterpreter(),
 		common3.QueryTimeout(dbs.QueryTimeout),
 	)
 	if err != nil {

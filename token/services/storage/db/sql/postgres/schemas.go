@@ -29,31 +29,31 @@ func Schemas() []migrate.Schema {
 	return []migrate.Schema{
 		migrate.NewSchema("panurus-tokens", migrate.Postgres, func() (migrate.Versioned, error) {
 			t := tables()
-			notifier, err := NewTokenNotifier(dbs, t, "")
+			notifier, err := newTokenNotifier(dbs, t, "")
 			if err != nil {
 				return nil, err
 			}
 
-			return NewTokenStoreWithNotifier(dbs, t, notifier)
+			return newTokenStoreWithNotifier(dbs, t, notifier)
 		}),
 		migrate.NewSchema("panurus-owner-transactions", migrate.Postgres, func() (migrate.Versioned, error) {
 			t := tables()
-			notifier, err := NewTransactionNotifier(dbs, t, "")
+			notifier, err := newTransactionNotifier(dbs, t, "")
 			if err != nil {
 				return nil, err
 			}
 
-			return NewTransactionStoreWithNotifier(dbs, t, notifier)
+			return newTransactionStoreWithNotifier(dbs, t, notifier)
 		}),
 		migrate.NewSchema("panurus-audit-transactions", migrate.Postgres, func() (migrate.Versioned, error) {
-			return NewAuditTransactionStore(dbs, tables("aud"))
+			return newAuditTransactionStore(dbs, tables("aud"))
 		}),
 		migrate.NewSchema("panurus-identity", migrate.Postgres, func() (migrate.Versioned, error) {
-			return NewIdentityStore(dbs, tables(), "")
+			return newIdentityStore(dbs, tables(), "")
 		}),
-		migrate.NewSchema("panurus-wallet", migrate.Postgres, func() (migrate.Versioned, error) { return NewWalletStore(dbs, tables()) }),
-		migrate.NewSchema("panurus-keystore", migrate.Postgres, func() (migrate.Versioned, error) { return NewKeystoreStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-wallet", migrate.Postgres, func() (migrate.Versioned, error) { return newWalletStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-keystore", migrate.Postgres, func() (migrate.Versioned, error) { return newKeystoreStore(dbs, tables()) }),
 		migrate.NewSchema("panurus-token-lock", migrate.Postgres, func() (migrate.Versioned, error) { return NewTokenLockStore(dbs, tables()) }),
-		migrate.NewSchema("panurus-endorser", migrate.Postgres, func() (migrate.Versioned, error) { return NewEndorserStore(dbs, tables()) }),
+		migrate.NewSchema("panurus-endorser", migrate.Postgres, func() (migrate.Versioned, error) { return newEndorserStore(dbs, tables()) }),
 	}
 }

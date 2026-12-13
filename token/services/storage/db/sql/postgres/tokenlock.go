@@ -122,7 +122,7 @@ func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNa
 		writeDB:              dbs.WriteDB,
 		ci:                   ci,
 		lockID:               createTableLockID(tableNames.TokenLocks),
-		cleanupLeaderFactory: NewCleanupLeaderFactoryForID(tokenLockCleanupLockID(tableNames)),
+		cleanupLeaderFactory: newCleanupLeaderFactoryForID(tokenLockCleanupLockID(tableNames)),
 		strategy:             strategy,
 	}, nil
 }
@@ -383,7 +383,7 @@ func (db *TokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token
 // and release no held resources, so contention is limited to the acquire
 // attempt itself. The lock id and factory are fixed at construction. Note
 // the winner holds a dedicated connection off writeDB for the tick's
-// duration (see NewAdvisoryLock). This lock, the recovery lock and the
+// duration (see newAdvisoryLock). This lock, the recovery lock and the
 // keystore-cleanup lock are all now derived per TMS rather than shared
 // node-wide, and FSC keys connection pools by data source alone, so TMSes
 // sharing one database share one *sql.DB. A node running N such TMSes can

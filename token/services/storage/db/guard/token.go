@@ -35,7 +35,7 @@ type guardedTokenStore struct {
 // --- writes: cap payload size ---
 
 func (g *guardedTokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
-	if err := CheckPayload("StorePublicParams", len(raw), g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("StorePublicParams", len(raw), g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -47,7 +47,7 @@ func (g *guardedTokenStore) StoreCertifications(ctx context.Context, certificati
 	for _, v := range certifications {
 		size += len(v)
 	}
-	if err := CheckPayload("StoreCertifications", size, g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("StoreCertifications", size, g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
@@ -85,7 +85,7 @@ func checkStoreTokenPayload(tr driver.TokenRecord, owners []string, maxPayloadSi
 		size += len(o)
 	}
 
-	return CheckPayload("StoreToken", size, maxPayloadSize)
+	return checkPayload("StoreToken", size, maxPayloadSize)
 }
 
 func (w *guardedTokenStoreTx) StoreToken(ctx context.Context, tr driver.TokenRecord, owners []string) error {

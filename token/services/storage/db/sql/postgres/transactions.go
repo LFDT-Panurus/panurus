@@ -95,7 +95,7 @@ type TransactionStore struct {
 	lockID  int64
 	claims  *recoveryClaimStore
 	// notifier is the notifier of the Requests table; its trigger is installed by the last step.
-	notifier *TransactionNotifier
+	notifier *transactionNotifier
 }
 
 // Steps returns the schema steps of the store: those of the base store, then the one that installs
@@ -199,21 +199,21 @@ func (s *TransactionStore) AcquireLeadership(ctx context.Context, lockID int64) 
 	return acquireLeadership(ctx, s.writeDB, lockID)
 }
 
-// NewTransactionStoreWithNotifier creates a new TransactionStore with the provided notifier and recovery support.
-func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TransactionNotifier) (*TransactionStore, error) {
+// newTransactionStoreWithNotifier creates a new TransactionStore with the provided notifier and recovery support.
+func newTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *transactionNotifier) (*TransactionStore, error) {
 	// Derive the recovery lock id from the fully qualified requests table name, which already
 	// carries the network, channel and namespace that tell one TMS from another. Deriving it from
 	// the table prefix would not be enough: several TMSes normally share one persistence
 	// configuration and are distinguished only by those params, so they would all land on the same
 	// id and every TMS but one would skip its sweep. See #1798 for the same bug on the token locks.
-	recoveryLeaderFactory := NewAdvisoryLockFactoryForID(recoveryLockID(tableNames))
+	recoveryLeaderFactory := newAdvisoryLockFactoryForID(recoveryLockID(tableNames))
 
 	commonStore, err := sqlcommon.NewTransactionStoreWithNotifierAndRecovery(
 		dbs.ReadDB,
 		dbs.WriteDB,
 		tableNames,
 		NewConditionInterpreter(),
-		NewPaginationInterpreter(),
+		newPaginationInterpreter(),
 		notifier,
 		recoveryLeaderFactory,
 		sqlcommon.QueryTimeout(dbs.QueryTimeout),
@@ -231,26 +231,26 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 	}, nil
 }
 
-// NewAuditTransactionStore creates a new AuditTransactionStore.
-func NewAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) (*AuditTransactionStore, error) {
+// newAuditTransactionStore creates a new AuditTransactionStore.
+func newAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) (*AuditTransactionStore, error) {
 	// Wire the same PostgreSQL advisory-lock leadership the owner store gets from
-	// NewTransactionStoreWithNotifier, rather than going through
+	// newTransactionStoreWithNotifier, rather than going through
 	// sqlcommon.NewAuditTransactionStore, which leaves recoveryLeaderFactory nil.
 	// Without a real factory, AcquireRecoveryLeadership falls back to a no-op that
 	// always "wins" (see TransactionStore.AcquireRecoveryLeadership), so every
 	// replica sharing this database runs the audit store's recovery and checks
 	// sweeps in full instead of just one of them, multiplying ledger traffic and
 	// letting a slower replica's ResolveFindingsNotSeenSince race a faster one's. The lock id is
-	// derived the same way NewTransactionStoreWithNotifier derives the owner store's, from this
+	// derived the same way newTransactionStoreWithNotifier derives the owner store's, from this
 	// store's own requests table name, so the two stores never collide on the same lock.
-	recoveryLeaderFactory := NewAdvisoryLockFactoryForID(recoveryLockID(tableNames))
+	recoveryLeaderFactory := newAdvisoryLockFactoryForID(recoveryLockID(tableNames))
 
 	baseStore, err := sqlcommon.NewTransactionStoreWithNotifierAndRecovery(
 		dbs.ReadDB,
 		dbs.WriteDB,
 		tableNames,
 		NewConditionInterpreter(),
-		NewPaginationInterpreter(),
+		newPaginationInterpreter(),
 		nil,
 		recoveryLeaderFactory,
 		sqlcommon.QueryTimeout(dbs.QueryTimeout),
@@ -431,27 +431,27 @@ func (db *recoveryClaimStore) cleanupExpired(ctx context.Context) (int, error) {
 	return int(rowsAffected), nil
 }
 
-// TransactionNotifier handles notifications for transaction status changes.
-type TransactionNotifier struct {
-	*Notifier
+// transactionNotifier handles notifications for transaction status changes.
+type transactionNotifier struct {
+	*notifier
 }
 
-// NewTransactionNotifier returns a new TransactionNotifier for the given RWDB and table names.
-func NewTransactionNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*TransactionNotifier, error) {
-	return &TransactionNotifier{
-		Notifier: NewNotifier(
+// newTransactionNotifier returns a new transactionNotifier for the given RWDB and table names.
+func newTransactionNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*transactionNotifier, error) {
+	return &transactionNotifier{
+		notifier: newNotifier(
 			dbs.WriteDB,
 			tableNames.Requests,
 			dataSource,
 			[]tokensdriver.Operation{tokensdriver.Update}, // Only listen to UPDATE operations for status changes
-			*NewSimplePrimaryKey("tx_id"),
+			*newSimplePrimaryKey("tx_id"),
 		),
 	}, nil
 }
 
 // Subscribe registers a callback function to be called when a transaction request status is updated.
-func (n *TransactionNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdriver.TransactionRecordReference)) error {
-	return n.Notifier.Subscribe(func(operation tokensdriver.Operation, m map[tokensdriver.ColumnKey]string) {
+func (n *transactionNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdriver.TransactionRecordReference)) error {
+	return n.notifier.Subscribe(func(operation tokensdriver.Operation, m map[tokensdriver.ColumnKey]string) {
 		callback(operation, tokensdriver.TransactionRecordReference{
 			TxID: m["tx_id"],
 		})

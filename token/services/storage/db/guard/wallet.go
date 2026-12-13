@@ -30,7 +30,7 @@ type guardedWalletStore struct {
 
 func (g *guardedWalletStore) StoreIdentity(ctx context.Context, identity token2.Identity, eID string, wID idriver.WalletID, roleID int, meta []byte, confID string) error {
 	size := len(identity) + len(eID) + len(wID) + len(meta) + len(confID)
-	if err := CheckPayload("StoreIdentity", size, g.policy.MaxPayloadSize); err != nil {
+	if err := checkPayload("StoreIdentity", size, g.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 

@@ -11,7 +11,6 @@ import (
 	"cmp"
 	"context"
 	"math/big"
-	"reflect"
 	"slices"
 	"time"
 
@@ -32,25 +31,11 @@ import (
 type StoreServiceManager db.StoreServiceManager[*StoreService]
 
 var (
-	managerType = reflect.TypeFor[*StoreServiceManager]()
-	logger      = logging.MustGetLogger()
+	logger = logging.MustGetLogger()
 )
 
 func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver) StoreServiceManager {
 	return db.NewStoreServiceManager(cp, "ttxdb.persistence", drivers.NewOwnerTransaction, newStoreService)
-}
-
-func GetByTMSId(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, error) {
-	s, err := sp.GetService(managerType)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get manager service")
-	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
-	}
-
-	return c, nil
 }
 
 // TxStatus is the status of a transaction
@@ -111,44 +96,6 @@ type RecoveryClaim = dbdriver.RecoveryClaim
 // The movement record contains the total amount of the token type that was transferred to/from the enrollment ID
 // in a given token transaction.
 type MovementRecord = dbdriver.MovementRecord
-
-// TransactionIterator is an iterator over transaction records
-type TransactionIterator struct {
-	it dbdriver.TransactionIterator
-}
-
-// Close closes the iterator. It must be called when done with the iterator.
-func (t *TransactionIterator) Close() {
-	t.it.Close()
-}
-
-// Next returns the next transaction record, if any.
-// It returns nil, nil if there are no more records.
-func (t *TransactionIterator) Next() (*TransactionRecord, error) {
-	next, err := t.it.Next()
-	if err != nil {
-		return nil, err
-	}
-	if next == nil {
-		return nil, nil
-	}
-
-	return next, nil
-}
-
-// Wallet models a wallet
-type Wallet interface {
-	// ID returns the wallet ID
-	ID() string
-	// TMS returns the TMS of the wallet
-	TMS() *token.ManagementService
-}
-
-type Cache interface {
-	Get(key string) ([]byte, bool)
-	Add(key string, value []byte)
-	Delete(key string)
-}
 
 // StoreService is a database that stores token transactions related information
 type StoreService struct {

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// ConfigKeyTableNames is the absolute configuration key for global SQL table name overrides.
+	// configKeyTableNames is the absolute configuration key for global SQL table name overrides.
 	//
 	// This key is resolved against the root configuration provider (not a TMS-scoped
 	// configuration), so it applies to all TMS instances on the node and maps directly
@@ -27,9 +27,9 @@ const (
 	//       tableNames:
 	//         id_signers: identity_signers
 	//         tokens: my_tokens
-	ConfigKeyTableNames = "token.storage.tableNames"
+	configKeyTableNames = "token.storage.tableNames"
 
-	// ConfigKeySkipPrefix is the absolute configuration key for disabling the
+	// configKeySkipPrefix is the absolute configuration key for disabling the
 	// FSC-generated prefix on SQL table names.
 	//
 	// When set to true, table names are produced without any prefix, regardless
@@ -40,7 +40,7 @@ const (
 	//   token:
 	//     storage:
 	//       skipPrefix: true
-	ConfigKeySkipPrefix = "token.storage.skipPrefix"
+	configKeySkipPrefix = "token.storage.skipPrefix"
 
 	// ConfigKeyLockStrategy is the absolute configuration key for the
 	// token-lock acquisition strategy used by SQL backends that support more
@@ -90,7 +90,7 @@ const (
 	// outside Panurus.
 	SchemaManagementExternal = "external"
 
-	// ConfigKeyPoolMetricsInterval is the absolute configuration key for how
+	// configKeyPoolMetricsInterval is the absolute configuration key for how
 	// often the Postgres connection-pool sampler reads (*sql.DB).Stats() and
 	// updates db_pool_in_use/db_pool_max_open/db_pool_wait_*. Unlike its
 	// siblings above, this key is observability only: it changes nothing about
@@ -104,9 +104,9 @@ const (
 	//     storage:
 	//       db:
 	//         poolMetricsInterval: 1s
-	ConfigKeyPoolMetricsInterval = "token.storage.db.poolMetricsInterval"
+	configKeyPoolMetricsInterval = "token.storage.db.poolMetricsInterval"
 
-	// DefaultPoolMetricsInterval is used when ConfigKeyPoolMetricsInterval is
+	// DefaultPoolMetricsInterval is used when configKeyPoolMetricsInterval is
 	// unset. 1s rather than a coarser interval because the signal it exists to
 	// catch - a pool held near-saturated by connections with a short average
 	// hold time, such as the ~250ms settlement hold in #2474 - would be missed
@@ -158,15 +158,15 @@ var ErrInvalidSchemaManagement = errors.New("invalid schema management")
 // ExternalSchema reports whether the DDL is managed outside Panurus.
 func (c StorageConfig) ExternalSchema() bool { return c.SchemaManagement == SchemaManagementExternal }
 
-// LoadTableNamesConfig reads the table name overrides from cfg.
+// loadTableNamesConfig reads the table name overrides from cfg.
 // It returns an empty map (and nil error) when cfg is nil or the config key is absent.
-func LoadTableNamesConfig(cfg driver2.Config) (TableNamesConfig, error) {
-	if cfg == nil || !cfg.IsSet(ConfigKeyTableNames) {
+func loadTableNamesConfig(cfg driver2.Config) (TableNamesConfig, error) {
+	if cfg == nil || !cfg.IsSet(configKeyTableNames) {
 		return TableNamesConfig{}, nil
 	}
 
 	var result TableNamesConfig
-	if err := cfg.UnmarshalKey(ConfigKeyTableNames, &result); err != nil {
+	if err := cfg.UnmarshalKey(configKeyTableNames, &result); err != nil {
 		return TableNamesConfig{}, err
 	}
 
@@ -184,14 +184,14 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	schemaManagement := schemaManagementManaged
 	if cfg != nil && cfg.IsSet(ConfigKeySchemaManagement) {
 		if err := cfg.UnmarshalKey(ConfigKeySchemaManagement, &schemaManagement); err != nil {
-			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
+			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: defaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
 		}
 		switch schemaManagement {
 		case schemaManagementManaged, SchemaManagementExternal:
 		default:
 			bad := schemaManagement
 
-			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Wrapf(
+			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: defaultLimits()}, errors.Wrapf(
 				ErrInvalidSchemaManagement,
 				"invalid value [%s] for [%s]: must be one of [%s, %s]",
 				bad, ConfigKeySchemaManagement, schemaManagementManaged, SchemaManagementExternal,
@@ -199,27 +199,27 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 		}
 	}
 
-	tableNames, err := LoadTableNamesConfig(cfg)
+	tableNames, err := loadTableNamesConfig(cfg)
 	if err != nil {
-		return StorageConfig{SchemaManagement: schemaManagement, Limits: DefaultLimits()}, err
+		return StorageConfig{SchemaManagement: schemaManagement, Limits: defaultLimits()}, err
 	}
 
 	var skipPrefix bool
-	if cfg != nil && cfg.IsSet(ConfigKeySkipPrefix) {
-		if err := cfg.UnmarshalKey(ConfigKeySkipPrefix, &skipPrefix); err != nil {
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, Limits: DefaultLimits()}, err
+	if cfg != nil && cfg.IsSet(configKeySkipPrefix) {
+		if err := cfg.UnmarshalKey(configKeySkipPrefix, &skipPrefix); err != nil {
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, Limits: defaultLimits()}, err
 		}
 	}
 
 	lockStrategy := LockStrategyInsert
 	if cfg != nil && cfg.IsSet(ConfigKeyLockStrategy) {
 		if err := cfg.UnmarshalKey(ConfigKeyLockStrategy, &lockStrategy); err != nil {
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: defaultLimits()}, err
 		}
 		switch lockStrategy {
 		case LockStrategyInsert, LockStrategyOnConflict, LockStrategySkipLocked:
 		default:
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Errorf(
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: LockStrategyInsert, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: defaultLimits()}, errors.Errorf(
 				"invalid value [%s] for [%s]: must be one of [%s, %s, %s]",
 				lockStrategy, ConfigKeyLockStrategy, LockStrategyInsert, LockStrategyOnConflict, LockStrategySkipLocked,
 			)
@@ -227,33 +227,33 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	}
 
 	poolMetricsInterval := DefaultPoolMetricsInterval
-	if cfg != nil && cfg.IsSet(ConfigKeyPoolMetricsInterval) {
+	if cfg != nil && cfg.IsSet(configKeyPoolMetricsInterval) {
 		raw := DefaultPoolMetricsInterval.String()
-		if err := cfg.UnmarshalKey(ConfigKeyPoolMetricsInterval, &raw); err != nil {
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
+		if err := cfg.UnmarshalKey(configKeyPoolMetricsInterval, &raw); err != nil {
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: defaultLimits()}, err
 		}
 		parsed, err := time.ParseDuration(raw)
 		if err != nil {
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Wrapf(
-				err, "invalid value [%s] for [%s]: must be a Go duration", raw, ConfigKeyPoolMetricsInterval,
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: defaultLimits()}, errors.Wrapf(
+				err, "invalid value [%s] for [%s]: must be a Go duration", raw, configKeyPoolMetricsInterval,
 			)
 		}
 		if parsed < 0 {
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Errorf(
-				"invalid value [%s] for [%s]: must not be negative", raw, ConfigKeyPoolMetricsInterval,
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, SkipPrefix: skipPrefix, LockStrategy: lockStrategy, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: defaultLimits()}, errors.Errorf(
+				"invalid value [%s] for [%s]: must not be negative", raw, configKeyPoolMetricsInterval,
 			)
 		}
 		poolMetricsInterval = parsed
 	}
 
-	limits, err := LoadLimits(cfg)
+	limits, err := loadLimits(cfg)
 	if err != nil {
 		return StorageConfig{
 			TableNames:          tableNames,
 			SkipPrefix:          skipPrefix,
 			LockStrategy:        lockStrategy,
 			PoolMetricsInterval: poolMetricsInterval,
-			Limits:              DefaultLimits(),
+			Limits:              defaultLimits(),
 		}, err
 	}
 

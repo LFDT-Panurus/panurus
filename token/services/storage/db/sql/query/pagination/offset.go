@@ -52,16 +52,6 @@ func (k *offset) Serialize() ([]byte, error) {
 	return ret, err
 }
 
-func OffsetFromRaw(raw []byte) (*offset, error) {
-	var k offset
-	err := json.Unmarshal(raw, &k)
-	if err != nil {
-		return nil, err
-	}
-
-	return &k, nil
-}
-
 func (p *offset) GoToPage(pageNum int) (driver.Pagination, error) {
 	return p.GoToOffset(pageNum * p.PageSize)
 }

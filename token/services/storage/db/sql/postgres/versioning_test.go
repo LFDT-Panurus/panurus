@@ -191,7 +191,7 @@ func createLegacyTokenLocks(t *testing.T, db *sql.DB, prefix string) sqlcommon.T
 	require.NoError(t, err)
 
 	// The earlier release: the schema script, with the old type of created_at.
-	tokenStore, err := NewTokenStoreWithNotifier(&drivercommon.RWDB{}, tables, nil)
+	tokenStore, err := newTokenStoreWithNotifier(&drivercommon.RWDB{}, tables, nil)
 	require.NoError(t, err)
 	script := tokenStore.TokenStore.GetSchema()
 	require.Contains(t, script, "created_at TIMESTAMPTZ NOT NULL")

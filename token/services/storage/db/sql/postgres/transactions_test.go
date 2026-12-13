@@ -21,7 +21,7 @@ func mockTransactionsStore(db *sql.DB) *common2.TransactionStore {
 		Validations:           "VALIDATIONS",
 		TransactionEndorseAck: "TRANSACTION_ENDORSE_ACK",
 		Findings:              "FINDINGS",
-	}, NewConditionInterpreter(), NewPaginationInterpreter(), 0)
+	}, NewConditionInterpreter(), newPaginationInterpreter(), 0)
 
 	return store
 }

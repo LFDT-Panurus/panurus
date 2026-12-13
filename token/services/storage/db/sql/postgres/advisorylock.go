@@ -19,15 +19,15 @@ import (
 
 var advisoryLockLogger = logging.MustGetLogger()
 
-// AdvisoryLock implements RecoveryLeadership using PostgreSQL advisory locks.
+// advisoryLock implements RecoveryLeadership using PostgreSQL advisory locks.
 // Advisory locks are session-scoped and automatically released when the connection closes.
-type AdvisoryLock struct {
+type advisoryLock struct {
 	lockID int64
 	conn   *sql.Conn
 	logger logging.Logger
 }
 
-// NewAdvisoryLock attempts to acquire a PostgreSQL advisory lock for the given lockID.
+// newAdvisoryLock attempts to acquire a PostgreSQL advisory lock for the given lockID.
 // Returns (lock, true, nil) if the lock was acquired successfully.
 // Returns (nil, false, nil) if the lock is held by another session.
 // Returns (nil, false, error) if an error occurred during acquisition.
@@ -40,7 +40,7 @@ type AdvisoryLock struct {
 // db is taken as a common5.WriteDB rather than a *sql.DB so that a backend may
 // decorate its write path; only Conn is used here, and the connection it returns
 // is held for the lock's lifetime.
-func NewAdvisoryLock(ctx context.Context, db common5.WriteDB, lockID int64) (*AdvisoryLock, bool, error) {
+func newAdvisoryLock(ctx context.Context, db common5.WriteDB, lockID int64) (*advisoryLock, bool, error) {
 	logger := advisoryLockLogger
 
 	// Get a dedicated connection for this lock
@@ -71,7 +71,7 @@ func NewAdvisoryLock(ctx context.Context, db common5.WriteDB, lockID int64) (*Ad
 
 	logger.Debugf("Acquired advisory lock %d", lockID)
 
-	return &AdvisoryLock{
+	return &advisoryLock{
 		lockID: lockID,
 		conn:   conn,
 		logger: logger,
@@ -80,7 +80,7 @@ func NewAdvisoryLock(ctx context.Context, db common5.WriteDB, lockID int64) (*Ad
 
 // Close releases the advisory lock and closes the connection.
 // It is safe to call Close multiple times.
-func (l *AdvisoryLock) Close() error {
+func (l *advisoryLock) Close() error {
 	if l.conn == nil {
 		return nil
 	}
@@ -114,21 +114,21 @@ func recoveryLockID(tables common5.TableNames) int64 {
 	return createTableLockID(tables.Requests + "_recovery")
 }
 
-// NewAdvisoryLockFactoryForID returns a recovery leader factory bound to lockID. Binding the id
+// newAdvisoryLockFactoryForID returns a recovery leader factory bound to lockID. Binding the id
 // at construction keeps it out of the call path, so no caller has to know how a lock id is made
 // unique and none can accidentally pass one that is shared with another TMS.
-func NewAdvisoryLockFactoryForID(lockID int64) func(context.Context, common5.WriteDB) (tokensdriver.RecoveryLeadership, bool, error) {
+func newAdvisoryLockFactoryForID(lockID int64) func(context.Context, common5.WriteDB) (tokensdriver.RecoveryLeadership, bool, error) {
 	return func(ctx context.Context, db common5.WriteDB) (tokensdriver.RecoveryLeadership, bool, error) {
 		return acquireLeadership(ctx, db, lockID)
 	}
 }
 
-// acquireLeadership wraps NewAdvisoryLock so that a failed or lost acquisition
+// acquireLeadership wraps newAdvisoryLock so that a failed or lost acquisition
 // returns a genuinely nil RecoveryLeadership rather than an interface wrapping
-// a nil *AdvisoryLock, which callers that only check the returned bool would
+// a nil *advisoryLock, which callers that only check the returned bool would
 // otherwise treat as a non-nil lease.
 func acquireLeadership(ctx context.Context, db common5.WriteDB, lockID int64) (tokensdriver.RecoveryLeadership, bool, error) {
-	lock, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+	lock, acquired, err := newAdvisoryLock(ctx, db, lockID)
 	if err != nil || !acquired {
 		return nil, acquired, err
 	}
@@ -149,11 +149,11 @@ func keystoreCleanupLockID(tables common5.TableNames) int64 {
 	return createTableLockID(tables.TokenSKICleanups + "_cleanup")
 }
 
-// NewCleanupLeaderFactoryForID returns a cleanup leader factory bound to lockID, so the id is
+// newCleanupLeaderFactoryForID returns a cleanup leader factory bound to lockID, so the id is
 // fixed when the store is built rather than supplied per call.
-func NewCleanupLeaderFactoryForID(lockID int64) func(context.Context, common5.WriteDB) (tokensdriver.CleanupLeadership, bool, error) {
+func newCleanupLeaderFactoryForID(lockID int64) func(context.Context, common5.WriteDB) (tokensdriver.CleanupLeadership, bool, error) {
 	return func(ctx context.Context, db common5.WriteDB) (tokensdriver.CleanupLeadership, bool, error) {
-		lock, acquired, err := NewAdvisoryLock(ctx, db, lockID)
+		lock, acquired, err := newAdvisoryLock(ctx, db, lockID)
 		if err != nil || !acquired {
 			return nil, acquired, err
 		}

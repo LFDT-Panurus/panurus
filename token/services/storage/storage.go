@@ -37,12 +37,8 @@ type (
 	// The transaction record contains the total amount of the token type that was transferred to/from that enrollment ID
 	// in that action.
 	TransactionRecord     = dbdriver.TransactionRecord
-	TokenRequestRecord    = dbdriver.TokenRequestRecord
 	WalletID              = dbdriver.WalletID
 	IdentityConfiguration = dbdriver.IdentityConfiguration
-	WalletStore           = dbdriver.WalletStore
-	IdentityStore         = dbdriver.IdentityStore
-	KeyStore              = dbdriver.KeyStore
 	// StatusEvent models an event related to the status of a transaction
 	StatusEvent                 = common.StatusEvent
 	TransactionStoreTransaction = dbdriver.TransactionStoreTransaction

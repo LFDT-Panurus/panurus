@@ -127,7 +127,7 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 	d.AuditTx = newAuditTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
 	d.OwnerTx = newTransactionStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
 	d.Endorser = newEndorserStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, "keystore", tableNamesConfig, limits)
+	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, newKeystoreStore, "keystore", tableNamesConfig, limits)
 
 	return d
 }
@@ -145,7 +145,7 @@ func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider,
 		}
 
 		// notifier
-		notifier, err := NewTokenNotifier(dbs, tableNames, o.DataSource)
+		notifier, err := newTokenNotifier(dbs, tableNames, o.DataSource)
 		if err != nil {
 			return nil, err
 		}
@@ -153,7 +153,7 @@ func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider,
 		notifier.skipSchemaManagement()
 
 		// db
-		p, err := NewTokenStoreWithNotifier(dbs, tableNames, notifier)
+		p, err := newTokenStoreWithNotifier(dbs, tableNames, notifier)
 		if err != nil {
 			return nil, err
 		}
@@ -178,7 +178,7 @@ func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.
 		if err != nil {
 			return nil, err
 		}
-		p, err := NewAuditTransactionStore(dbs, tableNames)
+		p, err := newAuditTransactionStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +210,7 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 		}
 
 		// Create identity store with notifier (includes advisory lock)
-		p, err := NewIdentityStore(dbs, tableNames, o.DataSource)
+		p, err := newIdentityStore(dbs, tableNames, o.DataSource)
 		if err != nil {
 			return nil, err
 		}
@@ -238,7 +238,7 @@ func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbPro
 		}
 
 		// notifier
-		notifier, err := NewTransactionNotifier(dbs, tableNames, o.DataSource)
+		notifier, err := newTransactionNotifier(dbs, tableNames, o.DataSource)
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +246,7 @@ func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbPro
 		notifier.skipSchemaManagement()
 
 		// db
-		p, err := NewTransactionStoreWithNotifier(dbs, tableNames, notifier)
+		p, err := newTransactionStoreWithNotifier(dbs, tableNames, notifier)
 		if err != nil {
 			return nil, err
 		}
@@ -277,7 +277,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, tableN
 		if err != nil {
 			return nil, err
 		}
-		p, err := NewWalletStore(dbs, tableNames)
+		p, err := newWalletStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}
@@ -383,7 +383,7 @@ func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 		}
 
 		// Create endorser store (reuses validation table from transaction store)
-		p, err := NewEndorserStore(dbs, tableNames)
+		p, err := newEndorserStore(dbs, tableNames)
 		if err != nil {
 			return nil, err
 		}

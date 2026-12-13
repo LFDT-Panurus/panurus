@@ -11,7 +11,7 @@ package postgres
 //
 // A decodeBYTEA decoder, reachable only through a NewBytePrimaryKey
 // constructor, used to live here as well. Neither had a call site: every
-// notifier in the tree declares its primary keys with NewSimplePrimaryKey, and
+// notifier in the tree declares its primary keys with newSimplePrimaryKey, and
 // the trigger renders payload values with ::text, which for a bytea column
 // yields the hex form that a BYTEA decoder would have had to undo. Both were
 // removed in #2043 rather than kept as tested but unreachable code; a notifier

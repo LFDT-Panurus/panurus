@@ -47,11 +47,11 @@ func newKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables keystoreTables, ci
 		ci:           ci,
 		errorWrapper: errorWrapper,
 		timeout:      timeout,
-		limits:       DefaultLimits(),
+		limits:       defaultLimits(),
 	}
 }
 
-// ApplyLimits implements LimitsConfigurable; see limits.go.
+// ApplyLimits implements limitsConfigurable; see limits.go.
 func (db *KeystoreStore) ApplyLimits(l Limits) { db.limits = l }
 
 // NewKeystoreStore returns a KeystoreStore. timeout bounds each statement; zero adds no deadline.
@@ -73,7 +73,7 @@ func (db *KeystoreStore) CreateSchema() error {
 }
 
 func (db *KeystoreStore) Close() error {
-	return CloseRWDB(db.readDB, db.writeDB)
+	return closeRWDB(db.readDB, db.writeDB)
 }
 
 func (db *KeystoreStore) Put(key string, state any) error {

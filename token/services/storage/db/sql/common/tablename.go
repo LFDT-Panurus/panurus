@@ -37,12 +37,12 @@ var (
 	}
 )
 
-type TableNameCreator struct {
+type tableNameCreator struct {
 	formatterProvider lazy.Provider[string, *tableNameFormatter]
 }
 
-func NewTableNameCreator(defaultPrefix string) *TableNameCreator {
-	return &TableNameCreator{formatterProvider: lazy.NewProvider(func(prefix string) (*tableNameFormatter, error) {
+func newTableNameCreator(defaultPrefix string) *tableNameCreator {
+	return &tableNameCreator{formatterProvider: lazy.NewProvider(func(prefix string) (*tableNameFormatter, error) {
 		if len(prefix) > 100 {
 			return nil, errors.New("table prefix must be shorter than 100 characters")
 		}
@@ -64,15 +64,15 @@ func NewTableNameCreator(defaultPrefix string) *TableNameCreator {
 	})}
 }
 
-func (c *TableNameCreator) GetFormatter(prefix string) (*tableNameFormatter, error) {
+func (c *tableNameCreator) GetFormatter(prefix string) (*tableNameFormatter, error) {
 	return c.formatterProvider.Get(prefix)
 }
 
-func (c *TableNameCreator) MustGetTableName(tablePrefix, name string, params ...string) string {
+func (c *tableNameCreator) MustGetTableName(tablePrefix, name string, params ...string) string {
 	return utils.MustGet(c.CreateTableName(tablePrefix, name, params...))
 }
 
-func (c *TableNameCreator) CreateTableName(tablePrefix, name string, params ...string) (string, error) {
+func (c *tableNameCreator) CreateTableName(tablePrefix, name string, params ...string) (string, error) {
 	nc, err := c.formatterProvider.Get(tablePrefix)
 	if err != nil {
 		return "", err

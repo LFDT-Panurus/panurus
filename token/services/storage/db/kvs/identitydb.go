@@ -22,14 +22,14 @@ import (
 )
 
 const (
-	IdentityDBPrefix              = "idb"
-	IdentityDBConfigurationPrefix = "configuration"
-	IdentityDBData                = "data"
-	IdentityDBSigner              = "signer"
+	identityDBPrefix              = "idb"
+	identityDBConfigurationPrefix = "configuration"
+	identityDBData                = "data"
+	identityDBSigner              = "signer"
 )
 
-// RecipientData contains information about the identity of a token owner
-type RecipientData struct {
+// recipientData contains information about the identity of a token owner
+type recipientData struct {
 	// Identity is the identity this record belongs to. Rows are keyed by the
 	// hash of the identity, so this field is what lets a read verify that the
 	// row it landed on is the one it asked for. It is absent in rows written by
@@ -64,9 +64,9 @@ func NewIdentityStore(kvs KVS, tmsID token.TMSID) *IdentityStore {
 // caller instead of silently resolving in favour of whoever wrote last.
 func (s *IdentityStore) AddConfiguration(ctx context.Context, wp storage.IdentityConfiguration) error {
 	k, err := kvs.CreateCompositeKey(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBConfigurationPrefix,
+			identityDBConfigurationPrefix,
 			s.tmsID.String(),
 			wp.Type,
 			mergeIDURL(wp.ID, wp.URL),
@@ -98,9 +98,9 @@ func (s *IdentityStore) AddConfiguration(ctx context.Context, wp storage.Identit
 // GetConfigurationID.
 func (s *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url string) (*storage.IdentityConfiguration, error) {
 	k, err := kvs.CreateCompositeKey(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBConfigurationPrefix,
+			identityDBConfigurationPrefix,
 			s.tmsID.String(),
 			typ,
 			mergeIDURL(id, url),
@@ -161,9 +161,9 @@ func (s *IdentityStore) GetConfigurationID(ctx context.Context, id, typ, url str
 func (s *IdentityStore) IteratorConfigurations(ctx context.Context, configurationType string) (idriver.IdentityConfigurationIterator, error) {
 	it, err := s.kvs.GetByPartialCompositeID(
 		ctx,
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBConfigurationPrefix,
+			identityDBConfigurationPrefix,
 			s.tmsID.String(),
 			configurationType,
 		},
@@ -172,16 +172,16 @@ func (s *IdentityStore) IteratorConfigurations(ctx context.Context, configuratio
 		return nil, errors.WithMessagef(err, "failed to get registered identities from kvs")
 	}
 
-	return &IdentityConfigurationsIterator{Iterator: it}, nil
+	return &identityConfigurationsIterator{Iterator: it}, nil
 }
 
 // IteratorAllConfigurations returns an iterator over the configurations of every type.
 func (s *IdentityStore) IteratorAllConfigurations(ctx context.Context) (idriver.IdentityConfigurationIterator, error) {
 	it, err := s.kvs.GetByPartialCompositeID(
 		ctx,
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBConfigurationPrefix,
+			identityDBConfigurationPrefix,
 			s.tmsID.String(),
 		},
 	)
@@ -189,7 +189,7 @@ func (s *IdentityStore) IteratorAllConfigurations(ctx context.Context) (idriver.
 		return nil, errors.WithMessagef(err, "failed to get registered identities from kvs")
 	}
 
-	return &IdentityConfigurationsIterator{Iterator: it}, nil
+	return &identityConfigurationsIterator{Iterator: it}, nil
 }
 
 // ConfigurationsByID returns all configurations with the given id and type, regardless of their url.
@@ -222,9 +222,9 @@ func (s *IdentityStore) ConfigurationsByID(ctx context.Context, id, configuratio
 // id, type, and url. An error means the lookup failed: the answer is unknown.
 func (s *IdentityStore) ConfigurationExists(ctx context.Context, id, configurationType, url string) (bool, error) {
 	k, err := kvs.CreateCompositeKey(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBConfigurationPrefix,
+			identityDBConfigurationPrefix,
 			s.tmsID.String(),
 			configurationType,
 			mergeIDURL(id, url),
@@ -259,14 +259,14 @@ func (s *IdentityStore) StoreIdentityData(ctx context.Context, id []byte, identi
 		return errors.WithMessage(err, "refusing to store identity data")
 	}
 	k := kvs.CreateCompositeKeyOrPanic(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBData,
+			identityDBData,
 			s.tmsID.String(),
 			tdriver.Identity(id).String(),
 		},
 	)
-	if err := s.kvs.Put(ctx, k, &RecipientData{
+	if err := s.kvs.Put(ctx, k, &recipientData{
 		Identity:               id,
 		AuditInfo:              identityAudit,
 		TokenMetadata:          tokenMetadata,
@@ -293,9 +293,9 @@ func (s *IdentityStore) GetAuditInfo(ctx context.Context, identity []byte) ([]by
 		return nil, errors.WithMessage(err, "refusing to look up audit info")
 	}
 	k := kvs.CreateCompositeKeyOrPanic(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBData,
+			identityDBData,
 			s.tmsID.String(),
 			tdriver.Identity(identity).String(),
 		},
@@ -323,9 +323,9 @@ func (s *IdentityStore) GetTokenInfo(ctx context.Context, identity []byte) ([]by
 		return nil, nil, errors.WithMessage(err, "refusing to look up token info")
 	}
 	k := kvs.CreateCompositeKeyOrPanic(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBData,
+			identityDBData,
 			s.tmsID.String(),
 			tdriver.Identity(identity).String(),
 		},
@@ -343,9 +343,9 @@ func (s *IdentityStore) GetTokenInfo(ctx context.Context, identity []byte) ([]by
 	return res.TokenMetadata, res.TokenMetadataAuditInfo, nil
 }
 
-// getRecipientData reads the RecipientData stored under k. found=false is an authoritative miss;
+// getRecipientData reads the recipientData stored under k. found=false is an authoritative miss;
 // any other failure, an undecodable record included, is an error.
-func (s *IdentityStore) getRecipientData(ctx context.Context, k string, identity []byte) (*RecipientData, bool, error) {
+func (s *IdentityStore) getRecipientData(ctx context.Context, k string, identity []byte) (*recipientData, bool, error) {
 	raw, found, err := getRaw(ctx, s.kvs, k)
 	if err != nil {
 		return nil, false, errors.Wrapf(err, "failed to get identity data record under [%s]", tdriver.Identity(identity).String())
@@ -353,7 +353,7 @@ func (s *IdentityStore) getRecipientData(ctx context.Context, k string, identity
 	if !found {
 		return nil, false, nil
 	}
-	var res RecipientData
+	var res recipientData
 	if err := decodeRecord(raw, &res); err != nil {
 		return nil, false, errors.WithMessagef(err, "identity data record under [%s]", tdriver.Identity(identity).String())
 	}
@@ -378,9 +378,9 @@ func (s *IdentityStore) StoreSignerInfo(ctx context.Context, id tdriver.Identity
 	}
 	idHash := id.UniqueID()
 	k, err := kvs.CreateCompositeKey(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBSigner,
+			identityDBSigner,
 			s.tmsID.String(),
 			idHash,
 		},
@@ -438,9 +438,9 @@ func (s *IdentityStore) GetExistingSignerInfo(ctx context.Context, identities ..
 		}
 		seen[idHash] = struct{}{}
 		k, err := kvs.CreateCompositeKey(
-			IdentityDBPrefix,
+			identityDBPrefix,
 			[]string{
-				IdentityDBSigner,
+				identityDBSigner,
 				s.tmsID.String(),
 				idHash,
 			},
@@ -487,9 +487,9 @@ func (s *IdentityStore) GetSignerInfo(ctx context.Context, identity []byte) ([]b
 	}
 	idHash := tdriver.Identity(identity).UniqueID()
 	k, err := kvs.CreateCompositeKey(
-		IdentityDBPrefix,
+		identityDBPrefix,
 		[]string{
-			IdentityDBSigner,
+			identityDBSigner,
 			s.tmsID.String(),
 			idHash,
 		},
@@ -556,11 +556,11 @@ func (s *IdentityStore) IterateSigners(_ context.Context, _, _ int) ([]idriver.S
 	return nil, storage.ErrNotSupported
 }
 
-type IdentityConfigurationsIterator struct {
+type identityConfigurationsIterator struct {
 	kvs.Iterator
 }
 
-func (w *IdentityConfigurationsIterator) Next() (*storage.IdentityConfiguration, error) {
+func (w *identityConfigurationsIterator) Next() (*storage.IdentityConfiguration, error) {
 	if !w.HasNext() {
 		return nil, nil
 	}
@@ -573,7 +573,7 @@ func (w *IdentityConfigurationsIterator) Next() (*storage.IdentityConfiguration,
 	return idConfig, nil
 }
 
-func (w *IdentityConfigurationsIterator) Close() {
+func (w *identityConfigurationsIterator) Close() {
 	_ = w.Iterator.Close()
 }
 

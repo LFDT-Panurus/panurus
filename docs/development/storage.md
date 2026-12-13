@@ -40,7 +40,7 @@ This system leverages several stores, each with a specific purpose:
   The `identitydb` plays a crucial role in managing user identities and wallets within the network.
   It securely stores wallet configurations, identity-related audit information, and so on, enabling secure interactions with the token system.
   The `identitydb.StoreService` is located under [`token/services/identitydb`](./../../token/services/storage/identitydb).
-  It also supports **Dynamic Identity Discovery** via the `IdentityNotifier`. This notifier allows services like `LocalMembership` to pro-actively subscribe to new identity configurations added to the database at runtime, ensuring Panurus can pick up new identities without a restart.
+  It also supports **Dynamic Identity Discovery** via the Postgres identity notifier (`identityNotifier` in `db/sql/postgres`). This notifier allows services like `LocalMembership` to pro-actively subscribe to new identity configurations added to the database at runtime, ensuring Panurus can pick up new identities without a restart.
 
 ## Configuration
 
@@ -279,7 +279,7 @@ SQLite does not. Its write pool is opened with `maxOpenConns=1` and
 `busy_timeout=5000`, so a statement that still comes back `SQLITE_BUSY` was
 blocked by a *different* connection — another store on the same file, or another
 store's pool on the shared-cache in-memory database — for more than five
-seconds. `sqlite.NewBusyRetryWriteDB` wraps the pool so such a statement is
+seconds. `newBusyRetryWriteDB` (package `sqlite`) wraps the pool so such a statement is
 retried a bounded number of times with exponential, jittered backoff instead of
 surfacing to the caller. Every SQLite store constructor wraps its handle; a test
 asserts that, so a new store that forgets to will fail.
@@ -322,9 +322,9 @@ such a comparison are timezone-consistent.
 
 ### Postgres notifications are a hint, not a log
 
-`postgres.Notifier` turns row changes into callbacks via a trigger, `pg_notify`
-and `LISTEN`. It is a latency optimisation, not a change log, and a subscriber
-must be written accordingly:
+The Postgres `notifier` (package `postgres`) turns row changes into callbacks via
+a trigger, `pg_notify` and `LISTEN`. It is a latency optimisation, not a change
+log, and a subscriber must be written accordingly:
 
 * **The callback runs inline on the listener goroutine.** One goroutine owns the
   channel's connection, reads notifications one at a time and calls every

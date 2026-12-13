@@ -35,7 +35,7 @@ func RunSpendableTokensIteratorByPreparedComparison(b *testing.B, store *TokenSt
 	tokenType := tokentype.Type("GOLD")
 
 	b.Run("SpendableTokensIteratorBy_Dynamic", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 		cfg := benchmark.NewConfig(4, 5*time.Second, 500*time.Millisecond)
 		result := benchmark.RunBenchmark(
 			cfg,
@@ -63,7 +63,7 @@ func RunSpendableTokensIteratorByPreparedComparison(b *testing.B, store *TokenSt
 	})
 
 	b.Run("SpendableTokensIteratorBy_Prepared", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 
 		query, args := buildSpendableTokensIteratorByQuery(store, walletID, tokenType)
 

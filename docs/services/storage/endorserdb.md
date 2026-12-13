@@ -206,7 +206,7 @@ This writes an **audit-only** *rejected* row into the shared `VALIDATIONS` table
   upsert (`ON CONFLICT (tx_id) DO UPDATE ... WHERE rejected = true`) overwrites a prior rejection but
   can never clobber an existing approved row.
 - **It is bounded.** Anchors are client-supplied, so each write prunes rejected rows beyond the
-  most recent `DefaultMaxValidationFailureRecords` (10000; tunable via
+  most recent `defaultMaxValidationFailureRecords` (10000, in `db/sql/common`; tunable via
   `EndorserStore.SetMaxValidationFailureRecords`). Approved rows are never pruned.
 
 The FSC approval responder (`token/services/network/fabric/endorsement/fsc/responder.go`) calls this

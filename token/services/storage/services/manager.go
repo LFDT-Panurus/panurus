@@ -8,7 +8,6 @@ package services
 
 import (
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -16,10 +15,6 @@ import (
 )
 
 var logger = logging.MustGetLogger()
-
-type ConfigService interface {
-	ConfigurationFor(network string, channel string, namespace string) (driver.Configuration, error)
-}
 
 type ServiceManager[S any] interface {
 	ServiceByTMSId(token.TMSID) (S, error)

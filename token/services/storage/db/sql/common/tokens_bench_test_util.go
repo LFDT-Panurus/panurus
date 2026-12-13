@@ -17,7 +17,7 @@ import (
 	tokentype "github.com/LFDT-Panurus/panurus/token/token"
 )
 
-func SeedBenchTokens(b *testing.B, store *TokenStore, n int) {
+func seedBenchTokens(b *testing.B, store *TokenStore, n int) {
 	b.Helper()
 	ctx := context.Background()
 	for i := range n {
@@ -43,7 +43,7 @@ func SeedBenchTokens(b *testing.B, store *TokenStore, n int) {
 func RunTokenStoreBenchmarks(b *testing.B, store *TokenStore) {
 	b.Helper()
 	b.Run("UnspentTokensIterator", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 		cfg := benchmark.NewConfig(4, 5*time.Second, 500*time.Millisecond)
 		result := benchmark.RunBenchmark(
 			cfg,
@@ -56,7 +56,7 @@ func RunTokenStoreBenchmarks(b *testing.B, store *TokenStore) {
 	})
 
 	b.Run("Balance", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 		cfg := benchmark.NewConfig(4, 5*time.Second, 500*time.Millisecond)
 		result := benchmark.RunBenchmark(
 			cfg,
@@ -71,7 +71,7 @@ func RunTokenStoreBenchmarks(b *testing.B, store *TokenStore) {
 	})
 
 	b.Run("UnspentTokensIteratorBy", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 		cfg := benchmark.NewConfig(4, 5*time.Second, 500*time.Millisecond)
 		result := benchmark.RunBenchmark(
 			cfg,

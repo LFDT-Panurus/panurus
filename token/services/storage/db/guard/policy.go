@@ -20,21 +20,21 @@ import (
 )
 
 const (
-	// DefaultMaxPayloadSize is the default maximum write payload size in bytes
+	// defaultMaxPayloadSize is the default maximum write payload size in bytes
 	// (0 disables the check).
-	DefaultMaxPayloadSize = 4 << 20 // 4 MiB
-	// DefaultMaxPageSize is the default maximum number of rows a single read may return.
-	DefaultMaxPageSize = 1000
+	defaultMaxPayloadSize = 4 << 20 // 4 MiB
+	// defaultMaxPageSize is the default maximum number of rows a single read may return.
+	defaultMaxPageSize = 1000
 )
 
 const (
-	// ConfigKeyMaxPayloadSize is the config key for the max write size in bytes
+	// configKeyMaxPayloadSize is the config key for the max write size in bytes
 	// (0 disables). Absent means use the default.
-	ConfigKeyMaxPayloadSize = "token.storage.maxPayloadSize"
+	configKeyMaxPayloadSize = "token.storage.maxPayloadSize"
 
-	// ConfigKeyMaxPageSize is the config key for the max rows a single read may
+	// configKeyMaxPageSize is the config key for the max rows a single read may
 	// return. Absent means use the default.
-	ConfigKeyMaxPageSize = "token.storage.maxPageSize"
+	configKeyMaxPageSize = "token.storage.maxPageSize"
 )
 
 // Policy holds the resource limits enforced by the guard decorators.
@@ -47,7 +47,7 @@ type Policy struct {
 
 // DefaultPolicy returns the built-in limits.
 func DefaultPolicy() Policy {
-	return Policy{MaxPayloadSize: DefaultMaxPayloadSize, MaxPageSize: DefaultMaxPageSize}
+	return Policy{MaxPayloadSize: defaultMaxPayloadSize, MaxPageSize: defaultMaxPageSize}
 }
 
 // LoadPolicy reads the limits from cfg, falling back to the defaults for any
@@ -56,7 +56,7 @@ func DefaultPolicy() Policy {
 func LoadPolicy(cfg driver.Config) (Policy, error) {
 	p := DefaultPolicy()
 
-	maxPayloadSize, err := loadOptionalInt(cfg, ConfigKeyMaxPayloadSize)
+	maxPayloadSize, err := loadOptionalInt(cfg, configKeyMaxPayloadSize)
 	if err != nil {
 		return Policy{}, err
 	}
@@ -64,7 +64,7 @@ func LoadPolicy(cfg driver.Config) (Policy, error) {
 		p.MaxPayloadSize = *maxPayloadSize
 	}
 
-	maxPageSize, err := loadOptionalInt(cfg, ConfigKeyMaxPageSize)
+	maxPageSize, err := loadOptionalInt(cfg, configKeyMaxPageSize)
 	if err != nil {
 		return Policy{}, err
 	}

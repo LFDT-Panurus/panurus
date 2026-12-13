@@ -8,9 +8,7 @@ package endorserdb
 
 import (
 	"context"
-	"reflect"
 
-	"github.com/LFDT-Panurus/panurus/token"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db"
@@ -24,25 +22,11 @@ import (
 type StoreServiceManager db.StoreServiceManager[*StoreService]
 
 var (
-	managerType = reflect.TypeFor[*StoreServiceManager]()
-	logger      = logging.MustGetLogger()
+	logger = logging.MustGetLogger()
 )
 
 func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver) StoreServiceManager {
 	return db.NewStoreServiceManager(cp, "endorserdb.persistence", drivers.NewEndorser, newStoreService)
-}
-
-func GetByTMSId(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, error) {
-	s, err := sp.GetService(managerType)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get manager service")
-	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
-	}
-
-	return c, nil
 }
 
 // TxStatus is the status of a transaction

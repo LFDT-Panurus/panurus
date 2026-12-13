@@ -15,7 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/token"
 )
 
-func HasTokens(colTxID, colIdx common.FieldName, ids ...*token.ID) cond.Condition {
+func hasTokensByName(colTxID, colIdx common.FieldName, ids ...*token.ID) cond.Condition {
 	return hasTokens(colTxID, colIdx, ids...)
 }
 
@@ -40,7 +40,7 @@ func unspentOwnershipCond() cond.Condition {
 	return cond.Cmp(common.FieldName("spent"), "=", common.FieldName("false"))
 }
 
-func HasTokenDetails(params driver2.QueryTokenDetailsParams, tokenTable common.Table) cond.Condition {
+func hasTokenDetails(params driver2.QueryTokenDetailsParams, tokenTable common.Table) cond.Condition {
 	conds := []cond.Condition{cond.Eq("owner", true)}
 
 	if len(params.OwnerType) > 0 {
@@ -103,7 +103,7 @@ func HasTokenDetails(params driver2.QueryTokenDetailsParams, tokenTable common.T
 // The bounds are bound as decimal text, the representation StoreToken writes, so the backend
 // compares them against the column as exact numerics instead of going through a float. The
 // column is unqualified because amount exists only on the tokens table: every query that
-// calls HasTokenDetails with a joined table joins tokens with ownership, which carries no
+// calls hasTokenDetails with a joined table joins tokens with ownership, which carries no
 // amount of its own.
 //
 // Both bounds are inclusive. That departs from cond.fieldBetween's half-open convention
@@ -121,7 +121,7 @@ func hasAmountBounds(params driver2.QueryTokenDetailsParams) []cond.Condition {
 	return conds
 }
 
-func HasMovementsParams(params driver2.QueryMovementsParams) cond.Condition {
+func hasMovementsParams(params driver2.QueryMovementsParams) cond.Condition {
 	conds := []cond.Condition{
 		cond.In("enrollment_id", params.EnrollmentIDs...),
 		cond.In("token_type", params.TokenTypes...),
@@ -142,7 +142,7 @@ func HasMovementsParams(params driver2.QueryMovementsParams) cond.Condition {
 	return cond.And(conds...)
 }
 
-func HasValidationParams(params driver2.QueryValidationRecordsParams, tableName string) cond.Condition {
+func hasValidationParams(params driver2.QueryValidationRecordsParams, tableName string) cond.Condition {
 	// Validation records are the approved rows only: the rejected rows in the same table are
 	// audit records of failed requests, returned by QueryValidationFailures instead.
 	return cond.And(
@@ -152,7 +152,7 @@ func HasValidationParams(params driver2.QueryValidationRecordsParams, tableName 
 	)
 }
 
-func HasValidationFailureParams(params driver2.QueryValidationFailureRecordsParams, tableName string) cond.Condition {
+func hasValidationFailureParams(params driver2.QueryValidationFailureRecordsParams, tableName string) cond.Condition {
 	// Validation failure records are the rejected rows only.
 	return cond.And(
 		cond.BetweenTimestamps(common.FieldName(tableName+".stored_at"), utc(params.From), utc(params.To)),
@@ -160,7 +160,7 @@ func HasValidationFailureParams(params driver2.QueryValidationFailureRecordsPara
 	)
 }
 
-func HasTransactionParams(params driver2.QueryTransactionsParams, table common.Table) cond.Condition {
+func hasTransactionParams(params driver2.QueryTransactionsParams, table common.Table) cond.Condition {
 	conds := []cond.Condition{
 		cond.FieldIn(table.Field("tx_id"), params.IDs...),
 		cond.FieldBetweenTimestamps(table.Field("stored_at"), utc(params.From), utc(params.To)),

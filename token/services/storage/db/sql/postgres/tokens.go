@@ -29,7 +29,7 @@ type TokenStore struct {
 	// concurrently and fail. See prefixSchemaWithLocks.
 	tokenLocksLockID int64
 	// notifier is the notifier of the Tokens table; its trigger is installed by the last step.
-	notifier *TokenNotifier
+	notifier *tokenNotifier
 }
 
 // Steps returns the schema steps of the store: those of the base store, then the one that installs
@@ -56,28 +56,28 @@ func (s *TokenStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// TokenNotifier handles notifications for tokens.
-type TokenNotifier struct {
-	*Notifier
+// tokenNotifier handles notifications for tokens.
+type tokenNotifier struct {
+	*notifier
 }
 
-// NewTokenNotifier returns a new TokenNotifier for the given RWDB and table names.
-func NewTokenNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*TokenNotifier, error) {
-	return &TokenNotifier{
-		Notifier: NewNotifier(
+// newTokenNotifier returns a new tokenNotifier for the given RWDB and table names.
+func newTokenNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*tokenNotifier, error) {
+	return &tokenNotifier{
+		notifier: newNotifier(
 			dbs.WriteDB,
 			tableNames.Tokens,
 			dataSource,
-			AllOperations,
-			*NewSimplePrimaryKey("tx_id"),
-			*NewSimplePrimaryKey("idx"),
+			allOperations,
+			*newSimplePrimaryKey("tx_id"),
+			*newSimplePrimaryKey("idx"),
 		),
 	}, nil
 }
 
 // Subscribe registers a callback function to be called when a token is inserted, updated, or deleted.
-func (n *TokenNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdriver.TokenRecordReference)) error {
-	return n.Notifier.Subscribe(func(operation tokensdriver.Operation, m map[tokensdriver.ColumnKey]string) {
+func (n *tokenNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdriver.TokenRecordReference)) error {
+	return n.notifier.Subscribe(func(operation tokensdriver.Operation, m map[tokensdriver.ColumnKey]string) {
 		idx, err := strconv.ParseUint(m["idx"], 10, 64)
 		if err != nil {
 			logger.Errorf("failed to parse token index [%s]: %s", m["idx"], err)
@@ -91,9 +91,9 @@ func (n *TokenNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdr
 	})
 }
 
-func NewTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TokenNotifier) (*TokenStore, error) {
+func newTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *tokenNotifier) (*TokenStore, error) {
 	// Create cleanup leader factory using PostgreSQL advisory locks
-	cleanupLeaderFactory := NewCleanupLeaderFactoryForID(keystoreCleanupLockID(tableNames))
+	cleanupLeaderFactory := newCleanupLeaderFactoryForID(keystoreCleanupLockID(tableNames))
 
 	baseStore, err := sqlcommon.NewTokenStoreWithNotifierAndCleanup(
 		dbs.ReadDB,

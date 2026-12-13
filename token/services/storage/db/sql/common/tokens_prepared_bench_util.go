@@ -33,7 +33,7 @@ func RunUnspentTokensIteratorByPreparedComparison(b *testing.B, store *TokenStor
 	tokenType := tokentype.Type("GOLD")
 
 	b.Run("UnspentTokensIteratorBy_Dynamic", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 		cfg := benchmark.NewConfig(4, 5*time.Second, 500*time.Millisecond)
 		result := benchmark.RunBenchmark(
 			cfg,
@@ -61,7 +61,7 @@ func RunUnspentTokensIteratorByPreparedComparison(b *testing.B, store *TokenStor
 	})
 
 	b.Run("UnspentTokensIteratorBy_Prepared", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 
 		query, args := buildUnspentTokensIteratorByQuery(store, walletID, tokenType)
 

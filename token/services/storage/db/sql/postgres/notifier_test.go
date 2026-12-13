@@ -52,7 +52,7 @@ func TestNotifierSubscribeError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table:       "test_table",
 		writeDB:     nil, // Not used in this test
 		listener:    mockListener,
@@ -75,7 +75,7 @@ func TestNotifierSubscribeInstallsSchemaOnce(t *testing.T) {
 	listenStarted := make(chan struct{}, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table: "test_table",
 		listener: &mockListener{
 			ListenFN: func(ctx context.Context) error {
@@ -108,7 +108,7 @@ func TestNotifierSubscribeSchemaError(t *testing.T) {
 	var listenCalled bool
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table: "test_table",
 		listener: &mockListener{
 			ListenFN: func(ctx context.Context) error {
@@ -135,7 +135,7 @@ func TestNotifierSubscribeSchemaFailureIsFinal(t *testing.T) {
 	var schemaCalls int
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table:       "test_table",
 		listener:    &mockListener{},
 		listenerErr: make(chan error, 1),
@@ -161,7 +161,7 @@ func TestNotifierSubscribeSchemaErrorAllSubscribers(t *testing.T) {
 	release := make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table:       "test_table",
 		listener:    &mockListener{},
 		listenerErr: make(chan error, 1),
@@ -196,7 +196,7 @@ func TestNotifierCloseDuringSchemaInstall(t *testing.T) {
 	var listenCalled bool
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table: "test_table",
 		listener: &mockListener{
 			ListenFN: func(ctx context.Context) error {
@@ -235,7 +235,7 @@ func TestNotifierSkipSchemaManagement(t *testing.T) {
 	listenStarted := make(chan struct{}, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table: "test_table",
 		listener: &mockListener{
 			ListenFN: func(ctx context.Context) error {
@@ -283,7 +283,7 @@ func TestNotifierLazyTriggerInstall(t *testing.T) {
 	_, err = dbs.WriteDB.Exec("CREATE TABLE " + table + " (id TEXT PRIMARY KEY)")
 	require.NoError(t, err)
 
-	n := NewNotifier(dbs.WriteDB, table, pgConnStr, AllOperations, *NewSimplePrimaryKey("id"))
+	n := newNotifier(dbs.WriteDB, table, pgConnStr, allOperations, *newSimplePrimaryKey("id"))
 	defer func() { require.NoError(t, n.Close()) }()
 
 	triggerCount := func() int {
@@ -320,7 +320,7 @@ func TestNotifierLazyTriggerInstall(t *testing.T) {
 
 // TestNotifierSubscribeClosed tests that Subscribe returns an error when notifier is closed
 func TestNotifierSubscribeClosed(t *testing.T) {
-	db := &Notifier{
+	db := &notifier{
 		table:    "test_table",
 		writeDB:  nil,
 		listener: &mockListener{},
@@ -335,11 +335,11 @@ func TestNotifierSubscribeClosed(t *testing.T) {
 // TestNotifierClose tests that Close properly cleans up resources
 func TestNotifierClose(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	db := &Notifier{
+	db := &notifier{
 		table:            "test_table",
 		writeDB:          nil,
 		notifyOperations: []driver.Operation{driver.Insert},
-		primaryKeys:      []PrimaryKey{},
+		primaryKeys:      []primaryKey{},
 		listener:         &mockListener{},
 		listenerErr:      make(chan error, 1),
 		subscribers:      []driver.TriggerCallback{},
@@ -361,7 +361,7 @@ func TestNotifierClose(t *testing.T) {
 // TestNotifierListenerErrorChannel tests that ListenerError returns a channel that receives errors
 func TestNotifierListenerErrorChannel(t *testing.T) {
 	errChan := make(chan error, 1)
-	db := &Notifier{
+	db := &notifier{
 		table:       "test_table",
 		writeDB:     nil,
 		listener:    &mockListener{},
@@ -386,11 +386,11 @@ func TestNotifierListenerErrorChannel(t *testing.T) {
 // TestNotifierSubscribeAfterClose tests that Subscribe returns error when called after Close
 func TestNotifierSubscribeAfterClose(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	db := &Notifier{
+	db := &notifier{
 		table:            "test_table",
 		writeDB:          nil,
 		notifyOperations: []driver.Operation{driver.Insert},
-		primaryKeys:      []PrimaryKey{},
+		primaryKeys:      []primaryKey{},
 		listener:         &mockListener{},
 		listenerErr:      make(chan error, 1),
 		subscribers:      []driver.TriggerCallback{},
@@ -413,7 +413,7 @@ func TestNotifierSubscribeAfterClose(t *testing.T) {
 func TestNotifierSubscriberAccessSafety(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table:       "test_table",
 		writeDB:     nil,
 		listener:    &mockListener{},
@@ -465,7 +465,7 @@ func TestNotifierSubscriberAccessSafety(t *testing.T) {
 // TestNotifierConcurrentSubscribeAndClose tests concurrent Subscribe and Close operations
 func TestNotifierConcurrentSubscribeAndClose(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	db := &Notifier{
+	db := &notifier{
 		table:   "test_table",
 		writeDB: nil,
 		listener: &mockListener{
@@ -523,7 +523,7 @@ func TestNotifierConcurrentSubscribeAndClose(t *testing.T) {
 func TestNotifierPayloadParsing(t *testing.T) {
 	h := &notificationHandler{
 		table: "test_table",
-		primaryKeys: []PrimaryKey{
+		primaryKeys: []primaryKey{
 			{name: "id1", valueDecoder: identity},
 			{name: "id2", valueDecoder: identity},
 		},
@@ -567,10 +567,10 @@ func TestNotifierPayloadParsing(t *testing.T) {
 }
 
 func TestNotifierGetSchema(t *testing.T) {
-	db := &Notifier{
+	db := &notifier{
 		table:            "test_table",
 		notifyOperations: []driver.Operation{driver.Insert},
-		primaryKeys: []PrimaryKey{
+		primaryKeys: []primaryKey{
 			{name: "id1", valueDecoder: identity},
 		},
 	}
@@ -674,7 +674,7 @@ func TestNotifierSubscribeWaitsForListening(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table:              "test_table",
 		listenerErr:        make(chan error, 1),
 		ready:              make(chan struct{}),
@@ -710,7 +710,7 @@ func TestNotifierSubscribeWaitsForListening(t *testing.T) {
 func TestNotifierSubscribeSucceedsWhenListenIsSlow(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table: "test_table",
 		listener: &mockListener{
 			ListenFN: func(ctx context.Context) error {
@@ -735,7 +735,7 @@ func TestNotifierSubscribeSucceedsWhenListenIsSlow(t *testing.T) {
 func TestNotifierSubscribeReturnsListenerErrorWhileWaiting(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{
+	db := &notifier{
 		table: "test_table",
 		listener: &mockListener{
 			ListenFN: func(context.Context) error {
@@ -770,7 +770,7 @@ func TestNotifierSubscribeReturnsListenerErrorWhileWaiting(t *testing.T) {
 func TestNotifierSubscribeDuringCloseDoesNotPanic(t *testing.T) {
 	for range 200 {
 		ctx, cancel := context.WithCancel(t.Context())
-		db := &Notifier{
+		db := &notifier{
 			table: "test_table",
 			listener: &mockListener{
 				ListenFN: func(ctx context.Context) error {
@@ -800,7 +800,7 @@ func TestNotifierSubscribeDuringCloseDoesNotPanic(t *testing.T) {
 func TestNotifierSubscribeAfterCloseReportsShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	db := &Notifier{table: "test_table", listenerErr: make(chan error, 1), ctx: ctx, cancel: cancel}
+	db := &notifier{table: "test_table", listenerErr: make(chan error, 1), ctx: ctx, cancel: cancel}
 	close(db.listenerErr)
 
 	require.ErrorIs(t, db.takeListenerErr(nil), context.Canceled)
@@ -813,7 +813,7 @@ func TestNotifierSubscribeAfterCloseReportsShutdown(t *testing.T) {
 func TestNotifierTakeListenerErrNilWithLiveContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	db := &Notifier{table: "test_table", listenerErr: make(chan error, 1), ctx: ctx, cancel: cancel}
+	db := &notifier{table: "test_table", listenerErr: make(chan error, 1), ctx: ctx, cancel: cancel}
 	close(db.listenerErr)
 
 	require.ErrorIs(t, db.takeListenerErr(nil), ErrNotifierClosed)

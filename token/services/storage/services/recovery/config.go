@@ -15,11 +15,11 @@ import (
 )
 
 const (
-	// ConfigKeyRecovery is the configuration key for recovery settings. The
+	// configKeyRecovery is the configuration key for recovery settings. The
 	// recovery manager is generic storage-service infrastructure shared by
 	// every network driver, so the key is network-agnostic rather than
 	// namespaced under any one driver.
-	ConfigKeyRecovery = "services.network.recovery"
+	configKeyRecovery = "services.network.recovery"
 
 	defaultStuckTransactionAlertThreshold = 5
 )
@@ -101,13 +101,13 @@ func LoadConfig(cfg *config.Configuration) (Config, error) {
 	result := DefaultConfig()
 
 	// Check if recovery configuration exists
-	if !cfg.IsSet(ConfigKeyRecovery) {
+	if !cfg.IsSet(configKeyRecovery) {
 		return result, nil
 	}
 
 	// Unmarshal the recovery configuration
 	var config Config
-	if err := cfg.UnmarshalKey(ConfigKeyRecovery, &config); err != nil {
+	if err := cfg.UnmarshalKey(configKeyRecovery, &config); err != nil {
 		return result, err
 	}
 
@@ -138,13 +138,13 @@ func LoadConfig(cfg *config.Configuration) (Config, error) {
 	// promotion, so check IsSet rather than the Go zero value. Without this
 	// gate, setting notFoundGracePeriod: 0 in config would silently fall back
 	// to the 30 min default and the documented opt-out would be unreachable.
-	if cfg.IsSet(ConfigKeyRecovery + ".notFoundGracePeriod") {
+	if cfg.IsSet(configKeyRecovery + ".notFoundGracePeriod") {
 		result.NotFoundGracePeriod = config.NotFoundGracePeriod
 	}
 	// StuckTransactionAlertThreshold accepts an explicit zero to disable the
 	// log escalation, so check IsSet rather than the Go zero value, same as
 	// NotFoundGracePeriod above.
-	if cfg.IsSet(ConfigKeyRecovery + ".stuckTransactionAlertThreshold") {
+	if cfg.IsSet(configKeyRecovery + ".stuckTransactionAlertThreshold") {
 		result.StuckTransactionAlertThreshold = config.StuckTransactionAlertThreshold
 	}
 	// advisoryLockID used to let an operator keep multiple independent recovery
@@ -153,8 +153,8 @@ func LoadConfig(cfg *config.Configuration) (Config, error) {
 	// the load - warn so an operator who relied on it to isolate managers
 	// notices the setting stopped doing anything, instead of finding out only
 	// when leases start colliding.
-	if cfg.IsSet(ConfigKeyRecovery + ".advisoryLockID") {
-		logger.Warnf("%s.advisoryLockID is no longer used; the recovery lock id is now derived per TMS", ConfigKeyRecovery)
+	if cfg.IsSet(configKeyRecovery + ".advisoryLockID") {
+		logger.Warnf("%s.advisoryLockID is no longer used; the recovery lock id is now derived per TMS", configKeyRecovery)
 	}
 
 	return result, nil
@@ -169,7 +169,7 @@ func resolveTransactionTimeout(cfg *config.Configuration, configured time.Durati
 	// the Go zero value, same reasoning as NotFoundGracePeriod in LoadConfig.
 	// Without this gate, transactionTimeout: 0 would silently fall back to the
 	// package default and the opt-out would be unreachable.
-	if cfg.IsSet(ConfigKeyRecovery + ".transactionTimeout") {
+	if cfg.IsSet(configKeyRecovery + ".transactionTimeout") {
 		if configured > 0 && configured < minTransactionTimeout {
 			return errors.Errorf("recovery transactionTimeout [%s] is below the %s floor: a shorter deadline risks abandoning recoveries that were about to succeed", configured, minTransactionTimeout)
 		}

@@ -34,7 +34,7 @@ func RunBalancePreparedComparison(b *testing.B, store *TokenStore) {
 	opts := driver.QueryTokenDetailsParams{WalletID: walletID, TokenType: tokenType}
 
 	b.Run("Balance_Dynamic", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 		cfg := benchmark.NewConfig(4, 5*time.Second, 500*time.Millisecond)
 		result := benchmark.RunBenchmark(
 			cfg,
@@ -49,7 +49,7 @@ func RunBalancePreparedComparison(b *testing.B, store *TokenStore) {
 	})
 
 	b.Run("Balance_Prepared", func(b *testing.B) {
-		SeedBenchTokens(b, store, 1000)
+		seedBenchTokens(b, store, 1000)
 
 		query, args := buildBalanceQuery(store, opts)
 
@@ -64,7 +64,7 @@ func RunBalancePreparedComparison(b *testing.B, store *TokenStore) {
 			cfg,
 			func() *sql.Stmt { return stmt },
 			func(s *sql.Stmt) error {
-				var sum BigInt
+				var sum bigInt
 
 				return s.QueryRowContext(context.Background(), args...).Scan(&sum)
 			},

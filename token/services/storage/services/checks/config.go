@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// ConfigKeyChecks is the configuration key for the ledger drift checks.
-	ConfigKeyChecks = "services.storage.checks"
+	// configKeyChecks is the configuration key for the ledger drift checks.
+	configKeyChecks = "services.storage.checks"
 )
 
 // Config holds the configuration of the ledger drift checks sweep.
@@ -44,8 +44,8 @@ type Config struct {
 	TransactionWindow time.Duration
 }
 
-// DefaultConfig returns the default checks configuration.
-func DefaultConfig() Config {
+// defaultConfig returns the default checks configuration.
+func defaultConfig() Config {
 	return Config{
 		Enabled:           true,
 		ScanInterval:      time.Hour,
@@ -55,17 +55,17 @@ func DefaultConfig() Config {
 	}
 }
 
-// LoadConfig loads the checks configuration from the TMS configuration, falling
-// back to DefaultConfig for anything it does not set.
-func LoadConfig(cfg *config.Configuration) (Config, error) {
-	result := DefaultConfig()
+// loadConfig loads the checks configuration from the TMS configuration, falling
+// back to defaultConfig for anything it does not set.
+func loadConfig(cfg *config.Configuration) (Config, error) {
+	result := defaultConfig()
 
-	if !cfg.IsSet(ConfigKeyChecks) {
+	if !cfg.IsSet(configKeyChecks) {
 		return result, nil
 	}
 
 	var loaded Config
-	if err := cfg.UnmarshalKey(ConfigKeyChecks, &loaded); err != nil {
+	if err := cfg.UnmarshalKey(configKeyChecks, &loaded); err != nil {
 		return result, err
 	}
 
@@ -73,7 +73,7 @@ func LoadConfig(cfg *config.Configuration) (Config, error) {
 	// rather than the Go zero value. Without this gate, a checks: block that
 	// only tunes another field (e.g. scanInterval) would silently disable the
 	// sweep, contradicting the documented default of true.
-	if cfg.IsSet(ConfigKeyChecks + ".enabled") {
+	if cfg.IsSet(configKeyChecks + ".enabled") {
 		result.Enabled = loaded.Enabled
 	}
 	if loaded.ScanInterval > 0 {

@@ -346,7 +346,7 @@ func (db *TokenLockStore) StoreName() string { return db.Table.TokenLocks }
 func (db *TokenLockStore) Steps() []migrate.Step { return db.tokenLocksSchema().steps() }
 
 func (db *TokenLockStore) Close() error {
-	return CloseRWDB(db.ReadDB, db.WriteDB)
+	return closeRWDB(db.ReadDB, db.WriteDB)
 }
 
 func IsExpiredToken(tokenRequests, tokenLocks common3.Table, leaseExpiry time.Duration) cond.Condition {

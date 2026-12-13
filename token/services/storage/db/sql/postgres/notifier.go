@@ -45,7 +45,7 @@ type databaseListener interface {
 	Handle(channelName string, handler pgxlisten.Handler)
 }
 
-// Notifier implements a simple subscription API to listen for updates on a database table.
+// notifier implements a simple subscription API to listen for updates on a database table.
 //
 // Delivery is serialised per table: one goroutine owns the LISTEN connection,
 // reads notifications one at a time and invokes every subscriber inline (see
@@ -61,7 +61,7 @@ type databaseListener interface {
 // LISTEN; TransportError reports the second. A subscriber that needs to be
 // correct rather than merely prompt must therefore treat a notification as a
 // hint to re-read the table, not as the record of what changed.
-type Notifier struct {
+type notifier struct {
 	// table is the name of the database table to listen for notifications on
 	table string
 	// notifyOperations specifies which database operations (INSERT, UPDATE, DELETE) to listen for
@@ -71,7 +71,7 @@ type Notifier struct {
 	// listener is the database event listener interface
 	listener databaseListener
 	// primaryKeys contains the primary key columns used to identify rows
-	primaryKeys []PrimaryKey
+	primaryKeys []primaryKey
 
 	// startOnce ensures the listener is started only once
 	startOnce sync.Once
@@ -109,7 +109,7 @@ type Notifier struct {
 	// It must be smaller than 63 characters per Postgres limit
 	channelName string
 	// ensureSchema installs the notification trigger on first subscription.
-	// Set by NewNotifier to CreateSchema; nil skips all runtime DDL and the
+	// Set by newNotifier to CreateSchema; nil skips all runtime DDL and the
 	// deployment must pre-create the trigger (SkipCreateTable).
 	ensureSchema func() error
 	// startupErr records a lazy-startup failure: the trigger installation
@@ -118,20 +118,20 @@ type Notifier struct {
 	startupErr error
 	// ready is closed once the listener has issued LISTEN on channelName, which
 	// is the point from which Postgres starts queueing notifications for this
-	// session. It is nil for a Notifier assembled outside NewNotifier.
+	// session. It is nil for a notifier assembled outside newNotifier.
 	ready chan struct{}
 	// readyOnce closes ready exactly once: the signal fires again on every
 	// reconnect, and closing a closed channel panics.
 	readyOnce sync.Once
 	// listenReadyTimeout bounds the first Subscribe's wait for ready. Set by
-	// NewNotifier to defaultListenReadyTimeout; zero falls back to
+	// newNotifier to defaultListenReadyTimeout; zero falls back to
 	// listenFailureProbe, as does a nil ready.
 	listenReadyTimeout time.Duration
 }
 
 var logger = logging.MustGetLogger()
 
-var AllOperations = []driver.Operation{driver.Insert, driver.Update, driver.Delete}
+var allOperations = []driver.Operation{driver.Insert, driver.Update, driver.Delete}
 
 // ErrNotifierClosed is returned when the notifier has been closed and can no
 // longer accept subscriptions or report listener errors.
@@ -143,16 +143,16 @@ var operationMap = map[string]driver.Operation{
 	"UPDATE": driver.Update,
 }
 
-// PrimaryKey represents a primary key column with its value decoder
-type PrimaryKey struct {
+// primaryKey represents a primary key column with its value decoder
+type primaryKey struct {
 	// name is the column name of the primary key
 	name driver.ColumnKey
 	// valueDecoder converts string values from notifications to the appropriate format
 	valueDecoder func(string) (string, error)
 }
 
-func NewSimplePrimaryKey(name driver.ColumnKey) *PrimaryKey {
-	return &PrimaryKey{name: name, valueDecoder: identity}
+func newSimplePrimaryKey(name driver.ColumnKey) *primaryKey {
+	return &primaryKey{name: name, valueDecoder: identity}
 }
 
 const (
@@ -164,24 +164,24 @@ const (
 	// LISTEN registers are discarded by Postgres and never replayed.
 	defaultListenReadyTimeout = 5 * time.Second
 
-	// listenFailureProbe is the fallback wait for a Notifier that has no
-	// readiness signal to wait for (assembled outside NewNotifier, with a stub
+	// listenFailureProbe is the fallback wait for a notifier that has no
+	// readiness signal to wait for (assembled outside newNotifier, with a stub
 	// listener that registers no handler). It is long enough only to catch a
 	// listener that fails immediately.
 	listenFailureProbe = 100 * time.Millisecond
 )
 
-// NewNotifier returns a new Notifier for the given RWDB and table names.
-func NewNotifier(
+// newNotifier returns a new notifier for the given RWDB and table names.
+func newNotifier(
 	writeDB *sql.DB,
 	table, dataSource string,
 	notifyOperations []driver.Operation,
-	primaryKeys ...PrimaryKey,
-) *Notifier {
+	primaryKeys ...primaryKey,
+) *notifier {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// Create a real listener that implements the databaseListener interface.
-	// LogError is wired below, once the Notifier exists to receive the errors.
+	// LogError is wired below, once the notifier exists to receive the errors.
 	realListener := &listenerAdapter{
 		Listener: &pgxlisten.Listener{
 			Connect:        func(ctx context.Context) (*pgx.Conn, error) { return pgx.Connect(ctx, dataSource) },
@@ -191,7 +191,7 @@ func NewNotifier(
 
 	channelName := pgChannelName(table)
 
-	n := &Notifier{
+	n := &notifier{
 		writeDB:            writeDB,
 		table:              table,
 		notifyOperations:   notifyOperations,
@@ -238,7 +238,7 @@ func NewNotifier(
 // LISTEN connection, and calls the subscribers in turn. Nothing bounds how long
 // a callback may take, so a slow one delays every subsequent notification on
 // this channel; see the contract on Subscribe.
-func (db *Notifier) dispatch(operation driver.Operation, m map[driver.ColumnKey]string) {
+func (db *notifier) dispatch(operation driver.Operation, m map[driver.ColumnKey]string) {
 	db.mu.RLock()
 	// Create a copy of subscribers to avoid issues if a subscriber modifies the list
 	subscribers := make([]driver.TriggerCallback, len(db.subscribers))
@@ -281,7 +281,7 @@ func (db *Notifier) dispatch(operation driver.Operation, m map[driver.ColumnKey]
 // queues notifications only for sessions already listening. Rows written between
 // the trigger's installation and the point where the listener is ready - by
 // another process, or by this one before Subscribe returns - are not replayed.
-func (db *Notifier) Subscribe(callback driver.TriggerCallback) error {
+func (db *notifier) Subscribe(callback driver.TriggerCallback) error {
 	if callback == nil {
 		return errors.Errorf("cannot subscribe to a nil callback")
 	}
@@ -328,7 +328,7 @@ func (db *Notifier) Subscribe(callback driver.TriggerCallback) error {
 
 // start installs the notification schema and launches the listener. It runs once,
 // on the first subscription, and its error is the notifier's final startup error.
-func (db *Notifier) start() error {
+func (db *notifier) start() error {
 	logger.Debugf("First subscription for notifier of [%s]. Notifier starts listening...", db.table)
 	// The notification trigger is installed on first subscription rather
 	// than at store creation: tables nobody subscribes to must not pay
@@ -360,7 +360,7 @@ func (db *Notifier) start() error {
 // registered, and Close would then close listenerErr while the listener was
 // still running and might still send on it - a send on a closed channel. See
 // #2043.
-func (db *Notifier) startListener() bool {
+func (db *notifier) startListener() bool {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -382,7 +382,7 @@ func (db *Notifier) startListener() bool {
 // that notifications are therefore being queued for this session. It is called
 // on the initial connection and again after every reconnect; only the first call
 // has an effect, so a reconnect does not reopen the readiness gate.
-func (db *Notifier) markListening() {
+func (db *notifier) markListening() {
 	db.readyOnce.Do(func() { close(db.ready) })
 }
 
@@ -392,10 +392,10 @@ func (db *Notifier) markListening() {
 // after listenReadyTimeout - a timeout is logged rather than returned, because
 // the listener keeps retrying and the subscription is still valid.
 //
-// A Notifier assembled outside NewNotifier has no readiness signal to wait for
+// A notifier assembled outside newNotifier has no readiness signal to wait for
 // (its listener registers no handler), so it falls back to listenFailureProbe,
 // which only catches a listener that fails immediately.
-func (db *Notifier) waitForListening() error {
+func (db *notifier) waitForListening() error {
 	ready, timeout := db.ready, db.listenReadyTimeout
 	if ready == nil || timeout <= 0 {
 		timeout = listenFailureProbe
@@ -433,7 +433,7 @@ func (db *Notifier) waitForListening() error {
 // must never return nil, whatever the ordering, or the caller would read a
 // closed notifier as a successful subscription. ErrNotifierClosed is the
 // fallback that makes that independent of call order.
-func (db *Notifier) takeListenerErr(err error) error {
+func (db *notifier) takeListenerErr(err error) error {
 	if err == nil {
 		if ctxErr := db.ctx.Err(); ctxErr != nil {
 			return ctxErr
@@ -452,7 +452,7 @@ func (db *Notifier) takeListenerErr(err error) error {
 // The send is non-blocking - the channel holds one error and the first one is
 // the interesting one - and is made under the lock that guards closed, because
 // Close closes the channel and sending on a closed channel panics.
-func (db *Notifier) repostListenerErr(err error) {
+func (db *notifier) repostListenerErr(err error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -467,7 +467,7 @@ func (db *Notifier) repostListenerErr(err error) {
 }
 
 // Close stops the listener and cleans up resources.
-func (db *Notifier) Close() error {
+func (db *notifier) Close() error {
 	db.closeOnce.Do(func() {
 		db.cancel() // stop listener goroutine
 
@@ -497,7 +497,7 @@ func (db *Notifier) Close() error {
 
 // ListenerError returns a channel that receives errors from the listener.
 // The caller should consume this channel to detect listener failures.
-func (db *Notifier) ListenerError() <-chan error {
+func (db *notifier) ListenerError() <-chan error {
 	return db.listenerErr
 }
 
@@ -507,12 +507,12 @@ func (db *Notifier) ListenerError() <-chan error {
 // channel merely lets a consumer learn that notifications may have been missed
 // during the outage. Sends are best-effort and buffered depth 1, so only the
 // most recent error is retained when the channel is not being drained.
-func (db *Notifier) TransportError() <-chan error {
+func (db *notifier) TransportError() <-chan error {
 	return db.transportErr
 }
 
 // UnsubscribeAll removes all subscribers.
-func (db *Notifier) UnsubscribeAll() error {
+func (db *notifier) UnsubscribeAll() error {
 	logger.Debugf("Unsubscribe called")
 
 	// unregister all callbacks
@@ -525,7 +525,7 @@ func (db *Notifier) UnsubscribeAll() error {
 
 // schemaStatements returns the statements that create the notification function and the
 // trigger of the table, in order. Both are idempotent: CREATE OR REPLACE.
-func (db *Notifier) schemaStatements() []string {
+func (db *notifier) schemaStatements() []string {
 	primaryKeys := make([]driver.ColumnKey, len(db.primaryKeys))
 	for i, key := range db.primaryKeys {
 		primaryKeys[i] = key.name
@@ -578,12 +578,12 @@ func (db *Notifier) schemaStatements() []string {
 // The table must exist, so it comes after the steps that create it. The function name does not
 // depend on the table prefix, so the step takes the function lock first: the migrate lock is per
 // prefix and would not serialize two prefixes that replace the same function.
-func (db *Notifier) schemaStep(version int) migrate.Step {
+func (db *notifier) schemaStep(version int) migrate.Step {
 	return migrate.Step{Version: version, Name: "install the notification trigger", SQL: append([]string{db.lockStatement()}, db.schemaStatements()...)}
 }
 
 // lockStatement returns the statement that takes the transaction-scoped lock of the notification function.
-func (db *Notifier) lockStatement() string {
+func (db *notifier) lockStatement() string {
 	primaryKeys := make([]driver.ColumnKey, len(db.primaryKeys))
 	for i, key := range db.primaryKeys {
 		primaryKeys[i] = key.name
@@ -593,19 +593,19 @@ func (db *Notifier) lockStatement() string {
 }
 
 // GetSchema returns the SQL schema for creating the notification objects in the database.
-func (db *Notifier) GetSchema() string {
+func (db *notifier) GetSchema() string {
 	return fmt.Sprintf("\n\t%s;\n\t%s;\n\t", db.lockStatement(), strings.Join(db.schemaStatements(), ";\n\t"))
 }
 
 // skipSchemaManagement disables the lazy trigger installation; the deployment
 // is expected to pre-create the notification schema.
-func (db *Notifier) skipSchemaManagement() {
+func (db *notifier) skipSchemaManagement() {
 	db.ensureSchema = nil
 }
 
 // CreateSchema creates the notification objects in the database.
 // It returns an error if the schema creation fails.
-func (db *Notifier) CreateSchema() error {
+func (db *notifier) CreateSchema() error {
 	schema := db.GetSchema()
 	logger.Infof("Creating schema for notifier: %s", schema)
 	err := common.InitSchema(db.writeDB, schema)
@@ -639,7 +639,7 @@ type notificationHandler struct {
 	// table is the name of the table being listened to
 	table string
 	// primaryKeys contains the primary key columns for extracting row identifiers
-	primaryKeys []PrimaryKey
+	primaryKeys []primaryKey
 	// callback is the function to invoke when a notification is received
 	callback driver.TriggerCallback
 	// onListening is invoked once LISTEN has been issued for the channel, on the

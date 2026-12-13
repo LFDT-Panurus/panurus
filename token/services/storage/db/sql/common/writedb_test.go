@@ -16,7 +16,7 @@ import (
 )
 
 // closeRecorder is a WriteDB that records whether it was closed and fails with a
-// fixed error, so that CloseRWDB's error joining can be observed.
+// fixed error, so that closeRWDB's error joining can be observed.
 type closeRecorder struct {
 	WriteDB
 
@@ -39,18 +39,18 @@ func (c *closeRecorder) Conn(context.Context) (*sql.Conn, error) {
 // can instead of panicking.
 func TestCloseRWDBNilHandles(t *testing.T) {
 	t.Run("both nil", func(t *testing.T) {
-		require.NoError(t, CloseRWDB(nil, nil))
+		require.NoError(t, closeRWDB(nil, nil))
 	})
 
 	t.Run("nil read handle still closes the write handle", func(t *testing.T) {
 		writeDB := &closeRecorder{}
-		require.NoError(t, CloseRWDB(nil, writeDB))
+		require.NoError(t, closeRWDB(nil, writeDB))
 		require.True(t, writeDB.closed)
 	})
 
 	t.Run("write handle error is returned", func(t *testing.T) {
 		expected := errors.New("close failed")
 		writeDB := &closeRecorder{err: expected}
-		require.ErrorIs(t, CloseRWDB(nil, writeDB), expected)
+		require.ErrorIs(t, closeRWDB(nil, writeDB), expected)
 	})
 }

@@ -40,18 +40,18 @@ const transactionsCheckPageSize = 100
 // Names of the default checkers. A finding carries the name of the checker that
 // produced it, and the name is part of the finding's key, so these are stable.
 const (
-	// CheckerTransactions is the name of the check that compares local transaction
+	// checkerTransactions is the name of the check that compares local transaction
 	// status against the ledger.
-	CheckerTransactions = "Transaction Check"
-	// CheckerUnspentTokens is the name of the check that compares the content of
+	checkerTransactions = "Transaction Check"
+	// checkerUnspentTokens is the name of the check that compares the content of
 	// locally held unspent tokens against the ledger.
-	CheckerUnspentTokens = "Unspent Tokens Check" //nolint:gosec // a display name, not a credential
-	// CheckerTokenSpendability is the name of the check that verifies that locally
+	checkerUnspentTokens = "Unspent Tokens Check" //nolint:gosec // a display name, not a credential
+	// checkerTokenSpendability is the name of the check that verifies that locally
 	// held unspent tokens can still be spent by the current TMS.
-	CheckerTokenSpendability = "Token Spendability Check"
-	// CheckerLocalCompleteness is the name of the check that looks for tokens the
+	checkerTokenSpendability = "Token Spendability Check"
+	// checkerLocalCompleteness is the name of the check that looks for tokens the
 	// ledger produced for this node that never landed in the local store.
-	CheckerLocalCompleteness = "Local Completeness Check"
+	checkerLocalCompleteness = "Local Completeness Check"
 )
 
 // DefaultBatchSize is how many tokens a checker resolves against the ledger in a
@@ -265,9 +265,9 @@ func NewDefaultFindingCheckers(tmsProvider TokenManagementServiceProvider, netwo
 		// the token checks walk every token the node currently holds, so they always
 		// see everything they could report on. The transaction check walks history,
 		// which WithTransactionWindow can cut short.
-		{Name: CheckerTransactions, Checker: checkers.CheckTransactions, Complete: checkers.window <= 0},
-		{Name: CheckerUnspentTokens, Checker: checkers.CheckUnspentTokens, Complete: true},
-		{Name: CheckerTokenSpendability, Checker: checkers.CheckTokenSpendability, Complete: true},
+		{Name: checkerTransactions, Checker: checkers.CheckTransactions, Complete: checkers.window <= 0},
+		{Name: checkerUnspentTokens, Checker: checkers.CheckUnspentTokens, Complete: true},
+		{Name: checkerTokenSpendability, Checker: checkers.CheckTokenSpendability, Complete: true},
 	}
 }
 
@@ -282,10 +282,10 @@ func NewSweepFindingCheckers(tmsProvider TokenManagementServiceProvider, network
 	checkers := newDefaultCheckers(tmsProvider, networkProvider, db, tokenDB, tmsID, opts...)
 
 	return []NamedFindingChecker{
-		{Name: CheckerTransactions, Checker: checkers.CheckTransactions, Complete: checkers.window <= 0},
-		{Name: CheckerUnspentTokens, Checker: checkers.CheckUnspentTokens, Complete: true},
-		{Name: CheckerTokenSpendability, Checker: checkers.CheckTokenSpendability, Complete: true},
-		{Name: CheckerLocalCompleteness, Checker: checkers.CheckLocalCompleteness, Complete: checkers.window <= 0},
+		{Name: checkerTransactions, Checker: checkers.CheckTransactions, Complete: checkers.window <= 0},
+		{Name: checkerUnspentTokens, Checker: checkers.CheckUnspentTokens, Complete: true},
+		{Name: checkerTokenSpendability, Checker: checkers.CheckTokenSpendability, Complete: true},
+		{Name: checkerLocalCompleteness, Checker: checkers.CheckLocalCompleteness, Complete: checkers.window <= 0},
 	}
 }
 
@@ -337,7 +337,7 @@ func (a *DefaultCheckers) CheckTransactions(ctx context.Context) ([]Finding, err
 			// own right. It used to abort the whole sweep, which meant everything
 			// after it went unchecked.
 			findings = append(findings, Finding{
-				Checker:  CheckerTransactions,
+				Checker:  checkerTransactions,
 				Code:     CodeTxRequestMissing,
 				Severity: SeverityCritical,
 				TxID:     transactionRecord.TxID,
@@ -477,7 +477,7 @@ func (a *DefaultCheckers) compareTransactionStatus(ctx context.Context, l *netwo
 		}
 
 		return []Finding{{
-			Checker:  CheckerTransactions,
+			Checker:  checkerTransactions,
 			Code:     CodeTxStatusUnavailable,
 			Severity: severity,
 			TxID:     transactionRecord.TxID,
@@ -487,7 +487,7 @@ func (a *DefaultCheckers) compareTransactionStatus(ctx context.Context, l *netwo
 
 	mismatch := func(severity Severity, format string) []Finding {
 		return []Finding{{
-			Checker:  CheckerTransactions,
+			Checker:  checkerTransactions,
 			Code:     CodeTxStatusMismatch,
 			Severity: severity,
 			TxID:     transactionRecord.TxID,
@@ -663,7 +663,7 @@ func (a *DefaultCheckers) checkUnspentBatch(
 			// Comparing nil as content would misreport this as a content mismatch
 			// instead of the missing token it actually is.
 			findings = append(findings, Finding{
-				Checker:  CheckerUnspentTokens,
+				Checker:  checkerUnspentTokens,
 				Code:     CodeTokenMissingOnLedger,
 				Severity: SeverityCritical,
 				TxID:     id.TxId,
@@ -727,7 +727,7 @@ func (a *DefaultCheckers) checkUnspentOneByOne(
 			// shorter slice or an error. See the identical reasoning in
 			// checkUnspentBatch.
 			findings = append(findings, Finding{
-				Checker:  CheckerUnspentTokens,
+				Checker:  checkerUnspentTokens,
 				Code:     CodeTokenMissingOnLedger,
 				Severity: SeverityCritical,
 				TxID:     id.TxId,
@@ -752,7 +752,7 @@ func compareTokenContent(id *token2.ID, localRaw, ledgerRaw []byte) (Finding, bo
 	}
 
 	return Finding{
-		Checker:  CheckerUnspentTokens,
+		Checker:  checkerUnspentTokens,
 		Code:     CodeTokenContentMismatch,
 		Severity: SeverityCritical,
 		TxID:     id.TxId,
@@ -816,7 +816,7 @@ func checkSpendability(
 	id := tok.ID
 	newFinding := func(code string, message string) []Finding {
 		return []Finding{{
-			Checker:  CheckerTokenSpendability,
+			Checker:  checkerTokenSpendability,
 			Code:     code,
 			Severity: SeverityCritical,
 			TxID:     id.TxId,
@@ -936,7 +936,7 @@ func (a *DefaultCheckers) expectedTokens(ctx context.Context, tms *token.Managem
 
 	unparsable := func(err error) *Finding {
 		return &Finding{
-			Checker:  CheckerLocalCompleteness,
+			Checker:  checkerLocalCompleteness,
 			Code:     CodeTxRequestUnparsable,
 			Severity: SeverityWarning,
 			TxID:     txID,
@@ -1039,7 +1039,7 @@ func (a *DefaultCheckers) reportMissingLocally(
 		// whether that matters. Report the check as inconclusive rather than raise an
 		// alarm we cannot substantiate.
 		return append(findings, Finding{
-			Checker:  CheckerLocalCompleteness,
+			Checker:  checkerLocalCompleteness,
 			Code:     CodeCheckFailed,
 			Severity: SeverityWarning,
 			Message:  fmt.Sprintf("[%d] tokens are missing locally but the ledger could not confirm their status: [%s]", len(missing), err),
@@ -1054,7 +1054,7 @@ func (a *DefaultCheckers) reportMissingLocally(
 			message = fmt.Sprintf("token [%s] never landed in the local store and has already been spent on the ledger", id)
 		}
 		findings = append(findings, Finding{
-			Checker:  CheckerLocalCompleteness,
+			Checker:  checkerLocalCompleteness,
 			Code:     CodeTokenMissingLocally,
 			Severity: severity,
 			TxID:     id.TxId,

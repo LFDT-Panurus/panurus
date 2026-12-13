@@ -79,22 +79,10 @@ var testMatrix = []testCase{
 		expectedParams: []common3.Param{},
 	},
 	{
-		name:           "after next",
-		condition:      cond2.AfterNext(common3.FieldName("field"), 10*time.Minute),
-		expectedQuery:  "field > NOW() + INTERVAL '600 seconds'",
-		expectedParams: []common3.Param{},
-	},
-	{
 		name:           "in past",
 		condition:      cond2.InPast(common3.FieldName("field")),
 		expectedQuery:  "field < NOW()",
 		expectedParams: []common3.Param{},
-	},
-	{
-		name:           "between bytes",
-		condition:      cond2.BetweenBytes("pkey", []byte("start"), []byte("end")),
-		expectedQuery:  "(pkey >= $0) AND (pkey < $1)",
-		expectedParams: []common3.Param{[]byte("start"), []byte("end")},
 	},
 	{
 		name: "exists sub-query",

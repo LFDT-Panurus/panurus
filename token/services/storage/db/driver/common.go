@@ -167,9 +167,6 @@ type TokenRequestRecord struct {
 	Status TxStatus
 }
 
-// TransactionIterator is an iterator for transactions
-type TransactionIterator = iterators.Iterator[*TransactionRecord]
-
 // TokenRequestIterator is an iterator for token requests
 type TokenRequestIterator = iterators.Iterator[*TokenRequestRecord]
 

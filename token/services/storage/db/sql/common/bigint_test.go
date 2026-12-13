@@ -12,7 +12,7 @@ import (
 )
 
 func TestBigIntScan_Nil(t *testing.T) {
-	var b BigInt
+	var b bigInt
 	if err := b.Scan(nil); err != nil {
 		t.Fatalf("expected no error for nil, got %v", err)
 	}
@@ -22,7 +22,7 @@ func TestBigIntScan_Nil(t *testing.T) {
 }
 
 func TestBigIntScan_Bytes(t *testing.T) {
-	var b BigInt
+	var b bigInt
 	if err := b.Scan([]byte("12345678901234567890")); err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -33,7 +33,7 @@ func TestBigIntScan_Bytes(t *testing.T) {
 }
 
 func TestBigIntScan_String(t *testing.T) {
-	var b BigInt
+	var b bigInt
 	if err := b.Scan("98765432109876543210"); err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -44,7 +44,7 @@ func TestBigIntScan_String(t *testing.T) {
 }
 
 func TestBigIntScan_Int64(t *testing.T) {
-	var b BigInt
+	var b bigInt
 	if err := b.Scan(int64(42)); err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -54,14 +54,14 @@ func TestBigIntScan_Int64(t *testing.T) {
 }
 
 func TestBigIntScan_InvalidType(t *testing.T) {
-	var b BigInt
+	var b bigInt
 	if err := b.Scan(3.14); err == nil {
 		t.Fatal("expected error for float64 type, got nil")
 	}
 }
 
 func TestBigIntScan_InvalidString(t *testing.T) {
-	var b BigInt
+	var b bigInt
 	if err := b.Scan("not-a-number"); err == nil {
 		t.Fatal("expected error for invalid string, got nil")
 	}

@@ -24,7 +24,7 @@ type IdentityStore struct {
 	*sqlcommon.IdentityStore
 	writeDB  *sql.DB
 	lockID   int64
-	notifier *IdentityNotifier
+	notifier *identityNotifier
 }
 
 // GetSchema overrides the base GetSchema to prefix with advisory lock
@@ -50,9 +50,9 @@ func (s *IdentityStore) CreateSchema() error {
 	return common.InitSchema(s.writeDB, s.GetSchema())
 }
 
-// NewIdentityStore creates a new IdentityStore with advisory lock support
-func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityStore, error) {
-	notifier, err := NewIdentityNotifier(dbs, tableNames, dataSource)
+// newIdentityStore creates a new IdentityStore with advisory lock support
+func newIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityStore, error) {
+	notifier, err := newIdentityNotifier(dbs, tableNames, dataSource)
 	if err != nil {
 		return nil, err
 	}
@@ -80,29 +80,29 @@ func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSo
 	}, nil
 }
 
-// IdentityNotifier handles notifications for identity configurations.
-type IdentityNotifier struct {
-	*Notifier
+// identityNotifier handles notifications for identity configurations.
+type identityNotifier struct {
+	*notifier
 }
 
-// NewIdentityNotifier returns a new IdentityNotifier for the given RWDB and table names.
-func NewIdentityNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityNotifier, error) {
-	return &IdentityNotifier{
-		Notifier: NewNotifier(
+// newIdentityNotifier returns a new identityNotifier for the given RWDB and table names.
+func newIdentityNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*identityNotifier, error) {
+	return &identityNotifier{
+		notifier: newNotifier(
 			dbs.WriteDB,
 			tableNames.IdentityConfigurations,
 			dataSource,
-			AllOperations,
-			*NewSimplePrimaryKey("id"),
-			*NewSimplePrimaryKey("type"),
-			*NewSimplePrimaryKey("url"),
+			allOperations,
+			*newSimplePrimaryKey("id"),
+			*newSimplePrimaryKey("type"),
+			*newSimplePrimaryKey("url"),
 		),
 	}, nil
 }
 
 // Subscribe registers a callback function to be called when an identity configuration is inserted or updated.
-func (n *IdentityNotifier) Subscribe(callback func(idriver.Operation, idriver.IdentityConfigurationRecord)) error {
-	return n.Notifier.Subscribe(func(operation idriver.Operation, m map[idriver.ColumnKey]string) {
+func (n *identityNotifier) Subscribe(callback func(idriver.Operation, idriver.IdentityConfigurationRecord)) error {
+	return n.notifier.Subscribe(func(operation idriver.Operation, m map[idriver.ColumnKey]string) {
 		callback(operation, idriver.IdentityConfigurationRecord{
 			ID:   m["id"],
 			Type: m["type"],
