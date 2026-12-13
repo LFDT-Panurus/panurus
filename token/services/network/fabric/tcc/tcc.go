@@ -39,11 +39,11 @@ const (
 	PublicParamsPathVarEnv = "PUBLIC_PARAMS_FILE_PATH"
 )
 
-type SetupAction struct {
+type setupAction struct {
 	SetupParameters []byte
 }
 
-func (a *SetupAction) GetSetupParameters() ([]byte, error) {
+func (a *setupAction) GetSetupParameters() ([]byte, error) {
 	return a.SetupParameters, nil
 }
 
@@ -93,7 +93,7 @@ func (cc *TokenChaincode) Init(stub shim.ChaincodeStubInterface) *pb.Response {
 	}
 
 	w := translator.New(stub.GetTxID(), translator.NewRWSetWrapper(&rwsWrapper{stub: stub}, "", stub.GetTxID()), &keys.Translator{})
-	if err := w.Write(context.Background(), &SetupAction{SetupParameters: ppRaw}); err != nil {
+	if err := w.Write(context.Background(), &setupAction{SetupParameters: ppRaw}); err != nil {
 		return shim.Error(err.Error())
 	}
 

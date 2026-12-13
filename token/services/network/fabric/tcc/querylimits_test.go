@@ -89,7 +89,7 @@ func TestDefaultQueryLimits_ByteCapDoesNotShadowItemCap(t *testing.T) {
 }
 
 func TestEnvQueryLimitsProvider_Unset(t *testing.T) {
-	p := &EnvQueryLimitsProvider{Getenv: func(string) string { return "" }}
+	p := &envQueryLimitsProvider{Getenv: func(string) string { return "" }}
 
 	limits, err := p.QueryLimits()
 	require.NoError(t, err)
@@ -97,8 +97,8 @@ func TestEnvQueryLimitsProvider_Unset(t *testing.T) {
 }
 
 func TestEnvQueryLimitsProvider_PartialOverride(t *testing.T) {
-	env := map[string]string{EnvMaxQueryItems: "8"}
-	p := &EnvQueryLimitsProvider{Getenv: func(key string) string { return env[key] }}
+	env := map[string]string{envMaxQueryItems: "8"}
+	p := &envQueryLimitsProvider{Getenv: func(key string) string { return env[key] }}
 
 	limits, err := p.QueryLimits()
 	require.NoError(t, err)
@@ -110,10 +110,10 @@ func TestEnvQueryLimitsProvider_PartialOverride(t *testing.T) {
 
 func TestEnvQueryLimitsProvider_AllOverridden(t *testing.T) {
 	env := map[string]string{
-		EnvMaxQueryRequestBytes: "1",
-		EnvMaxQueryItems:        "2",
+		envMaxQueryRequestBytes: "1",
+		envMaxQueryItems:        "2",
 	}
-	p := &EnvQueryLimitsProvider{Getenv: func(key string) string { return env[key] }}
+	p := &envQueryLimitsProvider{Getenv: func(key string) string { return env[key] }}
 
 	limits, err := p.QueryLimits()
 	require.NoError(t, err)
@@ -121,8 +121,8 @@ func TestEnvQueryLimitsProvider_AllOverridden(t *testing.T) {
 }
 
 func TestEnvQueryLimitsProvider_InvalidValue(t *testing.T) {
-	p := &EnvQueryLimitsProvider{Getenv: func(key string) string {
-		if key == EnvMaxQueryItems {
+	p := &envQueryLimitsProvider{Getenv: func(key string) string {
+		if key == envMaxQueryItems {
 			return "not-a-number"
 		}
 
@@ -131,7 +131,7 @@ func TestEnvQueryLimitsProvider_InvalidValue(t *testing.T) {
 
 	_, err := p.QueryLimits()
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), EnvMaxQueryItems)
+	assert.Contains(t, err.Error(), envMaxQueryItems)
 	var numErr *strconv.NumError
 	assert.ErrorAs(t, err, &numErr)
 }

@@ -35,18 +35,18 @@ const (
 // NewSubmitterFromFNS returns a new submitter instance that uses the
 // provided Fabric Network Service Provider for identity and broadcasting.
 func NewSubmitterFromFNS(fnsp *fabric.NetworkServiceProvider) *submitter {
-	return NewSubmitter(&fnsSigningIdentityProvider{fnsProvider: fnsp}, &fnsBroadcaster{fnsProvider: fnsp})
+	return newSubmitter(&fnsSigningIdentityProvider{fnsProvider: fnsp}, &fnsBroadcaster{fnsProvider: fnsp})
 }
 
-// NewSubmitter returns a new submitter instance with the provided
+// newSubmitter returns a new submitter instance with the provided
 // identity and broadcaster services, using the default transaction ID calculator.
-func NewSubmitter(signingIdentityProvider SigningIdentityProvider, envelopeBroadcaster EnvelopeBroadcaster) *submitter {
-	return NewSubmitterCustomTxID(signingIdentityProvider, envelopeBroadcaster, protoutil.ComputeTxID)
+func newSubmitter(signingIdentityProvider signingIdentityProvider, envelopeBroadcaster envelopeBroadcaster) *submitter {
+	return newSubmitterCustomTxID(signingIdentityProvider, envelopeBroadcaster, protoutil.ComputeTxID)
 }
 
-// NewSubmitterCustomTxID returns a new submitter instance with a custom
+// newSubmitterCustomTxID returns a new submitter instance with a custom
 // transaction ID calculator.
-func NewSubmitterCustomTxID(signingIdentityProvider SigningIdentityProvider, envelopeBroadcaster EnvelopeBroadcaster, txIDCalculator func(nonce, creator []byte) string) *submitter {
+func newSubmitterCustomTxID(signingIdentityProvider signingIdentityProvider, envelopeBroadcaster envelopeBroadcaster, txIDCalculator func(nonce, creator []byte) string) *submitter {
 	return &submitter{
 		txIDCalculator:          txIDCalculator,
 		signingIdentityProvider: signingIdentityProvider,
@@ -56,8 +56,8 @@ func NewSubmitterCustomTxID(signingIdentityProvider SigningIdentityProvider, env
 
 type submitter struct {
 	txIDCalculator          func(nonce, creator []byte) string
-	signingIdentityProvider SigningIdentityProvider
-	envelopeBroadcaster     EnvelopeBroadcaster
+	signingIdentityProvider signingIdentityProvider
+	envelopeBroadcaster     envelopeBroadcaster
 }
 
 // Submit prepares, signs, and broadcasts the given transaction to the specified

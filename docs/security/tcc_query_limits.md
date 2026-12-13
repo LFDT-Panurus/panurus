@@ -49,7 +49,7 @@ negative value from a configuration typo) can never silently disable a limit.
 
 The standalone chaincode process (`token/services/network/fabric/tcc/main/main.go`) has no
 configuration service wired, so it resolves the limits from the environment via
-`tcc.EnvQueryLimitsProvider` — mirroring `tcc.EnvResourceLimitsProvider` for validation limits:
+`tcc.NewEnvQueryLimitsProvider` — mirroring `tcc.NewEnvResourceLimitsProvider` for validation limits:
 
 | Environment variable | Field |
 | --- | --- |

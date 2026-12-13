@@ -1,6 +1,6 @@
 # Network Service - Chaguar Implementation
 
-The Chaguar network implementation ([`chaguar.NewNetwork`](../../token/services/network/chaguar/network.go)) is an optimized variant of Hyperledger Fabric where **FSC (Fabric Smart Client) nodes act as endorsers**, eliminating the need for traditional chaincode deployment on peers. This architecture provides higher performance and more flexible endorsement policies.
+The Chaguar network implementation ([`chaguar.NewDriver`](../../token/services/network/chaguar/driver.go)) is an optimized variant of Hyperledger Fabric where **FSC (Fabric Smart Client) nodes act as endorsers**, eliminating the need for traditional chaincode deployment on peers. This architecture provides higher performance and more flexible endorsement policies.
 
 ## Architecture Overview
 

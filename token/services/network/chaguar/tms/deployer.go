@@ -9,7 +9,6 @@ package tms
 import (
 	"crypto/sha256"
 	"os"
-	"reflect"
 
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/LFDT-Panurus/panurus/token"
@@ -20,7 +19,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
 )
 
 var logger = logging.MustGetLogger()
@@ -200,14 +198,4 @@ func (s *deployerService) createPublicParametersTx(ppRaw []byte, namespaceID cdr
 	}
 
 	return tx, nil
-}
-
-// GetTMSDeployerService returns the DeployerService instance from the service provider.
-func GetTMSDeployerService(sp services.Provider) (DeployerService, error) {
-	s, err := sp.GetService(reflect.TypeFor[*DeployerService]())
-	if err != nil {
-		return nil, err
-	}
-
-	return s.(DeployerService), nil
 }

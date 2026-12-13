@@ -51,7 +51,7 @@ func TestLedgerGetTransactionStatus_NotFound(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ch := fabric.NewChannel(nil, nil, &failingChannel{l: &failingLedger{err: tc.err}})
-			l := NewLedger(ch, "net", nil, nil)
+			l := newLedger(ch, "net", nil, nil)
 
 			_, _, _, err := l.GetTransactionStatus(context.Background(), "ns", "tx")
 			require.Error(t, err)

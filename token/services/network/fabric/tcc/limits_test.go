@@ -16,7 +16,7 @@ import (
 )
 
 func TestEnvResourceLimitsProvider_Unset(t *testing.T) {
-	p := &EnvResourceLimitsProvider{Getenv: func(string) string { return "" }}
+	p := &envResourceLimitsProvider{Getenv: func(string) string { return "" }}
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
 	assert.Equal(t, utils.DefaultResourceLimits(), limits)
@@ -24,10 +24,10 @@ func TestEnvResourceLimitsProvider_Unset(t *testing.T) {
 
 func TestEnvResourceLimitsProvider_PartialOverride(t *testing.T) {
 	env := map[string]string{
-		EnvMaxActions:    "2",
-		EnvMaxProofBytes: "1024",
+		envMaxActions:    "2",
+		envMaxProofBytes: "1024",
 	}
-	p := &EnvResourceLimitsProvider{Getenv: func(key string) string { return env[key] }}
+	p := &envResourceLimitsProvider{Getenv: func(key string) string { return env[key] }}
 
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
@@ -40,21 +40,21 @@ func TestEnvResourceLimitsProvider_PartialOverride(t *testing.T) {
 
 func TestEnvResourceLimitsProvider_AllOverridden(t *testing.T) {
 	env := map[string]string{
-		EnvMaxRequestBytes:       "1",
-		EnvMaxActions:            "2",
-		EnvMaxSignatures:         "3",
-		EnvMaxSignatureBytes:     "4",
-		EnvMaxActionBytes:        "5",
-		EnvMaxInputs:             "6",
-		EnvMaxOutputs:            "7",
-		EnvMaxMetadataEntries:    "8",
-		EnvMaxMetadataKeyBytes:   "9",
-		EnvMaxMetadataValueBytes: "10",
-		EnvMaxProofBytes:         "11",
-		EnvMaxIdentityDepth:      "12",
-		EnvMaxIdentityComponents: "13",
+		envMaxRequestBytes:       "1",
+		envMaxActions:            "2",
+		envMaxSignatures:         "3",
+		envMaxSignatureBytes:     "4",
+		envMaxActionBytes:        "5",
+		envMaxInputs:             "6",
+		envMaxOutputs:            "7",
+		envMaxMetadataEntries:    "8",
+		envMaxMetadataKeyBytes:   "9",
+		envMaxMetadataValueBytes: "10",
+		envMaxProofBytes:         "11",
+		envMaxIdentityDepth:      "12",
+		envMaxIdentityComponents: "13",
 	}
-	p := &EnvResourceLimitsProvider{Getenv: func(key string) string { return env[key] }}
+	p := &envResourceLimitsProvider{Getenv: func(key string) string { return env[key] }}
 
 	limits, err := p.ResourceLimits()
 	require.NoError(t, err)
@@ -76,8 +76,8 @@ func TestEnvResourceLimitsProvider_AllOverridden(t *testing.T) {
 }
 
 func TestEnvResourceLimitsProvider_InvalidValue(t *testing.T) {
-	p := &EnvResourceLimitsProvider{Getenv: func(key string) string {
-		if key == EnvMaxActions {
+	p := &envResourceLimitsProvider{Getenv: func(key string) string {
+		if key == envMaxActions {
 			return "not-a-number"
 		}
 
@@ -86,7 +86,7 @@ func TestEnvResourceLimitsProvider_InvalidValue(t *testing.T) {
 
 	_, err := p.ResourceLimits()
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), EnvMaxActions)
+	assert.Contains(t, err.Error(), envMaxActions)
 	var numErr *strconv.NumError
 	assert.ErrorAs(t, err, &numErr)
 }

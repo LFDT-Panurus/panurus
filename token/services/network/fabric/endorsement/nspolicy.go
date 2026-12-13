@@ -24,20 +24,20 @@ type DiscoveryProvider interface {
 	Discover(network, channel, namespace string) ([]string, error)
 }
 
-// NetworkDiscoveryProvider is the production DiscoveryProvider, backed by a live
+// networkDiscoveryProvider is the production DiscoveryProvider, backed by a live
 // *fabric.NetworkServiceProvider.
-type NetworkDiscoveryProvider struct {
+type networkDiscoveryProvider struct {
 	fnsp *fabric.NetworkServiceProvider
 }
 
-// NewNetworkDiscoveryProvider returns a new NetworkDiscoveryProvider.
-func NewNetworkDiscoveryProvider(fnsp *fabric.NetworkServiceProvider) *NetworkDiscoveryProvider {
-	return &NetworkDiscoveryProvider{fnsp: fnsp}
+// newNetworkDiscoveryProvider returns a new networkDiscoveryProvider.
+func newNetworkDiscoveryProvider(fnsp *fabric.NetworkServiceProvider) *networkDiscoveryProvider {
+	return &networkDiscoveryProvider{fnsp: fnsp}
 }
 
 // Discover returns the set of MSP IDs of the peers that Fabric service discovery
 // selected as satisfying the endorsement policy of namespace.
-func (p *NetworkDiscoveryProvider) Discover(network, channel, namespace string) ([]string, error) {
+func (p *networkDiscoveryProvider) Discover(network, channel, namespace string) ([]string, error) {
 	fns, err := p.fnsp.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get fabric network service for [%s]", network)
@@ -64,22 +64,22 @@ func (p *NetworkDiscoveryProvider) Discover(network, channel, namespace string) 
 	return mspIDs, nil
 }
 
-// DiscoveryEndorserSelector selects, among the configured FSC endorsers, a random
+// discoveryEndorserSelector selects, among the configured FSC endorsers, a random
 // subset that satisfies the real endorsement policy of the target namespace, using
 // Fabric service discovery to determine which MSPs must endorse.
-type DiscoveryEndorserSelector struct {
+type discoveryEndorserSelector struct {
 	discoveryProvider DiscoveryProvider
 	channelProvider   fsc.ChannelProvider
 }
 
-// NewDiscoveryEndorserSelector returns a new DiscoveryEndorserSelector.
-func NewDiscoveryEndorserSelector(discoveryProvider DiscoveryProvider, channelProvider fsc.ChannelProvider) *DiscoveryEndorserSelector {
-	return &DiscoveryEndorserSelector{discoveryProvider: discoveryProvider, channelProvider: channelProvider}
+// NewDiscoveryEndorserSelector returns a new discoveryEndorserSelector.
+func NewDiscoveryEndorserSelector(discoveryProvider DiscoveryProvider, channelProvider fsc.ChannelProvider) *discoveryEndorserSelector {
+	return &discoveryEndorserSelector{discoveryProvider: discoveryProvider, channelProvider: channelProvider}
 }
 
 // SelectEndorsers returns a random subset of configured that satisfies the namespace's
 // endorsement policy, as reported by Fabric service discovery.
-func (s *DiscoveryEndorserSelector) SelectEndorsers(_ context.Context, tmsID token2.TMSID, configured []view.Identity) ([]view.Identity, error) {
+func (s *discoveryEndorserSelector) SelectEndorsers(_ context.Context, tmsID token2.TMSID, configured []view.Identity) ([]view.Identity, error) {
 	requiredMSPIDs, err := s.discoveryProvider.Discover(tmsID.Network, tmsID.Channel, tmsID.Namespace)
 	if err != nil {
 		return nil, err

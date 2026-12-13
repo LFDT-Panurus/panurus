@@ -7,9 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package translator
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -65,8 +62,8 @@ const (
 	VersionZero
 )
 
-// ExRWSet interface, used to manipulate the rwset in a more friendly way
-type ExRWSet interface {
+// exRWSet interface, used to manipulate the rwset in a more friendly way
+type exRWSet interface {
 	// SetState adds a write entry to the rwset that write to given value to given key.
 	SetState(key Key, value Value) error
 	// GetState returns the value bound to the passed key
@@ -80,29 +77,29 @@ type ExRWSet interface {
 	StateMustExist(key Key, version KeyVersion) error
 }
 
-type RWSetWrapper struct {
+type rwSetWrapper struct {
 	RWSet     RWSet
 	Namespace Namespace
 	TxID      TxID
 }
 
-func NewRWSetWrapper(RWSet RWSet, namespace Namespace, txID TxID) *RWSetWrapper {
-	return &RWSetWrapper{RWSet: RWSet, Namespace: namespace, TxID: txID}
+func NewRWSetWrapper(RWSet RWSet, namespace Namespace, txID TxID) *rwSetWrapper {
+	return &rwSetWrapper{RWSet: RWSet, Namespace: namespace, TxID: txID}
 }
 
-func (w *RWSetWrapper) SetState(key Key, value Value) error {
+func (w *rwSetWrapper) SetState(key Key, value Value) error {
 	return w.RWSet.SetState(w.Namespace, key, value)
 }
 
-func (w *RWSetWrapper) GetState(key Key) (Value, error) {
+func (w *rwSetWrapper) GetState(key Key) (Value, error) {
 	return w.RWSet.GetState(w.Namespace, key)
 }
 
-func (w *RWSetWrapper) DeleteState(key Key) error {
+func (w *rwSetWrapper) DeleteState(key Key) error {
 	return w.RWSet.DeleteState(w.Namespace, key)
 }
 
-func (w *RWSetWrapper) StateMustNotExist(key Key) error {
+func (w *rwSetWrapper) StateMustNotExist(key Key) error {
 	tr, err := w.RWSet.GetState(w.Namespace, key)
 	if err != nil {
 		return errors.Wrapf(err, "failed to read state [%s:%s] for [%s]", w.Namespace, key, w.TxID)
@@ -114,7 +111,7 @@ func (w *RWSetWrapper) StateMustNotExist(key Key) error {
 	return nil
 }
 
-func (w *RWSetWrapper) StateMustExist(key Key, version KeyVersion) error {
+func (w *rwSetWrapper) StateMustExist(key Key, version KeyVersion) error {
 	// This wrapper assumes the following:
 	// When StateMustExist is called on VersionZero, Latest behaviour is used instead.
 	// This works under the assumption that keys are used only once.
@@ -127,102 +124,4 @@ func (w *RWSetWrapper) StateMustExist(key Key, version KeyVersion) error {
 	}
 
 	return nil
-}
-
-type HashedKeyTranslator struct {
-	KT KeyTranslator
-}
-
-func (h *HashedKeyTranslator) CreateTokenRequestKey(id string) (Key, error) {
-	k, err := h.KT.CreateTokenRequestKey(id)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(0, k)
-}
-
-func (h *HashedKeyTranslator) CreateSetupKey() (Key, error) {
-	k, err := h.KT.CreateSetupKey()
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(1, k)
-}
-
-func (h *HashedKeyTranslator) CreateSetupHashKey() (Key, error) {
-	k, err := h.KT.CreateSetupHashKey()
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(2, k)
-}
-
-func (h *HashedKeyTranslator) CreateOutputSNKey(id string, index uint64, output []byte) (Key, error) {
-	k, err := h.KT.CreateOutputSNKey(id, index, output)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(3, k)
-}
-
-func (h *HashedKeyTranslator) CreateOutputKey(id string, index uint64) (Key, error) {
-	k, err := h.KT.CreateOutputKey(id, index)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(4, k)
-}
-
-func (h *HashedKeyTranslator) GetTransferMetadataSubKey(k string) (Key, error) {
-	key, err := h.KT.GetTransferMetadataSubKey(k)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(5, key)
-}
-
-func (h *HashedKeyTranslator) CreateInputSNKey(id string) (Key, error) {
-	k, err := h.KT.CreateInputSNKey(id)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(6, k)
-}
-
-func (h *HashedKeyTranslator) CreateIssueActionMetadataKey(key Key) (Key, error) {
-	k, err := h.KT.CreateIssueActionMetadataKey(key)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(7, k)
-}
-
-func (h *HashedKeyTranslator) CreateTransferActionMetadataKey(key Key) (Key, error) {
-	k, err := h.KT.CreateTransferActionMetadataKey(key)
-	if err != nil {
-		return "", err
-	}
-
-	return h.hash(8, k)
-}
-
-func (h *HashedKeyTranslator) TransferActionMetadataKeyPrefix() (Key, error) {
-	// TODO:
-	return "", nil
-}
-
-func (h *HashedKeyTranslator) hash(code byte, k string) (Key, error) {
-	hf := sha256.New()
-	_, _ = hf.Write([]byte{code})
-	_, _ = hf.Write([]byte(k))
-
-	return hex.EncodeToString(hf.Sum(nil)), nil
 }

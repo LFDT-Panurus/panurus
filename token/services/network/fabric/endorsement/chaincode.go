@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	// InvokeFunction is the name of the function to use to request the approval of a token request
-	InvokeFunction = "invoke"
+	// invokeFunction is the name of the function to use to request the approval of a token request
+	invokeFunction = "invoke"
 )
 
 type ChaincodeEndorsementService struct {
@@ -38,7 +38,7 @@ func NewChaincodeEndorsementService(tmsID token2.TMSID, selection config.Endorse
 func (e *ChaincodeEndorsementService) Endorse(context view.Context, requestRaw []byte, signer view.Identity, txID driver.TxID, metadata driver.TransientMap) (driver.Envelope, error) {
 	ev := chaincode.NewEndorseView(
 		e.TMSID.Namespace,
-		InvokeFunction,
+		invokeFunction,
 	).WithNetwork(
 		e.TMSID.Network,
 	).WithChannel(

@@ -23,9 +23,9 @@ var (
 )
 
 const (
-	AmIAnEndorserKey = "services.network.fabric.fsc_endorsement.endorser"
+	amIAnEndorserKey = "services.network.fabric.fsc_endorsement.endorser"
 	EndorsersKey     = "services.network.fabric.fsc_endorsement.endorsers"
-	PolicyType       = "services.network.fabric.fsc_endorsement.policy.type"
+	policyType       = "services.network.fabric.fsc_endorsement.policy.type"
 
 	OneOutNPolicy   = "1outn"
 	AllPolicy       = "all"
@@ -43,7 +43,7 @@ type EndorsementService struct {
 }
 
 func NewEndorsementService(
-	namespaceProcessor NamespaceTxProcessor,
+	namespaceProcessor namespaceTxProcessor,
 	tmsID token.TMSID,
 	configuration tdriver.Configuration,
 	responders *ResponderRegistrar,
@@ -58,7 +58,7 @@ func NewEndorsementService(
 	endorserSelector EndorserSelector,
 	ppValidator PublicParamsValidator,
 ) (*EndorsementService, error) {
-	if configuration.GetBool(AmIAnEndorserKey) {
+	if configuration.GetBool(amIAnEndorserKey) {
 		logger.Debug("this node is an endorser, prepare it...")
 		if err := namespaceProcessor.EnableTxProcessing(tmsID); err != nil {
 			return nil, errors.WithMessagef(err, "failed to add namespace to committer [%s]", tmsID)
@@ -78,10 +78,10 @@ func NewEndorsementService(
 			return nil, err
 		}
 	} else {
-		logger.Debugf("this node is an not endorser, is key set? [%v].", configuration.IsSet(AmIAnEndorserKey))
+		logger.Debugf("this node is an not endorser, is key set? [%v].", configuration.IsSet(amIAnEndorserKey))
 	}
 
-	policyType := configuration.GetString(PolicyType)
+	policyType := configuration.GetString(policyType)
 	if len(policyType) == 0 {
 		policyType = AllPolicy
 	}

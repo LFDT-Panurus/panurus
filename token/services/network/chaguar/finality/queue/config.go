@@ -17,20 +17,12 @@ const (
 	DefaultQueueSize = 1000
 )
 
-// ConfigGetter models the configuration getter for the event queue
-type ConfigGetter interface {
-	// Workers returns the number of worker goroutines
-	Workers() int
-	// QueueSize returns the size of the event buffer
-	QueueSize() int
-}
-
 //go:generate counterfeiter -test -o fake_configuration_test.go -fake-name Configuration . Configuration
 type Configuration interface {
 	GetInt(key string) int
 }
 
-// NewConfig creates a new ConfigGetter that uses the provided Configuration
+// NewConfig creates a new configGetter that uses the provided Configuration
 // interface to retrieve event queue settings.
 func NewConfig(configuration Configuration) *serviceConfig {
 	return &serviceConfig{configuration: configuration}

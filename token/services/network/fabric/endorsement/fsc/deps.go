@@ -75,8 +75,8 @@ type ViewRegistry interface {
 	RegisterResponder(responder view.View, initiatedBy any) error
 }
 
-// NamespaceTxProcessor models a namespace transaction processor.
-type NamespaceTxProcessor interface {
+// namespaceTxProcessor models a namespace transaction processor.
+type namespaceTxProcessor interface {
 	// EnableTxProcessing signals the backend to process all the transactions for the given tms id
 	EnableTxProcessing(tmsID token.TMSID) error
 }

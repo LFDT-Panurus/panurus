@@ -40,8 +40,8 @@ type Event interface {
 	Process(ctx context.Context) error
 }
 
-// Stats represents statistics about the event queue
-type Stats struct {
+// stats represents statistics about the event queue
+type stats struct {
 	// Workers is the number of worker goroutines
 	Workers int
 	// QueueSize is the size of the event buffer
@@ -52,15 +52,15 @@ type Stats struct {
 	IsClosed bool
 }
 
-// Config holds configuration for the EventQueue
+// Config holds configuration for the eventQueue
 type Config struct {
 	Workers         int              // Number of worker goroutines
 	QueueSize       int              // Size of the event buffer
 	MetricsProvider metrics.Provider // Optional metrics provider; uses noop when nil
 }
 
-// EventQueue manages a pool of workers processing events
-type EventQueue struct {
+// eventQueue manages a pool of workers processing events
+type eventQueue struct {
 	workers int
 	events  chan Event
 	wg      sync.WaitGroup
@@ -70,13 +70,13 @@ type EventQueue struct {
 	shutdownOnce sync.Once
 	closed       bool
 	mu           sync.RWMutex
-	metrics      *Metrics
+	metrics      *queueMetrics
 }
 
 // NewEventQueue creates and starts a new event queue with the specified
 // number of workers and buffer size. It validates that both values are
 // greater than 0 before starting the worker pool.
-func NewEventQueue(cfg Config) (*EventQueue, error) {
+func NewEventQueue(cfg Config) (*eventQueue, error) {
 	if cfg.Workers <= 0 {
 		return nil, errors.New("workers must be greater than 0")
 	}
@@ -86,7 +86,7 @@ func NewEventQueue(cfg Config) (*EventQueue, error) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	eq := &EventQueue{
+	eq := &eventQueue{
 		workers: cfg.Workers,
 		events:  make(chan Event, cfg.QueueSize),
 		ctx:     ctx,
@@ -102,7 +102,7 @@ func NewEventQueue(cfg Config) (*EventQueue, error) {
 }
 
 // start initializes and launches all configured worker goroutines.
-func (eq *EventQueue) start() {
+func (eq *eventQueue) start() {
 	for i := range eq.workers {
 		eq.wg.Add(1)
 		go eq.worker(i)
@@ -111,7 +111,7 @@ func (eq *EventQueue) start() {
 
 // worker is the top-level goroutine for a worker. It delegates to runWorker
 // and restarts on panic so the pool does not degrade over time.
-func (eq *EventQueue) worker(id int) {
+func (eq *eventQueue) worker(id int) {
 	defer eq.wg.Done()
 	for {
 		if stopped := eq.runWorker(id); stopped {
@@ -123,7 +123,7 @@ func (eq *EventQueue) worker(id int) {
 
 // runWorker processes events until the channel is closed or context is canceled.
 // It returns true for a normal exit and false when recovered from a panic.
-func (eq *EventQueue) runWorker(id int) (stopped bool) {
+func (eq *eventQueue) runWorker(id int) (stopped bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Errorf("Worker %d recovered from panic: %v, restarting", id, r)
@@ -159,7 +159,7 @@ func (eq *EventQueue) runWorker(id int) (stopped bool) {
 
 // Enqueue adds an event to the queue in a non-blocking manner.
 // If the queue is full, it immediately returns ErrQueueFull.
-func (eq *EventQueue) Enqueue(event Event) error {
+func (eq *eventQueue) Enqueue(event Event) error {
 	eq.mu.RLock()
 	defer eq.mu.RUnlock()
 
@@ -183,7 +183,7 @@ func (eq *EventQueue) Enqueue(event Event) error {
 
 // EnqueueBlocking adds an event to the queue, blocking until space is
 // available, the context is canceled, or the queue is closed.
-func (eq *EventQueue) EnqueueBlocking(ctx context.Context, event Event) error {
+func (eq *eventQueue) EnqueueBlocking(ctx context.Context, event Event) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func (eq *EventQueue) EnqueueBlocking(ctx context.Context, event Event) error {
 
 // Shutdown gracefully stops the event queue by setting the closed flag,
 // signaling workers to stop, and waiting for them to finish within the timeout.
-func (eq *EventQueue) Shutdown(timeout time.Duration) error {
+func (eq *eventQueue) Shutdown(timeout time.Duration) error {
 	var shutdownErr error
 	eq.shutdownOnce.Do(func() {
 		// Set closed flag first to prevent new enqueues
@@ -254,10 +254,10 @@ func (eq *EventQueue) Shutdown(timeout time.Duration) error {
 	return shutdownErr
 }
 
-// Stats returns current statistics about the EventQueue, including
+// Stats returns current statistics about the eventQueue, including
 // the number of workers, buffer size, pending events, and closed status.
-func (eq *EventQueue) Stats() Stats {
-	return Stats{
+func (eq *eventQueue) Stats() stats {
+	return stats{
 		Workers:   eq.workers,
 		QueueSize: cap(eq.events),
 		Pending:   len(eq.events),
@@ -265,7 +265,7 @@ func (eq *EventQueue) Stats() Stats {
 	}
 }
 
-func (eq *EventQueue) isClosed() bool {
+func (eq *eventQueue) isClosed() bool {
 	eq.mu.RLock()
 	defer eq.mu.RUnlock()
 

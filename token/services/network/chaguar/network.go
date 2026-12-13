@@ -25,10 +25,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// NewNetwork returns a new Network instance for the specified Chaguar configuration.
+// newNetwork returns a new Network instance for the specified Chaguar configuration.
 // It initializes a base Fabric network and overrides its ledger with a Chaguar-specific
 // implementation that supports advanced state query executors.
-func NewNetwork(
+func newNetwork(
 	storeServiceManager ttxdb.StoreServiceManager,
 	auditStoreServiceManager auditdb.StoreServiceManager,
 	cleanupServiceManager cleanup.ServiceManager,

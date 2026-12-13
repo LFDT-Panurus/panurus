@@ -208,7 +208,7 @@ func TestQueryByID_TransientError_ContinuesToNextTx(t *testing.T) {
 }
 
 // TestQueryByID_FallbackScanStartingBlock verifies that the fallback block scan never starts from
-// an underflowed block number: on a chain younger than NumberPastBlocks the scan must start from
+// an underflowed block number: on a chain younger than numberPastBlocks the scan must start from
 // FirstBlock instead of wrapping around to a block near MaxUint64, which would silently find
 // nothing and surface no error.
 func TestQueryByID_FallbackScanStartingBlock(t *testing.T) {

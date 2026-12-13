@@ -33,7 +33,7 @@ import (
 
 type newTxInfoMapper = func(network, channel string) events.EventInfoMapper[KeyInfo]
 
-type EventsListenerManager interface {
+type eventsListenerManager interface {
 	AddPermanentEventListener(key driver2.PKey, e events.ListenerEntry[KeyInfo]) error
 	AddEventListener(key driver2.PKey, e events.ListenerEntry[KeyInfo]) error
 	RemoveEventListener(key driver2.PKey, e events.ListenerEntry[KeyInfo]) error
@@ -104,7 +104,7 @@ func WithEndorserSelection(selectionProvider config.EndorserSelectionProvider) L
 	}
 }
 
-func NewDeliveryBasedLLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.DeliveryListenerManagerConfig, newMapper newTxInfoMapper, opts ...LLMProviderOption) *deliveryBasedLLMProvider {
+func newDeliveryBasedLLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.DeliveryListenerManagerConfig, newMapper newTxInfoMapper, opts ...LLMProviderOption) *deliveryBasedLLMProvider {
 	p := &deliveryBasedLLMProvider{
 		fnsp:           fnsp,
 		tracerProvider: tracerProvider,
@@ -134,7 +134,7 @@ func newEndorserDeliveryBasedLLMProvider(
 		panic(err)
 	}
 
-	return NewDeliveryBasedLLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[KeyInfo] {
+	return newDeliveryBasedLLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[KeyInfo] {
 		return &endorserTxInfoMapper{
 			network:  network,
 			prefixes: []string{prefix, setupKey},
@@ -168,7 +168,7 @@ func (p *deliveryBasedLLMProvider) NewManager(network, channel string) (Listener
 		},
 		&DeliveryScanQueryByID{
 			Delivery: ch.Delivery(),
-			Querier:  NewChannelStateQuerier(network, ch, p.selectionProvider),
+			Querier:  newChannelStateQuerier(network, ch, p.selectionProvider),
 			Vault:    ch.Vault(),
 		},
 		p.tracerProvider.Tracer("finality_listener_manager", tracing.WithMetricsOpts(tracing.MetricsOpts{})),
@@ -182,7 +182,7 @@ func (p *deliveryBasedLLMProvider) NewManager(network, channel string) (Listener
 }
 
 type deliveryBasedLLM struct {
-	lm EventsListenerManager
+	lm eventsListenerManager
 }
 
 func (c *deliveryBasedLLM) PermanentLookupListenerSupported() bool {

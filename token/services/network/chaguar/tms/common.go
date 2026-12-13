@@ -19,24 +19,24 @@ import (
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 )
 
-// Signer models a message signer.
-type Signer interface {
+// signer models a message signer.
+type signer interface {
 	// Sign signs the given message.
 	Sign(msg []byte) ([]byte, error)
 	// Serialize returns the serialized version of the signer.
 	Serialize() ([]byte, error)
 }
 
-// SigningIdentityProvider models an identity provider for signing identities.
-type SigningIdentityProvider interface {
+// signingIdentityProvider models an identity provider for signing identities.
+type signingIdentityProvider interface {
 	// DefaultSigningIdentity returns the default signing identity for the given network and channel.
-	DefaultSigningIdentity(network, channel string) (Signer, error)
+	DefaultSigningIdentity(network, channel string) (signer, error)
 	// DefaultIdentity returns the default identity for the given network and channel.
 	DefaultIdentity(network, channel string) (view.Identity, error)
 }
 
-// EnvelopeBroadcaster models an envelope broadcaster.
-type EnvelopeBroadcaster interface {
+// envelopeBroadcaster models an envelope broadcaster.
+type envelopeBroadcaster interface {
 	// Broadcast broadcasts the given envelope for the given network, channel, and transaction ID.
 	Broadcast(network, channel string, txID driver.TxID, env *cb.Envelope) error
 }
@@ -54,14 +54,14 @@ func (w *signerWrapper) Serialize() ([]byte, error) {
 }
 
 type signerWithPublicVersion interface {
-	Signer
+	signer
 	GetPublicVersion() msp.Identity
 }
 
 // DefaultSigningIdentity returns the default signing identity for the specified
 // network and channel. It retrieves the identity from the membership service
 // of the Fabric network service.
-func (p *fnsSigningIdentityProvider) DefaultSigningIdentity(network, channel string) (Signer, error) {
+func (p *fnsSigningIdentityProvider) DefaultSigningIdentity(network, channel string) (signer, error) {
 	fns, err := p.fnsProvider.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "fns for [%s] not found", network)

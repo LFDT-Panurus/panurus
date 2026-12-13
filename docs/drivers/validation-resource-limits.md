@@ -44,7 +44,7 @@ Two sources resolve a `token.ResourceLimits` value at composition-root time, bot
   Every field is optional; an entirely absent `token.validation.limits` key resolves to
   `DefaultResourceLimits()` unchanged.
 
-- **Env-backed** (`token/services/network/fabric/tcc.EnvResourceLimitsProvider`) — used by the
+- **Env-backed** (`token/services/network/fabric/tcc.NewEnvResourceLimitsProvider`) — used by the
   standalone Fabric chaincode process (`token/services/network/fabric/tcc/main/main.go`), which has
   no configuration service wired. Reads `TOKEN_VALIDATION_MAX_*` environment variables (e.g.
   `TOKEN_VALIDATION_MAX_ACTIONS`), applying the same unset-field-defaults overlay.

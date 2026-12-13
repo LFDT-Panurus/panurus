@@ -37,7 +37,7 @@ const (
 	defaultRetryInterval = time.Second
 )
 
-// ConfigService models the configuration service needed by the NSListenerManager
+// ConfigService models the configuration service needed by the nsListenerManager
 //
 //go:generate counterfeiter -test -o fake_cs_test.go -fake-name ConfigService . ConfigService
 type ConfigService interface {
@@ -45,7 +45,7 @@ type ConfigService interface {
 	UnmarshalKey(key string, rawVal any) error
 }
 
-// QueryService models the Chaguar query service needed by the NSListenerManager
+// QueryService models the Chaguar query service needed by the nsListenerManager
 //
 //go:generate counterfeiter -test -o fake_qs_test.go -fake-name QueryService . QueryService
 type QueryService interface {
@@ -259,8 +259,8 @@ func (t *TxCheck) String() string {
 	return fmt.Sprintf("TxCheck[%s]", t.TxID)
 }
 
-// NSFinalityListener is a finality listener that uses a queue to process events asynchronously.
-type NSFinalityListener struct {
+// nsFinalityListener is a finality listener that uses a queue to process events asynchronously.
+type nsFinalityListener struct {
 	namespace     string
 	listener      Listener
 	queue         Queue
@@ -268,7 +268,7 @@ type NSFinalityListener struct {
 	keyTranslator KeyTranslator
 }
 
-// NewNSFinalityListener creates a new NSFinalityListener for the given namespace
+// NewNSFinalityListener creates a new nsFinalityListener for the given namespace
 // and listener, using the specified queue for asynchronous processing.
 func NewNSFinalityListener(
 	namespace string,
@@ -276,8 +276,8 @@ func NewNSFinalityListener(
 	queue Queue,
 	qs QueryService,
 	kt KeyTranslator,
-) *NSFinalityListener {
-	return &NSFinalityListener{
+) *nsFinalityListener {
+	return &nsFinalityListener{
 		namespace:     namespace,
 		listener:      listener,
 		queue:         queue,
@@ -288,7 +288,7 @@ func NewNSFinalityListener(
 
 // OnStatus enqueues a ListenerEvent for the transaction ID and status
 // to be processed asynchronously by the worker pool.
-func (l *NSFinalityListener) OnStatus(ctx context.Context, txID cdriver.TxID, status fdriver.ValidationCode, statusMessage string) {
+func (l *nsFinalityListener) OnStatus(ctx context.Context, txID cdriver.TxID, status fdriver.ValidationCode, statusMessage string) {
 	// processing the event must be fast
 	// we enqueue an event to be processed asynchronously
 	if err := l.queue.EnqueueBlocking(ctx, &ListenerEvent{
@@ -304,9 +304,9 @@ func (l *NSFinalityListener) OnStatus(ctx context.Context, txID cdriver.TxID, st
 	}
 }
 
-// NSListenerManager resolves transaction finality with a single shared poller
+// nsListenerManager resolves transaction finality with a single shared poller
 // that batches committer status queries across all pending transactions.
-type NSListenerManager struct {
+type nsListenerManager struct {
 	lm            fscfinality.ListenerManager // unused by the poller; retained for wiring
 	queue         Queue
 	queryService  QueryService
@@ -329,16 +329,16 @@ type pendingTx struct {
 	registeredAt time.Time
 }
 
-// NewNSListenerManager creates a new NSListenerManager wrapping an underlying
+// NewNSListenerManager creates a new nsListenerManager wrapping an underlying
 // listener manager and utilizing an event queue.
 func NewNSListenerManager(
 	lm fscfinality.ListenerManager,
 	queue Queue,
 	qs QueryService,
 	keyTranslator KeyTranslator,
-	cfg ConfigGetter,
-) *NSListenerManager {
-	return &NSListenerManager{
+	cfg configGetter,
+) *nsListenerManager {
+	return &nsListenerManager{
 		lm:            lm,
 		queue:         queue,
 		queryService:  qs,
@@ -353,9 +353,9 @@ func NewNSListenerManager(
 // AddFinalityListener registers a listener for the given transaction. The tx
 // joins a pending set that the shared poller sweeps in batches; the listener
 // fires exactly once.
-func (n *NSListenerManager) AddFinalityListener(namespace string, txID string, listener Listener) error {
+func (n *nsListenerManager) AddFinalityListener(namespace string, txID string, listener Listener) error {
 	logger.Debugf("AddFinalityListener [%s]", txID)
-	l := &OnlyOnceListener{listener: listener}
+	l := &onlyOnceListener{listener: listener}
 
 	n.mu.Lock()
 	n.pending[txID] = append(n.pending[txID], &pendingTx{namespace: namespace, listener: l, registeredAt: time.Now()})
@@ -373,7 +373,7 @@ type batchStatusQuerier interface {
 }
 
 // pollLoop sweeps the pending set every pollInterval until ctx is canceled.
-func (n *NSListenerManager) pollLoop(ctx context.Context) {
+func (n *nsListenerManager) pollLoop(ctx context.Context) {
 	ticker := time.NewTicker(n.pollInterval)
 	defer ticker.Stop()
 	for {
@@ -388,7 +388,7 @@ func (n *NSListenerManager) pollLoop(ctx context.Context) {
 
 // pollOnce snapshots the pending txIDs (reclaiming stale slots), queries their
 // status in batches, and resolves the terminal ones.
-func (n *NSListenerManager) pollOnce(ctx context.Context) {
+func (n *nsListenerManager) pollOnce(ctx context.Context) {
 	now := time.Now()
 	n.mu.Lock()
 	ids := make([]string, 0, len(n.pending))
@@ -429,7 +429,7 @@ func (n *NSListenerManager) pollOnce(ctx context.Context) {
 // supports it, otherwise one call per tx. In the per-tx path a failing query
 // only skips that tx: a not-yet-committed tx returns an error, and it must not
 // fail the whole chunk.
-func (n *NSListenerManager) getStatuses(ctx context.Context, txIDs []string) (map[string]int32, error) {
+func (n *nsListenerManager) getStatuses(ctx context.Context, txIDs []string) (map[string]int32, error) {
 	if bq, ok := n.queryService.(batchStatusQuerier); ok {
 		return bq.GetTransactionStatuses(ctx, txIDs)
 	}
@@ -457,7 +457,7 @@ type terminalTx struct {
 // resolveBatch batch-fetches the token-request hash for the valid terminal txs
 // and hands each off to the worker pool for notification. Non-terminal txs stay
 // pending for the next sweep.
-func (n *NSListenerManager) resolveBatch(ctx context.Context, statuses map[string]int32) {
+func (n *nsListenerManager) resolveBatch(ctx context.Context, statuses map[string]int32) {
 	terminals := n.collectTerminals(statuses)
 	if len(terminals) == 0 {
 		return
@@ -483,7 +483,7 @@ func (n *NSListenerManager) resolveBatch(ctx context.Context, statuses map[strin
 }
 
 // collectTerminals snapshots the pending txs whose status is terminal (not Unknown or Busy).
-func (n *NSListenerManager) collectTerminals(statuses map[string]int32) []terminalTx {
+func (n *nsListenerManager) collectTerminals(statuses map[string]int32) []terminalTx {
 	var terminals []terminalTx
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -504,7 +504,7 @@ func (n *NSListenerManager) collectTerminals(statuses map[string]int32) []termin
 
 // fetchTokenRequestHashes batch-queries the token-request hashes of the valid terminals, by tx ID.
 // ok is false if the query failed.
-func (n *NSListenerManager) fetchTokenRequestHashes(ctx context.Context, terminals []terminalTx) (hashes map[string][]byte, ok bool) {
+func (n *nsListenerManager) fetchTokenRequestHashes(ctx context.Context, terminals []terminalTx) (hashes map[string][]byte, ok bool) {
 	hashQuery, keyToTx := n.tokenRequestHashQuery(terminals)
 	hashes = make(map[string][]byte, len(keyToTx))
 	if len(hashQuery) == 0 {
@@ -528,7 +528,7 @@ func (n *NSListenerManager) fetchTokenRequestHashes(ctx context.Context, termina
 }
 
 // tokenRequestHashQuery returns the token-request keys to query per namespace and a key-to-txID map.
-func (n *NSListenerManager) tokenRequestHashQuery(terminals []terminalTx) (map[cdriver.Namespace][]cdriver.PKey, map[string]string) {
+func (n *nsListenerManager) tokenRequestHashQuery(terminals []terminalTx) (map[cdriver.Namespace][]cdriver.PKey, map[string]string) {
 	hashQuery := map[cdriver.Namespace][]cdriver.PKey{}
 	keyToTx := make(map[string]string, len(terminals))
 	for _, t := range terminals {
@@ -549,7 +549,7 @@ func (n *NSListenerManager) tokenRequestHashQuery(terminals []terminalTx) (map[c
 }
 
 // enqueueResolve queues the notification of t's waiters; it returns false if the queue rejects it.
-func (n *NSListenerManager) enqueueResolve(t terminalTx, hash []byte) bool {
+func (n *nsListenerManager) enqueueResolve(t terminalTx, hash []byte) bool {
 	listeners := make([]Listener, len(t.waiters))
 	for i, w := range t.waiters {
 		listeners[i] = w.listener
@@ -565,7 +565,7 @@ func (n *NSListenerManager) enqueueResolve(t terminalTx, hash []byte) bool {
 }
 
 // removeResolvedWaiters drops the snapshotted waiters of txID, keeping any registered since.
-func (n *NSListenerManager) removeResolvedWaiters(txID string, waiters []*pendingTx) {
+func (n *nsListenerManager) removeResolvedWaiters(txID string, waiters []*pendingTx) {
 	resolved := make(map[*pendingTx]struct{}, len(waiters))
 	for _, w := range waiters {
 		resolved[w] = struct{}{}
@@ -624,23 +624,23 @@ func chunkTxIDs(ids []string, size int) [][]string {
 	return chunks
 }
 
-// NSListenerManagerProvider is a provider for creating NSListenerManager instances.
-type NSListenerManagerProvider struct {
+// nsListenerManagerProvider is a provider for creating nsListenerManager instances.
+type nsListenerManagerProvider struct {
 	QueryServiceProvider    QueryServiceProvider
 	ListenerManagerProvider ListenerManagerProvider
 	queue                   Queue
-	cfg                     ConfigGetter
+	cfg                     configGetter
 }
 
-// NewNotificationServiceBased creates a provider for NSListenerManager
+// NewNotificationServiceBased creates a provider for nsListenerManager
 // that relies on a query service and an event queue.
 func NewNotificationServiceBased(
 	queryServiceProvider QueryServiceProvider,
 	listenerManagerProvider ListenerManagerProvider,
 	queue Queue,
-	cfg ConfigGetter,
+	cfg configGetter,
 ) finality.ListenerManagerProvider {
-	return &NSListenerManagerProvider{
+	return &nsListenerManagerProvider{
 		QueryServiceProvider:    queryServiceProvider,
 		ListenerManagerProvider: listenerManagerProvider,
 		queue:                   queue,
@@ -648,9 +648,9 @@ func NewNotificationServiceBased(
 	}
 }
 
-// NewManager returns a new NSListenerManager for the specified network and channel.
+// NewManager returns a new nsListenerManager for the specified network and channel.
 // It initializes the underlying listener manager and retrieves the query service.
-func (n *NSListenerManagerProvider) NewManager(network, channel string) (finality.ListenerManager, error) {
+func (n *nsListenerManagerProvider) NewManager(network, channel string) (finality.ListenerManager, error) {
 	finalityManager, err := n.ListenerManagerProvider.NewManager(network, channel)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed creating finality manager")
@@ -664,22 +664,22 @@ func (n *NSListenerManagerProvider) NewManager(network, channel string) (finalit
 	return NewNSListenerManager(finalityManager, n.queue, qs, &keys.Translator{}, n.cfg), nil
 }
 
-// OnlyOnceListener ensures that the wrapped finality listener is notified
+// onlyOnceListener ensures that the wrapped finality listener is notified
 // exactly once, regardless of how many times its OnStatus method is called.
-type OnlyOnceListener struct {
+type onlyOnceListener struct {
 	listener Listener
 	once     sync.Once
 }
 
 // OnStatus notifies the wrapped listener only if it hasn't been notified before.
-func (o *OnlyOnceListener) OnStatus(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) {
+func (o *onlyOnceListener) OnStatus(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) {
 	o.once.Do(func() {
 		o.listener.OnStatus(ctx, txID, status, message, tokenRequestHash)
 	})
 }
 
 // OnError forwards the error to the wrapped listener only if it hasn't been notified before.
-func (o *OnlyOnceListener) OnError(ctx context.Context, txID string, err error) {
+func (o *onlyOnceListener) OnError(ctx context.Context, txID string, err error) {
 	o.once.Do(func() {
 		o.listener.OnError(ctx, txID, err)
 	})

@@ -47,9 +47,6 @@ type FinalityListener interface {
 	OnError(ctx context.Context, txID string, err error)
 }
 
-// GetFunc is a function type that returns identity and raw byte information.
-type GetFunc func() (view.Identity, []byte, error)
-
 // TxID represents a unique transaction identifier composed of a nonce and the creator's identity.
 type TxID struct {
 	// Nonce is a random byte slice used to ensure uniqueness.

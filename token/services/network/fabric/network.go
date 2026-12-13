@@ -44,21 +44,21 @@ import (
 )
 
 const (
-	// QueryPublicParamsFunction is the chaincode function name for querying public parameters.
-	QueryPublicParamsFunction = "queryPublicParams"
-	// QueryTokensFunctions is the chaincode function name for querying token data.
-	QueryTokensFunctions = "queryTokens"
-	// AreTokensSpent is the chaincode function name for checking if tokens are spent.
-	AreTokensSpent = "areTokensSpent"
+	// queryPublicParamsFunction is the chaincode function name for querying public parameters.
+	queryPublicParamsFunction = "queryPublicParams"
+	// queryTokensFunctions is the chaincode function name for querying token data.
+	queryTokensFunctions = "queryTokens"
+	// areTokensSpent is the chaincode function name for checking if tokens are spent.
+	areTokensSpent = "areTokensSpent"
 )
 
 var logger = logging.MustGetLogger()
 
-// GetTokensFunc is a function type that returns a token Service instance.
-type GetTokensFunc = func() (*tokens.Service, error)
+// getTokensFunc is a function type that returns a token Service instance.
+type getTokensFunc = func() (*tokens.Service, error)
 
-// GetTMSProviderFunc is a function type that returns a ManagementServiceProvider.
-type GetTMSProviderFunc = func() *token2.ManagementServiceProvider
+// getTMSProviderFunc is a function type that returns a ManagementServiceProvider.
+type getTMSProviderFunc = func() *token2.ManagementServiceProvider
 
 type lm struct {
 	lm *fabric.LocalMembership
@@ -81,8 +81,8 @@ type ledger struct {
 	selectionProvider config3.EndorserSelectionProvider
 }
 
-// NewLedger returns a ledger reading through the given channel.
-func NewLedger(ch *fabric.Channel, network string, keyTranslator translator.KeyTranslator, selectionProvider config3.EndorserSelectionProvider) *ledger {
+// newLedger returns a ledger reading through the given channel.
+func newLedger(ch *fabric.Channel, network string, keyTranslator translator.KeyTranslator, selectionProvider config3.EndorserSelectionProvider) *ledger {
 	return &ledger{ch: ch, l: ch.Ledger(), network: network, keyTranslator: keyTranslator, selectionProvider: selectionProvider}
 }
 
@@ -195,16 +195,11 @@ type ViewManager interface {
 	InitiateView(ctx context.Context, view view.View) (any, error)
 }
 
-// ViewRegistry models the interface for registering view responders.
-type ViewRegistry interface {
-	RegisterResponder(responder view.View, initiatedBy any) error
-}
-
-// EndorsementService models the interface for transaction endorsement.
-type EndorsementService = endorsement.Service
+// endorsementService models the interface for transaction endorsement.
+type endorsementService = endorsement.Service
 
 // EndorsementServiceProvider provides endorsement services for different TMS IDs.
-type EndorsementServiceProvider = lazy.Provider[token2.TMSID, EndorsementService]
+type EndorsementServiceProvider = lazy.Provider[token2.TMSID, endorsementService]
 
 // SetupListenerProvider defines the interface for obtaining lookup listeners for public parameters setup.
 type SetupListenerProvider interface {
@@ -672,8 +667,8 @@ func (p *setupListenerProvider) GetListener(tmsID token2.TMSID) lookup.Listener 
 }
 
 type setupListener struct {
-	GetTMSProvider GetTMSProviderFunc
-	GetTokens      GetTokensFunc
+	GetTMSProvider getTMSProviderFunc
+	GetTokens      getTokensFunc
 	TMSID          token2.TMSID
 }
 

@@ -6,16 +6,16 @@ SPDX-License-Identifier: Apache-2.0
 
 package common
 
-type Fetcher interface {
+type fetcher interface {
 	FetchPublicParameters(namespace string) ([]byte, error)
 }
 
 type publicParamsFetcher struct {
-	fetcher   Fetcher
+	fetcher   fetcher
 	namespace string
 }
 
-func NewPublicParamsFetcher(fetcher Fetcher, namespace string) *publicParamsFetcher {
+func NewPublicParamsFetcher(fetcher fetcher, namespace string) *publicParamsFetcher {
 	return &publicParamsFetcher{
 		fetcher:   fetcher,
 		namespace: namespace,

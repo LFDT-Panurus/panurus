@@ -21,7 +21,7 @@ import (
 
 type (
 	Namespace = driver.Namespace
-	TokenData = []byte
+	tokenData = []byte
 	Data      = []byte
 )
 
@@ -108,7 +108,7 @@ func NewExecutor(network string, channel string, qsProvider queryservice.Provide
 // It generates output keys for each ID and performs a batch state query.
 // A token ID with no corresponding state on the ledger yields a nil entry at
 // that position, matching Fabric's GetState semantics (missing key, not an error).
-func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, ids []*token.ID) ([]TokenData, error) {
+func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, ids []*token.ID) ([]tokenData, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -141,7 +141,7 @@ func (e *Executor) QueryTokens(_ context.Context, namespace driver.Namespace, id
 
 	// map[driver.Namespace]map[driver.PKey]driver.VaultValue
 	ns := res[namespace]
-	tokens := make([]TokenData, len(keys))
+	tokens := make([]tokenData, len(keys))
 	for i, key := range keys {
 		tokens[i] = ns[key].Raw
 	}

@@ -849,7 +849,7 @@ func TestOnlyOnceListener_SingleCall(t *testing.T) {
 
 	event := resolveThroughPoller(t, mockListener)
 
-	// Process the same notification event multiple times: the OnlyOnceListener
+	// Process the same notification event multiple times: the onlyOnceListener
 	// wrapper must notify the underlying listener exactly once.
 	require.NoError(t, event.Process(ctx))
 	require.NoError(t, event.Process(ctx))

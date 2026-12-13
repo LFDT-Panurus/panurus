@@ -18,8 +18,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 )
 
-// NewTokenExecutorProvider returns a provider of token query executors.
-func NewTokenExecutorProvider(fnsProvider *fabric.NetworkServiceProvider, selectionProvider config3.EndorserSelectionProvider) *tokenFetcherProvider {
+// newTokenExecutorProvider returns a provider of token query executors.
+func newTokenExecutorProvider(fnsProvider *fabric.NetworkServiceProvider, selectionProvider config3.EndorserSelectionProvider) *tokenFetcherProvider {
 	return &tokenFetcherProvider{fnsProvider: fnsProvider, selectionProvider: selectionProvider}
 }
 
@@ -69,7 +69,7 @@ func (f *tokenFetcher) QueryTokens(ctx context.Context, namespace string, IDs []
 	}
 
 	payloadBoxed, err := config3.RestrictedQuery(
-		channel.Chaincode(namespace).Query(QueryTokensFunctions, idsRaw), selection,
+		channel.Chaincode(namespace).Query(queryTokensFunctions, idsRaw), selection,
 		(*fabric.ChaincodeQuery).Call,
 		"query tokens of ["+f.network+":"+f.channel+":"+namespace+"]",
 		"failed to query the token chaincode for query tokens")
@@ -92,8 +92,8 @@ type spentTokenFetcherProvider struct {
 	selectionProvider config3.EndorserSelectionProvider
 }
 
-// NewSpentTokenExecutorProvider returns a provider of spent-token query executors.
-func NewSpentTokenExecutorProvider(fnsProvider *fabric.NetworkServiceProvider, keyTranslator translator.KeyTranslator, selectionProvider config3.EndorserSelectionProvider) *spentTokenFetcherProvider {
+// newSpentTokenExecutorProvider returns a provider of spent-token query executors.
+func newSpentTokenExecutorProvider(fnsProvider *fabric.NetworkServiceProvider, keyTranslator translator.KeyTranslator, selectionProvider config3.EndorserSelectionProvider) *spentTokenFetcherProvider {
 	return &spentTokenFetcherProvider{fnsProvider: fnsProvider, keyTranslator: keyTranslator, selectionProvider: selectionProvider}
 }
 
@@ -145,7 +145,7 @@ func (f *spentTokenFetcher) QuerySpentTokens(ctx context.Context, namespace stri
 	}
 
 	payloadBoxed, err := config3.RestrictedQuery(
-		channel.Chaincode(namespace).Query(AreTokensSpent, idsRaw), selection,
+		channel.Chaincode(namespace).Query(areTokensSpent, idsRaw), selection,
 		(*fabric.ChaincodeQuery).Call,
 		"query spent tokens of ["+f.network+":"+f.channel+":"+namespace+"]",
 		"failed to query the token chaincode for tokens spent")

@@ -34,29 +34,29 @@ const ecdsaScheme = "ECDSA"
 // requestTimeout bounds the GetNamespacePolicies RPC call.
 const requestTimeout = 30 * time.Second
 
-// ChannelMSPManagerProvider resolves the MSP manager for a given network/channel.
-type ChannelMSPManagerProvider interface {
+// channelMSPManagerProvider resolves the MSP manager for a given network/channel.
+type channelMSPManagerProvider interface {
 	GetMSPManager(network, channel string) (fsc.MSPManager, error)
 }
 
-// QueryServiceEndorserSelector selects, among the configured FSC endorsers, a random
+// queryServiceEndorserSelector selects, among the configured FSC endorsers, a random
 // subset that satisfies the real endorsement policy of the target namespace, fetched
 // from the Chaguar query service's GetNamespacePolicies RPC.
-type QueryServiceEndorserSelector struct {
+type queryServiceEndorserSelector struct {
 	grpcClientProvider queryservice.GRPCClientProvider
-	channelProvider    ChannelMSPManagerProvider
+	channelProvider    channelMSPManagerProvider
 }
 
-// NewQueryServiceEndorserSelector returns a new QueryServiceEndorserSelector.
-func NewQueryServiceEndorserSelector(grpcClientProvider queryservice.GRPCClientProvider, channelProvider ChannelMSPManagerProvider) *QueryServiceEndorserSelector {
-	return &QueryServiceEndorserSelector{grpcClientProvider: grpcClientProvider, channelProvider: channelProvider}
+// newQueryServiceEndorserSelector returns a new queryServiceEndorserSelector.
+func newQueryServiceEndorserSelector(grpcClientProvider queryservice.GRPCClientProvider, channelProvider channelMSPManagerProvider) *queryServiceEndorserSelector {
+	return &queryServiceEndorserSelector{grpcClientProvider: grpcClientProvider, channelProvider: channelProvider}
 }
 
 // SelectEndorsers returns the endorser(s), among configured, that satisfy the namespace's
 // endorsement policy, as reported by the Chaguar query service. For an MSP-rule policy this
 // is a random policy-satisfying subset; for a threshold-rule policy this is the single
 // configured endorser whose identity carries the policy's public key.
-func (s *QueryServiceEndorserSelector) SelectEndorsers(ctx context.Context, tmsID token2.TMSID, configured []view.Identity) ([]view.Identity, error) {
+func (s *queryServiceEndorserSelector) SelectEndorsers(ctx context.Context, tmsID token2.TMSID, configured []view.Identity) ([]view.Identity, error) {
 	nsPolicy, err := s.namespacePolicy(ctx, tmsID)
 	if err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func (s *QueryServiceEndorserSelector) SelectEndorsers(ctx context.Context, tmsI
 
 // namespacePolicy fetches, via the Chaguar query service's GetNamespacePolicies RPC, the
 // endorsement policy in effect for tmsID.Namespace.
-func (s *QueryServiceEndorserSelector) namespacePolicy(ctx context.Context, tmsID token2.TMSID) (*applicationpb.NamespacePolicy, error) {
+func (s *queryServiceEndorserSelector) namespacePolicy(ctx context.Context, tmsID token2.TMSID) (*applicationpb.NamespacePolicy, error) {
 	cc, err := s.grpcClientProvider.QueryServiceClient(tmsID.Network, "")
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get query service client for [%s]", tmsID.Network)

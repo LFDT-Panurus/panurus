@@ -18,12 +18,12 @@ import (
 
 var (
 	logger   = logging.MustGetLogger()
-	NotEmpty = []byte{1}
+	notEmpty = []byte{1}
 )
 
 // Translator validates token requests and generates the corresponding RWSets
 type Translator struct {
-	RWSet         ExRWSet
+	RWSet         exRWSet
 	KeyTranslator KeyTranslator
 	TxID          string
 	// SpentIDs the spent IDs added so far
@@ -31,7 +31,7 @@ type Translator struct {
 	counter  uint64
 }
 
-func New(txID string, rws ExRWSet, keyTranslator KeyTranslator) *Translator {
+func New(txID string, rws exRWSet, keyTranslator KeyTranslator) *Translator {
 	w := &Translator{
 		RWSet:         rws,
 		TxID:          txID,
@@ -401,7 +401,7 @@ func (t *Translator) storeOutput(index uint64, output []byte, graphNonHiding boo
 		if err != nil {
 			return errors.Errorf("error creating output ID: %s", err)
 		}
-		if err := t.RWSet.SetState(sn, NotEmpty); err != nil {
+		if err := t.RWSet.SetState(sn, notEmpty); err != nil {
 			return err
 		}
 	}
@@ -517,7 +517,7 @@ func (t *Translator) writeSerialNumbers(ctx context.Context, sns []string) error
 		if err != nil {
 			return errors.Wrapf(err, "failed to generate key for id [%s]", id)
 		}
-		if err := t.RWSet.SetState(k, NotEmpty); err != nil {
+		if err := t.RWSet.SetState(k, notEmpty); err != nil {
 			return errors.Wrapf(err, "failed to add serial number %s", id)
 		}
 		if err := t.appendSpentID(id); err != nil {

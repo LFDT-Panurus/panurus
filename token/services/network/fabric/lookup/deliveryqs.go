@@ -46,22 +46,22 @@ type blockScanner interface {
 	ScanFromBlock(ctx context.Context, block uint64, callback fabric.DeliveryCallback) error
 }
 
-// ChannelStateQuerier queries the token chaincode of a namespace over a Fabric channel.
-type ChannelStateQuerier struct {
+// channelStateQuerier queries the token chaincode of a namespace over a Fabric channel.
+type channelStateQuerier struct {
 	channel *fabric.Channel
 	// network is what the selection is keyed by and the channel does not carry.
 	network           string
 	selectionProvider config.EndorserSelectionProvider
 }
 
-// NewChannelStateQuerier returns a querier for the token chaincode on channel. Its fields
+// newChannelStateQuerier returns a querier for the token chaincode on channel. Its fields
 // are unexported so network cannot be omitted, which would disable the selection.
-func NewChannelStateQuerier(network string, channel *fabric.Channel, selectionProvider config.EndorserSelectionProvider) *ChannelStateQuerier {
-	return &ChannelStateQuerier{channel: channel, network: network, selectionProvider: selectionProvider}
+func newChannelStateQuerier(network string, channel *fabric.Channel, selectionProvider config.EndorserSelectionProvider) *channelStateQuerier {
+	return &channelStateQuerier{channel: channel, network: network, selectionProvider: selectionProvider}
 }
 
 // QueryStates invokes QueryStates on the token chaincode deployed under ns.
-func (c *ChannelStateQuerier) QueryStates(ns driver.Namespace, arg []byte) ([]byte, error) {
+func (c *channelStateQuerier) QueryStates(ns driver.Namespace, arg []byte) ([]byte, error) {
 	selection, err := config.SelectionFor(c.selectionProvider, c.network, c.channel.Name(), ns)
 	if err != nil {
 		return nil, err

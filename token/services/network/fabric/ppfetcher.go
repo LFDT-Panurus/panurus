@@ -16,25 +16,25 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
 )
 
-// EndorserSelectionProvider resolves the endorser selection configured for a TMS.
-type EndorserSelectionProvider = config3.EndorserSelectionProvider
+// endorserSelectionProvider resolves the endorser selection configured for a TMS.
+type endorserSelectionProvider = config3.EndorserSelectionProvider
 
 type chaincodePublicParamsFetcher struct {
 	viewManager       ViewManager
-	selectionProvider EndorserSelectionProvider
+	selectionProvider endorserSelectionProvider
 }
 
-// NewChaincodePublicParamsFetcher returns a fetcher that reads the public parameters from
+// newChaincodePublicParamsFetcher returns a fetcher that reads the public parameters from
 // the token chaincode. selectionProvider constrains which peers may serve the query, so
 // that a node configured for org affinity does not fall back to default discovery here.
-func NewChaincodePublicParamsFetcher(viewManager *view.Manager, selectionProvider EndorserSelectionProvider) *chaincodePublicParamsFetcher {
+func newChaincodePublicParamsFetcher(viewManager *view.Manager, selectionProvider endorserSelectionProvider) *chaincodePublicParamsFetcher {
 	return &chaincodePublicParamsFetcher{viewManager: viewManager, selectionProvider: selectionProvider}
 }
 
 func (f *chaincodePublicParamsFetcher) Fetch(network driver2.Network, channel driver2.Channel, namespace driver2.Namespace) ([]byte, error) {
 	qv := chaincode.NewQueryView(
 		namespace,
-		QueryPublicParamsFunction,
+		queryPublicParamsFunction,
 	).WithNetwork(network).WithChannel(channel)
 
 	// A node that restricts endorsement to named organizations must not read the public

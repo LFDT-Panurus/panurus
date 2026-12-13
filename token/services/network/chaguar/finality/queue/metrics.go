@@ -12,8 +12,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 )
 
-// Metrics holds the instrumentation for the EventQueue.
-type Metrics struct {
+// queueMetrics holds the instrumentation for the eventQueue.
+type queueMetrics struct {
 	// PendingEvents is a gauge tracking how many events are waiting to be taken
 	// by a worker. It is raised before an event is handed to the buffer and
 	// lowered when a worker takes it, or when the event is not accepted, so it
@@ -35,12 +35,12 @@ type Metrics struct {
 	ProcessingDuration metrics.Histogram
 }
 
-func newMetrics(p metrics.Provider) *Metrics {
+func newMetrics(p metrics.Provider) *queueMetrics {
 	if p == nil {
 		p = &noopProvider{}
 	}
 
-	return &Metrics{
+	return &queueMetrics{
 		PendingEvents: p.NewGauge(metrics.GaugeOpts{
 			Name: "finality_queue_pending_events",
 			Help: "Number of finality events waiting for a worker, including EnqueueBlocking callers blocked on a full buffer, so it can exceed the queue size",
@@ -63,11 +63,11 @@ func newMetrics(p metrics.Provider) *Metrics {
 	}
 }
 
-// NewMetrics creates a new Metrics instance with the given provider.
+// NewMetrics creates a new queueMetrics instance with the given provider.
 // It is exported so that the metrics reference guard can instantiate the queue
 // instrumentation without starting a worker pool; see
 // docs/development/metrics.md.
-func NewMetrics(p metrics.Provider) *Metrics {
+func NewMetrics(p metrics.Provider) *queueMetrics {
 	return newMetrics(p)
 }
 

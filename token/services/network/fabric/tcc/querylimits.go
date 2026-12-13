@@ -13,12 +13,12 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// Environment variables read by EnvQueryLimitsProvider. Each is optional; an unset variable leaves
+// Environment variables read by envQueryLimitsProvider. Each is optional; an unset variable leaves
 // the corresponding QueryLimits field at zero, which WithDefaults then replaces with
 // DefaultQueryLimits().
 const (
-	EnvMaxQueryRequestBytes = "TOKEN_QUERY_MAX_REQUEST_BYTES"
-	EnvMaxQueryItems        = "TOKEN_QUERY_MAX_ITEMS"
+	envMaxQueryRequestBytes = "TOKEN_QUERY_MAX_REQUEST_BYTES"
+	envMaxQueryItems        = "TOKEN_QUERY_MAX_ITEMS"
 )
 
 // Typed errors returned when a read-only query request exceeds a configured limit.
@@ -104,22 +104,22 @@ func (l QueryLimits) CheckItemCount(count int) error {
 	return nil
 }
 
-// EnvQueryLimitsProvider resolves QueryLimits from environment variables, overlaying
+// envQueryLimitsProvider resolves QueryLimits from environment variables, overlaying
 // DefaultQueryLimits() onto any variable that is unset. It is the implementation used by the
 // standalone Fabric chaincode process (tcc/main/main.go), which has no config service wired.
-type EnvQueryLimitsProvider struct {
+type envQueryLimitsProvider struct {
 	// Getenv defaults to os.Getenv; overridable for tests.
 	Getenv func(key string) string
 }
 
-// NewEnvQueryLimitsProvider returns an EnvQueryLimitsProvider backed by environment variables.
-func NewEnvQueryLimitsProvider() *EnvQueryLimitsProvider {
-	return &EnvQueryLimitsProvider{Getenv: os.Getenv}
+// NewEnvQueryLimitsProvider returns an envQueryLimitsProvider backed by environment variables.
+func NewEnvQueryLimitsProvider() *envQueryLimitsProvider {
+	return &envQueryLimitsProvider{Getenv: os.Getenv}
 }
 
 // QueryLimits returns the query limits resolved from the environment, with defaults applied to
 // every variable left unset.
-func (p *EnvQueryLimitsProvider) QueryLimits() (QueryLimits, error) {
+func (p *envQueryLimitsProvider) QueryLimits() (QueryLimits, error) {
 	getenv := p.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
@@ -130,8 +130,8 @@ func (p *EnvQueryLimitsProvider) QueryLimits() (QueryLimits, error) {
 		env string
 		dst *int
 	}{
-		{EnvMaxQueryRequestBytes, &l.MaxQueryRequestBytes},
-		{EnvMaxQueryItems, &l.MaxQueryItems},
+		{envMaxQueryRequestBytes, &l.MaxQueryRequestBytes},
+		{envMaxQueryItems, &l.MaxQueryItems},
 	}
 	for _, f := range fields {
 		raw := getenv(f.env)

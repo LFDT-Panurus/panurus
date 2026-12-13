@@ -65,10 +65,10 @@ func (s EndorserSelection) Explain() string {
 	return "[" + EndorsersMSPIDsKey + "] restricts endorsement to peers in [" + strings.Join(s.MSPIDs, ", ") + "]"
 }
 
-// EndorserSelectionConfiguration is the slice of the TMS configuration that
+// endorserSelectionConfiguration is the slice of the TMS configuration that
 // LoadEndorserSelection and ResolveEndorserSelection read. It is satisfied by
 // config.Configuration.
-type EndorserSelectionConfiguration interface {
+type endorserSelectionConfiguration interface {
 	IsSet(key string) bool
 	UnmarshalKey(key string, rawVal any) error
 }
@@ -88,7 +88,7 @@ type EndorserSelectionConfiguration interface {
 // storing the raw one would send " Org1MSP" to discovery, which matches no MSP and
 // produces exactly the endorser-less discovery failure this selection exists to prevent,
 // and would also let "Org1MSP " past the duplicate check.
-func LoadEndorserSelection(c EndorserSelectionConfiguration) (EndorserSelection, error) {
+func LoadEndorserSelection(c endorserSelectionConfiguration) (EndorserSelection, error) {
 	var configured []string
 	if err := c.UnmarshalKey(EndorsersMSPIDsKey, &configured); err != nil {
 		return EndorserSelection{}, errors.WithMessagef(err, "failed to load [%s]", EndorsersMSPIDsKey)
@@ -126,7 +126,7 @@ func LoadEndorserSelection(c EndorserSelectionConfiguration) (EndorserSelection,
 // deliberately: contradictory keys are an operator mistake in either mode, and checking
 // the mode first would let a broken selection sit unnoticed until the TMS was switched to
 // chaincode endorsement.
-func ResolveEndorserSelection(c EndorserSelectionConfiguration) (selection EndorserSelection, chaincodeEndorsement bool, err error) {
+func ResolveEndorserSelection(c endorserSelectionConfiguration) (selection EndorserSelection, chaincodeEndorsement bool, err error) {
 	selection, err = LoadEndorserSelection(c)
 	if err != nil {
 		return EndorserSelection{}, false, err

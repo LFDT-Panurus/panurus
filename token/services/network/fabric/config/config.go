@@ -50,12 +50,6 @@ const (
 	DefaultDeliveryLedgerInfoRetryDelay = 500 * time.Millisecond
 )
 
-type ManagerType string
-
-const (
-	Delivery ManagerType = "delivery"
-)
-
 func NewListenerManagerConfig(configService driver.ConfigService) *serviceListenerManagerConfig {
 	return &serviceListenerManagerConfig{c: configService}
 }

@@ -19,8 +19,6 @@ import (
 )
 
 const (
-	// NumberPastBlocks is how far back the fallback block scan rewinds from the last known block.
-	NumberPastBlocks = blockscan.NumberPastBlocks
 	// FirstBlock is the earliest block the fallback scan may start from.
 	FirstBlock = blockscan.FirstBlock
 )

@@ -132,7 +132,7 @@ func invokeCallOf(t *testing.T, v view.View) *chaincode.InvokeCall {
 func TestFetchAppliesEndorserSelection(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
-		provider   EndorserSelectionProvider
+		provider   endorserSelectionProvider
 		wantMSPIDs []string
 	}{
 		{

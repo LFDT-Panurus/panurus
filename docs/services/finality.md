@@ -132,9 +132,9 @@ graph TB
   the poller) does the same thing per-event via `ListenerEvent.Process`, which retries with exponential
   backoff (`defaultMaxRetries = 3`, `defaultRetryInterval = 1s`, doubling) and falls back to a direct
   `TxCheck` when the status is `Unknown`/`Busy`.
-- `OnlyOnceListener` wraps every registered listener so that, whichever path resolves it first, `OnStatus`
+- `onlyOnceListener` wraps every registered listener so that, whichever path resolves it first, `OnStatus`
   (or `OnError`) fires exactly once — relevant because a transaction can in principle be resolved by
-  the shared poller and by a live per-event `NSFinalityListener` racing each other.
+  the shared poller and by a live per-event `nsFinalityListener` racing each other.
 - A pending waiter that outlives `pendingTTL` is silently dropped from the poller's map rather than
   erroring — the caller's own `finalityView` timeout (§3 step 10 below, shared with Fabric) is what
   actually surfaces a timeout to the application; the poller dropping its bookkeeping slot early is not
@@ -407,7 +407,7 @@ the Fabric driver. Real query/poll-based finality does exist in Panurus, but onl
 
 ### 6.2 Chaguar polling tuning
 
-Chaguar's `NSListenerManager` is configured via
+Chaguar's `nsListenerManager` is configured via
 [`token/services/network/chaguar/finality/config.go`](../../token/services/network/chaguar/finality/config.go)
 and the async worker queue via
 [`token/services/network/chaguar/finality/queue/config.go`](../../token/services/network/chaguar/finality/queue/config.go).

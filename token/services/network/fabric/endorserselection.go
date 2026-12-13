@@ -14,16 +14,16 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 )
 
-// ConfigEndorserSelectionProvider resolves the endorser selection of a TMS from its
+// configEndorserSelectionProvider resolves the endorser selection of a TMS from its
 // configuration, cached per TMS, so a change needs a restart.
-type ConfigEndorserSelectionProvider struct {
+type configEndorserSelectionProvider struct {
 	selections lazy.Provider[token2.TMSID, config3.EndorserSelection]
 }
 
-// NewConfigEndorserSelectionProvider returns an EndorserSelectionProvider backed by the
+// NewConfigEndorserSelectionProvider returns an endorserSelectionProvider backed by the
 // given configuration service.
-func NewConfigEndorserSelectionProvider(configuration common.Configuration) *ConfigEndorserSelectionProvider {
-	return &ConfigEndorserSelectionProvider{
+func NewConfigEndorserSelectionProvider(configuration common.Configuration) *configEndorserSelectionProvider {
+	return &configEndorserSelectionProvider{
 		selections: lazy.NewProvider(func(tmsID token2.TMSID) (config3.EndorserSelection, error) {
 			return resolveEndorserSelection(configuration, tmsID)
 		}),
@@ -32,7 +32,7 @@ func NewConfigEndorserSelectionProvider(configuration common.Configuration) *Con
 
 // EndorserSelectionFor returns the endorser selection configured for the given
 // coordinates. An unconfigured TMS fails with config.ErrConfigurationNotFound.
-func (p *ConfigEndorserSelectionProvider) EndorserSelectionFor(network, channel, namespace string) (config3.EndorserSelection, error) {
+func (p *configEndorserSelectionProvider) EndorserSelectionFor(network, channel, namespace string) (config3.EndorserSelection, error) {
 	// shortcut: failures are not cached, so a namespace that never gets a configuration
 	// re-resolves under the cache's write lock on every query; revisit if reads contend.
 	return p.selections.Get(token2.TMSID{Network: network, Channel: channel, Namespace: namespace})

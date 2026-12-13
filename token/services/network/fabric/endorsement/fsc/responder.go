@@ -38,11 +38,11 @@ const (
 // deadline rather than inheriting the request's.
 const rollbackTimeout = 30 * time.Second
 
-// Request models an in-flight request being processed by ResponderView. It carries the
+// request models an in-flight request being processed by ResponderView. It carries the
 // fields common to every protocol handled by ResponderView plus the fields that are
 // specific to a given responderBehaviour; only the fields relevant to the selected
 // behaviour are populated.
-type Request struct {
+type request struct {
 	Tx     *endorser.Transaction
 	Rws    *fabric.RWSet
 	TMSID  token2.TMSID
@@ -78,30 +78,30 @@ type responderBehaviour interface {
 	checkTransientCount(tx *endorser.Transaction) error
 	// extractTransient extracts the behaviour-specific transient data into request. It runs
 	// after the common TMS ID transient has been parsed.
-	extractTransient(tx *endorser.Transaction, request *Request) error
+	extractTransient(tx *endorser.Transaction, request *request) error
 	// validate performs behaviour-specific validation of the request, after validateProposal
 	// has already validated the proposal itself. It is responsible for looking up the TMS for
 	// request.TMSID (via request.Tms) and deciding whether an absent TMS is a failure.
-	validate(ctx view.Context, request *Request) error
+	validate(ctx view.Context, request *request) error
 	// translate writes the behaviour-specific actions into the request's RWSet.
-	translate(ctx context.Context, request *Request) error
+	translate(ctx context.Context, request *request) error
 	// persist records any behaviour-specific state that must survive the request. It runs
 	// *before* the proposal is endorsed, so the record is durable before the endorsement
 	// signature is released to the client: "endorsement released => record durable" holds,
 	// and the record's primary key makes single-approval atomic. Behaviours with nothing to
 	// persist return nil.
-	persist(ctx context.Context, request *Request) error
+	persist(ctx context.Context, request *request) error
 	// rollback undoes whatever persist wrote. It runs when endorsement fails, so that a
 	// request whose endorsement did not complete is left retryable instead of permanently
 	// marked as processed. Behaviours with nothing to roll back return nil.
-	rollback(ctx context.Context, request *Request) error
+	rollback(ctx context.Context, request *request) error
 	// recordValidationFailure persists, for auditing purposes, that validation of the request
 	// failed with validateErr. It runs when validate returns an error (other than the
 	// already-processed rejection), is best-effort, and must never make the request
 	// non-retryable: the record it writes is kept separately from the validation record and is
 	// never consulted by the already-processed check. Behaviours with nothing to record return
 	// nil.
-	recordValidationFailure(ctx context.Context, request *Request, validateErr error) error
+	recordValidationFailure(ctx context.Context, request *request, validateErr error) error
 }
 
 // ResponderView is the responder of the FSC endorsement protocols. It receives a
@@ -240,7 +240,7 @@ func (r *ResponderView) Call(context view.Context) (any, error) {
 // processed — the opposite of the retryability this rollback exists to provide. context.WithoutCancel
 // keeps the request's values (tracing, logging) while dropping its cancellation, and the rollback
 // still gets its own bounded deadline so it cannot hang.
-func rollbackValidationRecord(ctx context.Context, behaviour responderBehaviour, request *Request) error {
+func rollbackValidationRecord(ctx context.Context, behaviour responderBehaviour, request *request) error {
 	rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 
@@ -253,14 +253,14 @@ func rollbackValidationRecord(ctx context.Context, behaviour responderBehaviour,
 // and the audit write must not inherit that cancellation or it would fail immediately and the
 // failed request would go unrecorded. context.WithoutCancel keeps the request's values (tracing,
 // logging) while dropping its cancellation, and the write still gets its own bounded deadline.
-func recordValidationFailure(ctx context.Context, behaviour responderBehaviour, request *Request, validateErr error) error {
+func recordValidationFailure(ctx context.Context, behaviour responderBehaviour, request *request, validateErr error) error {
 	recCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 	defer cancel()
 
 	return behaviour.recordValidationFailure(recCtx, request, validateErr)
 }
 
-func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour, error) {
+func (r *ResponderView) receive(ctx view.Context) (*request, responderBehaviour, error) {
 	logger.DebugfContext(ctx.Context(), "Waiting for transaction on context [%s]", ctx.ID())
 	tx, err := r.endorserService.ReceiveTx(ctx)
 	if err != nil {
@@ -299,7 +299,7 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	// request anchor
 	requestAnchor := tx.ID()
 
-	request := &Request{
+	request := &request{
 		Tx:     tx,
 		TMSID:  tmsID,
 		Anchor: requestAnchor,
@@ -411,7 +411,7 @@ func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *end
 	return nil
 }
 
-func (r *ResponderView) endorse(ctx view.Context, request *Request, behaviour responderBehaviour) (any, error) {
+func (r *ResponderView) endorse(ctx view.Context, request *request, behaviour responderBehaviour) (any, error) {
 	// endorse
 	logger.DebugfContext(ctx.Context(), "Endorse TX [%s]", request.Anchor)
 	endorserID, err := r.endorserService.EndorserID(request.TMSID)
@@ -454,7 +454,7 @@ func (b *approvalBehaviour) checkTransientCount(tx *endorser.Transaction) error 
 	return nil
 }
 
-func (b *approvalBehaviour) extractTransient(tx *endorser.Transaction, request *Request) error {
+func (b *approvalBehaviour) extractTransient(tx *endorser.Transaction, request *request) error {
 	// token request
 	requestRaw := tx.GetTransient(TransientTokenRequestKey)
 	if len(requestRaw) == 0 {
@@ -475,7 +475,7 @@ func (b *approvalBehaviour) extractTransient(tx *endorser.Transaction, request *
 	return nil
 }
 
-func (b *approvalBehaviour) validate(context view.Context, request *Request) error {
+func (b *approvalBehaviour) validate(context view.Context, request *request) error {
 	logger.DebugfContext(context.Context(), "Validate TX [%s]", request.Anchor)
 	defer logger.DebugfContext(context.Context(), "Finished validation of TX [%s]", request.Anchor)
 
@@ -546,7 +546,7 @@ func (b *approvalBehaviour) validate(context view.Context, request *Request) err
 // marker checked by validate — is durable before the endorsement signature is released to
 // the client, and the record's primary key makes single-approval atomic. If endorsement then
 // fails, rollback removes the record.
-func (b *approvalBehaviour) persist(ctx context.Context, request *Request) error {
+func (b *approvalBehaviour) persist(ctx context.Context, request *request) error {
 	logger.DebugfContext(ctx, "Append validation record for TX [%s]", request.Anchor)
 	if err := request.Storage.AppendValidationRecord(
 		ctx,
@@ -564,7 +564,7 @@ func (b *approvalBehaviour) persist(ctx context.Context, request *Request) error
 // rollback removes the validation record written by persist. It runs when endorsement fails,
 // so an anchor whose endorsement did not complete is left retryable instead of permanently
 // rejected by the already-processed check.
-func (b *approvalBehaviour) rollback(ctx context.Context, request *Request) error {
+func (b *approvalBehaviour) rollback(ctx context.Context, request *request) error {
 	logger.DebugfContext(ctx, "Delete validation record for TX [%s]", request.Anchor)
 	if err := request.Storage.DeleteValidationRecord(ctx, request.Anchor); err != nil {
 		return errors.WithMessagef(err, "failed to delete validation record for [%s]", request.Anchor)
@@ -579,7 +579,7 @@ func (b *approvalBehaviour) rollback(ctx context.Context, request *Request) erro
 // from the request's TMS ID, which is parsed before validation runs. A request with no raw
 // payload (an impossible state on this path, since extractTransient rejects an empty request)
 // is skipped rather than written as an empty, meaningless record.
-func (b *approvalBehaviour) recordValidationFailure(ctx context.Context, request *Request, validateErr error) error {
+func (b *approvalBehaviour) recordValidationFailure(ctx context.Context, request *request, validateErr error) error {
 	if len(request.RequestRaw) == 0 {
 		return nil
 	}
@@ -605,7 +605,7 @@ func (b *approvalBehaviour) recordValidationFailure(ctx context.Context, request
 	return nil
 }
 
-func (b *approvalBehaviour) translate(ctx context.Context, request *Request) error {
+func (b *approvalBehaviour) translate(ctx context.Context, request *request) error {
 	// prepare the rws as usual
 	txID := request.Anchor
 	w, err := b.getTranslator(request.TMSID, txID, request.Rws)
@@ -656,7 +656,7 @@ func (b *setupBehaviour) checkTransientCount(tx *endorser.Transaction) error {
 	return nil
 }
 
-func (b *setupBehaviour) extractTransient(tx *endorser.Transaction, request *Request) error {
+func (b *setupBehaviour) extractTransient(tx *endorser.Transaction, request *request) error {
 	// public parameters
 	publicParamsRaw := tx.GetTransient(TransientPublicParamsKey)
 	if len(publicParamsRaw) == 0 {
@@ -687,7 +687,7 @@ func (b *setupBehaviour) extractTransient(tx *endorser.Transaction, request *Req
 // required to declare any issuers themselves. Driver name, version, and certification driver
 // are allowed to change freely on re-setup: they are gated only by that signature, not by
 // equality checks.
-func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
+func (b *setupBehaviour) validate(ctx view.Context, request *request) error {
 	tms, err := b.tokenManagementSystemProvider.GetManagementService(token2.WithTMSID(request.TMSID))
 	if err != nil {
 		if !errors.Is(err, token2.ErrTMSNotFound) {
@@ -740,7 +740,7 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 	return nil
 }
 
-func (b *setupBehaviour) translate(ctx context.Context, request *Request) error {
+func (b *setupBehaviour) translate(ctx context.Context, request *request) error {
 	w, err := b.getTranslator(request.TMSID, request.Anchor, request.Rws)
 	if err != nil {
 		return errors.Wrapf(err, "failed to get translator for tx [%s]", request.Anchor)
@@ -753,17 +753,17 @@ func (b *setupBehaviour) translate(ctx context.Context, request *Request) error 
 }
 
 // persist is a no-op: the setup protocol keeps no per-request validation record.
-func (b *setupBehaviour) persist(ctx context.Context, request *Request) error {
+func (b *setupBehaviour) persist(ctx context.Context, request *request) error {
 	return nil
 }
 
 // rollback is a no-op: the setup protocol persists nothing, so there is nothing to undo.
-func (b *setupBehaviour) rollback(ctx context.Context, request *Request) error {
+func (b *setupBehaviour) rollback(ctx context.Context, request *request) error {
 	return nil
 }
 
 // recordValidationFailure is a no-op: the validation-failure audit log is specific to token
 // request approval; the setup protocol keeps no such record.
-func (b *setupBehaviour) recordValidationFailure(ctx context.Context, request *Request, validateErr error) error {
+func (b *setupBehaviour) recordValidationFailure(ctx context.Context, request *request, validateErr error) error {
 	return nil
 }

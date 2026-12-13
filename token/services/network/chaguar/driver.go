@@ -40,7 +40,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// NewDriver returns a new Driver instance for the Chaguar network.
+// NewDriver returns a new chaguarDriver instance for the Chaguar network.
 // It initializes core services including the query executor provider, listener managers,
 // and endorsement service provider. It also validates that the finality type
 // is set to "notification" and initializes the event queue for finality notifications.
@@ -81,7 +81,7 @@ func NewDriver(
 		return nil, errors.Wrapf(err, "failed creating event queue")
 	}
 
-	d := &Driver{
+	d := &chaguarDriver{
 		ttxStoreServiceManager:     ttxStoreServiceManager,
 		auditStoreServiceManager:   auditStoreServiceManager,
 		cleanupServiceManager:      cleanupServiceManager,
@@ -130,8 +130,8 @@ func NewDriver(
 	return d, nil
 }
 
-// Driver models the Chaguar network driver.
-type Driver struct {
+// chaguarDriver models the Chaguar network driver.
+type chaguarDriver struct {
 	ttxStoreServiceManager     ttxdb.StoreServiceManager
 	auditStoreServiceManager   auditdb.StoreServiceManager
 	cleanupServiceManager      cleanup.ServiceManager
@@ -157,7 +157,7 @@ type Driver struct {
 // It retrieves the Fabric network service and channel, initializes the necessary
 // query executors (token, spent token, and state) for that context,
 // and sets up finality and lookup listener managers.
-func (d *Driver) New(network, channel string) (driver.Network, error) {
+func (d *chaguarDriver) New(network, channel string) (driver.Network, error) {
 	fns, err := d.fnsProvider.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "fabric network [%s] not found", network)
@@ -193,7 +193,7 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 
 	logger.Debugf("chaguar network [%s:%s] with driver [%s] ready to be created...", network, channel, fns.ConfigService().DriverName())
 
-	return NewNetwork(
+	return newNetwork(
 		d.ttxStoreServiceManager,
 		d.auditStoreServiceManager,
 		d.cleanupServiceManager,

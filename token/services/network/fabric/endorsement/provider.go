@@ -122,7 +122,7 @@ func (l *loader) load(tmsID token2.TMSID) (Service, error) {
 	}
 
 	return fsc.NewEndorsementService(
-		NewNamespaceTxProcessor(l.fnsp),
+		newNamespaceTxProcessor(l.fnsp),
 		tmsID,
 		configuration,
 		l.responders,
@@ -140,23 +140,23 @@ func (l *loader) load(tmsID token2.TMSID) (Service, error) {
 		l.tmsp,
 		NewStorageProvider(l.storeServiceManager),
 		NewChannelProvider(l.fnsp),
-		NewDiscoveryEndorserSelector(NewNetworkDiscoveryProvider(l.fnsp), NewChannelProvider(l.fnsp)),
+		NewDiscoveryEndorserSelector(newNetworkDiscoveryProvider(l.fnsp), NewChannelProvider(l.fnsp)),
 		l.ppValidator,
 	)
 }
 
-// ChannelProvider provides access to the MSP manager for a given Fabric network and channel.
-type ChannelProvider struct {
+// channelProvider provides access to the MSP manager for a given Fabric network and channel.
+type channelProvider struct {
 	fnsp *fabric.NetworkServiceProvider
 }
 
-// NewChannelProvider returns a new ChannelProvider instance.
-func NewChannelProvider(fnsp *fabric.NetworkServiceProvider) *ChannelProvider {
-	return &ChannelProvider{fnsp: fnsp}
+// NewChannelProvider returns a new channelProvider instance.
+func NewChannelProvider(fnsp *fabric.NetworkServiceProvider) *channelProvider {
+	return &channelProvider{fnsp: fnsp}
 }
 
 // GetMSPManager returns the MSP manager for the given network and channel.
-func (c *ChannelProvider) GetMSPManager(network, channel string) (fsc.MSPManager, error) {
+func (c *channelProvider) GetMSPManager(network, channel string) (fsc.MSPManager, error) {
 	fns, err := c.fnsp.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get fabric network service for [%s]", network)
@@ -170,7 +170,7 @@ func (c *ChannelProvider) GetMSPManager(network, channel string) (fsc.MSPManager
 }
 
 // GetACLProvider returns the MSP manager for the given network and channel.
-func (c *ChannelProvider) GetACLProvider(network, channel string) (fsc.ACLProvider, error) {
+func (c *channelProvider) GetACLProvider(network, channel string) (fsc.ACLProvider, error) {
 	fns, err := c.fnsp.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get fabric network service for [%s]", network)
@@ -188,18 +188,18 @@ func (c *ChannelProvider) GetACLProvider(network, channel string) (fsc.ACLProvid
 	return &noopACLProvider{}, nil
 }
 
-// NamespaceTxProcessor models a namespace transaction processor for fabric
-type NamespaceTxProcessor struct {
+// namespaceTxProcessor models a namespace transaction processor for fabric
+type namespaceTxProcessor struct {
 	networkServiceProvider *fabric.NetworkServiceProvider
 }
 
-// NewNamespaceTxProcessor returns a new instance of NamespaceTxProcessor
-func NewNamespaceTxProcessor(networkServiceProvider *fabric.NetworkServiceProvider) *NamespaceTxProcessor {
-	return &NamespaceTxProcessor{networkServiceProvider: networkServiceProvider}
+// newNamespaceTxProcessor returns a new instance of namespaceTxProcessor
+func newNamespaceTxProcessor(networkServiceProvider *fabric.NetworkServiceProvider) *namespaceTxProcessor {
+	return &namespaceTxProcessor{networkServiceProvider: networkServiceProvider}
 }
 
 // EnableTxProcessing signals the fabric committer to process all transactions in the network specified by the given tms id
-func (n *NamespaceTxProcessor) EnableTxProcessing(tmsID token2.TMSID) error {
+func (n *namespaceTxProcessor) EnableTxProcessing(tmsID token2.TMSID) error {
 	nw, err := n.networkServiceProvider.FabricNetworkService(tmsID.Network)
 	if err != nil {
 		return errors.WithMessagef(err, "failed getting fabric network service for [%s]", tmsID.Network)
@@ -218,18 +218,18 @@ func (n *NamespaceTxProcessor) EnableTxProcessing(tmsID token2.TMSID) error {
 	return nil
 }
 
-// EndorserService wraps the FSC's endorser service
-type EndorserService struct {
+// endorserService wraps the FSC's endorser service
+type endorserService struct {
 	tmsProvider    *token2.ManagementServiceProvider
 	fabricProvider *fabric.NetworkServiceProvider
 }
 
-// NewEndorserService returns a new instance of EndorserService
-func NewEndorserService(tmsProvider *token2.ManagementServiceProvider, fabricProvider *fabric.NetworkServiceProvider) *EndorserService {
-	return &EndorserService{tmsProvider: tmsProvider, fabricProvider: fabricProvider}
+// NewEndorserService returns a new instance of endorserService
+func NewEndorserService(tmsProvider *token2.ManagementServiceProvider, fabricProvider *fabric.NetworkServiceProvider) *endorserService {
+	return &endorserService{tmsProvider: tmsProvider, fabricProvider: fabricProvider}
 }
 
-func (e *EndorserService) ReceiveTx(ctx view.Context) (*endorser.Transaction, error) {
+func (e *endorserService) ReceiveTx(ctx view.Context) (*endorser.Transaction, error) {
 	_, raw, err := session.ReadFirstMessage(ctx)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to receive transaction for approval")
@@ -242,17 +242,17 @@ func (e *EndorserService) ReceiveTx(ctx view.Context) (*endorser.Transaction, er
 	return tx, nil
 }
 
-func (e *EndorserService) Endorse(ctx view.Context, tx *endorser.Transaction, identities ...view.Identity) (any, error) {
+func (e *endorserService) Endorse(ctx view.Context, tx *endorser.Transaction, identities ...view.Identity) (any, error) {
 	return ctx.RunView(endorser.NewEndorsementOnProposalResponderView(tx, identities...))
 }
 
-func (e *EndorserService) NewTransaction(context view.Context, opts ...fabric.TransactionOption) (*endorser.Transaction, error) {
+func (e *endorserService) NewTransaction(context view.Context, opts ...fabric.TransactionOption) (*endorser.Transaction, error) {
 	tx, err := endorser.NewTransaction(context, opts...)
 
 	return tx, err
 }
 
-func (e *EndorserService) CollectEndorsements(ctx view.Context, tx *endorser.Transaction, timeOut time.Duration, endorsers ...view.Identity) error {
+func (e *endorserService) CollectEndorsements(ctx view.Context, tx *endorser.Transaction, timeOut time.Duration, endorsers ...view.Identity) error {
 	_, err := ctx.RunView(endorser.NewParallelCollectEndorsementsOnProposalView(
 		tx,
 		endorsers...,
@@ -261,7 +261,7 @@ func (e *EndorserService) CollectEndorsements(ctx view.Context, tx *endorser.Tra
 	return err
 }
 
-func (e *EndorserService) EndorserID(tmsID token2.TMSID) (view.Identity, error) {
+func (e *endorserService) EndorserID(tmsID token2.TMSID) (view.Identity, error) {
 	var endorserIDLabel string
 	configuration, err := e.tmsProvider.ConfigurationFor(tmsID)
 	if err != nil {
@@ -295,18 +295,18 @@ func (e *EndorserService) EndorserID(tmsID token2.TMSID) (view.Identity, error) 
 	return endorserID, nil
 }
 
-// StorageProvider wraps endorserdb.StoreServiceManager
-type StorageProvider struct {
+// storageProvider wraps endorserdb.StoreServiceManager
+type storageProvider struct {
 	endorserdb.StoreServiceManager
 }
 
-// NewStorageProvider returns a new instance of StorageProvider
-func NewStorageProvider(storeServiceManager endorserdb.StoreServiceManager) *StorageProvider {
-	return &StorageProvider{StoreServiceManager: storeServiceManager}
+// NewStorageProvider returns a new instance of storageProvider
+func NewStorageProvider(storeServiceManager endorserdb.StoreServiceManager) *storageProvider {
+	return &storageProvider{StoreServiceManager: storeServiceManager}
 }
 
 // GetStorage returns the fsc.Storage instance for the given tms id.
-func (s *StorageProvider) GetStorage(id token2.TMSID) (fsc.Storage, error) {
+func (s *storageProvider) GetStorage(id token2.TMSID) (fsc.Storage, error) {
 	return s.StoreServiceByTMSId(id)
 }
 

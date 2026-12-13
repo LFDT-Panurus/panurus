@@ -21,8 +21,8 @@ import (
 
 var logger = logging.MustGetLogger()
 
-// QueryStatesExecutor models an executor for querying states.
-type QueryStatesExecutor interface {
+// queryStatesExecutor models an executor for querying states.
+type queryStatesExecutor interface {
 	QueryStates(_ context.Context, namespace qe.Namespace, keys []string) ([]qe.Data, error)
 	// QueryState returns the value of the given key in the given namespace.
 	QueryState(ctx context.Context, namespace qe.Namespace, key string) (qe.Data, error)
@@ -34,12 +34,12 @@ type ledger struct {
 	ch            *fabric.Channel
 	network       string
 	keyTranslator translator.KeyTranslator
-	executor      QueryStatesExecutor
+	executor      queryStatesExecutor
 }
 
 // NewLedger returns a new ledger instance for the specified Fabric channel.
 // It uses the provided key translator for state keys and a query executor for state access.
-func NewLedger(ch *fabric.Channel, network string, keyTranslator translator.KeyTranslator, executor QueryStatesExecutor) *ledger {
+func NewLedger(ch *fabric.Channel, network string, keyTranslator translator.KeyTranslator, executor queryStatesExecutor) *ledger {
 	return &ledger{
 		ch:            ch,
 		l:             ch.Ledger(),

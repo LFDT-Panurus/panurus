@@ -39,7 +39,7 @@ type NetworkPublicParamsFetcher interface {
 	Fetch(network cdriver.Network, channel cdriver.Channel, namespace cdriver.Namespace) ([]byte, error)
 }
 
-type Driver struct {
+type fabricDriver struct {
 	fnsProvider                     *fabric.NetworkServiceProvider
 	tokensManager                   *tokens.ServiceManager
 	configService                   *config.Service
@@ -83,7 +83,7 @@ func NewGenericDriver(
 	keyTranslator := &keys.Translator{}
 	endorserSelectionProvider := NewConfigEndorserSelectionProvider(configProvider)
 
-	return NewDriver(
+	return newDriver(
 		fnsProvider,
 		tokensManager,
 		configProvider,
@@ -91,9 +91,9 @@ func NewGenericDriver(
 		tmsProvider,
 		tracerProvider,
 		identityProvider,
-		NewChaincodePublicParamsFetcher(viewManager, endorserSelectionProvider),
-		NewTokenExecutorProvider(fnsProvider, endorserSelectionProvider),
-		NewSpentTokenExecutorProvider(fnsProvider, keyTranslator, endorserSelectionProvider),
+		newChaincodePublicParamsFetcher(viewManager, endorserSelectionProvider),
+		newTokenExecutorProvider(fnsProvider, endorserSelectionProvider),
+		newSpentTokenExecutorProvider(fnsProvider, keyTranslator, endorserSelectionProvider),
 		keyTranslator,
 		finality.NewListenerManagerProvider(fnsProvider, tracerProvider, keyTranslator, config3.NewListenerManagerConfig(configService)),
 		lookup.NewListenerManagerProvider(fnsProvider, tracerProvider, keyTranslator, config3.NewListenerManagerConfig(configService), lookup.WithEndorserSelection(endorserSelectionProvider)),
@@ -118,7 +118,7 @@ func NewGenericDriver(
 	)
 }
 
-func NewDriver(
+func newDriver(
 	fnsProvider *fabric.NetworkServiceProvider,
 	tokensManager *tokens.ServiceManager,
 	configService *config.Service,
@@ -140,8 +140,8 @@ func NewDriver(
 	metricsProvider metrics.Provider,
 	endorserSelectionProvider config3.EndorserSelectionProvider,
 	supportedDrivers ...string,
-) *Driver {
-	return &Driver{
+) *fabricDriver {
+	return &fabricDriver{
 		fnsProvider:                     fnsProvider,
 		tokensManager:                   tokensManager,
 		configService:                   configService,
@@ -166,7 +166,7 @@ func NewDriver(
 	}
 }
 
-func (d *Driver) New(network, channel string) (driver.Network, error) {
+func (d *fabricDriver) New(network, channel string) (driver.Network, error) {
 	fns, err := d.fnsProvider.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "fabric network [%s] not found", network)
@@ -216,6 +216,6 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 		d.auditStoreServiceManager,
 		d.cleanupServiceManager,
 		d.metricsProvider,
-		NewLedger(ch, fns.Name(), d.keyTranslator, d.endorserSelectionProvider),
+		newLedger(ch, fns.Name(), d.keyTranslator, d.endorserSelectionProvider),
 	), nil
 }

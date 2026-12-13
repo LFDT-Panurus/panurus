@@ -25,8 +25,8 @@ const (
 	DefaultPendingTTL = 10 * time.Minute
 )
 
-// ConfigGetter models the configuration getter for the finality poller
-type ConfigGetter interface {
+// configGetter models the configuration getter for the finality poller
+type configGetter interface {
 	// PollInterval returns how often the shared poller sweeps the pending set
 	PollInterval() time.Duration
 	// PollBatchSize returns how many txIDs go into one committer status query
@@ -45,7 +45,7 @@ type Configuration interface {
 	GetInt(key string) int
 }
 
-// NewConfig creates a new ConfigGetter that uses the provided Configuration
+// NewConfig creates a new configGetter that uses the provided Configuration
 // interface to retrieve finality poller settings.
 func NewConfig(configuration Configuration) *serviceConfig {
 	return &serviceConfig{configuration: configuration}

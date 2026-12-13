@@ -24,40 +24,40 @@ const (
 	maxUnicodeRuneValue   = utf8.MaxRune // U+10FFFF - maximum (and unallocated) code point
 	numComponentsInKey    = 2            // 2 components: txid, index, excluding TokenKeyPrefix
 
-	OutputSNKeyPrefix            = "osn"
-	TokenSetupKeyPrefix          = "se"
-	TokenSetupHashKeyPrefix      = "seh"
-	TokenRequestKeyPrefix        = "tr"
-	InputSerialNumberPrefix      = "sn"
-	IssueActionMetadataPrefix    = "iam"
-	TransferActionMetadataPrefix = "tam"
+	outputSNKeyPrefix            = "osn"
+	tokenSetupKeyPrefix          = "se"
+	tokenSetupHashKeyPrefix      = "seh"
+	tokenRequestKeyPrefix        = "tr"
+	inputSerialNumberPrefix      = "sn"
+	issueActionMetadataPrefix    = "iam"
+	transferActionMetadataPrefix = "tam"
 )
 
 type Translator struct {
 }
 
 func (t *Translator) CreateTokenRequestKey(id string) (translator.Key, error) {
-	return createCompositeKey(TokenRequestKeyPrefix, []string{id})
+	return createCompositeKey(tokenRequestKeyPrefix, []string{id})
 }
 
 func (t *Translator) CreateSetupKey() (translator.Key, error) {
-	return createCompositeKey(TokenSetupKeyPrefix, nil)
+	return createCompositeKey(tokenSetupKeyPrefix, nil)
 }
 
 func (t *Translator) CreateSetupHashKey() (translator.Key, error) {
-	return createCompositeKey(TokenSetupHashKeyPrefix, nil)
+	return createCompositeKey(tokenSetupHashKeyPrefix, nil)
 }
 
 func (t *Translator) CreateOutputSNKey(id string, index uint64, output []byte) (translator.Key, error) {
 	hf := sha256.New()
-	_, _ = hf.Write([]byte(OutputSNKeyPrefix))
+	_, _ = hf.Write([]byte(outputSNKeyPrefix))
 	_, _ = hf.Write([]byte(id))
 	indexBytes := make([]byte, 8)
 	binary.LittleEndian.PutUint64(indexBytes, index)
 	_, _ = hf.Write(indexBytes)
 	_, _ = hf.Write(output)
 
-	return createCompositeKey(OutputSNKeyPrefix, []string{hex.EncodeToString(hf.Sum(nil))})
+	return createCompositeKey(outputSNKeyPrefix, []string{hex.EncodeToString(hf.Sum(nil))})
 }
 
 func (t *Translator) CreateOutputKey(id string, index uint64) (translator.Key, error) {
@@ -72,7 +72,7 @@ func (t *Translator) GetTransferMetadataSubKey(k string) (translator.Key, error)
 	if len(components) != 1 {
 		return "", errors.Wrapf(err, "key [%s] should contain 1 component, got [%d]", k, len(components))
 	}
-	if prefix != TransferActionMetadataPrefix {
+	if prefix != transferActionMetadataPrefix {
 		return "", errors.Errorf("key [%s] doesn not contain the token key prefix", k)
 	}
 
@@ -80,19 +80,19 @@ func (t *Translator) GetTransferMetadataSubKey(k string) (translator.Key, error)
 }
 
 func (t *Translator) CreateInputSNKey(id string) (translator.Key, error) {
-	return createCompositeKey(InputSerialNumberPrefix, []string{id})
+	return createCompositeKey(inputSerialNumberPrefix, []string{id})
 }
 
 func (t *Translator) CreateIssueActionMetadataKey(key string) (translator.Key, error) {
-	return createCompositeKey(IssueActionMetadataPrefix, []string{key})
+	return createCompositeKey(issueActionMetadataPrefix, []string{key})
 }
 
 func (t *Translator) CreateTransferActionMetadataKey(key string) (translator.Key, error) {
-	return createCompositeKey(TransferActionMetadataPrefix, []string{key})
+	return createCompositeKey(transferActionMetadataPrefix, []string{key})
 }
 
 func (t *Translator) TransferActionMetadataKeyPrefix() (translator.Key, error) {
-	return createCompositeKey(TransferActionMetadataPrefix, nil)
+	return createCompositeKey(transferActionMetadataPrefix, nil)
 }
 
 // createCompositeKey and its related functions and consts copied from core/chaincode/shim/chaincode.go

@@ -77,7 +77,7 @@ func (n *CronListenerManager) PermanentLookupListenerSupported() bool {
 func (n *CronListenerManager) AddPermanentLookupListener(namespace string, key string, listener Listener) error {
 	logger.Debugf("AddPermanentLookupListener [%s:%s]", namespace, key)
 
-	job := NewPermanentJob(namespace, key, listener, n.queryService)
+	job := newPermanentJob(namespace, key, listener, n.queryService)
 	j, err := n.scheduler.NewJob(
 		gocron.DurationJob(n.config.PermanentInterval()),
 		gocron.NewTask(job.Run),
@@ -170,8 +170,8 @@ func (n *CronListenerManager) Stop() error {
 	return n.scheduler.Shutdown()
 }
 
-// CronNSListenerManagerProvider is a provider for CronListenerManager.
-type CronNSListenerManagerProvider struct {
+// cronNSListenerManagerProvider is a provider for CronListenerManager.
+type cronNSListenerManagerProvider struct {
 	QueryServiceProvider QueryServiceProvider
 	config               ConfigGetter
 }
@@ -180,7 +180,7 @@ type CronNSListenerManagerProvider struct {
 // CronListenerManager instances using the specified query service provider
 // and configuration.
 func NewCronNSListenerManagerProvider(queryServiceProvider QueryServiceProvider, config ConfigGetter) lookup.ListenerManagerProvider {
-	return &CronNSListenerManagerProvider{
+	return &cronNSListenerManagerProvider{
 		QueryServiceProvider: queryServiceProvider,
 		config:               config,
 	}
@@ -188,7 +188,7 @@ func NewCronNSListenerManagerProvider(queryServiceProvider QueryServiceProvider,
 
 // NewManager creates a new CronListenerManager for the specified network
 // and channel by retrieving the appropriate query service.
-func (n *CronNSListenerManagerProvider) NewManager(network, channel string) (lookup.ListenerManager, error) {
+func (n *cronNSListenerManagerProvider) NewManager(network, channel string) (lookup.ListenerManager, error) {
 	qs, err := n.QueryServiceProvider.Get(network, channel)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting query service")
@@ -197,7 +197,7 @@ func (n *CronNSListenerManagerProvider) NewManager(network, channel string) (loo
 	return NewCronListenerManager(qs, n.config)
 }
 
-type PermanentJob struct {
+type permanentJob struct {
 	namespace string
 	key       string
 	listener  Listener
@@ -206,15 +206,15 @@ type PermanentJob struct {
 	lastValue    []byte
 }
 
-// NewPermanentJob returns a state object for tracking a key's value across polls.
-func NewPermanentJob(namespace string, key string, listener Listener, queryService QueryService) *PermanentJob {
-	return &PermanentJob{namespace: namespace, key: key, listener: listener, queryService: queryService}
+// newPermanentJob returns a state object for tracking a key's value across polls.
+func newPermanentJob(namespace string, key string, listener Listener, queryService QueryService) *permanentJob {
+	return &permanentJob{namespace: namespace, key: key, listener: listener, queryService: queryService}
 }
 
 // Run executes a single poll of the ledger key. It compares the current value
 // hash with the last seen hash and notifies the listener only if a change
 // is detected.
-func (j *PermanentJob) Run() {
+func (j *permanentJob) Run() {
 	logger.Debugf("[PermanentKeyCheck] check for key [%s:%s]", j.namespace, j.key)
 	v, err := j.queryService.GetState(context.Background(), j.namespace, j.key)
 	if err == nil && v != nil && len(v.Raw) != 0 {

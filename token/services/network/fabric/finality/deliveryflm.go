@@ -33,7 +33,7 @@ import (
 
 type newTxInfoMapper = func(network, channel string) events.EventInfoMapper[TxInfo]
 
-type EventsListenerManager interface {
+type eventsListenerManager interface {
 	AddEventListener(txID string, e events.ListenerEntry[TxInfo]) error
 	RemoveEventListener(txID string, e events.ListenerEntry[TxInfo]) error
 }
@@ -122,7 +122,7 @@ func WithLedgerInfoRetry(retry LedgerInfoRetry) FLMProviderOption {
 	}
 }
 
-func NewDeliveryBasedFLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.DeliveryListenerManagerConfig, newMapper newTxInfoMapper, opts ...FLMProviderOption) *deliveryBasedFLMProvider {
+func newDeliveryBasedFLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.DeliveryListenerManagerConfig, newMapper newTxInfoMapper, opts ...FLMProviderOption) *deliveryBasedFLMProvider {
 	p := &deliveryBasedFLMProvider{
 		fnsp:           fnsp,
 		tracerProvider: tracerProvider,
@@ -143,7 +143,7 @@ func newEndorserDeliveryBasedFLMProvider(
 	config events.DeliveryListenerManagerConfig,
 	opts ...FLMProviderOption,
 ) *deliveryBasedFLMProvider {
-	return NewDeliveryBasedFLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[TxInfo] {
+	return newDeliveryBasedFLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[TxInfo] {
 		return &EndorserTxInfoMapper{
 			Network:       network,
 			KeyTranslator: keyTranslator,
@@ -192,7 +192,7 @@ func (p *deliveryBasedFLMProvider) NewManager(network, channel string) (Listener
 }
 
 type deliveryBasedFLM struct {
-	lm EventsListenerManager
+	lm eventsListenerManager
 }
 
 func (m *deliveryBasedFLM) AddFinalityListener(namespace string, txID string, listener driver.FinalityListener) error {

@@ -23,33 +23,33 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
-// IdentityProvider models an identity provider.
-type IdentityProvider interface {
+// identityProvider models an identity provider.
+type identityProvider interface {
 	// Identity returns the identity associated with the given ID.
 	Identity(string) view.Identity
 }
 
-// ViewManager models a view manager.
-type ViewManager interface {
+// viewManager models a view manager.
+type viewManager interface {
 	// InitiateView initiates the given view.
 	InitiateView(ctx context.Context, view view.View) (any, error)
 }
 
-type ViewRegistry = fsc.ViewRegistry
+type viewRegistry = fsc.ViewRegistry
 
-// ServiceProvider models a service provider for endorsement services.
-type ServiceProvider struct {
+// serviceProvider models a service provider for endorsement services.
+type serviceProvider struct {
 	lazy.Provider[token2.TMSID, endorsement.Service]
 }
 
-// NewServiceProvider returns a new ServiceProvider instance for Chaguar endorsement.
+// NewServiceProvider returns a new serviceProvider instance for Chaguar endorsement.
 // It uses a lazy provider to load endorsement services for different TMS IDs
 // based on their configuration and requirements.
 func NewServiceProvider(
 	configService common.Configuration,
-	viewManager ViewManager,
-	viewRegistry ViewRegistry,
-	identityProvider IdentityProvider,
+	viewManager viewManager,
+	viewRegistry viewRegistry,
+	identityProvider identityProvider,
 	keyTranslator translator.KeyTranslator,
 	versionKeeperProvider pp.VersionKeeperProvider,
 	tokenManagementSystemProvider *token2.ManagementServiceProvider,
@@ -57,7 +57,7 @@ func NewServiceProvider(
 	fabricProvider *fabric.NetworkServiceProvider,
 	grpcClientProvider queryservice.GRPCClientProvider,
 	ppValidator fsc.PublicParamsValidator,
-) *ServiceProvider {
+) *serviceProvider {
 	l := &loader{
 		configService:                 configService,
 		viewManager:                   viewManager,
@@ -72,14 +72,14 @@ func NewServiceProvider(
 		ppValidator:                   ppValidator,
 	}
 
-	return &ServiceProvider{Provider: lazy.NewProvider(l.load)}
+	return &serviceProvider{Provider: lazy.NewProvider(l.load)}
 }
 
 type loader struct {
 	configService                 common.Configuration
-	viewManager                   ViewManager
+	viewManager                   viewManager
 	responders                    *fsc.ResponderRegistrar
-	identityProvider              IdentityProvider
+	identityProvider              identityProvider
 	keyTranslator                 translator.KeyTranslator
 	versionKeeperProvider         pp.VersionKeeperProvider
 	storeServiceManager           endorserdb.StoreServiceManager
@@ -109,7 +109,7 @@ func (l *loader) load(tmsID token2.TMSID) (endorsement.Service, error) {
 	}
 
 	return fsc.NewEndorsementService(
-		&NamespaceTxProcessor{},
+		&namespaceTxProcessor{},
 		tmsID,
 		configuration,
 		l.responders,
@@ -124,7 +124,7 @@ func (l *loader) load(tmsID token2.TMSID) (endorsement.Service, error) {
 
 			return translator.New(
 				txID,
-				NewRWSetWrapper(rws, namespace, txID, ppVersion),
+				newRWSetWrapper(rws, namespace, txID, ppVersion),
 				l.keyTranslator,
 			), nil
 		},
@@ -132,16 +132,16 @@ func (l *loader) load(tmsID token2.TMSID) (endorsement.Service, error) {
 		l.tokenManagementSystemProvider,
 		endorsement.NewStorageProvider(l.storeServiceManager),
 		endorsement.NewChannelProvider(l.fabricProvider),
-		NewQueryServiceEndorserSelector(l.grpcClientProvider, endorsement.NewChannelProvider(l.fabricProvider)),
+		newQueryServiceEndorserSelector(l.grpcClientProvider, endorsement.NewChannelProvider(l.fabricProvider)),
 		l.ppValidator,
 	)
 }
 
-// NamespaceTxProcessor models a namespace transaction processor for Chaguar
-type NamespaceTxProcessor struct{}
+// namespaceTxProcessor models a namespace transaction processor for Chaguar
+type namespaceTxProcessor struct{}
 
 // EnableTxProcessing is a no-op implementation because for Chaguar
 // the endorser service is stateless and does not require pre-processing.
-func (n *NamespaceTxProcessor) EnableTxProcessing(tmsID token2.TMSID) error {
+func (n *namespaceTxProcessor) EnableTxProcessing(tmsID token2.TMSID) error {
 	return nil
 }
