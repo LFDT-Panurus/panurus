@@ -74,7 +74,7 @@ func gateFactory() *DeltaFactory {
 
 	pp := &fakePP{raw: []byte(gatePPRaw), version: gatePPVersion}
 
-	return newDeltaFactory(validator, pp, pp, &mock.EVMClient{}, addr(0xAA), "")
+	return NewDeltaFactory(validator, pp, pp, &mock.EVMClient{}, addr(0xAA), "")
 }
 
 func gateRequest() *EndorseRequest {

@@ -299,7 +299,7 @@ type Envelope struct {
 }
 ```
 
-Views send with `SendTyped(s, ctx, payload, TypeXxx)` / `SendEnvelopeOnSession(...)` and receive with `ReceiveTyped(s, TypeXxx, &dst)` (and the `WithTimeout` variants). These helpers handle envelope wrapping, version/type validation, and metrics in one call so view code stays focused on the payload.
+Views send with `SendTyped(s, ctx, payload, TypeXxx)` / `SendEnvelopeOnSession(...)` and receive with `ReceiveTypedWithTimeout(s, TypeXxx, &dst, d)`, or through a `TypedSession` (`ReceiveTyped`, `ReceiveTypedWithTimeout`, `ReceiveOneOfTyped`). These helpers handle envelope wrapping, version/type validation, and metrics in one call so view code stays focused on the payload.
 
 ### Message Types
 
@@ -329,11 +329,11 @@ Receivers reject any envelope whose `Version` differs from `CurrentVersion`, or 
 - `ErrTypeMismatch` — received `Type` ≠ expected
 - `ErrInvalidEnvelope` — payload did not parse as an envelope
 
-All satisfy `errors.Is`. `VersionCompatibility` / `IsCompatible(local, remote)` declare which versions interoperate (v1 ↔ v1 only).
+All satisfy `errors.Is`. Only v1 interoperates with v1.
 
 ### Metrics
 
-`EnvelopeMetrics` (in `metrics.go`) records per-type sent/received counters, an error counter, and a body-size histogram. It is registered once per process from the metrics provider obtained via FSC `platform/view/services/metrics#GetProvider`, resolved lazily by the session constructors (`JSON`, `NewFromSession`, …) and read by the typed send/receive helpers. A node with no metrics provider simply runs with metrics disabled.
+`EnvelopeMetrics` (in `metrics.go`) records per-type sent/received counters, an error counter, and a body-size histogram. It is registered once per process from the metrics provider obtained via FSC `platform/view/services/metrics#GetProvider`, resolved lazily by the session constructors (`JSON`, `NewJSON`, `NewTypedSession`, …) and read by the typed send/receive helpers. A node with no metrics provider simply runs with metrics disabled.
 
 ## Withdrawal Flow
 

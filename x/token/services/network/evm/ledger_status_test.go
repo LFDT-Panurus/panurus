@@ -28,22 +28,22 @@ const (
 
 // twoTMSNetwork binds two TMS, each with its own TokenState, on one network. answer gives what each
 // contract's getTokenRequestHash returns.
-func twoTMSNetwork(t *testing.T, answer map[string]func() ([]byte, error)) *network {
+func twoTMSNetwork(t *testing.T, answer map[string]func() ([]byte, error)) *Network {
 	t.Helper()
 	evm := &mock.EVMClient{}
 	evm.CallStub = func(_ context.Context, to client.Address, _ []byte, _ string) ([]byte, error) {
 		return answer[to.Hex()]()
 	}
 
-	namespaces := make([]namespaceConfig, 0, 2)
+	namespaces := make([]NamespaceConfig, 0, 2)
 	for ns, tokenState := range map[string]string{"a": statusTokenStateA, "b": statusTokenStateB} {
 		cfg := validConfig()
 		cfg.Contracts.TokenState = tokenState
 		cfg.applyDefaults()
 		require.NoError(t, cfg.Validate())
-		namespaces = append(namespaces, namespaceConfig{Namespace: ns, Config: cfg})
+		namespaces = append(namespaces, NamespaceConfig{Namespace: ns, Config: cfg})
 	}
-	n, err := newNetwork("evm-net", evm, namespaces, nil, nil)
+	n, err := NewNetwork("evm-net", evm, namespaces, nil, nil)
 	require.NoError(t, err)
 
 	return n
@@ -164,15 +164,15 @@ func TestLedgerStatusWithSeveralTMS(t *testing.T) {
 			}
 		}
 
-		namespaces := make([]namespaceConfig, 0, 2)
+		namespaces := make([]NamespaceConfig, 0, 2)
 		for ns, tokenState := range map[string]string{"a": statusTokenStateA, "b": statusTokenStateB} {
 			cfg := validConfig()
 			cfg.Contracts.TokenState = tokenState
 			cfg.applyDefaults()
 			require.NoError(t, cfg.Validate())
-			namespaces = append(namespaces, namespaceConfig{Namespace: ns, Config: cfg})
+			namespaces = append(namespaces, NamespaceConfig{Namespace: ns, Config: cfg})
 		}
-		n, err := newNetwork("evm-net", evm, namespaces, nil, nil)
+		n, err := NewNetwork("evm-net", evm, namespaces, nil, nil)
 		require.NoError(t, err)
 		ledger, err := n.Ledger()
 		require.NoError(t, err)

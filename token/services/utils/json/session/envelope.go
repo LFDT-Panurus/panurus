@@ -69,22 +69,6 @@ func (e *VersionError) Is(target error) bool {
 	return target == ErrVersionMismatch
 }
 
-// versionCompatibility defines which protocol versions can communicate.
-// For v1, only same-version communication is supported.
-var versionCompatibility = map[uint32][]uint32{
-	1: {1},
-}
-
-// IsCompatible returns true if local and remote versions can interoperate.
-func IsCompatible(local, remote uint32) bool {
-	compatible, ok := versionCompatibility[local]
-	if !ok {
-		return false
-	}
-
-	return slices.Contains(compatible, remote)
-}
-
 // WrapEnvelope marshals v into an Envelope with the given message type.
 func WrapEnvelope(v any, msgType string) (*Envelope, error) {
 	body, err := json.Marshal(v)
@@ -153,13 +137,9 @@ func sendTypedWithMetrics(s *session.S, ctx context.Context, v any, msgType stri
 	return s.SendWithContext(ctx, env)
 }
 
-// ReceiveTyped receives a versioned envelope, validates its version and type,
-// and unmarshals the body into dst. Use TypedSession.ReceiveTyped to also record metrics.
-func ReceiveTyped(s *session.S, expectedType string, dst any) error {
-	return ReceiveTypedWithTimeout(s, expectedType, dst, session.DefaultReceiveTimeout)
-}
-
-// ReceiveTypedWithTimeout is like ReceiveTyped but with an explicit timeout.
+// ReceiveTypedWithTimeout receives a versioned envelope, validates its version and type,
+// and unmarshals the body into dst, waiting at most d. Use TypedSession.ReceiveTypedWithTimeout
+// to also record metrics.
 func ReceiveTypedWithTimeout(s *session.S, expectedType string, dst any, d time.Duration) error {
 	return receiveTypedWithTimeoutAndMetrics(s, expectedType, dst, d, nil)
 }
@@ -183,10 +163,10 @@ func receiveTypedWithTimeoutAndMetrics(s *session.S, expectedType string, dst an
 	return json.Unmarshal(env.Body, dst)
 }
 
-// ReceiveOneOfTypedWithMetrics receives an envelope whose type is one of allowed, and records
+// receiveOneOfTypedWithMetrics receives an envelope whose type is one of allowed, and records
 // metrics. Other types fail with ErrTypeMismatch before any type-labelled metric is recorded,
 // so a peer cannot grow the metric label set. The caller dispatches on the returned envelope's Type.
-func ReceiveOneOfTypedWithMetrics(s *session.S, d time.Duration, m *EnvelopeMetrics, allowed ...string) (*Envelope, error) {
+func receiveOneOfTypedWithMetrics(s *session.S, d time.Duration, m *EnvelopeMetrics, allowed ...string) (*Envelope, error) {
 	if len(allowed) == 0 {
 		return nil, errors.New("no allowed message types")
 	}
@@ -284,7 +264,7 @@ func (t *TypedSession) ReceiveTypedWithTimeout(expectedType string, dst any, d t
 // ReceiveOneOfTyped receives an envelope whose type is one of allowed, recording metrics.
 // The caller dispatches on the returned envelope's Type.
 func (t *TypedSession) ReceiveOneOfTyped(d time.Duration, allowed ...string) (*Envelope, error) {
-	return ReceiveOneOfTypedWithMetrics(t.S, d, t.metrics, allowed...)
+	return receiveOneOfTypedWithMetrics(t.S, d, t.metrics, allowed...)
 }
 
 func classifyError(err error) string {

@@ -22,7 +22,7 @@ import (
 // privateKeyLength is the byte length of a secp256k1 private-key scalar.
 const privateKeyLength = 32
 
-// loadKey reads a secp256k1 private key from a file holding its hex-encoded scalar, optionally
+// LoadKey reads a secp256k1 private key from a file holding its hex-encoded scalar, optionally
 // 0x-prefixed and with surrounding whitespace, which is the format foundry and the common EVM dev
 // tooling emit.
 //
@@ -31,7 +31,7 @@ const privateKeyLength = 32
 // from would be security theatre. Production custody (HSM, rotation) is called out as deployment work
 // in the design, and the signer is an interface, so a custody-backed implementation can replace this
 // without touching the driver.
-func loadKey(path string) (*secp256k1.PrivateKey, error) {
+func LoadKey(path string) (*secp256k1.PrivateKey, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("evm keystore: empty key path")
 	}
@@ -57,7 +57,7 @@ func loadKey(path string) (*secp256k1.PrivateKey, error) {
 // pairs the wrong key with an address fails at startup rather than by producing signatures nobody
 // accepts. An empty expected address skips the check.
 func LoadKeyForAddress(path, expected string) (*secp256k1.PrivateKey, error) {
-	key, err := loadKey(path)
+	key, err := LoadKey(path)
 	if err != nil {
 		return nil, err
 	}

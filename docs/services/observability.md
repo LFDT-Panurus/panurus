@@ -22,17 +22,17 @@ graph TD
     Decorator --> CB[Circuit Breakers]
     Decorator --> Driver[Concrete Driver WalletService]
     
-    Decorator --> OwnerW[OwnerWalletDecorator]
-    Decorator --> IssuerW[IssuerWalletDecorator]
-    Decorator --> AuditorW[AuditorWalletDecorator]
-    Decorator --> CertifierW[CertifierWalletDecorator]
+    Decorator --> OwnerW[ownerWalletDecorator]
+    Decorator --> IssuerW[issuerWalletDecorator]
+    Decorator --> AuditorW[auditorWalletDecorator]
+    Decorator --> CertifierW[certifierWalletDecorator]
 ```
 
 ### Wallet Isolation & Lookup Gating
 
 1. **Lookups Operate Outside Breakers**: In-memory deserialization and read lookups (`OwnerWallet`, `IssuerWallet`, `AuditorWallet`, `CertifierWallet`, `GetAuditInfo`, `GetEnrollmentID`, `GetRevocationHandle`, `GetEIDAndRH`) operate outside the circuit breaker. This guarantees that benign lookup misses (such as foreign transaction participant identities) never trip a circuit breaker and authorization checks like `IsMine` do not misclassify ownership due to transient trips.
 2. **Operations & Mutations Are Gated**: Mutating registration operations (`RegisterRecipientIdentity`, `RegisterOwnerIdentity`, `RegisterIssuerIdentity`) and per-wallet operations (`ListTokens`, `Balance`, `Sign`, `SpendIDs`) are protected by circuit breakers.
-3. **Per-Wallet and Per-Method Breakers**: Returned wallets are wrapped with independent `CircuitBreaker` instances cached in an LRU map per wallet ID and method (`walletType:walletID:method`). Outages in the token store (affecting `ListTokens` or `Balance`) do not fast-fail identity store methods (`GetRecipientIdentity` or `RegisterRecipient`), and failures within one wallet only trip the breaker for that specific wallet.
+3. **Per-Wallet and Per-Method Breakers**: Returned wallets are wrapped with independent circuit breaker instances cached in an LRU map per wallet ID and method (`walletType:walletID:method`). Outages in the token store (affecting `ListTokens` or `Balance`) do not fast-fail identity store methods (`GetRecipientIdentity` or `RegisterRecipient`), and failures within one wallet only trip the breaker for that specific wallet.
 
 ## Circuit Breaker State Machine
 

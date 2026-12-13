@@ -22,9 +22,9 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// defaultRequestTimeout bounds a single JSON-RPC round trip when the caller's context has no
+// DefaultRequestTimeout bounds a single JSON-RPC round trip when the caller's context has no
 // deadline of its own.
-const defaultRequestTimeout = 30 * time.Second
+const DefaultRequestTimeout = 30 * time.Second
 
 // maxHeadReadAttempts bounds the retry baseFee performs when the node reports no block for "latest".
 const maxHeadReadAttempts = 3
@@ -75,7 +75,7 @@ func NewJSONRPCClient(endpoint string, httpClient *http.Client) (*JSONRPCClient,
 		return nil, errors.New("evm client: empty endpoint")
 	}
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: defaultRequestTimeout}
+		httpClient = &http.Client{Timeout: DefaultRequestTimeout}
 	}
 
 	return &JSONRPCClient{endpoint: endpoint, http: httpClient, maxResponse: maxResponseBytes}, nil

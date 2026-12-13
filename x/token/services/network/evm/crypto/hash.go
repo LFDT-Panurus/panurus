@@ -26,8 +26,8 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// hashLength is the length in bytes of a Keccak256 or SHA-256 digest.
-const hashLength = 32
+// HashLength is the length in bytes of a Keccak256 or SHA-256 digest.
+const HashLength = 32
 
 // Keccak256 returns the Keccak-256 digest of the concatenation of data.
 //
@@ -44,8 +44,8 @@ func Keccak256(data ...[]byte) []byte {
 }
 
 // Keccak256Hash returns the Keccak-256 digest of the concatenation of data as a fixed-size array.
-func Keccak256Hash(data ...[]byte) [hashLength]byte {
-	var out [hashLength]byte
+func Keccak256Hash(data ...[]byte) [HashLength]byte {
+	var out [HashLength]byte
 	copy(out[:], Keccak256(data...))
 
 	return out

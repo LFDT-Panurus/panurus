@@ -34,15 +34,6 @@ func NewJSON(viewCtx view.Context, caller view.View, party view.Identity) (*sess
 	return newFromSession(viewCtx, s), nil
 }
 
-func newFromInitiator(viewCtx view.Context, party view.Identity) (*session.S, error) {
-	s, err := viewCtx.GetSession(viewCtx.Initiator(), party)
-	if err != nil {
-		return nil, err
-	}
-
-	return newFromSession(viewCtx, s), nil
-}
-
 func newFromSession(viewCtx view.Context, s view.Session) *session.S {
 	return session.New(s, viewCtx.Context(), JSONMarshaller{})
 }

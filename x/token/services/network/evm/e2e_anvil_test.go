@@ -200,7 +200,7 @@ func TestEndToEndAgainstAnvil(t *testing.T) {
 	submitter, err := NewSubmitter(evmClient, key, tokenState, big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
 
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 
 	// The node must be the chain we signed for.
@@ -227,7 +227,7 @@ func TestEndToEndAgainstAnvil(t *testing.T) {
 		PublicParamsHash:    sha256Of(string(pp0)),
 		PublicParamsVersion: 0,
 	}
-	issueEnv := &envelope{Anchor: issueAnchorID, Namespace: "token", Delta: issued, Endorsements: endorse(t, signer, domain, issued)}
+	issueEnv := &Envelope{Anchor: issueAnchorID, Namespace: "token", Delta: issued, Endorsements: endorse(t, signer, domain, issued)}
 
 	require.NoError(t, n.Broadcast(t.Context(), issueEnv), "issue must be accepted on chain")
 	require.NotEmpty(t, issueEnv.EthTxHash, "Broadcast must record the transaction hash")
@@ -269,7 +269,7 @@ func TestEndToEndAgainstAnvil(t *testing.T) {
 		PublicParamsHash:    sha256Of(string(pp0)),
 		PublicParamsVersion: 0,
 	}
-	transferEnv := &envelope{
+	transferEnv := &Envelope{
 		Anchor:       spendAnchorID,
 		Namespace:    "token",
 		Delta:        transferred,
@@ -307,7 +307,7 @@ func TestEndToEndAgainstAnvil(t *testing.T) {
 		PublicParamsHash:    sha256Of(string(pp0)),
 		PublicParamsVersion: 0,
 	}
-	doubleEnv := &envelope{
+	doubleEnv := &Envelope{
 		Anchor:       doubleAnchorID,
 		Namespace:    "token",
 		Delta:        doubleSpend,
@@ -377,7 +377,7 @@ func waitMined(t *testing.T, c client.EVMClient, txHash string) uint64 {
 }
 
 // anchorOf returns the anchor for a creator that never submitted anything, for the negative case.
-func anchorOf(t *testing.T, n *network, creator string) [32]byte {
+func anchorOf(t *testing.T, n *Network, creator string) [32]byte {
 	t.Helper()
 	id := n.ComputeTxID(&driver.TxID{Creator: []byte(creator)})
 	anchor, err := keys.AnchorFromTxID(id)
@@ -457,7 +457,7 @@ func TestRevertClassificationAgainstAnvil(t *testing.T) {
 	submitter, err := NewSubmitter(
 		evmClient, secp256k1.PrivKeyFromBytes(deployedKeyBytes), tokenState, big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 
 	anchorID := n.ComputeTxID(&driver.TxID{Creator: []byte("issuer")})
@@ -477,7 +477,7 @@ func TestRevertClassificationAgainstAnvil(t *testing.T) {
 	}
 	domain := eip712.Domain{ChainID: big.NewInt(testChainID), VerifyingContract: tokenState}
 
-	err = n.Broadcast(t.Context(), &envelope{
+	err = n.Broadcast(t.Context(), &Envelope{
 		Anchor:       anchorID,
 		Namespace:    "token",
 		Delta:        delta,
@@ -564,7 +564,7 @@ func TestSubmitterRecoversFromALostBroadcastReply(t *testing.T) {
 	target, err := client.HexToAddress("0x000000000000000000000000000000000000dEaD")
 	require.NoError(t, err)
 	submitter, err := NewSubmitter(viaProxy, secp256k1.PrivKeyFromBytes(keyBytes), target,
-		big.NewInt(testChainID), GasConfig{Strategy: gasStrategyFixed, Limit: 200_000})
+		big.NewInt(testChainID), GasConfig{Strategy: GasStrategyFixed, Limit: 200_000})
 	require.NoError(t, err)
 
 	send := func(n byte) error {
@@ -628,7 +628,7 @@ func TestBroadcastRejectionIsClassifiedAgainstAnvil(t *testing.T) {
 	// A fixed gas limit keeps estimation out of it: the only thing under test is how the node's
 	// refusal at broadcast time is classified.
 	submitter, err := NewSubmitter(evmClient, key, target, big.NewInt(testChainID),
-		GasConfig{Strategy: gasStrategyFixed, Limit: 200_000})
+		GasConfig{Strategy: GasStrategyFixed, Limit: 200_000})
 	require.NoError(t, err)
 
 	var anchor [32]byte
@@ -695,7 +695,7 @@ func TestResubmittingAnAppliedAnchorAgainstAnvil(t *testing.T) {
 
 	submitter, err := NewSubmitter(evmClient, key, tokenState, big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 	_, err = n.Connect("token")
 	require.NoError(t, err)
@@ -719,7 +719,7 @@ func TestResubmittingAnAppliedAnchorAgainstAnvil(t *testing.T) {
 		PublicParamsVersion: 0,
 	}
 
-	first := &envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, signer, domain, delta)}
+	first := &Envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, signer, domain, delta)}
 	require.NoError(t, n.Broadcast(t.Context(), first), "the first apply must land")
 	require.Equal(t, uint64(1), waitMined(t, evmClient, first.EthTxHash), "and must not revert")
 
@@ -729,7 +729,7 @@ func TestResubmittingAnAppliedAnchorAgainstAnvil(t *testing.T) {
 	require.Equal(t, driver.Valid, code, "the chain considers this transaction applied")
 
 	// Now the retry the caller would make.
-	second := &envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, signer, domain, delta)}
+	second := &Envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, signer, domain, delta)}
 	require.NoError(t, n.Broadcast(t.Context(), second),
 		"the anchor this caller asked about is applied and final, so its transaction succeeded: "+
 			"reporting the request as invalid would have it discard a transfer that is on chain")
@@ -771,7 +771,7 @@ func TestConnectRejectsAnUndeployedTokenStateAgainstAnvil(t *testing.T) {
 	cfg.applyDefaults()
 	require.NoError(t, cfg.Validate(), "the configuration is well formed; only the chain disagrees")
 
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: nil}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: nil}}, nil, nil)
 	require.NoError(t, err)
 
 	_, err = n.Connect("token")
@@ -833,7 +833,7 @@ func TestQuorumEndorsementAgainstAnvil(t *testing.T) {
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), tokenState,
 		big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 
 	// Connect also proves the policy check reads a three-endorser set and a threshold of two off the
@@ -873,7 +873,7 @@ func TestQuorumEndorsementAgainstAnvil(t *testing.T) {
 	third, err := signers[2].Sign(digest)
 	require.NoError(t, err)
 
-	env := &envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: [][]byte{first, third}}
+	env := &Envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: [][]byte{first, third}}
 	require.NoError(t, n.Broadcast(t.Context(), env), "a genuine 2-of-3 quorum must be accepted")
 	require.Equal(t, uint64(1), waitMined(t, evmClient, env.EthTxHash), "and must not revert")
 
@@ -907,7 +907,7 @@ func TestConcurrentSubmissionsAgainstAnvil(t *testing.T) {
 	target, err := client.HexToAddress("0x000000000000000000000000000000000000dEaD")
 	require.NoError(t, err)
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), target,
-		big.NewInt(testChainID), GasConfig{Strategy: gasStrategyFixed, Limit: 200_000})
+		big.NewInt(testChainID), GasConfig{Strategy: GasStrategyFixed, Limit: 200_000})
 	require.NoError(t, err)
 
 	// Marked by byte rather than by loop index so each anchor is distinct without converting an int.
@@ -988,14 +988,14 @@ func TestMinedButRevertedAgainstAnvil(t *testing.T) {
 	cfg.Finality.Timeout = 2 * time.Second
 	// Fixed gas skips estimation, so the transaction reaches the chain and reverts there rather than
 	// being caught before it is sent.
-	cfg.Gas = GasConfig{Strategy: gasStrategyFixed, Limit: 500_000}
+	cfg.Gas = GasConfig{Strategy: GasStrategyFixed, Limit: 500_000}
 	cfg.applyDefaults()
 	require.NoError(t, cfg.Validate())
 
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), tokenState,
 		big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 	_, err = n.Connect("token")
 	require.NoError(t, err)
@@ -1025,7 +1025,7 @@ func TestMinedButRevertedAgainstAnvil(t *testing.T) {
 	require.NoError(t, err)
 	domain := eip712.Domain{ChainID: big.NewInt(testChainID), VerifyingContract: tokenState}
 
-	env := &envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, stranger, domain, delta)}
+	env := &Envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, stranger, domain, delta)}
 	require.NoError(t, n.Broadcast(t.Context(), env), "with a fixed gas limit nothing rejects it before it is sent")
 	require.Equal(t, uint64(0), waitMined(t, evmClient, env.EthTxHash), "the apply must revert on chain")
 
@@ -1077,7 +1077,7 @@ func TestDigestAgreesWithTheContractAgainstAnvil(t *testing.T) {
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), tokenState,
 		big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 	_, err = n.Connect("token")
 	require.NoError(t, err)
@@ -1152,7 +1152,7 @@ func TestDigestAgreesWithTheContractAgainstAnvil(t *testing.T) {
 			delta.PublicParamsVersion = 0
 			require.NoError(t, delta.Validate(), "the test itself must build a well-formed delta")
 
-			env := &envelope{
+			env := &Envelope{
 				Anchor:       anchorID,
 				Namespace:    "token",
 				Delta:        delta,
@@ -1196,7 +1196,7 @@ func TestTransferMetadataRoundTripAgainstAnvil(t *testing.T) {
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), tokenState,
 		big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 	_, err = n.Connect("token")
 	require.NoError(t, err)
@@ -1231,7 +1231,7 @@ func TestTransferMetadataRoundTripAgainstAnvil(t *testing.T) {
 	}
 	require.NoError(t, delta.Validate())
 
-	env := &envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, signer, domain, delta)}
+	env := &Envelope{Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, signer, domain, delta)}
 	require.NoError(t, n.Broadcast(t.Context(), env))
 	require.Equal(t, uint64(1), waitMined(t, evmClient, env.EthTxHash), "the metadata write must not revert")
 
@@ -1261,7 +1261,7 @@ func TestTransferMetadataRoundTripAgainstAnvil(t *testing.T) {
 type anvilFixture struct {
 	endpoint   string
 	client     client.EVMClient
-	network    *network
+	network    *Network
 	signer     *eip712.Signer
 	tokenState client.Address
 	pp         []byte
@@ -1294,8 +1294,8 @@ func newAnvilFixture(t *testing.T, configure func(*Config)) *anvilFixture {
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), tokenState,
 		big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := newNetwork("evm-net", evmClient,
-		[]namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient,
+		[]NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 
 	return &anvilFixture{
@@ -1304,7 +1304,7 @@ func newAnvilFixture(t *testing.T, configure func(*Config)) *anvilFixture {
 }
 
 // issue builds an endorsed envelope creating one token, under a fresh anchor derived from creator.
-func (f *anvilFixture) issue(t *testing.T, creator string, tokenData []byte) *envelope {
+func (f *anvilFixture) issue(t *testing.T, creator string, tokenData []byte) *Envelope {
 	t.Helper()
 	anchorID := f.network.ComputeTxID(&driver.TxID{Creator: []byte(creator)})
 	anchor, err := keys.AnchorFromTxID(anchorID)
@@ -1322,11 +1322,11 @@ func (f *anvilFixture) issue(t *testing.T, creator string, tokenData []byte) *en
 	})
 }
 
-func (f *anvilFixture) envelope(t *testing.T, anchorID string, delta *statedelta.StateDelta) *envelope {
+func (f *anvilFixture) envelope(t *testing.T, anchorID string, delta *statedelta.StateDelta) *Envelope {
 	t.Helper()
 	domain := eip712.Domain{ChainID: big.NewInt(testChainID), VerifyingContract: f.tokenState}
 
-	return &envelope{
+	return &Envelope{
 		Anchor: anchorID, Namespace: "token", Delta: delta, Endorsements: endorse(t, f.signer, domain, delta),
 	}
 }
@@ -1344,7 +1344,7 @@ func TestResubmittingAnAppliedAnchorAtTheDefaultTagAgainstAnvil(t *testing.T) {
 	require.NoError(t, f.network.Broadcast(t.Context(), first))
 	require.Equal(t, uint64(1), waitMined(t, f.client, first.EthTxHash))
 
-	retry := &envelope{Anchor: first.Anchor, Namespace: "token", Delta: first.Delta, Endorsements: first.Endorsements}
+	retry := &Envelope{Anchor: first.Anchor, Namespace: "token", Delta: first.Delta, Endorsements: first.Endorsements}
 	require.NoError(t, f.network.Broadcast(t.Context(), retry),
 		"the anchor is applied at the head of the chain, so the retry is a success, finalized or not")
 }
@@ -1380,7 +1380,7 @@ func TestTwoTMSSharingASubmitterAgainstAnvil(t *testing.T) {
 
 	d := &Driver{}
 	tokenStates := map[string]client.Address{}
-	namespaces := make([]namespaceConfig, 0, 2)
+	namespaces := make([]NamespaceConfig, 0, 2)
 	for _, ns := range []string{"a", "b"} {
 		tokenState := deployContracts(t, endpoint, signer.Address(), pp)
 		tokenStates[ns] = tokenState
@@ -1395,9 +1395,9 @@ func TestTwoTMSSharingASubmitterAgainstAnvil(t *testing.T) {
 
 		submitter, err := d.newSubmitter(cfg, evmClient)
 		require.NoError(t, err)
-		namespaces = append(namespaces, namespaceConfig{Namespace: ns, Config: cfg, Submitter: submitter})
+		namespaces = append(namespaces, NamespaceConfig{Namespace: ns, Config: cfg, Submitter: submitter})
 	}
-	n, err := newNetwork("evm-net", evmClient, namespaces, nil, nil)
+	n, err := NewNetwork("evm-net", evmClient, namespaces, nil, nil)
 	require.NoError(t, err)
 
 	send := func(ns, creator string) error {
@@ -1415,7 +1415,7 @@ func TestTwoTMSSharingASubmitterAgainstAnvil(t *testing.T) {
 		}
 		domain := eip712.Domain{ChainID: big.NewInt(testChainID), VerifyingContract: tokenStates[ns]}
 
-		return n.Broadcast(t.Context(), &envelope{
+		return n.Broadcast(t.Context(), &Envelope{
 			Anchor: anchorID, Namespace: ns, Delta: delta, Endorsements: endorse(t, signer, domain, delta),
 		})
 	}
@@ -1460,7 +1460,7 @@ func TestNonceGapIsFilledAgainstAnvil(t *testing.T) {
 	target, err := client.HexToAddress("0x000000000000000000000000000000000000dEaD")
 	require.NoError(t, err)
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), target,
-		big.NewInt(testChainID), GasConfig{Strategy: gasStrategyFixed, Limit: 200_000})
+		big.NewInt(testChainID), GasConfig{Strategy: GasStrategyFixed, Limit: 200_000})
 	require.NoError(t, err)
 	submitter.nonces.gapGrace = 200 * time.Millisecond
 	submitter.nonces.gapCheckEvery = 0

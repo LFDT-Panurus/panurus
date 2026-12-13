@@ -29,8 +29,8 @@ func TestComputeTxIDGeneratesAndWritesBackNonce(t *testing.T) {
 	anchor := n.ComputeTxID(id)
 
 	require.NotEmpty(t, anchor)
-	require.Len(t, id.Nonce, nonceLength, "the generated nonce must be written back into the caller's struct")
-	assert.NotEqual(t, make([]byte, nonceLength), id.Nonce, "the nonce must not be all zeros")
+	require.Len(t, id.Nonce, NonceLength, "the generated nonce must be written back into the caller's struct")
+	assert.NotEqual(t, make([]byte, NonceLength), id.Nonce, "the nonce must not be all zeros")
 
 	// Recomputing with the now-populated id must reproduce the same anchor.
 	assert.Equal(t, anchor, n.ComputeTxID(id), "a populated nonce must be respected, not regenerated")
@@ -72,7 +72,7 @@ func TestComputeTxIDRoundTripsToAnchor(t *testing.T) {
 func TestComputeTxIDIsDeterministic(t *testing.T) {
 	n := testNetwork(t, nil, nil)
 
-	nonce := bytes.Repeat([]byte{0xAB}, nonceLength)
+	nonce := bytes.Repeat([]byte{0xAB}, NonceLength)
 	first := n.ComputeTxID(&driver.TxID{Nonce: nonce, Creator: []byte("alice")})
 	second := n.ComputeTxID(&driver.TxID{Nonce: nonce, Creator: []byte("alice")})
 	assert.Equal(t, first, second)
@@ -84,7 +84,7 @@ func TestComputeTxIDGoldenVector(t *testing.T) {
 	n := testNetwork(t, nil, nil)
 
 	anchor := n.ComputeTxID(&driver.TxID{
-		Nonce:   bytes.Repeat([]byte{0x01}, nonceLength),
+		Nonce:   bytes.Repeat([]byte{0x01}, NonceLength),
 		Creator: []byte("creator"),
 	})
 	assert.Equal(t, "51cce1270715341f3cf0e9e2dde8913c7f0484c64a46c00b332d6befb1761ffa", anchor)
@@ -112,7 +112,7 @@ func TestComputeTxIDNilIsEmpty(t *testing.T) {
 func TestGenerateNonce(t *testing.T) {
 	first, err := generateNonce()
 	require.NoError(t, err)
-	require.Len(t, first, nonceLength)
+	require.Len(t, first, NonceLength)
 
 	second, err := generateNonce()
 	require.NoError(t, err)

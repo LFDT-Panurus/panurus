@@ -100,7 +100,7 @@ func (p policyChain) install(t *testing.T, evm *mock.EVMClient) {
 }
 
 // policyNetwork builds a Network whose configuration is mutated by tweak before it is validated.
-func policyNetwork(t *testing.T, evm *mock.EVMClient, tweak func(*Config)) *network {
+func policyNetwork(t *testing.T, evm *mock.EVMClient, tweak func(*Config)) *Network {
 	t.Helper()
 	evm.ChainIDReturns(big.NewInt(testChainID), nil)
 	deployedTokenState(evm)
@@ -112,7 +112,7 @@ func policyNetwork(t *testing.T, evm *mock.EVMClient, tweak func(*Config)) *netw
 	c.applyDefaults()
 	require.NoError(t, c.Validate())
 
-	n, err := newNetwork("evm-net", evm, []namespaceConfig{{Namespace: testNamespace, Config: c}}, nil, nil)
+	n, err := NewNetwork("evm-net", evm, []NamespaceConfig{{Namespace: testNamespace, Config: c}}, nil, nil)
 	require.NoError(t, err)
 
 	return n
@@ -280,7 +280,7 @@ func TestConnectSkipsAnUninitializedTokenState(t *testing.T) {
 	c := validConfig()
 	c.applyDefaults()
 	require.NoError(t, c.Validate())
-	n, err := newNetwork("evm-net", evm, []namespaceConfig{{Namespace: testNamespace, Config: c}}, nil, nil)
+	n, err := NewNetwork("evm-net", evm, []NamespaceConfig{{Namespace: testNamespace, Config: c}}, nil, nil)
 	require.NoError(t, err)
 
 	_, err = n.Connect("token")

@@ -26,9 +26,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
 )
 
-// endorsementService is the endorsement entry point the driver drives to collect a quorum. It is
+// EndorsementService is the endorsement entry point the driver drives to collect a quorum. It is
 // satisfied by *endorsement.Service and narrowed here so the network can be tested with a stub.
-type endorsementService interface {
+type EndorsementService interface {
 	// Endorse collects a quorum of endorsements for the request and returns the assembled result.
 	Endorse(context view.Context, req *endorsement.EndorseRequest) (*endorsement.Result, error)
 }
@@ -55,21 +55,21 @@ type namespaceBinding struct {
 	latest *contractReader
 }
 
-// network is the EVM implementation of driver.network for one network. It owns the pieces a token
+// Network is the EVM implementation of driver.Network for one network. It owns the pieces a token
 // transaction travels through: the endorsement service that authorizes a delta, the submitter that
 // puts it on chain, and the contract reader that answers queries - one of each per TMS sharing this
 // network, see namespaceBinding.
-type network struct {
+type Network struct {
 	name        string
 	client      client.EVMClient
-	endorsement endorsementService
+	endorsement EndorsementService
 	// endorsementFor resolves the per-TMS endorsement service. It is preferred over the field above,
 	// which stays for tests that inject a stub directly.
-	endorsementFor func(tms *token2.ManagementService) (endorsementService, error)
+	endorsementFor func(tms *token2.ManagementService) (EndorsementService, error)
 	// endorsementForID is endorsementFor's counterpart for callers that only have a TMSID, not an
 	// already-built management service: SetupPublicParams needs this, since first-time setup of a
 	// namespace runs before a management service can exist for it to have one at all.
-	endorsementForID func(tmsID token2.TMSID) (endorsementService, error)
+	endorsementForID func(tmsID token2.TMSID) (EndorsementService, error)
 	membership       driver.LocalMembership
 	// startRecovery starts the per-TMS transaction recovery sweep. It is installed by the driver,
 	// which owns the stores, and runs when a namespace binds rather than when the network is built.
@@ -82,14 +82,14 @@ type network struct {
 
 // Compile-time assertion that Network satisfies the driver contract.
 var (
-	_ driver.Network                 = (*network)(nil)
-	_ driver.FinalityTimeoutProvider = (*network)(nil)
+	_ driver.Network                 = (*Network)(nil)
+	_ driver.FinalityTimeoutProvider = (*Network)(nil)
 )
 
-// namespaceConfig pairs one TMS's namespace with its own resolved configuration and submitter, so
+// NamespaceConfig pairs one TMS's namespace with its own resolved configuration and submitter, so
 // NewNetwork can build that TMS's own namespaceBinding instead of one shared instance reused by every
 // TMS on the network.
-type namespaceConfig struct {
+type NamespaceConfig struct {
 	// Namespace is the TMS's namespace within this network.
 	Namespace string
 	// Config is this TMS's own EVM configuration, resolved from its own services.network.evm block -
@@ -102,18 +102,18 @@ type namespaceConfig struct {
 	Submitter *Submitter
 }
 
-// newNetwork assembles an EVM Network from its already-resolved collaborators. namespaces must
+// NewNetwork assembles an EVM Network from its already-resolved collaborators. namespaces must
 // contain every TMS this network will ever be asked to serve: Connect, QueryTokens, Broadcast and
 // every other per-namespace operation only ever look up a namespace that was passed in here, they
 // never build one lazily (design: a bad configuration is a startup error, never a surprise at the
 // first transaction).
-func newNetwork(
+func NewNetwork(
 	name string,
 	evmClient client.EVMClient,
-	namespaces []namespaceConfig,
-	endorsementService endorsementService,
+	namespaces []NamespaceConfig,
+	endorsementService EndorsementService,
 	membership driver.LocalMembership,
-) (*network, error) {
+) (*Network, error) {
 	if evmClient == nil {
 		return nil, errors.New("evm network: nil evm client")
 	}
@@ -148,7 +148,7 @@ func newNetwork(
 		}
 	}
 
-	return &network{
+	return &Network{
 		name:        name,
 		client:      evmClient,
 		endorsement: endorsementService,
@@ -160,7 +160,7 @@ func newNetwork(
 // binding returns the namespace's own resolved state, or an error naming it when this network was
 // never told about it - the same "fail loud, not silently wrong" contract Connect already applies to
 // a bad endpoint or chain id.
-func (n *network) binding(ns string) (*namespaceBinding, error) {
+func (n *Network) binding(ns string) (*namespaceBinding, error) {
 	b, ok := n.bindings[ns]
 	if !ok {
 		return nil, errors.Errorf(
@@ -172,10 +172,10 @@ func (n *network) binding(ns string) (*namespaceBinding, error) {
 }
 
 // Name returns the identifier of the network.
-func (n *network) Name() string { return n.name }
+func (n *Network) Name() string { return n.name }
 
 // Channel returns the empty string: EVM has no channel concept.
-func (n *network) Channel() string { return "" }
+func (n *Network) Channel() string { return "" }
 
 // Normalize fills default service options for the EVM network: this network, the empty channel, and
 // the fetcher the token layer reads public parameters through.
@@ -184,7 +184,7 @@ func (n *network) Channel() string { return "" }
 // layer tries the options, its storage, the local configuration and finally this fetcher. On a fresh
 // node none of the first three hold anything, so without a fetcher here the parameters cannot be
 // found at all and the TMS fails to build, which surfaces far from its cause.
-func (n *network) Normalize(opt *token2.ServiceOptions) (*token2.ServiceOptions, error) {
+func (n *Network) Normalize(opt *token2.ServiceOptions) (*token2.ServiceOptions, error) {
 	if opt == nil {
 		return nil, errors.New("evm network: nil service options")
 	}
@@ -210,7 +210,7 @@ func (n *network) Normalize(opt *token2.ServiceOptions) (*token2.ServiceOptions,
 // enforces the endorsement policy this node is configured with, then returns the service options that
 // bind a TMS to this network. Checking here means a misconfigured endpoint, chain id or endorser set
 // fails at startup rather than at the first transaction.
-func (n *network) Connect(ns string) ([]token2.ServiceOption, error) {
+func (n *Network) Connect(ns string) ([]token2.ServiceOption, error) {
 	binding, err := n.binding(ns)
 	if err != nil {
 		return nil, err
@@ -260,7 +260,7 @@ func (n *network) Connect(ns string) ([]token2.ServiceOption, error) {
 // A failed read is not treated as a missing contract. It says the node could not be asked, which is
 // the same reason the policy check below tolerates one, and taking a node down over a momentarily
 // unhappy endpoint would be worse than the problem being guarded against.
-func (n *network) verifyTokenStateDeployed(ctx context.Context, binding *namespaceBinding) error {
+func (n *Network) verifyTokenStateDeployed(ctx context.Context, binding *namespaceBinding) error {
 	code, err := n.client.CodeAt(ctx, binding.tokenState, client.BlockTagLatest)
 	if err != nil {
 		logger.Warnf("could not read the code at tokenState [%s]; skipping the deployment check: %v",
@@ -279,12 +279,12 @@ func (n *network) verifyTokenStateDeployed(ctx context.Context, binding *namespa
 }
 
 // NewEnvelope returns a new, empty EVM envelope.
-func (n *network) NewEnvelope() driver.Envelope { return &envelope{} }
+func (n *Network) NewEnvelope() driver.Envelope { return &Envelope{} }
 
 // RequestApproval collects a quorum of endorsements over the token request and returns the envelope
 // carrying the endorsed delta. It does not touch the chain: the transaction is assembled and sent by
 // Broadcast, so a request that fails to gather a quorum costs no gas.
-func (n *network) RequestApproval(
+func (n *Network) RequestApproval(
 	context view.Context,
 	tms *token2.ManagementService,
 	requestRaw []byte,
@@ -312,13 +312,13 @@ func (n *network) RequestApproval(
 		return nil, errors.Wrapf(err, "failed to collect endorsements for [%s]", anchor)
 	}
 
-	return newApprovedEnvelope(anchor, tms.ID().Namespace, result.Delta, result.Endorsements), nil
+	return NewApprovedEnvelope(anchor, tms.ID().Namespace, result.Delta, result.Endorsements), nil
 }
 
 // endorserFor returns the endorsement service for a TMS: the one injected directly if there is one,
 // otherwise the per-TMS service the factory builds. The service is per TMS because validating a
 // request needs that TMS's validator.
-func (n *network) endorserFor(tms *token2.ManagementService) (endorsementService, error) {
+func (n *Network) endorserFor(tms *token2.ManagementService) (EndorsementService, error) {
 	if n.endorsement != nil {
 		return n.endorsement, nil
 	}
@@ -332,14 +332,14 @@ func (n *network) endorserFor(tms *token2.ManagementService) (endorsementService
 // SetEndorsementFactory installs the resolver that builds the endorsement service per TMS. The SDK
 // wiring calls it after the network is created, because the factory needs collaborators (the view
 // manager, this node's signing key) that the network itself has no source for.
-func (n *network) SetEndorsementFactory(f func(tms *token2.ManagementService) (endorsementService, error)) {
+func (n *Network) SetEndorsementFactory(f func(tms *token2.ManagementService) (EndorsementService, error)) {
 	n.endorsementFor = f
 }
 
 // endorserForID is endorserFor's counterpart for a bare TMS id: the one injected directly if there is
 // one, otherwise the per-TMS service the factory builds. SetupPublicParams uses this rather than
 // endorserFor because it may run before a management service exists for the TMS at all.
-func (n *network) endorserForID(tmsID token2.TMSID) (endorsementService, error) {
+func (n *Network) endorserForID(tmsID token2.TMSID) (EndorsementService, error) {
 	if n.endorsement != nil {
 		return n.endorsement, nil
 	}
@@ -352,14 +352,14 @@ func (n *network) endorserForID(tmsID token2.TMSID) (endorsementService, error) 
 
 // SetEndorsementFactoryByID installs the resolver endorserForID uses. It is SetEndorsementFactory's
 // counterpart for the id-only path.
-func (n *network) SetEndorsementFactoryByID(f func(tmsID token2.TMSID) (endorsementService, error)) {
+func (n *Network) SetEndorsementFactoryByID(f func(tmsID token2.TMSID) (EndorsementService, error)) {
 	n.endorsementForID = f
 }
 
 // SetRecoveryStarter installs the hook that starts transaction recovery for a namespace. Like the
 // endorsement factory it is set by the driver after construction, because the stores it sweeps
 // belong to the driver rather than to the network.
-func (n *network) SetRecoveryStarter(f func(ns string) error) { n.startRecovery = f }
+func (n *Network) SetRecoveryStarter(f func(ns string) error) { n.startRecovery = f }
 
 // Broadcast assembles the endorsed envelope into a signed transaction, sends it, and records the
 // resulting raw transaction and hash back into the envelope so the caller can follow its finality.
@@ -373,8 +373,8 @@ func (n *network) SetRecoveryStarter(f func(ns string) error) { n.startRecovery 
 // the anchor Broadcast was told about would then watch an anchor the chain never touches, and after
 // the timeout wrongly report a transaction that actually succeeded as failed, the same failure shape
 // as a persistent read error, just from a construction bug instead of a chain-connectivity one.
-func (n *network) Broadcast(ctx context.Context, blob any) error {
-	env, ok := blob.(*envelope)
+func (n *Network) Broadcast(ctx context.Context, blob any) error {
+	env, ok := blob.(*Envelope)
 	if !ok {
 		return errors.Errorf("evm network: expected *Envelope, got [%T]", blob)
 	}
@@ -446,7 +446,7 @@ func (n *network) Broadcast(ctx context.Context, blob any) error {
 // looked for: right after the first attempt lands it is at the head but not yet finalized, and a read
 // at finalized would miss it and turn a success back into a rejection. Answering success here does not
 // claim finality; that is still decided by the finality listener at the configured tag.
-func (n *network) anchorApplied(ctx context.Context, binding *namespaceBinding, anchor [32]byte) bool {
+func (n *Network) anchorApplied(ctx context.Context, binding *namespaceBinding, anchor [32]byte) bool {
 	if binding.latest == nil {
 		return false
 	}
@@ -466,7 +466,7 @@ func (n *network) anchorApplied(ctx context.Context, binding *namespaceBinding, 
 // the contract FSC and the Fabric driver implement and the ttx layer relies on. A read-only
 // implementation would derive the same anchor for every transaction of a creator, and the second one
 // submitted would revert as an already-processed anchor.
-func (n *network) ComputeTxID(id *driver.TxID) string {
+func (n *Network) ComputeTxID(id *driver.TxID) string {
 	if id == nil {
 		return ""
 	}
@@ -487,7 +487,7 @@ func (n *network) ComputeTxID(id *driver.TxID) string {
 // setup request into a setup delta, so the flow matches RequestApproval; it exists separately because
 // it takes a TMSID rather than a management service, which is what makes first-time setup of a
 // namespace with no public parameters possible.
-func (n *network) SetupPublicParams(
+func (n *Network) SetupPublicParams(
 	context view.Context,
 	tmsID token2.TMSID,
 	publicParamsRaw []byte,
@@ -510,7 +510,7 @@ func (n *network) SetupPublicParams(
 		return nil, errors.Wrapf(err, "failed to collect endorsements for public parameters [%s]", anchor)
 	}
 
-	return newApprovedEnvelope(anchor, tmsID.Namespace, result.Delta, result.Endorsements), nil
+	return NewApprovedEnvelope(anchor, tmsID.Namespace, result.Delta, result.Endorsements), nil
 }
 
 // FetchPublicParameters retrieves the public parameters currently stored in namespace's own
@@ -521,7 +521,7 @@ func (n *network) SetupPublicParams(
 // window does not exist yet: the node would connect fine and then fail to build its TMS, with an ABI
 // decoding error, for as long as that window lasts. Parameters that later change, or a head that is
 // reorganised away, are picked up by the public-parameters watcher like any other update.
-func (n *network) FetchPublicParameters(namespace string) ([]byte, error) {
+func (n *Network) FetchPublicParameters(namespace string) ([]byte, error) {
 	binding, err := n.binding(namespace)
 	if err != nil {
 		return nil, err
@@ -533,7 +533,7 @@ func (n *network) FetchPublicParameters(namespace string) ([]byte, error) {
 // QueryTokens reads the stored bytes of the given tokens through namespace's own TokenState contract,
 // aligned with the input. A token that is not stored, because it was never created or has been spent,
 // gets a nil entry, the same convention as the Fabric backend.
-func (n *network) QueryTokens(ctx context.Context, namespace string, ids []*token.ID) ([][]byte, error) {
+func (n *Network) QueryTokens(ctx context.Context, namespace string, ids []*token.ID) ([][]byte, error) {
 	binding, err := n.binding(namespace)
 	if err != nil {
 		return nil, err
@@ -557,7 +557,7 @@ func (n *network) QueryTokens(ctx context.Context, namespace string, ids []*toke
 // contract, aligned with the input. As on Fabric, a token that is not stored counts as spent, which
 // includes one that was never created. It fails under graph hiding, where spent tokens are not
 // deleted and the contract cannot answer.
-func (n *network) AreTokensSpent(
+func (n *Network) AreTokensSpent(
 	ctx context.Context,
 	namespace string,
 	tokenIDs []*token.ID,
@@ -579,7 +579,7 @@ func (n *network) AreTokensSpent(
 // it is applied, so a caller may legitimately ask before it exists. A failed read is retried on the
 // next tick like a missing value, so one transient node error does not end the wait; if the timeout
 // expires after a failed read, that error is returned.
-func (n *network) LookupTransferMetadataKey(namespace string, key string, timeout time.Duration) ([]byte, error) {
+func (n *Network) LookupTransferMetadataKey(namespace string, key string, timeout time.Duration) ([]byte, error) {
 	binding, err := n.binding(namespace)
 	if err != nil {
 		return nil, err
@@ -615,7 +615,7 @@ func (n *network) LookupTransferMetadataKey(namespace string, key string, timeou
 // FinalityTimeout returns namespace's finality timeout, how long a finality listener may wait for a
 // verdict. With the default finalized block tag it is long (see MinFinalizedTagTimeout), and ttx uses
 // it to keep its own default wait from ending first.
-func (n *network) FinalityTimeout(namespace string) time.Duration {
+func (n *Network) FinalityTimeout(namespace string) time.Duration {
 	binding, err := n.binding(namespace)
 	if err != nil {
 		return 0
@@ -627,12 +627,12 @@ func (n *network) FinalityTimeout(namespace string) time.Duration {
 // LocalMembership returns this node's identities. The driver does not mint identities of its own, so
 // the service is supplied by the SDK wiring, which owns them; a network built without one reports nil
 // rather than inventing a membership that would not correspond to any real node.
-func (n *network) LocalMembership() driver.LocalMembership { return n.membership }
+func (n *Network) LocalMembership() driver.LocalMembership { return n.membership }
 
 // AddFinalityListener registers a listener for the finality of the transaction identified by its
 // anchor. If the transaction is already final the listener is notified immediately; otherwise it is
 // notified once, when the anchor appears on chain or the finality timeout expires.
-func (n *network) AddFinalityListener(namespace string, txID string, listener driver.FinalityListener) error {
+func (n *Network) AddFinalityListener(namespace string, txID string, listener driver.FinalityListener) error {
 	binding, err := n.binding(namespace)
 	if err != nil {
 		return err
@@ -651,7 +651,7 @@ func (n *network) AddFinalityListener(namespace string, txID string, listener dr
 // Only success is observable by anchor: the contract records the anchor as the last step of a
 // successful apply, while a failure reverts and leaves nothing behind. An unrecorded anchor is
 // therefore Unknown, not Invalid, however long it has been missing: the transaction can still land.
-func (n *network) GetTransactionStatus(ctx context.Context, namespace, txID string) (int, []byte, string, error) {
+func (n *Network) GetTransactionStatus(ctx context.Context, namespace, txID string) (int, []byte, string, error) {
 	binding, err := n.binding(namespace)
 	if err != nil {
 		return driver.Unknown, nil, "", err
@@ -665,11 +665,11 @@ func (n *network) GetTransactionStatus(ctx context.Context, namespace, txID stri
 }
 
 // Ledger returns the read-only ledger view, which answers the validation status of a transaction.
-func (n *network) Ledger() (driver.Ledger, error) { return &ledgerView{network: n}, nil }
+func (n *Network) Ledger() (driver.Ledger, error) { return &ledgerView{network: n}, nil }
 
 // ledgerView adapts the network to the driver's Ledger contract.
 type ledgerView struct {
-	network *network
+	network *Network
 }
 
 // Status returns the validation code of the transaction with the given anchor.

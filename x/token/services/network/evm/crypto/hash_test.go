@@ -41,7 +41,7 @@ func TestKeccak256Concatenation(t *testing.T) {
 
 func TestKeccak256HashLength(t *testing.T) {
 	h := Keccak256Hash([]byte("anything"))
-	assert.Len(t, h[:], hashLength)
+	assert.Len(t, h[:], HashLength)
 	assert.Equal(t, Keccak256([]byte("anything")), h[:])
 }
 

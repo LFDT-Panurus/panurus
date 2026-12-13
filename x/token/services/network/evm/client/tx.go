@@ -138,9 +138,9 @@ func SignTx(tx *DynamicFeeTx, key *secp256k1.PrivateKey) ([]byte, error) {
 	return append([]byte{TxTypeDynamicFee}, rlpList(buf)...), nil
 }
 
-// txHash returns the hash of a raw, signed transaction: keccak256 over the full encoded bytes
+// TxHash returns the hash of a raw, signed transaction: keccak256 over the full encoded bytes
 // (including the type byte). This is the hash the node reports and the driver tracks for finality.
-func txHash(rawTx []byte) Hash {
+func TxHash(rawTx []byte) Hash {
 	return crypto.Keccak256Hash(rawTx)
 }
 

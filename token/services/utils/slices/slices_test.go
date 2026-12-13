@@ -50,24 +50,6 @@ func TestGetAny(t *testing.T) {
 	})
 }
 
-// TestGetFirst verifies GetFirst returns the first element
-func TestGetFirst(t *testing.T) {
-	t.Run("string slice", func(t *testing.T) {
-		slice := []string{"alpha", "beta", "gamma"}
-		result := getFirst(slice)
-		assert.Equal(t, "alpha", result)
-	})
-
-	t.Run("struct slice", func(t *testing.T) {
-		type TestStruct struct {
-			Value int
-		}
-		slice := []TestStruct{{Value: 1}, {Value: 2}}
-		result := getFirst(slice)
-		assert.Equal(t, TestStruct{Value: 1}, result)
-	})
-}
-
 // TestGenericSliceOfPointers verifies GenericSliceOfPointers creates a slice of pointers
 func TestGenericSliceOfPointers(t *testing.T) {
 	t.Run("int pointers", func(t *testing.T) {

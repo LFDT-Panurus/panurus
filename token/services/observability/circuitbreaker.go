@@ -18,8 +18,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
-// CircuitBreakerConfigKey is the configuration key used to look up circuit breaker settings in the TMS configuration.
-const CircuitBreakerConfigKey = "circuitBreaker"
+// circuitBreakerConfigKey is the configuration key used to look up circuit breaker settings in the TMS configuration.
+const circuitBreakerConfigKey = "circuitBreaker"
 
 // ErrCircuitOpen is returned when a call is rejected because the circuit breaker is open.
 var ErrCircuitOpen = errors.New("circuit breaker is open: back-pressure signal")
@@ -80,9 +80,9 @@ type CircuitBreakerConfig struct {
 	IsFailure func(error) bool
 }
 
-// DefaultCircuitBreakerConfig returns default settings for a CircuitBreaker.
+// defaultCircuitBreakerConfig returns default settings for a CircuitBreaker.
 // Circuit breaking is disabled by default (opt-in).
-func DefaultCircuitBreakerConfig() CircuitBreakerConfig {
+func defaultCircuitBreakerConfig() CircuitBreakerConfig {
 	return CircuitBreakerConfig{
 		Disabled:               true,
 		MaxConsecutiveFailures: 5,
@@ -110,20 +110,20 @@ type circuitBreakerConfigRaw struct {
 }
 
 // LoadCircuitBreakerConfig loads circuit breaker configuration from the provider.
-// It inspects CircuitBreakerConfigKey ("circuitBreaker") on the TMS-scoped configuration provider.
+// It inspects circuitBreakerConfigKey ("circuitBreaker") on the TMS-scoped configuration provider.
 // If not found or invalid, default values (with Disabled=true) are preserved.
 func LoadCircuitBreakerConfig(cp ConfigProvider) CircuitBreakerConfig {
-	cfg := DefaultCircuitBreakerConfig()
+	cfg := defaultCircuitBreakerConfig()
 	if cp == nil {
 		return cfg
 	}
 
-	if !cp.IsSet(CircuitBreakerConfigKey) {
+	if !cp.IsSet(circuitBreakerConfigKey) {
 		return cfg
 	}
 
 	var raw circuitBreakerConfigRaw
-	if err := cp.UnmarshalKey(CircuitBreakerConfigKey, &raw); err != nil {
+	if err := cp.UnmarshalKey(circuitBreakerConfigKey, &raw); err != nil {
 		return cfg
 	}
 
@@ -166,8 +166,8 @@ type circuitBreaker struct {
 	isFailure           func(error) bool
 }
 
-// NewCircuitBreaker creates a new CircuitBreaker with the provided configuration.
-func NewCircuitBreaker(cfg CircuitBreakerConfig) *circuitBreaker {
+// newCircuitBreaker creates a new CircuitBreaker with the provided configuration.
+func newCircuitBreaker(cfg CircuitBreakerConfig) *circuitBreaker {
 	if cfg.MaxConsecutiveFailures == 0 {
 		cfg.MaxConsecutiveFailures = 5
 	}

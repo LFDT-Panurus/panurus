@@ -216,7 +216,7 @@ func (f *ServiceFactory) NewResponder(
 				return nil, err
 			}
 
-			return newDeltaFactory(validator, tms.PublicParametersManager(), cfg.PublicParams, f.client, cfg.TokenState, cfg.BlockTag), nil
+			return NewDeltaFactory(validator, tms.PublicParametersManager(), cfg.PublicParams, f.client, cfg.TokenState, cfg.BlockTag), nil
 		},
 		func(tmsID token2.TMSID) (*SetupDeltaFactory, error) {
 			// Deliberately does not call resolve: a first-time setup request runs before any TMS exists
@@ -228,7 +228,7 @@ func (f *ServiceFactory) NewResponder(
 				return nil, err
 			}
 
-			return newSetupDeltaFactory(f.ppValidator, cfg.PublicParams), nil
+			return NewSetupDeltaFactory(f.ppValidator, cfg.PublicParams), nil
 		},
 		signer,
 		func(tmsID token2.TMSID) (eip712.Domain, error) {

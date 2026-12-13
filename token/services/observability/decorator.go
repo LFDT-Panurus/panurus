@@ -74,10 +74,9 @@ func (l *breakerLRU) getOrSet(key string, factory func() *circuitBreaker) *circu
 // an independent, cached CircuitBreaker per wallet ID so that failures in one wallet do not trip
 // the breaker for unrelated wallets or wallet types. Per-wallet breakers are managed in a bounded LRU cache.
 type WalletServiceDecorator struct {
-	base     driver.WalletService
-	metrics  *WalletMetrics
-	cfg      CircuitBreakerConfig
-	sharedCB *circuitBreaker
+	base    driver.WalletService
+	metrics *WalletMetrics
+	cfg     CircuitBreakerConfig
 
 	methodBreakers map[string]*circuitBreaker
 	walletLRU      *breakerLRU
@@ -104,33 +103,16 @@ func NewWalletServiceDecoratorWithConfig(base driver.WalletService, provider met
 		metrics: NewWalletMetrics(provider),
 		cfg:     cfg,
 		methodBreakers: map[string]*circuitBreaker{
-			"RegisterRecipientIdentity": NewCircuitBreaker(cfg),
-			"RegisterOwnerIdentity":     NewCircuitBreaker(cfg),
-			"RegisterIssuerIdentity":    NewCircuitBreaker(cfg),
-			"OwnerWalletIDs":            NewCircuitBreaker(cfg),
+			"RegisterRecipientIdentity": newCircuitBreaker(cfg),
+			"RegisterOwnerIdentity":     newCircuitBreaker(cfg),
+			"RegisterIssuerIdentity":    newCircuitBreaker(cfg),
+			"OwnerWalletIDs":            newCircuitBreaker(cfg),
 		},
 		walletLRU: newBreakerLRU(cfg.MaxWalletBreakers),
 	}
 }
 
-// newWalletServiceDecorator constructs a new WalletServiceDecorator wrapping the provided base service.
-// cb is an optional circuit breaker used for WalletService-level operations. If cb is nil,
-// independent per-method circuit breakers are created from DefaultCircuitBreakerConfig.
-// Each wallet returned by OwnerWallet/IssuerWallet/AuditorWallet/CertifierWallet receives its own
-// independent circuit breaker cached per wallet ID in a bounded LRU cache.
-func newWalletServiceDecorator(base driver.WalletService, provider metrics.Provider, cb *circuitBreaker) *WalletServiceDecorator {
-	cfg := DefaultCircuitBreakerConfig()
-	d := NewWalletServiceDecoratorWithConfig(base, provider, cfg)
-	d.sharedCB = cb
-
-	return d
-}
-
 func (d *WalletServiceDecorator) getBreaker(method string) *circuitBreaker {
-	if d.sharedCB != nil {
-		return d.sharedCB
-	}
-
 	if cb, ok := d.methodBreakers[method]; ok {
 		return cb
 	}
@@ -139,14 +121,10 @@ func (d *WalletServiceDecorator) getBreaker(method string) *circuitBreaker {
 }
 
 func (d *WalletServiceDecorator) getWalletBreaker(walletType string, id string, method string) *circuitBreaker {
-	if d.sharedCB != nil {
-		return d.sharedCB
-	}
-
 	key := walletType + ":" + id + ":" + method
 
 	return d.walletLRU.getOrSet(key, func() *circuitBreaker {
-		return NewCircuitBreaker(d.cfg)
+		return newCircuitBreaker(d.cfg)
 	})
 }
 
@@ -484,11 +462,6 @@ type ownerWalletDecorator struct {
 	cbGetter func(method string) *circuitBreaker
 }
 
-// NewOwnerWalletDecorator constructs a new OwnerWalletDecorator with a single circuit breaker.
-func NewOwnerWalletDecorator(base driver.OwnerWallet, m *WalletMetrics, cb *circuitBreaker) *ownerWalletDecorator {
-	return &ownerWalletDecorator{base: base, metrics: m, cb: cb}
-}
-
 // newOwnerWalletDecoratorWithGetter constructs a new OwnerWalletDecorator with per-method circuit breaker dispatch.
 func newOwnerWalletDecoratorWithGetter(base driver.OwnerWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *ownerWalletDecorator {
 	return &ownerWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
@@ -710,11 +683,6 @@ type issuerWalletDecorator struct {
 	cbGetter func(method string) *circuitBreaker
 }
 
-// NewIssuerWalletDecorator constructs a new IssuerWalletDecorator with a single circuit breaker.
-func NewIssuerWalletDecorator(base driver.IssuerWallet, m *WalletMetrics, cb *circuitBreaker) *issuerWalletDecorator {
-	return &issuerWalletDecorator{base: base, metrics: m, cb: cb}
-}
-
 // newIssuerWalletDecoratorWithGetter constructs a new IssuerWalletDecorator with per-method circuit breaker dispatch.
 func newIssuerWalletDecoratorWithGetter(base driver.IssuerWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *issuerWalletDecorator {
 	return &issuerWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
@@ -914,11 +882,6 @@ type auditorWalletDecorator struct {
 	cbGetter func(method string) *circuitBreaker
 }
 
-// NewAuditorWalletDecorator constructs a new AuditorWalletDecorator with a single circuit breaker.
-func NewAuditorWalletDecorator(base driver.AuditorWallet, m *WalletMetrics, cb *circuitBreaker) *auditorWalletDecorator {
-	return &auditorWalletDecorator{base: base, metrics: m, cb: cb}
-}
-
 // newAuditorWalletDecoratorWithGetter constructs a new AuditorWalletDecorator with per-method circuit breaker dispatch.
 func newAuditorWalletDecoratorWithGetter(base driver.AuditorWallet, m *WalletMetrics, cbGetter func(string) *circuitBreaker) *auditorWalletDecorator {
 	return &auditorWalletDecorator{base: base, metrics: m, cbGetter: cbGetter}
@@ -988,11 +951,6 @@ type certifierWalletDecorator struct {
 	metrics  *WalletMetrics
 	cb       *circuitBreaker
 	cbGetter func(method string) *circuitBreaker
-}
-
-// NewCertifierWalletDecorator constructs a new CertifierWalletDecorator with a single circuit breaker.
-func NewCertifierWalletDecorator(base driver.CertifierWallet, m *WalletMetrics, cb *circuitBreaker) *certifierWalletDecorator {
-	return &certifierWalletDecorator{base: base, metrics: m, cb: cb}
 }
 
 // newCertifierWalletDecoratorWithGetter constructs a new CertifierWalletDecorator with per-method circuit breaker dispatch.

@@ -20,8 +20,8 @@ import (
 // keyScalar returns a 32-byte private-key scalar with the given low byte, e.g. keyScalar(1) is the
 // well-known test key 0x...01.
 func keyScalar(v byte) []byte {
-	raw := make([]byte, privateKeyLength)
-	raw[privateKeyLength-1] = v
+	raw := make([]byte, PrivateKeyLength)
+	raw[PrivateKeyLength-1] = v
 
 	return raw
 }
@@ -49,7 +49,7 @@ func TestSignFormat(t *testing.T) {
 	for _, msg := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 		sig, err := s.Sign(crypto.Keccak256Hash([]byte(msg)))
 		require.NoError(t, err)
-		assert.Len(t, sig, signatureLength)
+		assert.Len(t, sig, SignatureLength)
 		assert.Contains(t, []byte{27, 28}, sig[64], "v must be 27 or 28")
 		assert.LessOrEqual(t, bytes.Compare(sig[32:64], secp256k1HalfN[:]), 0, "s must be low")
 	}
@@ -152,12 +152,12 @@ func TestNewSignerFromBytesRejectsInvalid(t *testing.T) {
 	_, err := NewSignerFromBytes(make([]byte, 31))
 	require.Error(t, err, "short scalar must be rejected")
 
-	_, err = NewSignerFromBytes(make([]byte, privateKeyLength))
+	_, err = NewSignerFromBytes(make([]byte, PrivateKeyLength))
 	require.Error(t, err, "zero scalar must be rejected")
 
 	// A scalar at or above the curve order must be rejected rather than silently reduced modulo the
 	// order into a different, unrelated key.
-	overflowing := bytes.Repeat([]byte{0xff}, privateKeyLength)
+	overflowing := bytes.Repeat([]byte{0xff}, PrivateKeyLength)
 	_, err = NewSignerFromBytes(overflowing)
 	require.Error(t, err, "a scalar exceeding the curve order must be rejected")
 }

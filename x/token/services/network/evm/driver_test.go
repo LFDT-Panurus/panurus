@@ -511,7 +511,7 @@ func TestWatchPublicParamsWithoutTMSProvider(t *testing.T) {
 	c.applyDefaults()
 	require.NoError(t, c.Validate())
 
-	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: c}}, &mock.EVMClient{})
+	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: c}}, &mock.EVMClient{})
 
 	assert.Empty(t, d.watchers, "no watcher may be started without a tms provider")
 }
@@ -550,7 +550,7 @@ func TestWatchPublicParamsReadsAtLatestNotFinality(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: c}}, evmClient)
+	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: c}}, evmClient)
 	t.Cleanup(func() {
 		for _, w := range d.watchers {
 			w.Stop()
@@ -606,7 +606,7 @@ func TestWatchPublicParamsEndorsingConfigWinsOnSharedContract(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []namespaceConfig{
+	d.watchPublicParams("evm-net", "", []NamespaceConfig{
 		{Namespace: "endorsing", Config: endorsing},
 		{Namespace: "slow", Config: slow},
 	}, evmClient)
@@ -656,7 +656,7 @@ func TestWatchPublicParamsShortestEndorsingIntervalWins(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []namespaceConfig{
+	d.watchPublicParams("evm-net", "", []NamespaceConfig{
 		{Namespace: "fast", Config: newEndorsing(5 * time.Millisecond)},
 		{Namespace: "slow", Config: newEndorsing(time.Hour)},
 	}, evmClient)
@@ -702,7 +702,7 @@ func TestWatchPublicParamsReadsAtConfiguredTagWhenNotEndorsing(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: c}}, evmClient)
+	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: c}}, evmClient)
 	t.Cleanup(func() {
 		for _, w := range d.watchers {
 			w.Stop()
@@ -735,7 +735,7 @@ func TestWatchPublicParamsSkipsABadTokenState(t *testing.T) {
 	bad.applyDefaults()
 	bad.Contracts.TokenState = "not-an-address"
 
-	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: bad}}, &mock.EVMClient{})
+	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: bad}}, &mock.EVMClient{})
 
 	assert.Empty(t, d.watchers, "a namespace with an unparsable token state must not start a watcher")
 }

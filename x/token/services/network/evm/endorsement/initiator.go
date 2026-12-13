@@ -94,11 +94,11 @@ func (i *Initiator) requestFrom(context view.Context, party view.Identity) (*End
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to open session to endorser [%s]", party)
 	}
-	if err := ts.SendTyped(context.Context(), i.request, typeEndorseRequest); err != nil {
+	if err := ts.SendTyped(context.Context(), i.request, TypeEndorseRequest); err != nil {
 		return nil, errors.Wrapf(err, "failed to send request to endorser [%s]", party)
 	}
 	var resp EndorseResponse
-	if err := ts.ReceiveTypedWithTimeout(typeEndorseResponse, &resp, responseTimeout); err != nil {
+	if err := ts.ReceiveTypedWithTimeout(TypeEndorseResponse, &resp, responseTimeout); err != nil {
 		return nil, errors.Wrapf(err, "failed to receive response from endorser [%s]", party)
 	}
 

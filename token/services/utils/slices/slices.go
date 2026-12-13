@@ -18,10 +18,6 @@ func GetAny[V any](v []V) V {
 	return v[0]
 }
 
-func getFirst[V any](v []V) V {
-	return v[0]
-}
-
 // GenericSliceOfPointers returns a slice of size pointers to zero values of T.
 func GenericSliceOfPointers[T any](size int) []*T {
 	return util.GenericSliceOfPointers[T](size)

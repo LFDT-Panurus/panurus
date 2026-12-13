@@ -79,7 +79,7 @@ func FuzzSetupDeltaBuild(f *testing.F) {
 	f.Add([]byte("new-pp"), anchorHex(0xC1)[:10], []byte("current-pp"))
 
 	f.Fuzz(func(t *testing.T, newPP []byte, anchor string, currentPP []byte) {
-		factory := newSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{raw: currentPP})
+		factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{raw: currentPP})
 
 		delta, err := factory.Build(context.Background(), &EndorseRequest{
 			Kind: KindSetup, PublicParamsRaw: newPP, TMSID: testTMSID(), Anchor: anchor,

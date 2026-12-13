@@ -17,10 +17,10 @@ import (
 // the versioned envelope of token/services/utils/json/session, so a receiver rejects a message of
 // the wrong type or protocol version before decoding the body.
 const (
-	// typeEndorseRequest is the initiator's request to an endorser.
-	typeEndorseRequest = "evm.endorse.request"
-	// typeEndorseResponse is the endorser's reply carrying the delta it built and its signature.
-	typeEndorseResponse = "evm.endorse.response"
+	// TypeEndorseRequest is the initiator's request to an endorser.
+	TypeEndorseRequest = "evm.endorse.request"
+	// TypeEndorseResponse is the endorser's reply carrying the delta it built and its signature.
+	TypeEndorseResponse = "evm.endorse.response"
 )
 
 // RequestKind selects which of the two protocols an EndorseRequest carries. Both travel over the same

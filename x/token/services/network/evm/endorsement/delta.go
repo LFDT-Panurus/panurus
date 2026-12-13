@@ -31,30 +31,30 @@ import (
 // then translates the validated actions with the StateDelta translator, binding the public
 // parameters and the anchor-bound token-request hash.
 type DeltaFactory struct {
-	validator  requestValidator
-	localPP    localPublicParams
+	validator  RequestValidator
+	localPP    LocalPublicParams
 	pp         PublicParamsProvider
 	client     client.EVMClient
 	tokenState client.Address
 	blockTag   string
 }
 
-// newDeltaFactory assembles a DeltaFactory. An empty blockTag defaults to DefaultBlockTag.
+// NewDeltaFactory assembles a DeltaFactory. An empty blockTag defaults to DefaultBlockTag.
 //
 // localPP is the public parameters manager of the TMS that validator itself validates against - the
 // same one validator was built from. Build cross-checks its hash against the chain's before signing,
 // so validator and localPP must always be resolved from the same TMS snapshot; esp.go's TMSResolver
 // does this by construction.
-func newDeltaFactory(
-	validator requestValidator,
-	localPP localPublicParams,
+func NewDeltaFactory(
+	validator RequestValidator,
+	localPP LocalPublicParams,
 	pp PublicParamsProvider,
 	evmClient client.EVMClient,
 	tokenState client.Address,
 	blockTag string,
 ) *DeltaFactory {
 	if blockTag == "" {
-		blockTag = defaultBlockTag
+		blockTag = DefaultBlockTag
 	}
 
 	return &DeltaFactory{
@@ -92,7 +92,7 @@ func (f *DeltaFactory) Build(ctx context.Context, req *EndorseRequest) (*statede
 			localHash, chainHash, ppVersion)
 	}
 
-	ledger := newLedger(ctx, f.client, f.tokenState, f.blockTag)
+	ledger := NewLedger(ctx, f.client, f.tokenState, f.blockTag)
 	actions, meta, err := f.validator.UnmarshallAndVerifyWithMetadata(
 		ctx,
 		ledger,
@@ -155,10 +155,10 @@ type SetupDeltaFactory struct {
 	current     PublicParamsProvider
 }
 
-// newSetupDeltaFactory assembles a SetupDeltaFactory. current supplies the chain's currently active
+// NewSetupDeltaFactory assembles a SetupDeltaFactory. current supplies the chain's currently active
 // public parameters (whatever a namespace's TokenState was deployed or last updated with), the baseline
 // the new setup delta's optimistic-concurrency check binds to.
-func newSetupDeltaFactory(ppValidator PublicParamsValidator, current PublicParamsProvider) *SetupDeltaFactory {
+func NewSetupDeltaFactory(ppValidator PublicParamsValidator, current PublicParamsProvider) *SetupDeltaFactory {
 	return &SetupDeltaFactory{ppValidator: ppValidator, current: current}
 }
 

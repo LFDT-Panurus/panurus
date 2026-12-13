@@ -19,7 +19,7 @@ import (
 // yields an envelope that is safe to use: in particular TxID and String must not panic on whatever
 // came out, since both run on the logging and error paths where a panic is most damaging.
 func FuzzEnvelopeFromBytes(f *testing.F) {
-	full, err := newApprovedEnvelope(
+	full, err := NewApprovedEnvelope(
 		"c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
 		"token",
 		&statedelta.StateDelta{IsSetup: true, SetupParameters: []byte("pp")},
@@ -38,7 +38,7 @@ func FuzzEnvelopeFromBytes(f *testing.F) {
 	f.Add([]byte(`{"raw_tx":"!!not base64!!"}`))
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		var e envelope
+		var e Envelope
 		if err := e.FromBytes(raw); err != nil {
 			return
 		}

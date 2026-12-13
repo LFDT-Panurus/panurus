@@ -29,12 +29,12 @@ var (
 	stateDeltaTypeHash  = crypto.Keccak256([]byte(stateDeltaType))
 )
 
-// hashStruct returns the EIP-712 hashStruct(StateDelta) = keccak256(typeHash || encodeData(delta)).
+// HashStruct returns the EIP-712 hashStruct(StateDelta) = keccak256(typeHash || encodeData(delta)).
 //
 // encodeData encodes each member as a 32-byte word: atomic values (bytes32, uint64, bool) directly;
 // dynamic bytes as keccak256(value); arrays as keccak256 of their concatenated element encodings; and
 // the OutputToken struct array as keccak256 of the concatenated hashStruct of each element.
-func hashStruct(d *statedelta.StateDelta) [32]byte {
+func HashStruct(d *statedelta.StateDelta) [32]byte {
 	buf := make([]byte, 0, 11*wordLen)
 	buf = append(buf, stateDeltaTypeHash...)
 	buf = append(buf, d.Anchor[:]...)

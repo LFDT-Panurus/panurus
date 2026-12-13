@@ -307,20 +307,6 @@ func TestReceiveTypedWithTimeout_Timeout(t *testing.T) {
 	require.ErrorIs(t, err, utilsession.ErrTimeout)
 }
 
-func TestReceiveTyped_UsesDefaultTimeout(t *testing.T) {
-	mockSession := &mock.Session{}
-	ch := make(chan *view.Message)
-	mockSession.ReceiveReturns(ch)
-	mockSession.InfoReturns(view.SessionInfo{ID: "test"})
-
-	s := utilsession.New(mockSession, t.Context(), jsession.JSONMarshaller{})
-
-	var dst struct{}
-	err := jsession.ReceiveTyped(s, testTypeA, &dst)
-	require.Error(t, err)
-	require.ErrorIs(t, err, utilsession.ErrTimeout)
-}
-
 // --- Large body ---
 
 func TestRoundTrip_LargeBody(t *testing.T) {
@@ -347,15 +333,6 @@ func TestVersionError_WithMessage(t *testing.T) {
 	assert.Contains(t, ve.Error(), "expected 1")
 	assert.Contains(t, ve.Error(), "received 3")
 	assert.Contains(t, ve.Error(), "upgrade required")
-}
-
-// --- IsCompatible ---
-
-func TestIsCompatible(t *testing.T) {
-	assert.True(t, jsession.IsCompatible(1, 1))
-	assert.False(t, jsession.IsCompatible(1, 2))
-	assert.False(t, jsession.IsCompatible(2, 1))
-	assert.False(t, jsession.IsCompatible(0, 0))
 }
 
 // --- Concurrent send/receive ---

@@ -57,7 +57,7 @@ func goldenSignatures() [][]byte {
 // signature must match what the contract dispatches on, or every call reverts as an unknown method.
 func TestApplyStateDeltaSelector(t *testing.T) {
 	// Verified with `cast sig` against the signature taken from the compiled TokenState ABI.
-	assert.Equal(t, "e7920565", hex.EncodeToString(MethodID(applyStateDeltaMethod)))
+	assert.Equal(t, "e7920565", hex.EncodeToString(MethodID(ApplyStateDeltaMethod)))
 }
 
 // TestEncodeApplyStateDeltaGoldenVector is the Phase-B gate: the calldata must match, byte for byte,
@@ -134,7 +134,7 @@ func TestEncodeApplyStateDeltaSetupShape(t *testing.T) {
 	got := EncodeApplyStateDelta(delta, goldenSignatures())
 
 	require.Greater(t, len(got), selectorLength)
-	assert.Equal(t, MethodID(applyStateDeltaMethod), got[:selectorLength])
+	assert.Equal(t, MethodID(ApplyStateDeltaMethod), got[:selectorLength])
 	// the encoding is word aligned after the selector
 	assert.Zero(t, (len(got)-selectorLength)%wordLength)
 }
@@ -195,11 +195,11 @@ func TestStaticValues(t *testing.T) {
 	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
 		hex.EncodeToString(Bool(false).encode()))
 	assert.Equal(t, "00000000000000000000000000000000000000000000000000000000000004d2",
-		hex.EncodeToString(uint256(big.NewInt(1234)).encode()))
+		hex.EncodeToString(Uint256(big.NewInt(1234)).encode()))
 	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
-		hex.EncodeToString(uint256(nil).encode()), "a nil big.Int encodes as zero")
+		hex.EncodeToString(Uint256(nil).encode()), "a nil big.Int encodes as zero")
 
-	for _, v := range []Value{Uint64(1), Bool(true), uint256(big.NewInt(1)), bytes32(word(1))} {
+	for _, v := range []Value{Uint64(1), Bool(true), Uint256(big.NewInt(1)), Bytes32(word(1))} {
 		assert.False(t, v.isDynamic())
 	}
 }
@@ -221,9 +221,9 @@ func TestBytesPadding(t *testing.T) {
 // TestTupleDynamicity checks a tuple is dynamic exactly when one of its members is, which decides
 // whether it is inlined or referenced by offset.
 func TestTupleDynamicity(t *testing.T) {
-	assert.False(t, tuple(bytes32(word(1)), Uint64(2)).isDynamic(), "all static members")
-	assert.True(t, tuple(bytes32(word(1)), Bytes([]byte("x"))).isDynamic(), "one dynamic member")
-	assert.True(t, array().isDynamic(), "arrays are always dynamic")
+	assert.False(t, Tuple(Bytes32(word(1)), Uint64(2)).isDynamic(), "all static members")
+	assert.True(t, Tuple(Bytes32(word(1)), Bytes([]byte("x"))).isDynamic(), "one dynamic member")
+	assert.True(t, Array().isDynamic(), "arrays are always dynamic")
 	assert.True(t, Bytes(nil).isDynamic(), "bytes are always dynamic")
 }
 
@@ -231,6 +231,6 @@ func TestTupleDynamicity(t *testing.T) {
 func TestEmptyArraysEncodeAsLengthZero(t *testing.T) {
 	zero := "0000000000000000000000000000000000000000000000000000000000000000"
 	assert.Equal(t, zero, hex.EncodeToString(Bytes32Array(nil).encode()))
-	assert.Equal(t, zero, hex.EncodeToString(bytesArray(nil).encode()))
-	assert.Equal(t, zero, hex.EncodeToString(array().encode()))
+	assert.Equal(t, zero, hex.EncodeToString(BytesArray(nil).encode()))
+	assert.Equal(t, zero, hex.EncodeToString(Array().encode()))
 }

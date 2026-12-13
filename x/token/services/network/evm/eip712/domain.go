@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	// domainName and DomainVersion identify the signing domain and must match the Solidity contract.
-	domainName    = "Panurus"
-	domainVersion = "1"
+	// DomainName and DomainVersion identify the signing domain and must match the Solidity contract.
+	DomainName    = "Panurus"
+	DomainVersion = "1"
 )
 
 // domainTypeHash = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)").
@@ -43,8 +43,8 @@ func (d Domain) Separator() [32]byte {
 
 	buf := make([]byte, 0, 5*wordLen)
 	buf = append(buf, domainTypeHash...)
-	buf = append(buf, crypto.Keccak256([]byte(domainName))...)
-	buf = append(buf, crypto.Keccak256([]byte(domainVersion))...)
+	buf = append(buf, crypto.Keccak256([]byte(DomainName))...)
+	buf = append(buf, crypto.Keccak256([]byte(DomainVersion))...)
 	buf = append(buf, bigWord(chainID)...)
 	buf = append(buf, addressWord(d.VerifyingContract)...)
 

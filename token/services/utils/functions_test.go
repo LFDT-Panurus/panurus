@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 */
 
 // This file tests functions.go which provides generic utility functions.
-// Tests cover IdentityFunc (returns input unchanged) and IsNil (reflection-based nil checking).
+// Tests cover IsNil (reflection-based nil checking).
 package utils
 
 import (
@@ -13,44 +13,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 )
-
-// TestIdentityFunc verifies that IdentityFunc returns a function that returns its input unchanged
-func TestIdentityFunc(t *testing.T) {
-	t.Parallel()
-
-	t.Run("string", func(t *testing.T) {
-		fn := identityFunc[string]()
-		input := "test"
-		result := fn(input)
-		assert.Equal(t, input, result)
-	})
-
-	t.Run("int", func(t *testing.T) {
-		fn := identityFunc[int]()
-		input := 42
-		result := fn(input)
-		assert.Equal(t, input, result)
-	})
-
-	t.Run("struct", func(t *testing.T) {
-		type TestStruct struct {
-			Field string
-		}
-		fn := identityFunc[TestStruct]()
-		input := TestStruct{Field: "value"}
-		result := fn(input)
-		assert.Equal(t, input, result)
-	})
-
-	t.Run("pointer", func(t *testing.T) {
-		fn := identityFunc[*string]()
-		input := new(string)
-		*input = "test"
-		result := fn(input)
-		assert.Equal(t, input, result)
-		assert.Same(t, input, result, "should return the same pointer")
-	})
-}
 
 // TestIsNil verifies that IsNil correctly identifies nil values
 func TestIsNil(t *testing.T) {

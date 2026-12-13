@@ -25,12 +25,12 @@ import (
 )
 
 const (
-	// modulePath is the path of the Panurus root module.
-	modulePath = "github.com/LFDT-Panurus/panurus"
-	// unknown is the version reported when the binary carries no build info.
-	unknown = "unknown"
-	// devel is the version Go records for a module built from a local directory.
-	devel = "(devel)"
+	// ModulePath is the path of the Panurus root module.
+	ModulePath = "github.com/LFDT-Panurus/panurus"
+	// Unknown is the version reported when the binary carries no build info.
+	Unknown = "unknown"
+	// Devel is the version Go records for a module built from a local directory.
+	Devel = "(devel)"
 )
 
 // Info is what a binary reports about Panurus. The JSON field names are a contract:
@@ -58,12 +58,12 @@ func Get() Info {
 		PanurusVersion:  moduleVersion(bi),
 		ProtocolVersion: driver.ProtocolV1,
 		EnvelopeVersion: jsession.CurrentVersion,
-		Drivers:         drivers(),
+		Drivers:         Drivers(),
 	}
 }
 
-// drivers returns the sorted identifiers of the token drivers this binary supports.
-func drivers() []string {
+// Drivers returns the sorted identifiers of the token drivers this binary supports.
+func Drivers() []string {
 	ids := []string{
 		string(core.DriverIdentifier(fabtoken.FabTokenDriverName, fabtoken.ProtocolV1)),
 		string(core.DriverIdentifier(zkatdlog.DLogNoGHDriverName, zkatdlog.ProtocolV1)),
@@ -84,13 +84,13 @@ func (i Info) String() string {
 // that does not link the root module, yields Unknown.
 func moduleVersion(bi *debug.BuildInfo) string {
 	if bi == nil {
-		return unknown
+		return Unknown
 	}
-	if bi.Main.Path == modulePath {
+	if bi.Main.Path == ModulePath {
 		return versionOrDevel(bi.Main.Version)
 	}
 	for _, dep := range bi.Deps {
-		if dep.Path != modulePath {
+		if dep.Path != ModulePath {
 			continue
 		}
 		if dep.Replace != nil {
@@ -100,20 +100,20 @@ func moduleVersion(bi *debug.BuildInfo) string {
 		return versionOrDevel(dep.Version)
 	}
 
-	return unknown
+	return Unknown
 }
 
 func versionOrDevel(v string) string {
 	if v == "" {
-		return devel
+		return Devel
 	}
 
 	return v
 }
 
-// report is what the `version --json` command of a Panurus tool prints.
+// Report is what the `version --json` command of a Panurus tool prints.
 // The JSON field names are a contract: fields are added, never renamed or removed.
-type report struct {
+type Report struct {
 	// Program is the name of the binary.
 	Program string `json:"program"`
 	Info
@@ -129,9 +129,9 @@ type report struct {
 	Arch string `json:"arch"`
 }
 
-// newReport returns the report of the running binary, named program.
-func newReport(program string) report {
-	r := report{
+// NewReport returns the report of the running binary, named program.
+func NewReport(program string) Report {
+	r := Report{
 		Program:   program,
 		Info:      Get(),
 		GoVersion: runtime.Version(),
@@ -155,7 +155,7 @@ func newReport(program string) report {
 // Write writes the report of the running binary, named program, to w: as one JSON object
 // if asJSON is set, as text otherwise.
 func Write(w io.Writer, program string, asJSON bool) error {
-	r := newReport(program)
+	r := NewReport(program)
 	if asJSON {
 		raw, err := json.MarshalIndent(r, "", "  ")
 		if err != nil {

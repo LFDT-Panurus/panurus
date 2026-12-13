@@ -55,7 +55,7 @@ func validConfig() *Config {
 
 // testNetwork builds a Network over the given client and endorsement service; nil values are replaced
 // with empty stubs so callers only supply what their test exercises.
-func testNetwork(t *testing.T, evmClient client.EVMClient, endorser endorsementService) *network {
+func testNetwork(t *testing.T, evmClient client.EVMClient, endorser EndorsementService) *Network {
 	t.Helper()
 	if evmClient == nil {
 		evmClient = &mock.EVMClient{}
@@ -65,7 +65,7 @@ func testNetwork(t *testing.T, evmClient client.EVMClient, endorser endorsementS
 	c.applyDefaults()
 	require.NoError(t, c.Validate())
 
-	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: testNamespace, Config: c}}, endorser, nil)
+	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: testNamespace, Config: c}}, endorser, nil)
 	require.NoError(t, err)
 
 	return n
@@ -294,7 +294,7 @@ func TestSetupPublicParamsResolvesThroughTheIDBasedFactory(t *testing.T) {
 	stub := &stubEndorser{result: &endorsement.Result{Anchor: "anchor", Endorsements: [][]byte{{0x01}}}}
 
 	var seenID token2.TMSID
-	n.SetEndorsementFactoryByID(func(id token2.TMSID) (endorsementService, error) {
+	n.SetEndorsementFactoryByID(func(id token2.TMSID) (EndorsementService, error) {
 		seenID = id
 
 		return stub, nil
@@ -306,7 +306,7 @@ func TestSetupPublicParamsResolvesThroughTheIDBasedFactory(t *testing.T) {
 	assert.Equal(t, tmsID, seenID, "the factory must be asked to resolve exactly the TMS being set up")
 	require.NotNil(t, stub.seen)
 	assert.Equal(t, tmsID, stub.seen.TMSID)
-	assert.Equal(t, tmsID.Namespace, env.(*envelope).Namespace,
+	assert.Equal(t, tmsID.Namespace, env.(*Envelope).Namespace,
 		"Broadcast resolves the submitter and TokenState by this; an envelope without it can never be broadcast")
 }
 
@@ -315,7 +315,7 @@ func TestSetupPublicParamsResolvesThroughTheIDBasedFactory(t *testing.T) {
 func TestSetupPublicParamsDoesNotTouchTheChain(t *testing.T) {
 	evm := &mock.EVMClient{}
 	n := testNetwork(t, evm, nil)
-	n.SetEndorsementFactoryByID(func(token2.TMSID) (endorsementService, error) {
+	n.SetEndorsementFactoryByID(func(token2.TMSID) (EndorsementService, error) {
 		return &stubEndorser{err: errors.New("no quorum")}, nil
 	})
 
@@ -336,35 +336,35 @@ func TestBroadcastRejectsBadInput(t *testing.T) {
 	t.Run("typed-nil envelope", func(t *testing.T) {
 		// A typed nil satisfies the *Envelope type assertion, so the ok check alone does not catch
 		// it; env == nil must be checked explicitly before anything on env is dereferenced.
-		var env *envelope
+		var env *Envelope
 		require.Error(t, n.Broadcast(t.Context(), env))
 	})
 
 	t.Run("no submitter configured", func(t *testing.T) {
-		err := n.Broadcast(t.Context(), &envelope{Anchor: "a", Namespace: testNamespace, Delta: &statedelta.StateDelta{}})
+		err := n.Broadcast(t.Context(), &Envelope{Anchor: "a", Namespace: testNamespace, Delta: &statedelta.StateDelta{}})
 		require.Error(t, err)
 	})
 
 	t.Run("envelope without a delta", func(t *testing.T) {
-		err := n.Broadcast(t.Context(), &envelope{Anchor: "a", Namespace: testNamespace})
+		err := n.Broadcast(t.Context(), &Envelope{Anchor: "a", Namespace: testNamespace})
 		require.Error(t, err)
 	})
 
 	t.Run("unbound namespace", func(t *testing.T) {
-		err := n.Broadcast(t.Context(), &envelope{Anchor: "a", Namespace: "no-such-tms", Delta: &statedelta.StateDelta{}})
+		err := n.Broadcast(t.Context(), &Envelope{Anchor: "a", Namespace: "no-such-tms", Delta: &statedelta.StateDelta{}})
 		require.Error(t, err)
 	})
 }
 
 // networkWithSubmitter returns a Network wired with a real submitter over a ready mock client, for
 // Broadcast tests that need to get past the submitter/delta checks to exercise what follows them.
-func networkWithSubmitter(t *testing.T, evm *mock.EVMClient) *network {
+func networkWithSubmitter(t *testing.T, evm *mock.EVMClient) *Network {
 	t.Helper()
 	deployedTokenState(evm)
 	c := validConfig()
 	c.applyDefaults()
 	require.NoError(t, c.Validate())
-	n, err := newNetwork("evm-net", evm, []namespaceConfig{
+	n, err := NewNetwork("evm-net", evm, []NamespaceConfig{
 		{Namespace: testNamespace, Config: c, Submitter: testSubmitter(t, evm, estimateGas())},
 	}, nil, nil)
 	require.NoError(t, err)
@@ -387,7 +387,7 @@ func TestBroadcastRejectsMismatchedAnchor(t *testing.T) {
 	delta := testDelta()
 	delta.Anchor = elsewhere
 
-	err = n.Broadcast(t.Context(), &envelope{
+	err = n.Broadcast(t.Context(), &Envelope{
 		Anchor:       anchorHex(0x01),
 		Namespace:    testNamespace,
 		Delta:        delta,
@@ -403,7 +403,7 @@ func TestBroadcastRejectsAnUnparsableAnchor(t *testing.T) {
 	evm := readySubmitterClient()
 	n := networkWithSubmitter(t, evm)
 
-	err := n.Broadcast(t.Context(), &envelope{
+	err := n.Broadcast(t.Context(), &Envelope{
 		Anchor:       "not-hex",
 		Namespace:    testNamespace,
 		Delta:        testDelta(),
@@ -420,7 +420,7 @@ func TestBroadcastAcceptsAConsistentEnvelope(t *testing.T) {
 	n := networkWithSubmitter(t, evm)
 
 	delta := testDelta()
-	err := n.Broadcast(t.Context(), &envelope{
+	err := n.Broadcast(t.Context(), &Envelope{
 		Anchor:       hex.EncodeToString(delta.Anchor[:]),
 		Namespace:    testNamespace,
 		Delta:        delta,
@@ -708,7 +708,7 @@ func TestBroadcastKeepsARevertWhenTheAnchorIsNotApplied(t *testing.T) {
 	n := networkWithSubmitter(t, evm)
 
 	delta := testDelta()
-	err := n.Broadcast(t.Context(), &envelope{
+	err := n.Broadcast(t.Context(), &Envelope{
 		Anchor:       hex.EncodeToString(delta.Anchor[:]),
 		Namespace:    testNamespace,
 		Delta:        delta,
@@ -728,7 +728,7 @@ func TestBroadcastKeepsARevertWhenTheStatusCannotBeRead(t *testing.T) {
 	n := networkWithSubmitter(t, evm)
 
 	delta := testDelta()
-	err := n.Broadcast(t.Context(), &envelope{
+	err := n.Broadcast(t.Context(), &Envelope{
 		Anchor:       hex.EncodeToString(delta.Anchor[:]),
 		Namespace:    testNamespace,
 		Delta:        delta,

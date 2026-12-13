@@ -91,12 +91,12 @@ func (r *Responder) Call(context view.Context) (any, error) {
 	ts := session2.NewTypedSessionFromContext(context)
 
 	var req EndorseRequest
-	if err := ts.ReceiveTypedWithTimeout(typeEndorseRequest, &req, receiveTimeout); err != nil {
+	if err := ts.ReceiveTypedWithTimeout(TypeEndorseRequest, &req, receiveTimeout); err != nil {
 		return nil, errors.Wrap(err, "failed to receive endorse request")
 	}
 
 	resp := r.Handle(context.Context(), ts.Info().Caller, &req)
-	if err := ts.SendTyped(context.Context(), resp, typeEndorseResponse); err != nil {
+	if err := ts.SendTyped(context.Context(), resp, TypeEndorseResponse); err != nil {
 		return nil, errors.Wrap(err, "failed to send endorse response")
 	}
 	if err := resp.Error(); err != nil {
@@ -196,4 +196,4 @@ func (r *Responder) endorse(
 
 // compile-time check that *token.Validator satisfies RequestValidator, so the production wiring
 // (tms.Validator()) can be injected directly.
-var _ requestValidator = (*token2.Validator)(nil)
+var _ RequestValidator = (*token2.Validator)(nil)
