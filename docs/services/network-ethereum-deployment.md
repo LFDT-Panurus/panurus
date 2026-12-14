@@ -217,7 +217,7 @@ issuer set unilaterally; this way parameters change only with endorser agreement
 **Endorser agreement is not authorization.** An endorser signs a setup delta only if one of the
 *current* issuers authorized it. The allowlist decides who may ask, not who may change the parameters.
 Without this check, any allowlisted node could name itself issuer and auditor
-([GHSA-prr5-fq6p-qq7x](https://github.com/LFDT-Panurus/panurus/security/advisories/GHSA-prr5-fq6p-qq7x)).
+(GHSA-prr5-fq6p-qq7x).
 
 The rule, enforced by each endorser (`SetupDeltaFactory`):
 
