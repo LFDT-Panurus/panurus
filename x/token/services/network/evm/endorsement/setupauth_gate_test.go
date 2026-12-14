@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"sort"
 	"testing"
 
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
@@ -127,6 +128,9 @@ func TestSetupGateRefusesANonIssuerThroughTheInitiator(t *testing.T) {
 // fixture the forge suite applies on-chain.
 func TestSetupGateFixtureMatchesAssembly(t *testing.T) {
 	g := newSetupGate(t)
+	// The Initiator keeps the first threshold signatures to arrive. Silence the third endorser so
+	// the quorum is always keys 1 and 2, and sort the signatures: arrival order is not deterministic.
+	delete(g.responders, view.Identity(nodeName(gateThreshold+1)).UniqueID())
 	res, err := g.endorse(t, g.authorization(t, g.issuer))
 	require.NoError(t, err, "a current issuer's rotation must be endorsed")
 	require.True(t, res.Delta.IsSetup)
@@ -150,6 +154,7 @@ func TestSetupGateFixtureMatchesAssembly(t *testing.T) {
 	for _, sig := range res.Endorsements {
 		got.Signatures = append(got.Signatures, h(sig))
 	}
+	sort.Strings(got.Signatures)
 
 	if os.Getenv("UPDATE_FIXTURES") != "" {
 		raw, err := json.MarshalIndent(got, "", "  ")

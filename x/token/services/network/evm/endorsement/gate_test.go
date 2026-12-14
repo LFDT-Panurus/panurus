@@ -15,6 +15,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -129,6 +130,9 @@ type gateContext struct {
 func (c *gateContext) GetSession(_ view.View, party view.Identity, _ ...view.View) (view.Session, error) {
 	initEnd, endEnd := newPipe(view.Identity(gateInitiator), party)
 	responder := c.responders[party.UniqueID()]
+	if responder == nil {
+		return nil, errors.New("endorser unreachable")
+	}
 	go func() {
 		respCtx := &fakeContext{ctx: context.Background(), me: party, own: endEnd}
 		_, _ = responder.Call(respCtx)
