@@ -21,6 +21,16 @@ const (
 	TypeEndorseRequest = "evm.endorse.request"
 	// TypeEndorseResponse is the endorser's reply carrying the delta it built and its signature.
 	TypeEndorseResponse = "evm.endorse.response"
+
+	// ErrCodeStalePublicParams is carried on EndorseResponse.ErrCode when the responder refused
+	// because its local public parameters lag behind the chain, so the initiator can classify the
+	// failure via errors.Is(err, ErrStalePublicParams) across the wire.
+	ErrCodeStalePublicParams = "stale_public_params"
+
+	// Wire payload size bounds enforced by EndorseRequest.Validate before any validation or
+	// translation work runs.
+	maxTokenRequestBytes = 4 << 20 // 4 MiB
+	maxSetupParamsBytes  = 1 << 20 // 1 MiB
 )
 
 // RequestKind selects which of the two protocols an EndorseRequest carries. Both travel over the same
@@ -40,7 +50,7 @@ const (
 )
 
 // EndorseRequest is what the initiator sends to each endorser: the request to validate, the TMS it
-// belongs to, the request anchor, and the optional approval metadata. There is deliberately NO digest
+// belongs to, and the request anchor. There is deliberately NO digest
 // field: an endorser must recompute the StateDelta and its EIP-712 digest from the validated actions
 // itself and sign that, never a digest handed to it, or a malicious initiator could get honest
 // endorsers to sign a delta that does not match the request they validated.
@@ -59,8 +69,17 @@ type EndorseRequest struct {
 	// Anchor is the token-request anchor (the SDK transaction id), the RequestAnchor validation and
 	// translation are bound to.
 	Anchor string `json:"anchor"`
-	// Metadata is the optional approval metadata forwarded from the initiator.
-	Metadata map[string][]byte `json:"metadata,omitempty"`
+	// SetupAuthorization is a current issuer's signature over SetupAuthorizationMessage. Populated
+	// only when Kind is KindSetup, and required unless the chain holds no parameters yet.
+	SetupAuthorization *SetupAuthorization `json:"setup_authorization,omitempty"`
+}
+
+// SetupAuthorization proves that a current issuer approved a public-parameters update.
+type SetupAuthorization struct {
+	// Signer is the identity of the issuer that produced Signature.
+	Signer []byte `json:"signer"`
+	// Signature is the issuer's detached signature over SetupAuthorizationMessage.
+	Signature []byte `json:"signature"`
 }
 
 // Validate checks the request carries the fields an endorser needs before it does any work.
@@ -76,15 +95,29 @@ func (r *EndorseRequest) Validate() error {
 		if len(r.TokenRequest) == 0 {
 			return errors.New("endorse request: empty token request")
 		}
+		if len(r.TokenRequest) > maxTokenRequestBytes {
+			return errors.Errorf("endorse request: token request too large (%d bytes exceeds %d)",
+				len(r.TokenRequest), maxTokenRequestBytes)
+		}
 		if len(r.PublicParamsRaw) != 0 {
 			return errors.New("endorse request: approval request must not carry public parameters")
+		}
+		if r.SetupAuthorization != nil {
+			return errors.New("endorse request: approval request must not carry a setup authorization")
 		}
 	case KindSetup:
 		if len(r.PublicParamsRaw) == 0 {
 			return errors.New("endorse request: empty public parameters")
 		}
+		if len(r.PublicParamsRaw) > maxSetupParamsBytes {
+			return errors.Errorf("endorse request: public parameters too large (%d bytes exceeds %d)",
+				len(r.PublicParamsRaw), maxSetupParamsBytes)
+		}
 		if len(r.TokenRequest) != 0 {
 			return errors.New("endorse request: setup request must not carry a token request")
+		}
+		if a := r.SetupAuthorization; a != nil && (len(a.Signer) == 0 || len(a.Signature) == 0) {
+			return errors.New("endorse request: incomplete setup authorization")
 		}
 	default:
 		return errors.Errorf("endorse request: unknown kind [%s]", r.Kind)
@@ -114,6 +147,9 @@ type EndorseResponse struct {
 	EndorserAddress string `json:"endorser_address,omitempty"`
 	// Err is a non-empty human-readable reason when the endorser declined to sign.
 	Err string `json:"err,omitempty"`
+	// ErrCode carries an optional machine-readable error code (such as ErrCodeStalePublicParams) so
+	// sentinel identity survives JSON serialization across the wire.
+	ErrCode string `json:"err_code,omitempty"`
 }
 
 // Error returns the endorser's failure as an error, or nil when the response is a success. A reply
@@ -121,6 +157,10 @@ type EndorseResponse struct {
 // the signature against, so it cannot be counted toward a quorum.
 func (r *EndorseResponse) Error() error {
 	if len(r.Err) != 0 {
+		if r.ErrCode == ErrCodeStalePublicParams {
+			return errors.Wrap(ErrStalePublicParams, r.Err)
+		}
+
 		return errors.New(r.Err)
 	}
 	if len(r.Signature) == 0 {

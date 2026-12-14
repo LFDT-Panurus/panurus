@@ -754,6 +754,9 @@ type EndorseRequest struct {
     TMSID           token.TMSID
     Anchor          string
     Metadata        map[string][]byte
+    // SetupAuthorization is a current issuer's signature over SetupAuthorizationMessage.
+    // Populated for KindSetup, required unless the chain holds no parameters yet.
+    SetupAuthorization *SetupAuthorization
 }
 
 type EndorseResponse struct {
@@ -791,6 +794,14 @@ The `StateDelta` it signs binds the chain's *current* parameters as its optimist
 (`PublicParamsHash`/`PublicParamsVersion`, read at `latest`) and carries the *new* ones in
 `SetupParameters`; `TokenState.applyStateDelta` checks the former against its own current storage before
 applying the latter (see `_applySetup` above).
+
+A rotation of parameters the chain already holds also needs the authorization of a current issuer
+(`SetupDeltaFactory.authorize`). The endorser takes the issuer set from the chain's current parameters,
+checks that the signer is in it, and verifies the signature over
+`SetupAuthorizationMessage(domain, currentVersion, current, new)` with the issuer verifier of the TMS's signature
+service. It refuses an update that equals the current parameters, and it fails closed if it cannot
+resolve the verifiers. The first setup of an empty `TokenState` needs no authorization. See
+"Updating public parameters" in [network-ethereum-deployment.md](./network-ethereum-deployment.md#updating-public-parameters).
 
 **The initiator does not build a `StateDelta`.** Producing one means validating the request against
 on-chain state, which is exactly the work already delegated to endorsers, so the initiator relays what
@@ -934,9 +945,9 @@ distinction that matters — whether the chain has judged the transaction — as
 | Sentinel | Class | What it means | Recovery |
 |----------|-------|---------------|----------|
 | `evm.ErrTransactionReverted` | permanent | the node executed the transaction and it reverted: a double spend, stale public parameters, a quorum the contract will not accept | re-derive the request against current state; do **not** resend |
-| `evm.ErrNetworkUnavailable` | transient | the node could not be reached, timed out, or refused the transaction without executing it | retry with backoff; the request is untouched |
+| `evm.ErrNetworkUnavailable` | transient | the node could not be reached, timed out, suggested fees above the configured EIP-1559 fee caps, or refused the transaction without executing it | retry with backoff; the request is untouched |
 | `client.ErrExecutionReverted` | permanent | the JSON-RPC layer's view of the same revert, before the driver wraps it | classified by the driver |
-| `evm.ErrTransactionRejected` / `client.ErrTransactionRejected` | permanent | the node rejected the transaction outright (e.g. nonce too low, underpriced) rather than executing and reverting it | re-derive or re-sign as appropriate; do **not** blind-resend |
+| `evm.ErrTransactionRejected` / `client.ErrTransactionRejected` | permanent (submission) | the node rejected the transaction outright (e.g. insufficient submitter funds, intrinsic gas too low, oversized calldata) or the estimated gas limit exceeded `gas.maxGasLimit`; distinct from `ErrTransactionReverted` so transient/nonce/base-fee/txpool/rate-limit errors stay retryable and funding issues do not condemn a valid delta | fix submitter funding or gas configuration; do **not** blind-resend |
 | `endorsement.ErrUnauthorized` | permanent | the caller is not on the endorsement allowlist | fix the allowlist; do not retry |
 | `endorsement.ErrInsufficientEndorsements` | transient-ish | fewer distinct signers replied than the threshold | retry endorsement; check which endorsers were unreachable |
 | `endorsement.ErrUnknownSigner` | permanent | a signature recovered to an address outside the configured endorser set | the driver's endorser set has drifted from the contract's |

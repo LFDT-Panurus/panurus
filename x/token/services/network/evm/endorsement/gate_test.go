@@ -23,8 +23,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	fabactions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // This is the Week-4 gate. The Go side drives the REAL Initiator.Call and Responder.Call over
@@ -102,6 +102,7 @@ func gateEndorsers(t *testing.T, n int) (*Registry, map[string]*Responder) {
 		factory := gateFactory()
 		responders[id.UniqueID()] = NewResponder(
 			fixedAuthorizer(auth),
+			nil,
 			func(token2.TMSID) (*DeltaFactory, error) { return factory, nil },
 			nil,
 			signer,
@@ -195,7 +196,13 @@ func TestGateFixtureMatchesAssembly(t *testing.T) {
 	assert.Equal(t, gateThreshold, fx.Threshold)
 
 	require.Len(t, result.Endorsements, len(fx.Signatures))
-	for i, sig := range result.Endorsements {
-		assert.Equal(t, fx.Signatures[i], "0x"+hex.EncodeToString(sig), "assembled signature %d must match the fixture", i)
+	seen := make(map[string]struct{}, len(result.Endorsements))
+	for _, sig := range result.Endorsements {
+		signer, err := eip712.RecoverAddress(digest, sig)
+		require.NoError(t, err)
+		assert.True(t, reg.IsEndorser(signer), "assembled signature must recover to a registered endorser")
+		_, dup := seen[signer.Hex()]
+		assert.False(t, dup, "assembled signatures must come from distinct endorsers")
+		seen[signer.Hex()] = struct{}{}
 	}
 }

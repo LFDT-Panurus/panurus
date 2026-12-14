@@ -54,13 +54,19 @@ func Uint64(x uint64) Value {
 	return w
 }
 
-// Uint256 encodes a non-negative big.Int as a right-aligned 32-byte word.
+// Uint256 encodes a non-negative big.Int as a right-aligned 32-byte word. Nil or negative values
+// encode as zero rather than silently taking their absolute value; values exceeding 2^256-1
+// saturate at maxUint256 (0xff...ff) rather than silently wrapping modulo 2^256.
 func Uint256(x *big.Int) Value {
 	var w wordValue
-	if x != nil {
+	if x != nil && x.Sign() > 0 {
 		b := x.Bytes()
 		if len(b) > wordLength {
-			b = b[len(b)-wordLength:]
+			for i := range w {
+				w[i] = 0xff
+			}
+
+			return w
 		}
 		copy(w[wordLength-len(b):], b)
 	}

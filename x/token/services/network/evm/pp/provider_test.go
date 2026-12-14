@@ -15,7 +15,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // newProviderHarness returns a provider reading a chainState a test can move underneath it, the way
@@ -33,6 +34,8 @@ func newProviderHarness(t *testing.T, state *chainState) *ChainProvider {
 			return abiBytesFor(raw), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64For(version), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256(raw), nil
 		}
 
 		return nil, nil
@@ -90,6 +93,8 @@ func TestPublicParamsRetriesATornRead(t *testing.T) {
 			calls++
 
 			return abiUint64For(v), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256([]byte("params")), nil
 		}
 
 		return nil, nil
@@ -158,6 +163,8 @@ func TestPublicParamsReadsAtTheGivenBlockTag(t *testing.T) {
 			return abiBytesFor([]byte(tc.raw)), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64For(tc.version), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256([]byte(tc.raw)), nil
 		}
 
 		return nil, nil
@@ -198,4 +205,66 @@ func TestPublicParamsIsConsistentAcrossRepeatedReads(t *testing.T) {
 		assert.Equal(t, tc.raw, string(raw))
 		assert.Equal(t, tc.version, version)
 	}
+}
+
+// TestPublicParamsRetriesSameVersionReorg checks that a same-version reorg on BlockTagLatest (where
+// version before == version after, but the on-chain hash no longer matches the read bytes) is
+// detected and retried.
+func TestPublicParamsRetriesSameVersionReorg(t *testing.T) {
+	tokenState, err := client.HexToAddress("0x5FbDB2315678afecb367f032d93F642f64180aa3")
+	require.NoError(t, err)
+
+	attempt := 0
+	evmClient := &mock.EVMClient{}
+	evmClient.CallStub = func(_ context.Context, _ client.Address, data []byte, _ string) ([]byte, error) {
+		switch string(data) {
+		case string(abi.MethodID("getPublicParameters()")):
+			attempt++
+			if attempt == 1 {
+				return abiBytesFor([]byte("branch-a")), nil
+			}
+
+			return abiBytesFor([]byte("branch-b")), nil
+		case string(abi.MethodID("getPublicParamsVersion()")):
+			return abiUint64For(1), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			// Chain has already moved to branch-b at version 1.
+			return crypto.SHA256([]byte("branch-b")), nil
+		}
+
+		return nil, nil
+	}
+
+	provider := NewChainProvider(evmClient, tokenState, "latest")
+	raw, version, err := provider.PublicParams(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "branch-b", string(raw))
+	assert.EqualValues(t, 1, version)
+	assert.Equal(t, 2, attempt, "torn same-version read must be retried until hash matches")
+}
+
+// TestPublicParamsRejectsEmptyHashResponse verifies that PublicParams fails closed when the RPC
+// node returns empty bytes for getPublicParamsHash() rather than bypassing hash verification.
+func TestPublicParamsRejectsEmptyHashResponse(t *testing.T) {
+	tokenState, err := client.HexToAddress("0x5FbDB2315678afecb367f032d93F642f64180aa3")
+	require.NoError(t, err)
+
+	evmClient := &mock.EVMClient{}
+	evmClient.CallStub = func(_ context.Context, _ client.Address, data []byte, _ string) ([]byte, error) {
+		switch string(data) {
+		case string(abi.MethodID("getPublicParameters()")):
+			return abiBytesFor([]byte("params")), nil
+		case string(abi.MethodID("getPublicParamsVersion()")):
+			return abiUint64For(1), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return nil, nil
+		}
+
+		return nil, nil
+	}
+
+	provider := NewChainProvider(evmClient, tokenState, "latest")
+	_, _, err = provider.PublicParams(context.Background())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to decode the public parameters hash")
 }

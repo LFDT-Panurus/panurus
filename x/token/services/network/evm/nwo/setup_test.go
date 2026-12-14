@@ -20,8 +20,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 const (
@@ -73,6 +73,10 @@ func newSetupHarness(t *testing.T, keys [][]byte, threshold uint) (*SetupUpdater
 			return abiBytes([]byte(currentPP)), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64(currentVer), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			h := sha256.Sum256([]byte(currentPP))
+
+			return h[:], nil
 		}
 
 		return nil, nil

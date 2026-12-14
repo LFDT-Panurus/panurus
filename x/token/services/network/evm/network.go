@@ -21,10 +21,16 @@ import (
 	ncommon "github.com/LFDT-Panurus/panurus/token/services/network/common"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/finality"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/pp"
 )
+
+// SetupAuthorizer signs msg, the SetupAuthorizationMessage of a public-parameters update, with the key
+// of a current issuer of the TMS that this node holds. It fails if this node holds none.
+type SetupAuthorizer func(ctx view.Context, tmsID token2.TMSID, msg []byte) (*endorsement.SetupAuthorization, error)
 
 // EndorsementService is the endorsement entry point the driver drives to collect a quorum. It is
 // satisfied by *endorsement.Service and narrowed here so the network can be tested with a stub.
@@ -70,7 +76,10 @@ type Network struct {
 	// already-built management service: SetupPublicParams needs this, since first-time setup of a
 	// namespace runs before a management service can exist for it to have one at all.
 	endorsementForID func(tmsID token2.TMSID) (EndorsementService, error)
-	membership       driver.LocalMembership
+	// setupAuthorizer signs the authorization of a public-parameters update with a local issuer of the
+	// TMS. It is installed by the driver, which owns the TMS provider.
+	setupAuthorizer SetupAuthorizer
+	membership      driver.LocalMembership
 	// startRecovery starts the per-TMS transaction recovery sweep. It is installed by the driver,
 	// which owns the stores, and runs when a namespace binds rather than when the network is built.
 	startRecovery func(ns string) error
@@ -306,7 +315,6 @@ func (n *Network) RequestApproval(
 		TokenRequest: requestRaw,
 		TMSID:        tms.ID(),
 		Anchor:       anchor,
-		Metadata:     metadata,
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to collect endorsements for [%s]", anchor)
@@ -355,6 +363,10 @@ func (n *Network) endorserForID(tmsID token2.TMSID) (EndorsementService, error) 
 func (n *Network) SetEndorsementFactoryByID(f func(tmsID token2.TMSID) (EndorsementService, error)) {
 	n.endorsementForID = f
 }
+
+// SetSetupAuthorizer installs the signer SetupPublicParams uses to authorize the replacement of
+// parameters the chain already holds.
+func (n *Network) SetSetupAuthorizer(f SetupAuthorizer) { n.setupAuthorizer = f }
 
 // SetRecoveryStarter installs the hook that starts transaction recovery for a namespace. Like the
 // endorsement factory it is set by the driver after construction, because the stores it sweeps
@@ -499,18 +511,54 @@ func (n *Network) SetupPublicParams(
 		return nil, err
 	}
 
-	anchor := n.ComputeTxID(&txID)
-	result, err := endorser.Endorse(context, &endorsement.EndorseRequest{
+	req := &endorsement.EndorseRequest{
 		Kind:            endorsement.KindSetup,
 		PublicParamsRaw: publicParamsRaw,
 		TMSID:           tmsID,
-		Anchor:          anchor,
-	})
+	}
+	if err := n.authorizeSetup(context, req); err != nil {
+		return nil, err
+	}
+
+	anchor := n.ComputeTxID(&txID)
+	req.Anchor = anchor
+	result, err := endorser.Endorse(context, req)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to collect endorsements for public parameters [%s]", anchor)
 	}
 
 	return NewApprovedEnvelope(anchor, tmsID.Namespace, result.Delta, result.Endorsements), nil
+}
+
+// authorizeSetup attaches the issuer authorization that replacing the chain's current parameters
+// needs. A chain that holds none yet is waiting for its first setup, which needs no authorization.
+// The endorsers read the same parameters at the same tag, so what is signed here is what they check.
+func (n *Network) authorizeSetup(context view.Context, req *endorsement.EndorseRequest) error {
+	binding, err := n.binding(req.TMSID.Namespace)
+	if err != nil {
+		return err
+	}
+	current, version, err := pp.NewChainProvider(n.client, binding.tokenState, client.BlockTagLatest).PublicParams(context.Context())
+	if err != nil {
+		return errors.Wrapf(err, "failed to read the current public parameters of [%s]", req.TMSID)
+	}
+	if len(current) == 0 {
+		return nil
+	}
+	if n.setupAuthorizer == nil {
+		return errors.Errorf("evm network: no way to authorize a public parameters update of [%s]", req.TMSID)
+	}
+	domain := eip712.Domain{ChainID: binding.config.ChainIDBig(), VerifyingContract: binding.tokenState}
+	auth, err := n.setupAuthorizer(context, req.TMSID, endorsement.SetupAuthorizationMessage(domain, version, current, req.PublicParamsRaw))
+	if err != nil {
+		return errors.Wrapf(err, "failed to authorize the public parameters update of [%s]", req.TMSID)
+	}
+	if auth == nil {
+		return errors.Errorf("evm network: setup authorizer returned no authorization for [%s]", req.TMSID)
+	}
+	req.SetupAuthorization = auth
+
+	return nil
 }
 
 // FetchPublicParameters retrieves the public parameters currently stored in namespace's own
@@ -596,6 +644,19 @@ func (n *Network) LookupTransferMetadataKey(namespace string, key string, timeou
 		value, err := binding.reader.transferMetadata(ctx, metadataKey)
 		if err == nil && len(value) != 0 {
 			return value, nil
+		}
+		if err == nil && len(value) == 0 {
+			// TokenState allows empty metadata values (recorded in metadataExists); check existence
+			// explicitly so an empty stored value resolves instead of timing out. Re-read the value
+			// after confirming existence: metadata keys are write-once, so if a non-empty value
+			// landed between the two calls, the re-read returns it instead of a stale empty slice.
+			if exists, existsErr := binding.reader.hasTransferMetadata(ctx, metadataKey); existsErr == nil && exists {
+				confirmed, rereadErr := binding.reader.transferMetadata(ctx, metadataKey)
+				if rereadErr == nil {
+					return confirmed, nil
+				}
+				err = rereadErr
+			}
 		}
 		if err != nil {
 			logger.Debugf("reading transfer metadata key [%s] failed, retrying: %v", key, err)

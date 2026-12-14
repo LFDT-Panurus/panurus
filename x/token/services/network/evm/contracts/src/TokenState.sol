@@ -66,7 +66,8 @@ contract TokenState is AccessControl {
     bool public graphHiding; // selects spentRefs semantics; fixed per contract (one driver per TMS)
     address public endorsementVerifier;
     address public deployer;
-    bytes32 private domainSeparator; // EIP-712 domain, bound to chainId + address(this)
+    bytes32 private domainSeparator; // EIP-712 domain cached for cachedChainId + address(this)
+    uint256 private cachedChainId; // chainId at initialize; if a fork changes block.chainid, recompute
     bool private initialized;
     bool public paused; // while true, applyStateDelta reverts with EnforcedPause
 
@@ -119,6 +120,7 @@ contract TokenState is AccessControl {
         publicParameters = pp0;
         publicParamsHash = sha256(pp0);
         publicParamsVersion = 0;
+        cachedChainId = block.chainid;
         domainSeparator = EIP712.domainSeparator(block.chainid, address(this));
         if (admin != address(0)) {
             _grantRole(DEFAULT_ADMIN_ROLE, admin);
@@ -182,7 +184,7 @@ contract TokenState is AccessControl {
 
         // TokenState owns the domain separator (it is the per-TMS clone), so it computes the digest and
         // the verifier stays a pure checker. verify reverts on failure; guard the bool defensively.
-        bytes32 digest = EIP712.digest(domainSeparator, EIP712.hashStruct(delta));
+        bytes32 digest = EIP712.digest(_domainSeparator(), EIP712.hashStruct(delta));
         if (!IEndorsementVerifier(endorsementVerifier).verify(digest, signatures)) revert InvalidSignatures();
 
         // Both delta types assert the current public params they were validated against. This also orders
@@ -306,9 +308,23 @@ contract TokenState is AccessControl {
         return publicParamsHash;
     }
 
+    /// @dev Returns the EIP-712 domain separator, recomputing if a hard fork changed block.chainid so
+    ///      signatures from before the fork cannot be replayed on the forked chain.
+    function _domainSeparator() private view returns (bytes32) {
+        if (block.chainid == cachedChainId) {
+            return domainSeparator;
+        }
+        return EIP712.domainSeparator(block.chainid, address(this));
+    }
+
     /// @notice The stored transfer metadata value for a key, or empty if none.
     function getTransferMetadata(bytes32 key) external view returns (bytes memory) {
         return transferMetadata[key];
+    }
+
+    /// @notice Whether a transfer metadata key has been recorded (including with an empty value).
+    function hasTransferMetadata(bytes32 key) external view returns (bool) {
+        return metadataExists[key];
     }
 
     /// @notice The SHA-256 token-request hash recorded for an anchor, or zero if not processed.

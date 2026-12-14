@@ -111,3 +111,18 @@ func TestLoadKeyForAddressCatchesMismatch(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestLoadKeyRejectsNonRegularAndOversizedFiles(t *testing.T) {
+	t.Run("directory is rejected as non-regular file", func(t *testing.T) {
+		_, err := LoadKey(t.TempDir())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "not a regular file")
+	})
+
+	t.Run("file exceeding maxKeyFileBytes is rejected", func(t *testing.T) {
+		oversized := writeKey(t, string(make([]byte, maxKeyFileBytes+1)))
+		_, err := LoadKey(oversized)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "exceeds")
+	})
+}

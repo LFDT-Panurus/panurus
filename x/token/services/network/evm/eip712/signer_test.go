@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -191,4 +192,39 @@ func hexTo32(s string) ([32]byte, error) {
 	copy(out[:], b)
 
 	return out, nil
+}
+
+// TestSignerFromLoaderRejectsNilAndMismatchedKey verifies that a loader returning nil does not
+// panic and a loader returning a key for another address is rejected and zeroed.
+func TestSignerFromLoaderRejectsNilAndMismatchedKey(t *testing.T) {
+	expectedAddr := testSigner(t, 1).Address()
+	var digest [32]byte
+	digest[0] = 0xAB
+
+	t.Run("nil key does not panic", func(t *testing.T) {
+		s, err := NewSignerFromLoader(expectedAddr, func() (*secp256k1.PrivateKey, error) {
+			return nil, nil
+		})
+		require.NoError(t, err)
+
+		_, err = s.Sign(digest)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "nil key")
+	})
+
+	t.Run("mismatched key address is rejected and zeroed", func(t *testing.T) {
+		var wrongKey *secp256k1.PrivateKey
+		s, err := NewSignerFromLoader(expectedAddr, func() (*secp256k1.PrivateKey, error) {
+			wrongKey = secp256k1.PrivKeyFromBytes([]byte{2})
+
+			return wrongKey, nil
+		})
+		require.NoError(t, err)
+
+		_, err = s.Sign(digest)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected")
+		require.NotNil(t, wrongKey)
+		assert.Equal(t, make([]byte, 32), wrongKey.Serialize(), "mismatched key must be zeroed")
+	})
 }

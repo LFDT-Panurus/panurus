@@ -11,7 +11,7 @@ import (
 	"math/big"
 )
 
-//go:generate counterfeiter -o mock/evmclient.go -fake-name EVMClient . EVMClient
+//go:generate counterfeiter -o ../internal/mock/client/evmclient.go -fake-name EVMClient . EVMClient
 
 // Block tags for state-reading calls. They live here, in the package every other one depends on, so
 // there is a single source of truth: the driver, the endorsers' validation ledger and the version
@@ -31,6 +31,7 @@ const (
 // Receipt is the subset of an Ethereum transaction receipt the driver needs.
 type Receipt struct {
 	TxHash      Hash
+	BlockHash   Hash    // hash of the block that mined the transaction, zero if absent
 	BlockNumber *uint64 // nil until the transaction is mined
 	Status      uint64  // 1 = success, 0 = reverted
 	Logs        []Log
@@ -91,6 +92,10 @@ type EVMClient interface {
 	ChainID(ctx context.Context) (*big.Int, error)
 	// Ping checks that the node is reachable.
 	Ping(ctx context.Context) error
+	// BlockNumberAt returns the block number at blockTag (e.g. "finalized", "safe", "latest").
+	BlockNumberAt(ctx context.Context, blockTag string) (uint64, error)
+	// BlockHashAt returns the canonical block hash at blockNumber.
+	BlockHashAt(ctx context.Context, blockNumber uint64) (Hash, error)
 
 	// Call performs a read-only contract call at the given block tag and returns the raw result.
 	Call(ctx context.Context, to Address, data []byte, blockTag string) ([]byte, error)

@@ -35,6 +35,10 @@ var secp256k1HalfN = [32]byte{
 	0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0,
 }
 
+// KeyLoader loads a secp256k1 private key on demand for a single signing operation. Signer zeroes
+// the returned key immediately after signing so private key material does not linger in memory.
+type KeyLoader func() (*secp256k1.PrivateKey, error)
+
 // Signer produces the endorsement signatures the EndorsementVerifier contract accepts: 65-byte
 // {r,s,v} with v in {27,28} and low-s, over an EIP-712 digest. It wraps a secp256k1 private key
 // (decred implementation; go-ethereum must not be linked).
@@ -46,12 +50,28 @@ var secp256k1HalfN = [32]byte{
 // malleable signatures.
 type Signer struct {
 	key     *secp256k1.PrivateKey
+	loadKey KeyLoader
 	address client.Address
 }
 
-// NewSigner returns a Signer over the given private key.
+// NewSigner returns a Signer over the given in-memory private key. Prefer NewSignerFromLoader in
+// production so private keys are loaded on demand and zeroed after each signature rather than cached.
 func NewSigner(key *secp256k1.PrivateKey) *Signer {
 	return &Signer{key: key, address: PubKeyToAddress(key.PubKey())}
+}
+
+// NewSignerFromLoader returns a Signer that loads its secp256k1 private key on demand via loader for
+// each Sign call and zeroes it immediately afterwards, keeping private key material out of long-lived
+// memory. address is the expected Ethereum address of the key.
+func NewSignerFromLoader(address client.Address, loader KeyLoader) (*Signer, error) {
+	if loader == nil {
+		return nil, errors.New("eip712 signer: nil key loader")
+	}
+	if address == (client.Address{}) {
+		return nil, errors.New("eip712 signer: zero signer address")
+	}
+
+	return &Signer{loadKey: loader, address: address}, nil
 }
 
 // NewSignerFromBytes returns a Signer over a raw 32-byte private-key scalar. It rejects scalars of
@@ -74,6 +94,7 @@ func NewSignerFromBytes(raw []byte) (*Signer, error) {
 // that overflows the curve order instead of silently reducing it modulo the order.
 func DecodePrivateKeyScalar(raw []byte) (*secp256k1.PrivateKey, error) {
 	var scalar secp256k1.ModNScalar
+	defer scalar.Zero()
 	if overflow := scalar.SetByteSlice(raw); overflow {
 		return nil, errors.New("invalid private key: scalar is not less than the curve order")
 	}
@@ -91,9 +112,28 @@ func (s *Signer) Address() client.Address {
 
 // Sign signs an EIP-712 digest and returns the 65-byte {r,s,v} signature the contract verifies.
 func (s *Signer) Sign(digest [32]byte) ([]byte, error) {
+	key := s.key
+	if s.loadKey != nil {
+		loaded, err := s.loadKey()
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to load signing key")
+		}
+		if loaded == nil {
+			return nil, errors.New("eip712 signer: key loader returned a nil key")
+		}
+		defer loaded.Zero()
+		if got := PubKeyToAddress(loaded.PubKey()); got != s.address {
+			return nil, errors.Errorf("eip712 signer: loaded key derives address %s, expected %s", got, s.address)
+		}
+		key = loaded
+	}
+	if key == nil {
+		return nil, errors.New("eip712 signer: no signing key available")
+	}
+
 	// SignCompact returns {v, r, s} with v = 27 + recovery id (+4 if the compressed-pubkey
 	// convention were requested; it never is here, keeping v in {27,28}).
-	compact := ecdsa.SignCompact(s.key, digest[:], false)
+	compact := ecdsa.SignCompact(key, digest[:], false)
 	if len(compact) != SignatureLength {
 		return nil, errors.Errorf("unexpected compact signature length %d", len(compact))
 	}

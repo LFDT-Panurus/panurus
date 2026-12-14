@@ -7,9 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package evm
 
 import (
+	"math"
 	"math/big"
+	"strings"
 	"time"
 
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
@@ -119,7 +122,7 @@ type FinalityConfig struct {
 	FromBlock uint64 `yaml:"fromBlock"`
 }
 
-// GasConfig controls gas limit selection.
+// GasConfig controls gas limit selection and fee safety caps.
 type GasConfig struct {
 	// Strategy is estimate or fixed.
 	Strategy string `yaml:"strategy"`
@@ -127,6 +130,16 @@ type GasConfig struct {
 	Multiplier float64 `yaml:"multiplier"`
 	// Limit is the gas limit used when Strategy is fixed.
 	Limit uint64 `yaml:"limit"`
+	// MaxGasLimit, when non-zero, caps the gas limit the submitter will sign for any single
+	// transaction, protecting against an inflated estimate from a misbehaving RPC node.
+	MaxGasLimit uint64 `yaml:"maxGasLimit"`
+	// MaxFeePerGasCap, when non-empty (wei, decimal or 0x-prefixed hex), caps the EIP-1559
+	// maxFeePerGas the submitter will sign, preventing an RPC node from draining the submitter
+	// account with an inflated fee suggestion.
+	MaxFeePerGasCap string `yaml:"maxFeePerGasCap"`
+	// MaxPriorityFeePerGasCap, when non-empty (wei, decimal or 0x-prefixed hex), caps the EIP-1559
+	// maxPriorityFeePerGas the submitter will sign.
+	MaxPriorityFeePerGasCap string `yaml:"maxPriorityFeePerGasCap"`
 }
 
 // EndorserConfig describes this node's endorser identity, present only if the node endorses.
@@ -155,11 +168,15 @@ type EndorsementConfig struct {
 	// Threshold is the number of distinct endorser signatures a transaction needs. It must match the
 	// threshold the EndorsementVerifier was constructed with.
 	Threshold uint `yaml:"threshold"`
-	// Allowlist is the FSC identities permitted to request endorsement. It is fail-closed: when this
-	// node is configured to endorse, an empty allowlist is a validation error rather than a default
-	// that resolves to anyone. There is no automatic "the TMS network's nodes" fallback; every
-	// permitted requester has to be named.
+	// Allowlist is the FSC identities permitted to request ordinary token endorsements
+	// (KindApproval). It is fail-closed: when this node is configured to endorse, an empty allowlist
+	// is a validation error rather than a default that resolves to anyone. There is no automatic "the
+	// TMS network's nodes" fallback; every permitted requester has to be named.
 	Allowlist []string `yaml:"allowlist"`
+	// SetupAllowlist is the separate, fail-closed list of FSC identities permitted to request
+	// public-parameters updates (KindSetup). When empty, this node refuses all KindSetup requests;
+	// it never falls back to Allowlist.
+	SetupAllowlist []string `yaml:"setupAllowlist"`
 	// Endorsers binds each endorser's Ethereum address to its FSC identity.
 	Endorsers []EndorserBinding `yaml:"endorsers"`
 }
@@ -267,18 +284,56 @@ func (c *Config) Validate() error {
 func (c *Config) validateGas() error {
 	switch c.Gas.Strategy {
 	case GasStrategyEstimate:
-		if c.Gas.Multiplier < 1 {
-			return errors.Errorf("evm config: gas multiplier must be at least 1, got %v", c.Gas.Multiplier)
+		if math.IsNaN(c.Gas.Multiplier) || math.IsInf(c.Gas.Multiplier, 0) || c.Gas.Multiplier < 1 {
+			return errors.Errorf("evm config: gas multiplier must be a finite number at least 1, got %v", c.Gas.Multiplier)
 		}
 	case GasStrategyFixed:
 		if c.Gas.Limit == 0 {
 			return errors.New("evm config: gas limit is required when strategy is fixed")
 		}
+		if c.Gas.MaxGasLimit != 0 && c.Gas.Limit > c.Gas.MaxGasLimit {
+			return errors.Errorf("evm config: fixed gas limit %d exceeds maxGasLimit %d", c.Gas.Limit, c.Gas.MaxGasLimit)
+		}
 	default:
 		return errors.Errorf("evm config: unsupported gas strategy [%s]", c.Gas.Strategy)
 	}
+	maxFeeCap, err := parseOptionalFeeCap("maxFeePerGasCap", c.Gas.MaxFeePerGasCap)
+	if err != nil {
+		return err
+	}
+	maxTipCap, err := parseOptionalFeeCap("maxPriorityFeePerGasCap", c.Gas.MaxPriorityFeePerGasCap)
+	if err != nil {
+		return err
+	}
+	if maxFeeCap != nil && maxTipCap != nil && maxTipCap.Cmp(maxFeeCap) > 0 {
+		return errors.Errorf("evm config: gas.maxPriorityFeePerGasCap [%s] exceeds gas.maxFeePerGasCap [%s]",
+			c.Gas.MaxPriorityFeePerGasCap, c.Gas.MaxFeePerGasCap)
+	}
 
 	return nil
+}
+
+// parseOptionalFeeCap parses an optional wei cap (decimal or 0x-prefixed hex), requiring a positive
+// integer when set. Explicit base selection avoids accidental octal parsing of leading zeros.
+func parseOptionalFeeCap(field, raw string) (*big.Int, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var (
+		v  *big.Int
+		ok bool
+	)
+	switch {
+	case strings.HasPrefix(raw, "0x"), strings.HasPrefix(raw, "0X"):
+		v, ok = new(big.Int).SetString(raw[2:], 16)
+	default:
+		v, ok = new(big.Int).SetString(raw, 10)
+	}
+	if !ok || v.Sign() <= 0 {
+		return nil, errors.Errorf("evm config: gas.%s must be a positive integer, got [%s]", field, raw)
+	}
+
+	return v, nil
 }
 
 // validateEndorsement enforces the quorum invariants: a positive threshold no larger than the
@@ -406,7 +461,8 @@ func (c *Config) EndorserRegistry(resolve IdentityResolver) (*endorsement.Regist
 	return endorsement.NewRegistry(endorsers)
 }
 
-// EndorserSigner loads this node's endorsement signing key, or nil when the node does not endorse.
+// EndorserSigner validates this node's endorsement signing key at startup and returns a non-caching
+// Signer that loads and zeroes the key on each Sign call, or nil when the node does not endorse.
 func (c *Config) EndorserSigner() (*eip712.Signer, error) {
 	if !c.Endorser.Enabled {
 		return nil, nil
@@ -415,8 +471,37 @@ func (c *Config) EndorserSigner() (*eip712.Signer, error) {
 	if err != nil {
 		return nil, err
 	}
+	address := eip712.PubKeyToAddress(key.PubKey())
+	key.Zero()
 
-	return eip712.NewSigner(key), nil
+	path, expected := c.Endorser.Keystore, address.Hex()
+
+	return eip712.NewSignerFromLoader(address, func() (*secp256k1.PrivateKey, error) {
+		return LoadKeyForAddress(path, expected)
+	})
+}
+
+// AllowedSetupRequesters returns the identities permitted to request public-parameters updates
+// (KindSetup). Returns nil when SetupAllowlist is empty (fail-closed: no setup requests admitted).
+func (c *Config) AllowedSetupRequesters(resolve IdentityResolver) ([]view.Identity, error) {
+	if len(c.Endorsement.SetupAllowlist) == 0 {
+		return nil, nil
+	}
+	if resolve == nil {
+		return nil, errors.New("evm config: no identity resolver for the setup allowlist")
+	}
+	out := make([]view.Identity, 0, len(c.Endorsement.SetupAllowlist))
+	for _, name := range c.Endorsement.SetupAllowlist {
+		identity, err := resolve(name)
+		if err != nil || identity.IsNone() {
+			logger.Warnf("allowlisted setup requester [%s] has no known identity here and will not be admitted", name)
+
+			continue
+		}
+		out = append(out, identity)
+	}
+
+	return out, nil
 }
 
 // AllowedRequesters returns the identities permitted to request an endorsement. The allowlist is

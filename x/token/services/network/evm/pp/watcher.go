@@ -14,8 +14,12 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 )
+
+const getPublicParamsHashMethod = "getPublicParamsHash()"
 
 var logger = logging.MustGetLogger()
 
@@ -67,10 +71,13 @@ type Watcher struct {
 	// tests as well, so they are locked rather than left to a happens-before argument that a later
 	// change could quietly break.
 	stateMu sync.Mutex
-	// seen is the last version successfully applied by the handler. It starts unset, and the first
-	// observation is applied rather than merely recorded: see poll.
-	seen    uint64
-	hasSeen bool
+	// seen and seenHash record the last version and SHA-256 hash successfully applied by the
+	// handler. Tracking the hash alongside the version ensures a reorg on BlockTagLatest that
+	// replaces one setup update with a different update at the same version number still triggers a
+	// reload.
+	seen     uint64
+	seenHash [32]byte
+	hasSeen  bool
 }
 
 // NewWatcher returns a watcher for one TokenState clone. A zero interval means DefaultWatchInterval.
@@ -135,7 +142,7 @@ func (w *Watcher) Stop() {
 	// observation, matching a freshly constructed watcher rather than silently skipping a version that
 	// happens to match what was seen before the stop.
 	w.stateMu.Lock()
-	w.seen, w.hasSeen = 0, false
+	w.seen, w.seenHash, w.hasSeen = 0, [32]byte{}, false
 	w.stateMu.Unlock()
 }
 
@@ -177,11 +184,16 @@ func (w *Watcher) poll(ctx context.Context) {
 	}
 
 	w.stateMu.Lock()
-	seen, hasSeen := w.seen, w.hasSeen
+	seen, seenHash, hasSeen := w.seen, w.seenHash, w.hasSeen
 	w.stateMu.Unlock()
 
 	if hasSeen && version == seen {
-		return
+		// Also check the on-chain parameters hash so a same-version reorg on BlockTagLatest (v1A
+		// replaced by v1B) is not missed.
+		chainHash, ok := w.readParamsHash(ctx)
+		if !ok || chainHash == seenHash {
+			return
+		}
 	}
 
 	raw, actual, err := w.provider.PublicParams(ctx)
@@ -201,10 +213,30 @@ func (w *Watcher) poll(ctx context.Context) {
 		return
 	}
 
+	var appliedHash [32]byte
+	copy(appliedHash[:], crypto.SHA256(raw))
+
 	// Record what was actually applied rather than what the version poll reported. They can differ if
 	// another update landed in between, and the parameters are the thing that matters.
 	w.stateMu.Lock()
-	w.seen, w.hasSeen = actual, true
+	w.seen, w.seenHash, w.hasSeen = actual, appliedHash, true
 	w.stateMu.Unlock()
 	logger.Infof("public parameters updated to version %d", actual)
+}
+
+func (w *Watcher) readParamsHash(ctx context.Context) ([32]byte, bool) {
+	raw, err := w.provider.client.Call(ctx, w.provider.tokenState, abi.MethodID(getPublicParamsHashMethod), w.provider.blockTag)
+	if err != nil {
+		logger.Debugf("failed to read public parameters hash: %v", err)
+
+		return [32]byte{}, false
+	}
+	h, err := abi.DecodeBytes32(raw)
+	if err != nil {
+		logger.Debugf("failed to decode public parameters hash: %v", err)
+
+		return [32]byte{}, false
+	}
+
+	return h, true
 }

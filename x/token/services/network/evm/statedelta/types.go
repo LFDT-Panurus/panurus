@@ -95,6 +95,9 @@ type StateDelta struct {
 // It also enforces the size bounds above before doing any per-element work, so a delta built from
 // untrusted bytes is rejected before it can force unbounded comparison or hashing work downstream.
 func (d *StateDelta) Validate() error {
+	if d == nil {
+		return errors.New("nil state delta")
+	}
 	if len(d.SpentRefs) > maxDeltaEntries {
 		return errors.Errorf("too many spent refs: %d exceeds the %d limit", len(d.SpentRefs), maxDeltaEntries)
 	}

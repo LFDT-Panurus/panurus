@@ -22,6 +22,17 @@ import (
 // receiveTimeout bounds how long a responder waits for the request on its session before giving up.
 const receiveTimeout = 30 * time.Second
 
+// maxWireRequestBytes caps the raw JSON envelope frame accepted by Responder.Call before
+// json.Unmarshal runs, preventing an unauthenticated/unauthorized peer from triggering unbounded
+// memory allocation during JSON and base64 decoding. Sized to hold a base64-encoded 4 MiB
+// TokenRequest plus JSON envelope overhead.
+const maxWireRequestBytes = 6 << 20
+
+// maxConcurrentEndorsements bounds how many endorsement requests a single Responder processes at
+// once so an allowlisted peer cannot exhaust CPU (ZK verification), disk (on-demand key loading),
+// or RPC capacity with an unbounded flood of concurrent sessions.
+const maxConcurrentEndorsements = 64
+
 // deltaBuilder is what endorse needs of either factory kind: DeltaFactory and SetupDeltaFactory
 // differ in how they resolve and validate, not in how their result gets turned into a signed
 // delta, so endorse resolves one of these and shares a single Build+error path for both instead
@@ -41,9 +52,12 @@ type deltaBuilder interface {
 // validated actions and signs that, so a malicious initiator cannot get it to endorse a delta that
 // does not match the request it validated.
 type Responder struct {
-	// authorizerFor resolves the allowlist of the TMS a request names. One Responder answers for every
-	// TMS on the node, and each TMS has its own set of requesters.
+	// authorizerFor resolves the allowlist of the TMS a KindApproval request names. One Responder
+	// answers for every TMS on the node, and each TMS has its own set of requesters.
 	authorizerFor func(tmsID token2.TMSID) (*Authorizer, error)
+	// setupAuthorizerFor resolves the separate, fail-closed allowlist of the TMS a KindSetup request
+	// names. Nil or an error refuses the setup request; it never falls back to authorizerFor.
+	setupAuthorizerFor func(tmsID token2.TMSID) (*Authorizer, error)
 	// factoryFor resolves the delta factory for the TMS a request names. It is resolved per request
 	// rather than fixed at construction because an endorser must be registered before any request
 	// arrives, which is before its TMS has necessarily been built: building a TMS goes through the
@@ -61,6 +75,11 @@ type Responder struct {
 	// factory is: a fixed domain would sign every request with the first TMS's VerifyingContract, and
 	// the resulting signature would not verify against any other TMS's EndorsementVerifier.
 	domainFor func(tmsID token2.TMSID) (eip712.Domain, error)
+	// knownCaller, when set, checks whether caller appears on any registered TMS allowlist
+	// (approval or setup) before reading or unmarshaling the wire request body.
+	knownCaller func(caller view.Identity) bool
+	// sem bounds concurrent endorsement requests processed by Call.
+	sem chan struct{}
 }
 
 // NewResponder assembles a Responder for this node from its collaborators. authorizerFor resolves the
@@ -69,17 +88,20 @@ type Responder struct {
 // domainFor resolves the EIP-712 domain that TMS's delta is signed against.
 func NewResponder(
 	authorizerFor func(tmsID token2.TMSID) (*Authorizer, error),
+	setupAuthorizerFor func(tmsID token2.TMSID) (*Authorizer, error),
 	factoryFor func(tmsID token2.TMSID) (*DeltaFactory, error),
 	setupFactoryFor func(tmsID token2.TMSID) (*SetupDeltaFactory, error),
 	signer EndorserSigner,
 	domainFor func(tmsID token2.TMSID) (eip712.Domain, error),
 ) *Responder {
 	return &Responder{
-		authorizerFor:   authorizerFor,
-		factoryFor:      factoryFor,
-		setupFactoryFor: setupFactoryFor,
-		signer:          signer,
-		domainFor:       domainFor,
+		authorizerFor:      authorizerFor,
+		setupAuthorizerFor: setupAuthorizerFor,
+		factoryFor:         factoryFor,
+		setupFactoryFor:    setupFactoryFor,
+		signer:             signer,
+		domainFor:          domainFor,
+		sem:                make(chan struct{}, maxConcurrentEndorsements),
 	}
 }
 
@@ -89,13 +111,51 @@ func NewResponder(
 // response carrying the reason (so the initiator sees why), and also returned as the view's error.
 func (r *Responder) Call(context view.Context) (any, error) {
 	ts := session2.NewTypedSessionFromContext(context)
+	caller := ts.Info().Caller
+	if caller.IsNone() {
+		resp := &EndorseResponse{Err: errors.Wrap(ErrUnauthorized, "empty caller identity").Error()}
+		_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+
+		return nil, resp.Error()
+	}
+	if r.knownCaller != nil && !r.knownCaller(caller) {
+		resp := &EndorseResponse{Err: errors.Wrapf(ErrUnauthorized, "identity [%s]", caller).Error()}
+		_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+
+		return nil, resp.Error()
+	}
+	if r.sem != nil {
+		select {
+		case r.sem <- struct{}{}:
+			defer func() { <-r.sem }()
+		default:
+			resp := &EndorseResponse{Err: "endorser busy: too many concurrent endorsement requests"}
+			_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+
+			return nil, resp.Error()
+		}
+	}
+
+	raw, err := ts.ReceiveRawWithTimeout(receiveTimeout)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to receive endorse request")
+	}
+	if len(raw) > maxWireRequestBytes {
+		resp := &EndorseResponse{
+			Err: errors.Errorf("endorse request: wire payload too large (%d bytes exceeds %d)",
+				len(raw), maxWireRequestBytes).Error(),
+		}
+		_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+
+		return nil, resp.Error()
+	}
 
 	var req EndorseRequest
-	if err := ts.ReceiveTypedWithTimeout(TypeEndorseRequest, &req, receiveTimeout); err != nil {
+	if err := session2.UnwrapBody(raw, TypeEndorseRequest, &req); err != nil {
 		return nil, errors.Wrap(err, "failed to receive endorse request")
 	}
 
-	resp := r.Handle(context.Context(), ts.Info().Caller, &req)
+	resp := r.Handle(context.Context(), caller, &req)
 	if err := ts.SendTyped(context.Context(), resp, TypeEndorseResponse); err != nil {
 		return nil, errors.Wrap(err, "failed to send endorse response")
 	}
@@ -118,7 +178,12 @@ func (r *Responder) Call(context view.Context) (any, error) {
 func (r *Responder) Handle(ctx context.Context, caller view.Identity, req *EndorseRequest) *EndorseResponse {
 	delta, sig, err := r.endorse(ctx, caller, req)
 	if err != nil {
-		return &EndorseResponse{Err: err.Error()}
+		resp := &EndorseResponse{Err: err.Error()}
+		if errors.Is(err, ErrStalePublicParams) {
+			resp.ErrCode = ErrCodeStalePublicParams
+		}
+
+		return resp
 	}
 
 	return &EndorseResponse{Delta: delta, Signature: sig, EndorserAddress: r.signer.Address().Hex()}
@@ -135,11 +200,35 @@ func (r *Responder) endorse(
 	if err := req.Validate(); err != nil {
 		return nil, nil, err
 	}
-	// A TMS with no allowlist here gets the same answer as a caller missing from one, so a caller on no
-	// allowlist cannot probe which TMSs this node endorses for. The detail stays in the log.
-	authorizer, err := r.authorizerFor(req.TMSID)
-	if err != nil {
-		logger.Warnf("refusing endorsement request from [%s]: no allowlist for tms [%s]: %v", caller, req.TMSID, err)
+	// Authorize against the allowlist matching req.Kind: KindSetup uses its own dedicated,
+	// fail-closed allowlist (setupAuthorizerFor) and never falls back to the ordinary approval
+	// allowlist, so an allowlisted wallet node cannot replace on-chain public parameters.
+	// A TMS with no allowlist gets the same answer as a caller missing from one, so an unauthorized
+	// caller cannot probe which TMSs this node endorses for.
+	var (
+		authorizer *Authorizer
+		err        error
+	)
+	switch req.Kind {
+	case KindSetup:
+		if r.setupAuthorizerFor == nil {
+			logger.Warnf("refusing setup endorsement request from [%s]: no setup allowlist configured for tms [%s]", caller, req.TMSID)
+
+			return nil, nil, errors.Wrapf(ErrUnauthorized, "identity [%s]", caller)
+		}
+		authorizer, err = r.setupAuthorizerFor(req.TMSID)
+	case KindApproval:
+		if r.authorizerFor == nil {
+			logger.Warnf("refusing endorsement request from [%s]: no allowlist configured for tms [%s]", caller, req.TMSID)
+
+			return nil, nil, errors.Wrapf(ErrUnauthorized, "identity [%s]", caller)
+		}
+		authorizer, err = r.authorizerFor(req.TMSID)
+	default:
+		return nil, nil, errors.Errorf("unsupported request kind [%q]", req.Kind)
+	}
+	if err != nil || authorizer == nil {
+		logger.Warnf("refusing %s endorsement request from [%s]: no allowlist for tms [%s]: %v", req.Kind, caller, req.TMSID, err)
 
 		return nil, nil, errors.Wrapf(ErrUnauthorized, "identity [%s]", caller)
 	}

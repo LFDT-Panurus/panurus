@@ -19,7 +19,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // chainState is a mutable stand-in for the contract's parameters and version, so a test can move them
@@ -62,6 +63,8 @@ func newWatcherHarness(t *testing.T, state *chainState) (*Watcher, *[]update, *s
 			return abiBytesFor(raw), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64For(version), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256(raw), nil
 		}
 
 		return nil, nil
@@ -212,6 +215,8 @@ func TestWatcherSurvivesAFailedRead(t *testing.T) {
 			return abiBytesFor(raw), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64For(version), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256(raw), nil
 		}
 
 		return nil, nil
@@ -286,6 +291,8 @@ func newFailingWatcherHarness(t *testing.T, state *chainState, succeedAfter int)
 			return abiBytesFor(raw), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64For(version), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256(raw), nil
 		}
 
 		return nil, nil
@@ -360,6 +367,8 @@ func TestConcurrentStopAndStartNeverRunTwoPollers(t *testing.T) {
 			return abiBytesFor(raw), nil
 		case string(abi.MethodID("getPublicParamsVersion()")):
 			return abiUint64For(version), nil
+		case string(abi.MethodID("getPublicParamsHash()")):
+			return crypto.SHA256(raw), nil
 		}
 
 		return nil, nil
@@ -427,6 +436,33 @@ func TestNewWatcherValidatesItsInput(t *testing.T) {
 	w, err := NewWatcher(&mock.EVMClient{}, tokenState, "latest", 0, func(context.Context, []byte, uint64) error { return nil })
 	require.NoError(t, err)
 	assert.Equal(t, DefaultWatchInterval, w.interval)
+}
+
+// TestWatcherReloadsOnSameVersionReorg verifies that if a reorg on BlockTagLatest replaces one
+// setup update with different parameters at the same version number, the watcher detects the hash
+// change and reloads.
+func TestWatcherReloadsOnSameVersionReorg(t *testing.T) {
+	state := &chainState{raw: []byte("pp-v1-branch-a"), version: 1}
+	w, got, mu := newWatcherHarness(t, state)
+	w.Start(t.Context())
+	defer w.Stop()
+
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return len(*got) == 1 && (*got)[0].raw == "pp-v1-branch-a"
+	}, 2*time.Second, 10*time.Millisecond)
+
+	// Reorg to a different payload at the exact same version number.
+	state.set("pp-v1-branch-b", 1)
+
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return len(*got) == 2 && (*got)[1].raw == "pp-v1-branch-b" && (*got)[1].version == 1
+	}, 2*time.Second, 10*time.Millisecond)
 }
 
 // --- helpers ---------------------------------------------------------------------------------------

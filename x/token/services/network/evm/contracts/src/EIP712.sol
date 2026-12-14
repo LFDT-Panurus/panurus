@@ -42,20 +42,20 @@ library EIP712 {
 
     /// @notice An OutputToken[] hashes to keccak256 of the concatenated per-element hashStructs.
     function hashOutputs(OutputToken[] memory outputs) internal pure returns (bytes32) {
-        bytes memory buf;
+        bytes32[] memory hashes = new bytes32[](outputs.length);
         for (uint256 i = 0; i < outputs.length; i++) {
-            buf = bytes.concat(buf, hashOutputToken(outputs[i]));
+            hashes[i] = hashOutputToken(outputs[i]);
         }
-        return keccak256(buf);
+        return keccak256(abi.encodePacked(hashes));
     }
 
     /// @notice A bytes[] hashes to keccak256 of the concatenated keccak256 of each element.
     function hashBytesArray(bytes[] memory arr) internal pure returns (bytes32) {
-        bytes memory buf;
+        bytes32[] memory hashes = new bytes32[](arr.length);
         for (uint256 i = 0; i < arr.length; i++) {
-            buf = bytes.concat(buf, keccak256(arr[i]));
+            hashes[i] = keccak256(arr[i]);
         }
-        return keccak256(buf);
+        return keccak256(abi.encodePacked(hashes));
     }
 
     /// @notice hashStruct(StateDelta). Each member is encoded as a 32-byte word: atomic values directly;

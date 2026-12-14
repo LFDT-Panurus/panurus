@@ -305,6 +305,10 @@ jobs:
             dir: ./x/token/services/network/evm
             pkg: ./endorsement
             func: FuzzSetupDeltaBuild
+          - name: evm-setup-authorization
+            dir: ./x/token/services/network/evm
+            pkg: ./endorsement
+            func: FuzzSetupAuthorization
           - name: evm-abi-decode-bytes
             dir: ./x/token/services/network/evm
             pkg: ./abi

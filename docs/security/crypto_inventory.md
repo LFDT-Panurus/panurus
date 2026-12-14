@@ -25,6 +25,10 @@ They are marked **(literature)**.
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
 
+The EVM endorsement `FuzzSetupAuthorization` fixture uses standard-library P-256 ECDSA
+with SHA-256 and ASN.1 signatures. Its private scalar is fixed at 1 for tests so coordinator
+and worker processes share an issuer identity; this public fixture key is only used in the fuzz harness.
+
 ## CBOM coverage
 
 [`.github/workflows/bom.yml`](../../.github/workflows/bom.yml) builds a CycloneDX cryptography bill of materials (CBOM) with CBOMkit.

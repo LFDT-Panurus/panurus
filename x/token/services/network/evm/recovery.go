@@ -453,13 +453,17 @@ func (n settledNetwork) candidateInputs(ctx context.Context, txID string) ([]*to
 
 		return nil, false
 	}
+	existing := n.conflicts.entries[txID]
+	existing.touched = time.Now()
 	if len(inputs) == 0 {
-		n.conflicts.entries[txID] = conflictEntry{noCandidates: true, touched: time.Now()}
+		existing.noCandidates = true
+		n.conflicts.entries[txID] = existing
 
 		return nil, false
 	}
 
-	n.conflicts.entries[txID] = conflictEntry{inputs: inputs, touched: time.Now()}
+	existing.inputs = inputs
+	n.conflicts.entries[txID] = existing
 
 	return inputs, true
 }

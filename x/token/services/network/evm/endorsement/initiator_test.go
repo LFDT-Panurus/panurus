@@ -341,23 +341,45 @@ func TestInitiatorRejectsAnUnusableAnchor(t *testing.T) {
 	assert.False(t, asked, "no endorser is contacted for a request whose anchor cannot be parsed")
 }
 
-// TestInitiatorStopsOnCancellation checks a cancelled context ends the round rather than working
-// through the rest of the endorser set.
+// TestInitiatorStopsOnCancellation checks a cancelled context ends the round immediately without
+// waiting for slow endorsers.
 func TestInitiatorStopsOnCancellation(t *testing.T) {
-	reg, signers := endorserSet(t, 3)
+	reg, _ := endorserSet(t, 3)
 	init := newTestInitiator(reg, 3)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	asked := 0
+	cancel()
+
+	_, err := init.Collect(ctx, func(view.Identity) (*EndorseResponse, error) {
+		t.Error("no endorser should be contacted when context is already cancelled")
+
+		return nil, nil
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+// TestInitiatorCollectsConcurrentlyDespiteSlowEndorser verifies that a hung endorser at the front
+// of the registry does not block healthy endorsers from reaching quorum.
+func TestInitiatorCollectsConcurrentlyDespiteSlowEndorser(t *testing.T) {
+	reg, signers := endorserSet(t, 3)
+	init := newTestInitiator(reg, 2)
+	slowParty := reg.Identities()[0]
+	unblock := make(chan struct{})
+	defer close(unblock)
+
 	answer := answerWith(t, byAddress(signers), endorsedDelta(t))
-	_, err := init.Collect(ctx, func(party view.Identity) (*EndorseResponse, error) {
-		asked++
-		cancel()
+	result, err := init.Collect(context.Background(), func(party view.Identity) (*EndorseResponse, error) {
+		if party.Equal(slowParty) {
+			<-unblock
+
+			return nil, errors.New("timed out")
+		}
 
 		return answer(party)
 	})
-	require.Error(t, err)
-	assert.Equal(t, 1, asked, "collection stops at the first check after cancellation")
+	require.NoError(t, err)
+	assert.Len(t, result.Endorsements, 2)
 }
 
 // TestInitiatorReportsWhyEndorsersDeclined pins the property that a failed collection explains
@@ -448,4 +470,27 @@ func TestInitiatorBindRejectsSetupDeltaForNonSetupRequest(t *testing.T) {
 
 	// And the ordinary approval delta still binds cleanly.
 	require.NoError(t, init.bind(requestAnchor(t), endorsedDelta(t)))
+}
+
+// TestInitiatorRejectsSignatureFromWrongParty verifies that an endorser cannot return another
+// registered endorser's signature to spoof attribution or count toward a quorum.
+func TestInitiatorRejectsSignatureFromWrongParty(t *testing.T) {
+	reg, signers := endorserSet(t, 2)
+	init := newTestInitiator(reg, 2)
+	delta := endorsedDelta(t)
+
+	// Party 0 returns party 1's valid signature while party 1 returns party 0's: every signature
+	// comes from a registered endorser, yet neither matches the party that sent it.
+	swapped := func(party view.Identity) (*EndorseResponse, error) {
+		if string(party) == signers[0].Address().Hex() {
+			return endorsedBy(t, signers[1], delta), nil
+		}
+
+		return endorsedBy(t, signers[0], delta), nil
+	}
+
+	_, err := init.Collect(context.Background(), swapped)
+	require.Error(t, err)
+	require.ErrorIs(t, err, ErrInsufficientEndorsements)
+	assert.ErrorIs(t, err, ErrUnknownSigner)
 }

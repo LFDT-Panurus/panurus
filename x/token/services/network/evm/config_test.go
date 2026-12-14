@@ -422,3 +422,42 @@ func TestAllowedRequestersSkipUnknownNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, allowed)
 }
+
+func TestValidateGasSafetyChecks(t *testing.T) {
+	baseCfg := func(t *testing.T) *Config {
+		t.Helper()
+		c, err := LoadConfig(newYAMLConfiguration(t, fullConfigYAML))
+		require.NoError(t, err)
+
+		return c
+	}
+
+	t.Run("NaN multiplier is rejected", func(t *testing.T) {
+		c := baseCfg(t)
+		c.Gas.Strategy = GasStrategyEstimate
+		c.Gas.Multiplier = math.NaN()
+		require.Error(t, c.Validate())
+	})
+
+	t.Run("Inf multiplier is rejected", func(t *testing.T) {
+		c := baseCfg(t)
+		c.Gas.Strategy = GasStrategyEstimate
+		c.Gas.Multiplier = math.Inf(1)
+		require.Error(t, c.Validate())
+	})
+
+	t.Run("fixed limit exceeding maxGasLimit is rejected", func(t *testing.T) {
+		c := baseCfg(t)
+		c.Gas.Strategy = GasStrategyFixed
+		c.Gas.Limit = 500_000
+		c.Gas.MaxGasLimit = 300_000
+		require.Error(t, c.Validate())
+	})
+
+	t.Run("maxPriorityFeePerGasCap exceeding maxFeePerGasCap is rejected", func(t *testing.T) {
+		c := baseCfg(t)
+		c.Gas.MaxFeePerGasCap = "100"
+		c.Gas.MaxPriorityFeePerGasCap = "200"
+		require.Error(t, c.Validate())
+	})
+}
