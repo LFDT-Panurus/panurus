@@ -14,6 +14,7 @@ require (
 	github.com/hyperledger-labs/fabric-smart-client v0.31.0
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.31.0
 	github.com/hyperledger/fabric-lib-go v1.1.6
+	github.com/hyperledger/fabric-protos-go-apiv2 v0.3.7
 	github.com/moby/moby/api v1.57.0
 	github.com/moby/moby/client v0.6.3
 	github.com/onsi/ginkgo/v2 v2.34.0
@@ -94,7 +95,6 @@ require (
 	github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p v0.31.0 // indirect
 	github.com/hyperledger/fabric-amcl v0.0.0-20230602173724-9e02669dceb2 // indirect
 	github.com/hyperledger/fabric-chaincode-go/v2 v2.3.1-0.20260831054443-83a556592560 // indirect
-	github.com/hyperledger/fabric-protos-go-apiv2 v0.3.7 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/ipfs/go-cid v0.6.2 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect

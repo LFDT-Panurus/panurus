@@ -213,32 +213,7 @@ func (q *DeliveryScanQueryByID) scanForKeys(ctx context.Context, lastBlock uint6
 		ctx,
 		startingBlock,
 		func(tx *fabric.ProcessedTransaction) (bool, error) {
-			if status, _ := committer.MapValidationCode(tx.ValidationCode()); status != fdriver.Valid {
-				logger.DebugfContext(ctx, "scanning [%s]: non-valid tx (status=%d), skipping", tx.TxID(), status)
-
-				return false, nil
-			}
-			rws, err := v.InspectRWSet(ctx, tx.Results())
-			if err != nil {
-				logger.Errorf("scanning [%s]: failed inspecting rwset: %v, skipping", tx.TxID(), err)
-
-				return false, nil
-			}
-			defer rws.Done()
-
-			txInfos, err := collectKeysFromTx(ctx, rws, tx.TxID(), remainingByNS)
-			if err != nil {
-				return false, err
-			}
-			if len(txInfos) != 0 {
-				select {
-				case ch <- txInfos:
-				case <-ctx.Done():
-					return true, ctx.Err()
-				}
-			}
-
-			return len(remainingByNS) == 0, nil
+			return scanTx(ctx, v, tx, remainingByNS, ch)
 		},
 	)
 	if err != nil {
@@ -247,6 +222,45 @@ func (q *DeliveryScanQueryByID) scanForKeys(ctx context.Context, lastBlock uint6
 		return
 	}
 	logger.DebugfContext(ctx, "finished scanning blocks starting from [%d]", startingBlock)
+}
+
+// scannedTx is the subset of a Fabric processed transaction that scanTx reads.
+type scannedTx interface {
+	TxID() string
+	Results() []byte
+	ValidationCode() int32
+}
+
+// scanTx sends the writes of tx to the keys still left in remainingByNS to ch and reports whether
+// every key has been found. The scan also delivers the transactions Fabric found invalid:
+// their writes never became state, so they are skipped.
+func scanTx(ctx context.Context, v rwsetInspector, tx scannedTx, remainingByNS map[driver2.Namespace]collections.Set[driver2.PKey], ch chan<- []KeyInfo) (bool, error) {
+	if status, _ := committer.MapValidationCode(tx.ValidationCode()); status != fdriver.Valid {
+		logger.DebugfContext(ctx, "scanning [%s]: non-valid tx (status=%d), skipping", tx.TxID(), status)
+
+		return false, nil
+	}
+	rws, err := v.InspectRWSet(ctx, tx.Results())
+	if err != nil {
+		logger.Errorf("scanning [%s]: failed inspecting rwset: %v, skipping", tx.TxID(), err)
+
+		return false, nil
+	}
+	defer rws.Done()
+
+	txInfos, err := collectKeysFromTx(ctx, rws, tx.TxID(), remainingByNS)
+	if err != nil {
+		return false, err
+	}
+	if len(txInfos) != 0 {
+		select {
+		case ch <- txInfos:
+		case <-ctx.Done():
+			return true, ctx.Err()
+		}
+	}
+
+	return len(remainingByNS) == 0, nil
 }
 
 // collectKeysFromTx returns the writes of a scanned transaction to any of the keys still being

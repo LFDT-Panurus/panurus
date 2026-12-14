@@ -29,7 +29,7 @@ func TestMapTxInfoReportsEveryMatchingKey(t *testing.T) {
 	keyC, err := kt.CreateTransferActionMetadataKey("claim-c")
 	require.NoError(t, err)
 
-	m := &endorserTxInfoMapper{network: "n", prefixes: []string{prefix}}
+	m := &endorserTxInfoMapper{prefixes: []string{prefix}}
 	rwSet := vault2.ReadWriteSet{Writes: vault2.Writes{
 		"ns1": vault2.NamespaceWrites{
 			keyA:        []byte("preimage-a"),

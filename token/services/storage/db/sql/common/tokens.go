@@ -58,6 +58,9 @@ type TokenStore struct {
 	// limits bounds this store's materialised reads and variadic id inputs; see limits.go.
 	limits Limits
 
+	// ppMutex serializes StorePublicParams: choosing a strictly increasing storage time is a
+	// read followed by a write, and concurrent stores would tie.
+	ppMutex               sync.Mutex
 	sttMutex              sync.RWMutex
 	supportedTokenFormats []token.Format
 
@@ -1377,7 +1380,8 @@ func (db *TokenStore) TransactionExists(ctx context.Context, id string) (bool, e
 }
 
 // StorePublicParams stores the passed public parameters, keyed by their hash, if
-// they are not stored already.
+// they are not stored already. If they are, they become the most recent ones: the row
+// is kept and only its storage time is refreshed.
 //
 // A read failure is propagated rather than swallowed: PublicParamsByHash
 // recomputes the hash of what it finds, so it is the one place where a row whose
@@ -1385,6 +1389,9 @@ func (db *TokenStore) TransactionExists(ctx context.Context, id string) (bool, e
 // would turn that into an opaque primary-key violation and leave the operator
 // without the reason.
 func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
+	db.ppMutex.Lock()
+	defer db.ppMutex.Unlock()
+
 	rawHash := utils.Hashable(raw).Raw()
 
 	pps, err := db.PublicParamsByHash(ctx, rawHash)
@@ -1392,15 +1399,34 @@ func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
 		return errors.WithMessagef(err, "cannot store public parameters [%s]", logging.Base64(rawHash))
 	}
 	if len(pps) > 0 {
-		logger.DebugfContext(ctx, "public params [%s] already in the database", logging.Base64(rawHash))
-		// no need to update the public parameters
+		logger.DebugfContext(ctx, "public params [%s] already in the database, making them current", logging.Base64(rawHash))
+		// The row is not rewritten, but it becomes the newest: storage follows the ledger, so the
+		// parameters the ledger holds now must be the ones PublicParams returns, also when an
+		// earlier, different value was stored in between.
+		storedAt, err := db.nextPublicParamsTime(ctx)
+		if err != nil {
+			return err
+		}
+		query, args := q.Update(db.table.PublicParams).
+			Set("stored_at", storedAt).
+			Where(cond.Eq("raw_hash", rawHash)).
+			Format(db.ci)
+		ctx, cancel := db.timeout.Context(ctx)
+		defer cancel()
+		if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
+			return errors.Wrapf(err, "failed making public parameters with hash [%s] current", logging.Base64(rawHash))
+		}
 
 		return nil
 	}
 
+	storedAt, err := db.nextPublicParamsTime(ctx)
+	if err != nil {
+		return err
+	}
 	query, args := q.InsertInto(db.table.PublicParams).
 		Fields("raw", "raw_hash", "stored_at").
-		Row(raw, rawHash, time.Now().UTC()).
+		Row(raw, rawHash, storedAt).
 		OnConflictDoNothing().
 		Format()
 	logger.DebugfContext(ctx, query, fmt.Sprintf("store public parameters (%d bytes), hash [%s]", len(raw), logging.Base64(rawHash)))
@@ -1411,6 +1437,34 @@ func (db *TokenStore) StorePublicParams(ctx context.Context, raw []byte) error {
 	}
 
 	return nil
+}
+
+// nextPublicParamsTime returns the storage time for the public parameters about to be stored or
+// refreshed: the current time, but strictly after the newest one already stored. PublicParams
+// orders by this column, so two stores in the same clock tick, or a clock stepping backwards,
+// must not tie or reorder.
+func (db *TokenStore) nextPublicParamsTime(ctx context.Context) (time.Time, error) {
+	now := time.Now().UTC()
+	query, args := q.Select().
+		FieldsByName("stored_at").
+		From(q.Table(db.table.PublicParams)).
+		OrderBy(q.Desc(common3.FieldName("stored_at"))).
+		Limit(1).
+		Format(db.ci)
+	var newest time.Time
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
+	err := db.readDB.QueryRowContext(ctx, query, args...).Scan(&newest)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return now, nil
+	case err != nil:
+		return time.Time{}, errors.Wrapf(err, "failed reading the newest public parameters time")
+	case !now.After(newest):
+		return newest.UTC().Add(time.Microsecond), nil
+	}
+
+	return now, nil
 }
 
 func (db *TokenStore) PublicParams(ctx context.Context) ([]byte, error) {
@@ -1427,8 +1481,9 @@ func (db *TokenStore) PublicParams(ctx context.Context) ([]byte, error) {
 }
 
 // PublicParamsHashes returns the hashes of every public parameters version stored so far,
-// most recently stored first. StorePublicParams never overwrites an existing row, so this is
-// the full history of public parameters this node has observed.
+// most recently stored first. StorePublicParams never overwrites the content of a row, so this
+// lists every public parameters version this node has observed. Storing a known version again
+// moves it to the front.
 func (db *TokenStore) PublicParamsHashes(ctx context.Context) ([]tdriver.PPHash, error) {
 	query, args := q.Select().
 		FieldsByName("raw_hash").

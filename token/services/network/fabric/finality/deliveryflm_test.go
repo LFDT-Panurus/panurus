@@ -24,29 +24,29 @@ import (
 // buildEndorserTx assembles a minimal but well-formed ENDORSER_TRANSACTION
 // envelope that passes UnmarshalTx and rwset.Read, so that MapTxData proceeds
 // to the transaction-filter checks that this test exercises.
-func buildEndorserTx(t *testing.T) []byte {
-	t.Helper()
+func buildEndorserTx(tb testing.TB) []byte {
+	tb.Helper()
 
 	// Minimal but non-empty read-write set (a single namespace with no keys).
 	// It must be non-empty so its bytes survive the proto round-trip and the
 	// enclosing ProposalResponsePayload.Extension is not dropped as a zero value.
 	nsRWSet, err := proto.Marshal(&kvrwset.KVRWSet{})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	rwsetBytes, err := proto.Marshal(&rwset.TxReadWriteSet{
 		DataModel: rwset.TxReadWriteSet_KV,
 		NsRwset: []*rwset.NsReadWriteSet{
 			{Namespace: "tns", Rwset: nsRWSet},
 		},
 	})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	ccAction := &peer.ChaincodeAction{Results: rwsetBytes}
 	ccActionBytes, err := proto.Marshal(ccAction)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	respPayload := &peer.ProposalResponsePayload{Extension: ccActionBytes}
 	respPayloadBytes, err := proto.Marshal(respPayload)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	ccInvSpec := &peer.ChaincodeInvocationSpec{
 		ChaincodeSpec: &peer.ChaincodeSpec{
@@ -55,11 +55,11 @@ func buildEndorserTx(t *testing.T) []byte {
 		},
 	}
 	ccInvSpecBytes, err := proto.Marshal(ccInvSpec)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	ccProposalPayload := &peer.ChaincodeProposalPayload{Input: ccInvSpecBytes}
 	ccProposalPayloadBytes, err := proto.Marshal(ccProposalPayload)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	ccActionPayload := &peer.ChaincodeActionPayload{
 		ChaincodeProposalPayload: ccProposalPayloadBytes,
@@ -69,13 +69,13 @@ func buildEndorserTx(t *testing.T) []byte {
 		},
 	}
 	ccActionPayloadBytes, err := proto.Marshal(ccActionPayload)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	sigHdr := &common.SignatureHeader{
-		Creator: mustMarshal(t, &msp.SerializedIdentity{Mspid: "Org1MSP", IdBytes: []byte("cert")}),
+		Creator: mustMarshal(tb, &msp.SerializedIdentity{Mspid: "Org1MSP", IdBytes: []byte("cert")}),
 		Nonce:   []byte("nonce"),
 	}
-	sigHdrBytes := mustMarshal(t, sigHdr)
+	sigHdrBytes := mustMarshal(tb, sigHdr)
 
 	tx := &peer.Transaction{
 		Actions: []*peer.TransactionAction{
@@ -83,7 +83,7 @@ func buildEndorserTx(t *testing.T) []byte {
 		},
 	}
 	txBytes, err := proto.Marshal(tx)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	chdr := &common.ChannelHeader{
 		Type:      int32(common.HeaderType_ENDORSER_TRANSACTION),
@@ -92,21 +92,21 @@ func buildEndorserTx(t *testing.T) []byte {
 	}
 	payload := &common.Payload{
 		Header: &common.Header{
-			ChannelHeader:   mustMarshal(t, chdr),
+			ChannelHeader:   mustMarshal(tb, chdr),
 			SignatureHeader: sigHdrBytes,
 		},
 		Data: txBytes,
 	}
-	envRaw, err := proto.Marshal(&common.Envelope{Payload: mustMarshal(t, payload)})
-	require.NoError(t, err)
+	envRaw, err := proto.Marshal(&common.Envelope{Payload: mustMarshal(tb, payload)})
+	require.NoError(tb, err)
 
 	return envRaw
 }
 
-func mustMarshal(t *testing.T, m proto.Message) []byte {
-	t.Helper()
+func mustMarshal(tb testing.TB, m proto.Message) []byte {
+	tb.Helper()
 	b, err := proto.Marshal(m)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	return b
 }

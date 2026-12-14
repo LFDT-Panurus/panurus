@@ -14,6 +14,10 @@ Regenerate with that version so fakes don't drift.
 A fake is part of the module API only if it is in a non-test file. Put it in the smallest
 scope that its users need.
 
+When updating tests after moving fakes, replace old mock imports with their current
+`internal/` location. Fakes in another package's `_test.go` files cannot be imported;
+use a local fake in the consuming test package instead.
+
 ### Fakes Used by One Package's Tests
 
 When only the tests of one package use a fake, generate it into a `_test.go` file of that
