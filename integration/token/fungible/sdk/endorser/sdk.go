@@ -35,6 +35,7 @@ func (p *SDK) Install() error {
 	) error {
 		return errors2.Join(
 			registry.RegisterFactory("GetPublicParams", &views.GetPublicParamsViewFactory{}),
+			registry.RegisterFactory("GetStoredPublicParams", &views.GetStoredPublicParamsViewFactory{}),
 			registry.RegisterFactory("EndorserFinality", &endorser.FinalityViewFactory{}),
 			registry.RegisterFactory("FetchAndUpdatePublicParams", &views.UpdatePublicParamsViewFactory{}),
 			registry.RegisterFactory("CheckPublicParamsMatch", &views.CheckPublicParamsMatchViewFactory{}),

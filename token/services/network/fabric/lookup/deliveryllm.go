@@ -10,12 +10,14 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	finality2 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/finality"
+	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/internal/endorsertx"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	vault2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/core/generic/vault"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -24,7 +26,6 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/fabricutils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/rwset"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/vault"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
@@ -49,6 +50,13 @@ type Listener interface {
 type listenerEntry struct {
 	namespace driver2.Namespace
 	listener  Listener
+
+	// ordered entries forward only values newer, in ledger order, than the last one forwarded.
+	// FSC maps blocks in parallel and replays cached events asynchronously, so values can arrive
+	// out of ledger order.
+	ordered bool
+	mu      sync.Mutex
+	last    *ledgerPosition
 }
 
 func (e *listenerEntry) Namespace() driver2.Namespace {
@@ -57,19 +65,45 @@ func (e *listenerEntry) Namespace() driver2.Namespace {
 
 func (e *listenerEntry) OnStatus(ctx context.Context, info KeyInfo) {
 	logger.DebugfContext(ctx, "notify info [%v] to namespace [%s]", info, e.namespace)
-	if len(e.namespace) == 0 || len(info.Namespace) == 0 || e.namespace == info.Namespace {
-		e.listener.OnStatus(ctx, info.Key, info.Value)
+	if len(e.namespace) != 0 && len(info.Namespace) != 0 && e.namespace != info.Namespace {
+		return
 	}
+	if !e.ordered || info.position == nil {
+		e.listener.OnStatus(ctx, info.Key, info.Value)
+
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.last != nil && !e.last.before(*info.position) {
+		logger.WarnfContext(ctx, "ignoring key [%s] at [%d:%d]: [%d:%d] was already delivered", info.Key, info.position.block, info.position.tx, e.last.block, e.last.tx)
+
+		return
+	}
+	e.last = info.position
+	e.listener.OnStatus(ctx, info.Key, info.Value)
 }
 
 func (e *listenerEntry) Equals(other events.ListenerEntry[KeyInfo]) bool {
 	return other != nil && other.(*listenerEntry).listener == e.listener
 }
 
+// ledgerPosition is the position in the ledger of the transaction that wrote a key.
+type ledgerPosition struct {
+	block driver2.BlockNum
+	tx    driver2.TxNum
+}
+
+func (p ledgerPosition) before(o ledgerPosition) bool {
+	return p.block < o.block || (p.block == o.block && p.tx < o.tx)
+}
+
 type KeyInfo struct {
 	Namespace driver2.Namespace
 	Key       driver2.PKey
 	Value     []byte
+	// position is nil when the value does not come from a block, as with a state query.
+	position *ledgerPosition
 }
 
 func (i KeyInfo) ID() driver2.PKey {
@@ -134,9 +168,8 @@ func newEndorserDeliveryBasedLLMProvider(
 		panic(err)
 	}
 
-	return NewDeliveryBasedLLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[KeyInfo] {
+	return NewDeliveryBasedLLMProvider(fnsp, tracerProvider, config, func(_, _ string) events.EventInfoMapper[KeyInfo] {
 		return &endorserTxInfoMapper{
-			network:  network,
 			prefixes: []string{prefix, setupKey},
 		}
 	}, opts...)
@@ -190,23 +223,39 @@ func (c *deliveryBasedLLM) PermanentLookupListenerSupported() bool {
 }
 
 func (m *deliveryBasedLLM) AddPermanentLookupListener(namespace string, key string, listener Listener) error {
-	return m.lm.AddPermanentEventListener(key, &listenerEntry{namespace, listener})
+	return m.lm.AddPermanentEventListener(key, &listenerEntry{namespace: namespace, listener: listener, ordered: true})
 }
 
 func (m *deliveryBasedLLM) AddLookupListener(namespace string, key string, listener Listener) error {
-	return m.lm.AddEventListener(key, &listenerEntry{namespace, listener})
+	return m.lm.AddEventListener(key, &listenerEntry{namespace: namespace, listener: listener})
 }
 
 func (m *deliveryBasedLLM) RemoveLookupListener(key string, listener Listener) error {
-	return m.lm.RemoveEventListener(key, &listenerEntry{"", listener})
+	return m.lm.RemoveEventListener(key, &listenerEntry{listener: listener})
 }
 
 type endorserTxInfoMapper struct {
-	network  string
 	prefixes []string
 }
 
 func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver2.BlockNum, txNum driver2.TxNum) (map[driver2.Namespace]KeyInfo, error) {
+	md := block.GetMetadata()
+	if len(md) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
+		return nil, errors.Errorf("block metadata lacks transaction filter")
+	}
+	txFilter := committer.ValidationFlags(md[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	if txNum >= uint64(len(txFilter)) {
+		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
+	}
+	// Fabric keeps transactions it found invalid in the block, and any channel writer can
+	// order one. Only the writes of a VALID transaction are committed state. The check comes
+	// before any parsing: an invalid transaction need not parse, and a parse error fails the block.
+	if status, message := committer.MapValidationCode(int32(txFilter[txNum])); status != driver.Valid {
+		logger.DebugfContext(ctx, "TX at [%d:%d] is not valid [%s], skipping it", blockNum, txNum, message)
+
+		return nil, nil
+	}
+
 	_, payl, chdr, err := fabricutils.UnmarshalTx(tx)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshaling tx [%d:%d]", blockNum, txNum)
@@ -216,30 +265,34 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 		return nil, nil
 	}
-	if block == nil || len(block.Metadata) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
-		return nil, errors.Errorf("block metadata lacks transaction filter")
+	results, err := endorsertx.Results(payl)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed reading the results of tx [%s] at [%d:%d]", chdr.TxId, blockNum, txNum)
 	}
-	txFilter := committer.ValidationFlags(block.Metadata[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
-	if txNum >= uint64(len(txFilter)) {
-		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
-	}
-	if code, _ := committer.MapValidationCode(int32(txFilter[txNum])); code != driver.Valid {
-		logger.DebugfContext(ctx, "TX [%d:%d] is not valid (code=%d). Skipping...", blockNum, txNum, code)
-
-		return nil, nil
-	}
-	rwSet, err := rwset.NewEndorserTransactionReader(m.network).Read(payl, chdr)
+	rwSet, err := vault.NewPopulator().Populate(results)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed extracting rwset")
 	}
 
-	return m.mapTxInfo(rwSet, chdr.TxId)
+	infos, err := m.mapTxInfo(rwSet, chdr.TxId)
+	if err != nil {
+		return nil, err
+	}
+	position := &ledgerPosition{block: blockNum, tx: txNum}
+	for k, info := range infos {
+		info.position = position
+		infos[k] = info
+	}
+
+	return infos, nil
 }
 
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
 	logger.Debugf("Map processed tx [%s] with results of status [%v] and length [%d]", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
-	status, _ := committer.MapValidationCode(tx.ValidationCode())
+	status, message := committer.MapValidationCode(tx.ValidationCode())
 	if status != driver.Valid {
+		logger.Debugf("tx [%s] is not valid [%s], skipping its writes", tx.TxID(), message)
+
 		return []KeyInfo{}, nil
 	}
 	rwSet, err := vault.NewPopulator().Populate(tx.Results())

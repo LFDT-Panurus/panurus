@@ -7,9 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package fabric
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/wrapper"
@@ -455,6 +458,22 @@ func (n *Network) Ledger() (driver.Ledger, error) {
 	return n.ledger, nil
 }
 
+// newSetupListener returns the setup key of the namespace and the listener to register on it. The
+// listener forwards a value only if it matches the setup hash committed under the matching
+// setup-hash key of the same namespace.
+func (n *Network) newSetupListener(ns string, tmsID token2.TMSID) (string, lookup.Listener, error) {
+	setUpKey, err := n.keyTranslator.CreateSetupKey()
+	if err != nil {
+		return "", nil, errors.Wrapf(err, "failed creating setup key")
+	}
+	setupHashKey, err := n.keyTranslator.CreateSetupHashKey()
+	if err != nil {
+		return "", nil, errors.Wrapf(err, "failed creating setup hash key")
+	}
+
+	return setUpKey, newCommittedSetupListener(n.setupListenerProvider.GetListener(tmsID), n.ledger, ns, setupHashKey), nil
+}
+
 func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 	tmsID := token2.TMSID{
 		Network:   n.n.Name(),
@@ -462,12 +481,11 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		Namespace: ns,
 	}
 
-	setUpKey, err := n.keyTranslator.CreateSetupKey()
+	setUpKey, sl, err := n.newSetupListener(ns, tmsID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed creating setup key")
+		return nil, err
 	}
-	setupListener := n.setupListenerProvider.GetListener(tmsID)
-	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, setupListener); err != nil {
+	if err := n.llm.AddPermanentLookupListener(ns, setUpKey, sl); err != nil {
 		return nil, errors.Wrapf(err, "failed adding setup key listener")
 	}
 
@@ -480,7 +498,10 @@ func (n *Network) connect(ns string) ([]token2.ServiceOption, error) {
 		for _, m := range startedManagers {
 			_ = m.Stop()
 		}
-		_ = n.llm.RemoveLookupListener(setUpKey, setupListener)
+		_ = n.llm.RemoveLookupListener(setUpKey, sl)
+		if cl, ok := sl.(interface{ Close() }); ok {
+			cl.Close()
+		}
 	}()
 
 	// Let the endorsement service initialize itself, if needed
@@ -697,12 +718,175 @@ type setupListener struct {
 	TMSID          token2.TMSID
 }
 
+// committedSetupListener forwards a setup-key value to the inner listener only if its SHA-256
+// matches the setup hash committed on the ledger. The two keys are written together by the
+// transaction that sets the public parameters, so a value without a matching committed hash was
+// not set by one.
+type committedSetupListener struct {
+	lookup.Listener
+	ledger    driver.Ledger
+	namespace string
+	hashKey   string
+	// attempts and delay bound each verification budget. Failed ledger reads are retried
+	// with a fresh budget while this remains the latest notification.
+	attempts int
+	delay    time.Duration
+	// stop is closed by Close to terminate any in-flight verification or retry loop.
+	stop     chan struct{}
+	stopOnce sync.Once
+	// wg tracks the verifications in flight.
+	wg sync.WaitGroup
+	// next numbers the values in arrival order, which the permanent lookup listener keeps in
+	// ledger order. A verification can finish out of order, so the forwarding is serialized and
+	// never goes back to an older value.
+	next      atomic.Uint64
+	forwardMu sync.Mutex
+	forwarded uint64
+}
+
+func newCommittedSetupListener(inner lookup.Listener, ledger driver.Ledger, namespace, hashKey string) *committedSetupListener {
+	return &committedSetupListener{
+		Listener:  inner,
+		ledger:    ledger,
+		namespace: namespace,
+		hashKey:   hashKey,
+		attempts:  20,
+		delay:     time.Second,
+		stop:      make(chan struct{}),
+	}
+}
+
+// Close cancels any in-flight verification and retry loops.
+func (l *committedSetupListener) Close() {
+	l.stopOnce.Do(func() { close(l.stop) })
+}
+
+func (l *committedSetupListener) stopped() bool {
+	select {
+	case <-l.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// OnStatus implements lookup.Listener. The verification waits for a lagging peer, so it runs off
+// the delivery path. Only the value that matches the committed hash is ever forwarded, so a
+// stale value whose verification finishes late is dropped.
+func (l *committedSetupListener) OnStatus(ctx context.Context, key string, value []byte) {
+	if l.stopped() {
+		return
+	}
+	// The poller records this value when the callback returns, so it will not notify us
+	// again after connectivity recovers. Keep retrying failed reads independently.
+	baseCtx := context.WithoutCancel(ctx)
+	seq := l.next.Add(1)
+	l.wg.Go(func() {
+		for {
+			retry, err := l.verifyWithBudget(baseCtx, value)
+			if err == nil {
+				break
+			}
+			if l.stopped() {
+				return
+			}
+			if !retry || seq != l.next.Load() {
+				logger.Errorf("ignoring public parameters [%s] for key [%s]: [%v]", utils.Hashable(value), key, err)
+
+				return
+			}
+			logger.Warnf("retrying public parameters verification for key [%s]: [%v]", key, err)
+			timer := time.NewTimer(l.delay)
+			select {
+			case <-l.stop:
+				timer.Stop()
+
+				return
+			case <-timer.C:
+			}
+			if seq != l.next.Load() {
+				return
+			}
+		}
+		if l.stopped() {
+			return
+		}
+		l.forwardMu.Lock()
+		defer l.forwardMu.Unlock()
+		if seq < l.forwarded {
+			logger.Warnf("ignoring public parameters [%s] for key [%s]: a newer value was already adopted", utils.Hashable(value), key)
+
+			return
+		}
+		l.forwarded = seq
+		l.Listener.OnStatus(baseCtx, key, value)
+	})
+}
+
+func (l *committedSetupListener) verifyWithBudget(baseCtx context.Context, value []byte) (bool, error) {
+	verificationCtx, cancel := context.WithTimeout(baseCtx, time.Duration(l.attempts)*l.delay+time.Minute)
+	defer cancel()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-l.stop:
+			cancel()
+		case <-done:
+		}
+	}()
+
+	return l.verify(verificationCtx, value)
+}
+
+// verify reports whether a failed budget ended with an unavailable ledger, rather than
+// a successful read that did not match. An unavailable ledger cannot disprove the value.
+func (l *committedSetupListener) verify(ctx context.Context, value []byte) (bool, error) {
+	digest := sha256.Sum256(value)
+	var lastErr error
+	var retry bool
+	for i := range l.attempts {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return true, ctx.Err()
+			case <-time.After(l.delay):
+			}
+		}
+		committed, err := l.ledger.GetStates(ctx, l.namespace, l.hashKey)
+		retry = err != nil
+		switch {
+		case err != nil:
+			lastErr = errors.WithMessage(err, "failed reading the committed setup hash")
+		case len(committed) != 1 || !bytes.Equal(committed[0], digest[:]):
+			lastErr = errors.New("value does not match the committed setup hash")
+		default:
+			return false, nil
+		}
+	}
+
+	return retry, lastErr
+}
+
 // OnStatus is triggered when the setup key (public parameters) is updated on the ledger.
 func (s *setupListener) OnStatus(ctx context.Context, key string, value []byte) {
 	logger.Infof("update TMS [%s] with key-value [%s][%s]", s.TMSID, key, utils.Hashable(value))
 	tsmProvider := s.GetTMSProvider()
 	if err := tsmProvider.Update(s.TMSID, value); err != nil {
 		logger.Warnf("failed to update TMS [%s]: [%v]", key, err)
+
+		// Update can fail while unloading the old service after installing the
+		// replacement. Persist the requested parameters if they became active.
+		active, lookupErr := tsmProvider.GetManagementService(token2.WithTMSID(s.TMSID))
+		if lookupErr != nil {
+			logger.Warnf("failed to check active TMS [%s]: [%v]", s.TMSID, lookupErr)
+
+			return
+		}
+		digest := sha256.Sum256(value)
+		if !bytes.Equal(active.PublicParametersManager().PublicParamsHash(), digest[:]) {
+			return
+		}
 	}
 	tokens, err := s.GetTokens()
 	if err != nil {

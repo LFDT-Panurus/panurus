@@ -58,6 +58,7 @@ func TestBatchingStatusDB_CoalescesConcurrentGetStatus(t *testing.T) {
 		"tx2": dbdriver.Pending,
 	}}
 	d := newBatchingStatusDB(store)
+	d.batcher.window = neverFlushWindow
 
 	ids := []string{"tx1", "tx2"}
 	results := make([]dbdriver.TxStatus, len(ids))
@@ -71,6 +72,7 @@ func TestBatchingStatusDB_CoalescesConcurrentGetStatus(t *testing.T) {
 			results[i] = s
 		}(i, id)
 	}
+	flushWhenJoined(t, d.batcher, len(ids))
 	wg.Wait()
 
 	assert.Equal(t, []dbdriver.TxStatus{dbdriver.Confirmed, dbdriver.Pending}, results)

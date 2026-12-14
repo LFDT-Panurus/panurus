@@ -48,7 +48,7 @@ func TestGroupKeysByNamespace_PreservesAllNamespaces(t *testing.T) {
 
 func TestEndorserTxInfoMapper_MapTxDataSkipsInvalidTxAndChecksMetadata(t *testing.T) {
 	t.Parallel()
-	mapper := &endorserTxInfoMapper{network: "net", prefixes: []string{"\x00se\x00"}}
+	mapper := &endorserTxInfoMapper{prefixes: []string{"\x00se\x00"}}
 
 	// Build a minimal valid-proto ENDORSER_TRANSACTION envelope
 	chdr, err := proto.Marshal(&common.ChannelHeader{
@@ -215,7 +215,7 @@ func TestQueryByID_MultiNamespaceSharedKeyFallsBackForFailingNamespace(t *testin
 }
 
 func FuzzMapTxDataNoPanic(f *testing.F) {
-	mapper := &endorserTxInfoMapper{network: "net", prefixes: []string{"\x00se\x00"}}
+	mapper := &endorserTxInfoMapper{prefixes: []string{"\x00se\x00"}}
 
 	chdr, _ := proto.Marshal(&common.ChannelHeader{
 		Type: int32(common.HeaderType_ENDORSER_TRANSACTION),
