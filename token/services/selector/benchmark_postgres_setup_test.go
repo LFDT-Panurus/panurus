@@ -314,7 +314,9 @@ func (m *pgLockStoreManager) StoreServiceByTMSId(id token.TMSID) (*tokenlockdb.S
 	// The storage guard decorates the Postgres store; peel it to reach the concrete store.
 	base := ss.Unwrap()
 	for {
-		u, ok := base.(interface{ Unwrap() dbdriver.TokenLockStore })
+		u, ok := base.(interface {
+			Unwrap() dbdriver.TokenLockStore
+		})
 		if !ok {
 			break
 		}
