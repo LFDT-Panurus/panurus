@@ -20,7 +20,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/identitydb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/keystoredb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
@@ -90,7 +89,7 @@ func (k *KeystoreStatsView) Call(context view.Context) (any, error) {
 	if !ok {
 		return nil, errors.Errorf("key store has type [%T], expected [*keystoredb.StoreService]", ks)
 	}
-	counter, ok := kss.KeyStore.(keyCounter)
+	counter, ok := unwrapField(kss.KeyStore, "KeyStore").(keyCounter)
 	if !ok {
 		return nil, errors.Errorf("key store [%T] does not implement Count and GetRaw", kss.KeyStore)
 	}
@@ -106,7 +105,7 @@ func (k *KeystoreStatsView) Call(context view.Context) (any, error) {
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed getting token store for [%s]", tmsID)
 	}
-	ownership, ok := unwrapTokenStore(tokenDB.TokenStore).(tokenOwnershipChecker)
+	ownership, ok := unwrapField(tokenDB.TokenStore, "TokenStore").(tokenOwnershipChecker)
 	if !ok {
 		return nil, errors.Errorf("token store [%T] does not implement HasTokenForIdentity", tokenDB.TokenStore)
 	}
@@ -179,9 +178,10 @@ func (k *KeystoreStatsView) Call(context view.Context) (any, error) {
 	return stats, nil
 }
 
-// unwrapTokenStore returns the store that a decorator, such as the storage guard, embeds as its
-// TokenStore field. HasTokenForIdentity is not part of driver.TokenStore, so a decorator hides it.
-func unwrapTokenStore(ts driver.TokenStore) any {
+// unwrapField returns the store that a decorator, such as the storage guard, embeds as its
+// field of the given name. Methods outside the driver interface (HasTokenForIdentity, Count,
+// GetRaw) are hidden by a decorator.
+func unwrapField(ts any, field string) any {
 	v := reflect.ValueOf(ts)
 	if v.Kind() == reflect.Pointer {
 		v = v.Elem()
@@ -189,7 +189,7 @@ func unwrapTokenStore(ts driver.TokenStore) any {
 	if v.Kind() != reflect.Struct {
 		return ts
 	}
-	f := v.FieldByName("TokenStore")
+	f := v.FieldByName(field)
 	if !f.IsValid() || !f.CanInterface() {
 		return ts
 	}

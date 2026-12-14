@@ -38,6 +38,9 @@ type guardedTokenLockStore struct {
 	policy Policy
 }
 
+// Unwrap returns the store this guard wraps, so a caller can discover the concrete driver.
+func (g *guardedTokenLockStore) Unwrap() driver.TokenLockStore { return g.TokenLockStore }
+
 func (g *guardedTokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerTxID transaction.ID, walletID string) error {
 	size := len(consumerTxID) + len(walletID)
 	if tokenID != nil {

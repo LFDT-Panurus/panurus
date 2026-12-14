@@ -311,11 +311,20 @@ func (m *pgLockStoreManager) StoreServiceByTMSId(id token.TMSID) (*tokenlockdb.S
 	if err != nil {
 		return nil, err
 	}
-	if pg, ok := ss.Unwrap().(*pgstore.TokenLockStore); ok {
+	// The storage guard decorates the Postgres store; peel it to reach the concrete store.
+	base := ss.Unwrap()
+	for {
+		u, ok := base.(interface{ Unwrap() dbdriver.TokenLockStore })
+		if !ok {
+			break
+		}
+		base = u.Unwrap()
+	}
+	if pg, ok := base.(*pgstore.TokenLockStore); ok {
 		m.pg.Store(pg)
 	}
 	if m.singleLock {
-		return &tokenlockdb.StoreService{TokenLockStore: hiddenBatchLockStore{ss.Unwrap()}}, nil
+		return &tokenlockdb.StoreService{TokenLockStore: hiddenBatchLockStore{base}}, nil
 	}
 
 	return ss, nil

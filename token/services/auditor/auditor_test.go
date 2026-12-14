@@ -274,7 +274,17 @@ func storedTokenRequest(t *testing.T, anchor string) []byte {
 	raw, err := proto.Marshal(&request.TokenRequestWithMetadata{
 		Version: uint32(driver.ProtocolV1),
 		Anchor:  anchor,
-		Request: &request.TokenRequest{Version: uint32(driver.ProtocolV1)},
+		Request: &request.TokenRequest{
+			Version: uint32(driver.ProtocolV1),
+			Actions: []*request.Action{{
+				Action: &request.Action_TypedAction{
+					TypedAction: &request.TypedAction{
+						Type: request.ActionType_ACTION_TYPE_TRANSFER,
+						Raw:  []byte("action"),
+					},
+				},
+			}},
+		},
 	})
 	require.NoError(t, err)
 
