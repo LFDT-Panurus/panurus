@@ -24,7 +24,6 @@ func sampleRequest() *EndorseRequest {
 		TokenRequest: []byte("marshalled-token-request"),
 		TMSID:        token2.TMSID{Network: "evm", Namespace: "token"},
 		Anchor:       "anchor-abc",
-		Metadata:     map[string][]byte{"k": []byte("v")},
 	}
 }
 
@@ -92,6 +91,12 @@ func TestEndorseRequestValidateSetup(t *testing.T) {
 		"no network":          func(r *EndorseRequest) { r.TMSID.Network = "" },
 		"no namespace":        func(r *EndorseRequest) { r.TMSID.Namespace = "" },
 		"carries token req":   func(r *EndorseRequest) { r.TokenRequest = []byte("tr") },
+		"authorization without signer": func(r *EndorseRequest) {
+			r.SetupAuthorization = &SetupAuthorization{Signature: []byte("sig")}
+		},
+		"authorization without signature": func(r *EndorseRequest) {
+			r.SetupAuthorization = &SetupAuthorization{Signer: []byte("signer")}
+		},
 	}
 	for name, mutate := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -146,4 +151,32 @@ func TestEndorseResponseRoundTripsTheDelta(t *testing.T) {
 	var got EndorseResponse
 	require.NoError(t, json.Unmarshal(raw, &got))
 	assert.Equal(t, *want, got)
+}
+
+func TestEndorseRequestSetupAuthorization(t *testing.T) {
+	auth := &SetupAuthorization{Signer: []byte("signer"), Signature: []byte("sig")}
+
+	t.Run("a setup request may carry it and it survives the wire", func(t *testing.T) {
+		r := sampleSetupRequest()
+		r.SetupAuthorization = auth
+		require.NoError(t, r.Validate())
+
+		raw, err := json.Marshal(r)
+		require.NoError(t, err)
+		var got EndorseRequest
+		require.NoError(t, json.Unmarshal(raw, &got))
+		assert.Equal(t, auth, got.SetupAuthorization)
+	})
+
+	t.Run("an approval request must not", func(t *testing.T) {
+		r := sampleRequest()
+		r.SetupAuthorization = auth
+		require.Error(t, r.Validate())
+	})
+
+	t.Run("it is omitted from the wire when absent", func(t *testing.T) {
+		raw, err := json.Marshal(sampleSetupRequest())
+		require.NoError(t, err)
+		assert.NotContains(t, string(raw), "setup_authorization")
+	})
 }

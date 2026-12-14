@@ -9,10 +9,9 @@ package evm
 import (
 	"testing"
 
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 )
 
 // TestSubmittersForOneAccountShareANonceSequence checks that two TMS configured with the same

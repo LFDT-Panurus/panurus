@@ -17,7 +17,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
 )
 
@@ -255,4 +255,133 @@ func TestNewSubmitterValidates(t *testing.T) {
 func TestSubmitterAddressMatchesKey(t *testing.T) {
 	s := testSubmitter(t, readySubmitterClient(), estimateGas())
 	assert.Equal(t, "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf", s.Address().Hex())
+}
+
+// TestSubmitterEnforcesFeeAndGasCaps checks that configured gas-limit and fee caps reject an
+// inflated suggestion from the RPC node before signing or broadcasting.
+func TestSubmitterEnforcesFeeAndGasCaps(t *testing.T) {
+	t.Run("maxGasLimit", func(t *testing.T) {
+		evm := readySubmitterClient()
+		evm.EstimateGasReturns(500_000, nil)
+		gas := estimateGas()
+		gas.MaxGasLimit = 300_000
+		s := testSubmitter(t, evm, gas)
+
+		_, _, err := s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrTransactionRejected)
+		assert.Contains(t, err.Error(), "maxGasLimit")
+		assert.Zero(t, evm.SendRawTransactionCallCount())
+	})
+
+	t.Run("maxFeePerGasCap", func(t *testing.T) {
+		evm := readySubmitterClient()
+		evm.SuggestGasFeesReturns(client.GasFees{
+			MaxFeePerGas:         big.NewInt(1_000_000_000_000),
+			MaxPriorityFeePerGas: big.NewInt(1),
+		}, nil)
+		gas := estimateGas()
+		gas.MaxFeePerGasCap = "1000"
+		s := testSubmitter(t, evm, gas)
+
+		_, _, err := s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrNetworkUnavailable)
+		assert.Contains(t, err.Error(), "maxFeePerGas")
+		assert.Zero(t, evm.SendRawTransactionCallCount())
+	})
+
+	t.Run("maxPriorityFeePerGasCap", func(t *testing.T) {
+		evm := readySubmitterClient()
+		evm.SuggestGasFeesReturns(client.GasFees{
+			MaxFeePerGas:         big.NewInt(500),
+			MaxPriorityFeePerGas: big.NewInt(200),
+		}, nil)
+		gas := estimateGas()
+		gas.MaxPriorityFeePerGasCap = "100"
+		s := testSubmitter(t, evm, gas)
+
+		_, _, err := s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrNetworkUnavailable)
+		assert.Contains(t, err.Error(), "maxPriorityFeePerGas")
+		assert.Zero(t, evm.SendRawTransactionCallCount())
+	})
+
+	t.Run("negative or inverted fees rejected", func(t *testing.T) {
+		evm := readySubmitterClient()
+		evm.SuggestGasFeesReturns(client.GasFees{
+			MaxFeePerGas:         big.NewInt(100),
+			MaxPriorityFeePerGas: big.NewInt(200),
+		}, nil)
+		s := testSubmitter(t, evm, estimateGas())
+
+		_, _, err := s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+		require.ErrorIs(t, err, ErrNetworkUnavailable)
+		assert.Zero(t, evm.SendRawTransactionCallCount())
+	})
+}
+
+// TestSubmitterWithKeyLoaderRejectsNilAndMismatchedKey verifies that a loader returning nil does
+// not panic and a loader returning a key for a different address is rejected and zeroed.
+func TestSubmitterWithKeyLoaderRejectsNilAndMismatchedKey(t *testing.T) {
+	addr, err := client.HexToAddress("0x7e5f4552091a69125d5dfcb7b8c2659029395bdf")
+	require.NoError(t, err)
+	tokenState, err := client.HexToAddress("0x5FbDB2315678afecb367f032d93F642f64180aa3")
+	require.NoError(t, err)
+
+	t.Run("nil key returns error without panicking", func(t *testing.T) {
+		evm := readySubmitterClient()
+		s, err := NewSubmitterWithKeyLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
+			return nil, nil
+		}, tokenState, big.NewInt(1337), estimateGas())
+		require.NoError(t, err)
+
+		_, _, err = s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "nil key")
+		assert.Zero(t, evm.SendRawTransactionCallCount())
+	})
+
+	t.Run("mismatched key address is rejected and zeroed", func(t *testing.T) {
+		evm := readySubmitterClient()
+		var wrongKey *secp256k1.PrivateKey
+		s, err := NewSubmitterWithKeyLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
+			wrongKey = secp256k1.PrivKeyFromBytes([]byte{2})
+
+			return wrongKey, nil
+		}, tokenState, big.NewInt(1337), estimateGas())
+		require.NoError(t, err)
+
+		_, _, err = s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "expected")
+		assert.Zero(t, evm.SendRawTransactionCallCount())
+		require.NotNil(t, wrongKey)
+		assert.Equal(t, make([]byte, 32), wrongKey.Serialize(), "mismatched key must still be zeroed")
+	})
+}
+
+// TestSubmitterWithKeyLoaderLoadsAndZeroesPerSign verifies that a loader-backed submitter loads a
+// fresh key for each broadcast and zeroes it immediately after signing.
+func TestSubmitterWithKeyLoaderLoadsAndZeroesPerSign(t *testing.T) {
+	evm := readySubmitterClient()
+	var loadedKeys []*secp256k1.PrivateKey
+	addr, err := client.HexToAddress("0x7e5f4552091a69125d5dfcb7b8c2659029395bdf")
+	require.NoError(t, err)
+	tokenState, err := client.HexToAddress("0x5FbDB2315678afecb367f032d93F642f64180aa3")
+	require.NoError(t, err)
+
+	s, err := NewSubmitterWithKeyLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
+		k := secp256k1.PrivKeyFromBytes([]byte{1})
+		loadedKeys = append(loadedKeys, k)
+
+		return k, nil
+	}, tokenState, big.NewInt(1337), estimateGas())
+	require.NoError(t, err)
+
+	_, _, err = s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
+	require.NoError(t, err)
+	require.Len(t, loadedKeys, 1)
+	assert.Equal(t, make([]byte, 32), loadedKeys[0].Serialize(), "loaded private key must be zeroed after signing")
 }

@@ -171,7 +171,19 @@ func (n *NonceManager) checkGap(ctx context.Context) {
 
 		return
 	}
-	if pending >= n.next {
+	if pending > n.next {
+		// Another sender or an unrecorded broadcast advanced the account's nonce on chain. Since
+		// n.mu is held and nothing is in flight locally, advancing to pending prevents permanent
+		// "nonce too low" wedging.
+		logger.Warnf("submitter [%s]: the node's pending nonce %d is ahead of local %d; advancing local nonce",
+			n.submitter, pending, n.next)
+		n.next = pending
+		n.behindSince = time.Time{}
+		n.refill = false
+
+		return
+	}
+	if pending == n.next {
 		n.behindSince = time.Time{}
 
 		return

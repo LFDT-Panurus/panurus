@@ -7,11 +7,15 @@ SPDX-License-Identifier: Apache-2.0
 package endorsement
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"encoding/json"
 	"math/big"
 	"testing"
 
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
@@ -79,7 +83,7 @@ func FuzzSetupDeltaBuild(f *testing.F) {
 	f.Add([]byte("new-pp"), anchorHex(0xC1)[:10], []byte("current-pp"))
 
 	f.Fuzz(func(t *testing.T, newPP []byte, anchor string, currentPP []byte) {
-		factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{raw: currentPP})
+		factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{raw: currentPP}, testDomain(), nil)
 
 		delta, err := factory.Build(context.Background(), &EndorseRequest{
 			Kind: KindSetup, PublicParamsRaw: newPP, TMSID: testTMSID(), Anchor: anchor,
@@ -89,6 +93,88 @@ func FuzzSetupDeltaBuild(f *testing.F) {
 		}
 		if !delta.IsSetup || string(delta.SetupParameters) != string(newPP) {
 			t.Fatalf("Build returned a delta that is not a setup of the requested parameters")
+		}
+	})
+}
+
+// funcPPValidator unmarshals through a function.
+type funcPPValidator func(raw []byte) (tdriver.PublicParameters, error)
+
+func (f funcPPValidator) PublicParametersFromBytes(raw []byte) (tdriver.PublicParameters, error) {
+	return f(raw)
+}
+
+// FuzzSetupAuthorization fuzzes the check that a current issuer authorized a public-parameters update.
+// The signer, the signature and the new parameters are chosen by the requester. Whatever they are,
+// Build may return a delta only when the signer is the chain's issuer and its signature verifies over
+// SetupAuthorizationMessage of exactly these parameters.
+func FuzzSetupAuthorization(f *testing.F) {
+	// Coordinator and workers must use the same issuer so shared corpus entries pass membership
+	// checks and reach signature verification. Scalar 1 is a public, test-only P-256 key.
+	var scalar [32]byte
+	scalar[31] = 1
+	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), scalar[:])
+	if err != nil {
+		f.Fatal(err)
+	}
+	id, err := priv.PublicKey.Bytes()
+	if err != nil {
+		f.Fatal(err)
+	}
+	issuer := &ecdsaKey{priv: priv, id: id}
+	currentRaw := []byte(testPPRaw)
+	validSig := func(next []byte) []byte {
+		sig, err := issuer.Sign(SetupAuthorizationMessage(testDomain(), testPPVer, currentRaw, next))
+		if err != nil {
+			f.Fatal(err)
+		}
+
+		return sig
+	}
+	next := []byte("new-pp")
+
+	f.Add([]byte(issuer.id), validSig(next), next)
+	f.Add([]byte(issuer.id), validSig([]byte("other")), next)
+	f.Add([]byte(issuer.id), []byte(nil), next)
+	f.Add([]byte(nil), []byte(nil), next)
+	f.Add([]byte(nil), validSig(next), next)
+	f.Add([]byte(issuer.id), validSig(next), []byte(testPPRaw))
+	f.Add([]byte(issuer.id), validSig(next)[:8], next)
+	f.Add([]byte("not-an-identity"), []byte("not-a-signature"), next)
+
+	validator := funcPPValidator(func(raw []byte) (tdriver.PublicParameters, error) {
+		if string(raw) == string(currentRaw) {
+			return &issuerPP{issuers: []tdriver.Identity{issuer.id}}, nil
+		}
+
+		return &issuerPP{}, nil
+	})
+	factory := NewSetupDeltaFactory(validator, &fakePP{raw: currentRaw, version: testPPVer}, testDomain(),
+		func() (IssuerVerifierProvider, error) { return derivedVerifiers{}, nil })
+
+	// Pin the valid seed's precondition in every process before fuzzing its mutations.
+	if _, err := factory.Build(context.Background(), &EndorseRequest{
+		Kind: KindSetup, PublicParamsRaw: next, TMSID: testTMSID(), Anchor: anchorHex(0xC1),
+		SetupAuthorization: &SetupAuthorization{Signer: issuer.id, Signature: validSig(next)},
+	}); err != nil {
+		f.Fatalf("valid setup authorization seed rejected: %v", err)
+	}
+
+	f.Fuzz(func(t *testing.T, signer, sig, newPP []byte) {
+		delta, err := factory.Build(context.Background(), &EndorseRequest{
+			Kind: KindSetup, PublicParamsRaw: newPP, TMSID: testTMSID(), Anchor: anchorHex(0xC1),
+			SetupAuthorization: &SetupAuthorization{Signer: signer, Signature: sig},
+		})
+		if err != nil {
+			return
+		}
+		verifier, verr := derivedVerifiers{}.IssuerVerifier(context.Background(), signer)
+		if verr != nil ||
+			bytes.Equal(newPP, currentRaw) ||
+			string(signer) != string(issuer.id) ||
+			verifier.Verify(SetupAuthorizationMessage(testDomain(), testPPVer, currentRaw, newPP), sig) != nil ||
+			string(delta.SetupParameters) != string(newPP) {
+			t.Fatalf("Build endorsed an update that the current issuer did not authorize")
 		}
 	})
 }

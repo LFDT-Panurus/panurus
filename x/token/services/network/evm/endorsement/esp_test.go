@@ -15,8 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 func testFactoryConfig(t *testing.T) FactoryConfig {
@@ -218,4 +219,75 @@ func TestNewResponderForNeedsAKey(t *testing.T) {
 	_, err = f.NewResponder(nil, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "signing key")
+}
+
+// TestSetupResponderFailsClosedWithoutATMS is the production wiring of the advisory's fix: the issuer
+// verifiers come from the TMS, resolved only for a re-setup. With no TMS to resolve, a re-setup of
+// parameters the chain holds is refused and nothing is signed, while a first-time setup, which has no
+// TMS, still goes through without resolving one.
+func TestSetupResponderFailsClosedWithoutATMS(t *testing.T) {
+	evmClient := &mock.EVMClient{}
+	evmClient.CallReturns(make([]byte, 32), nil) // graphHiding() -> false
+	f, err := NewServiceFactory(FactoryConfig{Client: evmClient, ViewManager: &stubViewManager{}, PPValidator: &fakePPValidator{pp: &issuerPP{issuers: []tdriver.Identity{[]byte("issuer")}}}})
+	require.NoError(t, err)
+	auth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
+	require.NoError(t, err)
+
+	register := func(chain *fakePP) {
+		cfg := testTMSConfig(t)
+		cfg.Authorizer = auth
+		cfg.SetupAuthorizer = auth
+		cfg.PublicParams = chain
+		require.NoError(t, f.Register(testTMSID(), cfg))
+	}
+	calls := 0
+	responder, err := f.NewResponder(newSigner(t, 1), func(token2.TMSID) (*token2.ManagementService, error) {
+		calls++
+
+		return nil, assert.AnError
+	})
+	require.NoError(t, err)
+
+	req := validSetupRequest()
+	req.SetupAuthorization = &SetupAuthorization{Signer: []byte("issuer"), Signature: []byte("sig")}
+
+	t.Run("re-setup", func(t *testing.T) {
+		register(&fakePP{raw: []byte("chain-pp"), version: 1})
+		resp := responder.Handle(t.Context(), view.Identity(testCaller), req)
+		require.Error(t, resp.Error())
+		assert.Empty(t, resp.Signature)
+		assert.Equal(t, 1, calls, "the TMS is resolved to verify the issuer")
+	})
+
+	t.Run("first-time setup", func(t *testing.T) {
+		calls = 0
+		register(&fakePP{})
+		resp := responder.Handle(t.Context(), view.Identity(testCaller), validSetupRequest())
+		require.NoError(t, resp.Error())
+		assert.NotEmpty(t, resp.Signature)
+		assert.Equal(t, 0, calls, "a first-time setup has no TMS to resolve")
+	})
+
+	t.Run("resolver returns nil TMS", func(t *testing.T) {
+		register(&fakePP{raw: []byte("chain-pp"), version: 1})
+		nilTMSResponder, err := f.NewResponder(newSigner(t, 1), func(token2.TMSID) (*token2.ManagementService, error) {
+			return nil, nil
+		})
+		require.NoError(t, err)
+		resp := nilTMSResponder.Handle(t.Context(), view.Identity(testCaller), req)
+		require.Error(t, resp.Error())
+		assert.Empty(t, resp.Signature)
+	})
+
+	t.Run("resolved TMS has nil signature service", func(t *testing.T) {
+		register(&fakePP{raw: []byte("chain-pp"), version: 1})
+		nilSigResponder, err := f.NewResponder(newSigner(t, 1), func(token2.TMSID) (*token2.ManagementService, error) {
+			return &token2.ManagementService{}, nil
+		})
+		require.NoError(t, err)
+		resp := nilSigResponder.Handle(t.Context(), view.Identity(testCaller), req)
+		require.Error(t, resp.Error())
+		assert.Empty(t, resp.Signature)
+		assert.Contains(t, resp.Error().Error(), "signature service")
+	})
 }

@@ -1,0 +1,23 @@
+{
+  "description": "GHSA-prr5-fq6p-qq7x: a rotation authorized by a current issuer, endorsed 2-of-3 by the Go Initiator and Responders. Signatures are RFC 6979 deterministic (keys 1,2). Regenerate: UPDATE_FIXTURES=1.",
+  "verifyingContract": "0x00000000000000000000000000000000000000E5",
+  "endorsers": [
+    "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+    "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+    "0x6813eb9362372eef6200f3b1dbc3f819671cba69"
+  ],
+  "threshold": 2,
+  "pp0": "0x726573706f6e6465722d7070",
+  "delta": {
+    "anchor": "0x00000000000000000000000000000000000000000000000000000000000000c1",
+    "tokenRequestHash": "0x0632719f3635953ea2f38f5a261de32aac368801e47ff277e2936f23a1707504",
+    "publicParamsHash": "0x009b8cfe1bdfce66ebf625dcaff3abd60ac9945a242e55e9d69e56f0f5c6690b",
+    "publicParamsVersion": 0,
+    "setupParameters": "0x61747461636b65722d7075626c69632d706172616d6574657273"
+  },
+  "digest": "0x57fa1fb219d93194c43af41ed523aa2640db2c46e1213e647382f4a45cba8f3f",
+  "signatures": [
+    "0x2d4a5d2da3b15d5a8a9a55820eb2bf198f095209d33bde633478d7d193275aa903525b3de12f507c2aa1902a0fce6ab76684d9df7e4581c2dd6049946c3d9b2d1c",
+    "0xb9c4045e06c64cd9d485ac89a40428569a0e0aa3bce468a1ecab07c85d121514481de6533fd900a792002f729ee74edfd83f322e3a6a752ad0109affcf366def1c"
+  ]
+}

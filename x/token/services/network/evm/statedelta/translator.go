@@ -206,6 +206,9 @@ func (t *Translator) writeTransfer(action translator.TransferAction) error {
 	// reading different values would emit different deltas and never assemble a quorum.
 	graphHiding := action.IsGraphHiding()
 	numOutputs := action.NumOutputs()
+	if numOutputs < 0 {
+		return errors.Errorf("negative transfer output count: %d", numOutputs)
+	}
 	for i := range numOutputs {
 		if action.IsRedeemAt(i) {
 			continue

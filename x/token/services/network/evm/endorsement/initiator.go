@@ -11,6 +11,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -27,6 +28,11 @@ const responseTimeout = 30 * time.Second
 
 // maxReportedDeclines bounds how many per-endorser reasons a failed collection spells out.
 const maxReportedDeclines = 5
+
+// maxWireResponseBytes caps the raw JSON envelope frame accepted by Initiator.requestFrom before
+// json.Unmarshal runs, preventing a compromised endorser from triggering unbounded memory
+// allocation during JSON and base64 decoding.
+const maxWireResponseBytes = 6 << 20
 
 // Result is what a completed endorsement yields: the delta to apply and the collected quorum of
 // signatures over its EIP-712 digest. The driver's RequestApproval wraps it into the network
@@ -80,25 +86,102 @@ func NewInitiator(registry *Registry, threshold int, domain eip712.Domain, reque
 	}
 }
 
+// baseViewContext is an unexported alias for embedding view.Context without colliding with its
+// Context() method name.
+type baseViewContext = view.Context
+
+// cancelViewContext overrides Context() on a view.Context with a per-round cancellable context so
+// typed session operations unblock immediately when a quorum is reached or the round is cancelled.
+type cancelViewContext struct {
+	baseViewContext
+	ctx context.Context //nolint:containedctx
+}
+
+func (c *cancelViewContext) Context() context.Context { return c.ctx }
+
 // Call implements the FSC initiator view: request an endorsement from each registered endorser over
 // its own session and assemble the quorum. It returns the *Result.
-func (i *Initiator) Call(context view.Context) (any, error) {
-	return i.Collect(context.Context(), func(party view.Identity) (*EndorseResponse, error) {
-		return i.requestFrom(context, party)
+//
+// When a quorum is reached (or the caller cancels), all remaining in-flight goroutines are cancelled,
+// their sessions are closed, and Call waits for them to exit before returning so no goroutine leaks
+// or races with FSC's view.Context.Dispose().
+func (i *Initiator) Call(viewCtx view.Context) (any, error) {
+	roundCtx, cancel := context.WithCancel(viewCtx.Context())
+	wrappedCtx := &cancelViewContext{baseViewContext: viewCtx, ctx: roundCtx}
+
+	var (
+		mu       sync.Mutex
+		closed   bool
+		sessions []view.Session
+		wg       sync.WaitGroup
+	)
+	defer func() {
+		cancel()
+		mu.Lock()
+		closed = true
+		toClose := sessions
+		sessions = nil
+		mu.Unlock()
+		for _, s := range toClose {
+			s.Close()
+		}
+		wg.Wait()
+	}()
+
+	return i.Collect(roundCtx, func(party view.Identity) (*EndorseResponse, error) {
+		mu.Lock()
+		if closed {
+			mu.Unlock()
+
+			return nil, context.Canceled
+		}
+		wg.Add(1)
+		mu.Unlock()
+		defer wg.Done()
+
+		return i.requestFrom(wrappedCtx, party, &mu, &closed, &sessions)
 	})
 }
 
 // requestFrom performs one endorsement round-trip over a fresh session to party.
-func (i *Initiator) requestFrom(context view.Context, party view.Identity) (*EndorseResponse, error) {
-	ts, err := session2.NewTypedSessionToParty(context, party)
+func (i *Initiator) requestFrom(
+	viewCtx view.Context,
+	party view.Identity,
+	mu *sync.Mutex,
+	closed *bool,
+	sessions *[]view.Session,
+) (*EndorseResponse, error) {
+	if err := viewCtx.Context().Err(); err != nil {
+		return nil, err
+	}
+	s, err := viewCtx.GetSession(viewCtx.Initiator(), party)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to open session to endorser [%s]", party)
 	}
-	if err := ts.SendTyped(context.Context(), i.request, TypeEndorseRequest); err != nil {
+	mu.Lock()
+	if *closed {
+		mu.Unlock()
+		s.Close()
+
+		return nil, context.Canceled
+	}
+	*sessions = append(*sessions, s)
+	mu.Unlock()
+
+	ts := session2.NewTypedSession(viewCtx, s)
+	if err := ts.SendTyped(viewCtx.Context(), i.request, TypeEndorseRequest); err != nil {
 		return nil, errors.Wrapf(err, "failed to send request to endorser [%s]", party)
 	}
+	raw, err := ts.ReceiveRawWithTimeout(responseTimeout)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to receive response from endorser [%s]", party)
+	}
+	if len(raw) > maxWireResponseBytes {
+		return nil, errors.Errorf("endorse response from [%s]: wire payload too large (%d bytes exceeds %d)",
+			party, len(raw), maxWireResponseBytes)
+	}
 	var resp EndorseResponse
-	if err := ts.ReceiveTypedWithTimeout(TypeEndorseResponse, &resp, responseTimeout); err != nil {
+	if err := session2.UnwrapBody(raw, TypeEndorseResponse, &resp); err != nil {
 		return nil, errors.Wrapf(err, "failed to receive response from endorser [%s]", party)
 	}
 
@@ -129,33 +212,60 @@ func (i *Initiator) Collect(ctx context.Context, endorse func(view.Identity) (*E
 	if err != nil {
 		return nil, errors.Wrapf(err, "invalid anchor [%s]", i.request.Anchor)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Wrap(err, "endorsement collection interrupted")
+	}
+
+	parties := i.registry.Identities()
+	type outcome struct {
+		party view.Identity
+		resp  *EndorseResponse
+		err   error
+	}
+	// Fan out concurrently across all registered endorsers so a single unresponsive endorser at the
+	// front of the registry cannot stall every transaction for responseTimeout before the healthy
+	// endorsers are even asked. The buffered channel lets remaining goroutines exit cleanly once
+	// quorum is reached.
+	results := make(chan outcome, len(parties))
+	for _, party := range parties {
+		go func(p view.Identity) {
+			resp, err := endorse(p)
+			results <- outcome{party: p, resp: resp, err: err}
+		}(party)
+	}
 
 	agreed := make(map[[32]byte]*agreement, 1)
-	// Why each endorser did not contribute, kept so a failed collection can say what went wrong
-	// rather than only how many were missing. The five paths below are five different operational
-	// problems and they are indistinguishable from the count alone.
-	declined := make([]string, 0, len(i.registry.Identities()))
-	// causes carries the classifiable sentinel behind each decline, so a caller can tell "no endorser
-	// recognized this signer" from "the responder rejected this delta" via errors.Is instead of
-	// string-matching the message. Two paths have no sentinel to add: a transport failure (no
-	// response), and resp.Error(), which crosses the wire as a plain string and so cannot carry a
-	// sentinel's identity back to the initiator even if the responder raised one locally.
-	causes := make([]error, 0, len(i.registry.Identities()))
-	for _, party := range i.registry.Identities() {
-		if err := ctx.Err(); err != nil {
-			return nil, errors.Wrap(err, "endorsement collection interrupted")
+	seenSigners := make(map[string]struct{}, len(parties))
+	declined := make([]string, 0, len(parties))
+	causes := make([]error, 0, len(parties))
+
+	for range parties {
+		var out outcome
+		select {
+		case <-ctx.Done():
+			return nil, errors.Wrap(ctx.Err(), "endorsement collection interrupted")
+		case out = <-results:
 		}
 
-		resp, err := endorse(party)
+		party, resp, err := out.party, out.resp, out.err
 		if err != nil {
 			logger.Debugf("endorser [%s] did not respond: %v", party, err)
 			declined = append(declined, party.String()+" did not respond: "+err.Error())
 
 			continue
 		}
+		if resp == nil {
+			logger.Debugf("endorser [%s] returned a nil response", party)
+			declined = append(declined, party.String()+" returned a nil response")
+
+			continue
+		}
 		if err := resp.Error(); err != nil {
 			logger.Debugf("endorser [%s] declined: %v", party, err)
 			declined = append(declined, party.String()+" declined: "+err.Error())
+			if errors.Is(err, ErrStalePublicParams) {
+				causes = append(causes, err)
+			}
 
 			continue
 		}
@@ -168,7 +278,7 @@ func (i *Initiator) Collect(ctx context.Context, endorse func(view.Identity) (*E
 		}
 
 		digest := eip712.Digest(i.domain, resp.Delta)
-		signer, err := i.verify(digest, resp.Signature)
+		signer, expectedParty, err := i.verify(digest, resp.Signature)
 		if err != nil {
 			logger.Debugf("discarding signature from [%s]: %v", party, err)
 			declined = append(declined, party.String()+" returned an unusable signature: "+err.Error())
@@ -176,6 +286,19 @@ func (i *Initiator) Collect(ctx context.Context, endorse func(view.Identity) (*E
 
 			continue
 		}
+		if !expectedParty.Equal(party) {
+			logger.Debugf("discarding signature from [%s]: recovered signer [%s] belongs to [%s]", party, signer, expectedParty)
+			declined = append(declined, party.String()+" returned signature of different endorser "+signer)
+			if _, dup := seenSigners[signer]; dup {
+				causes = append(causes, errors.Wrapf(ErrDuplicateSigner, "signer [%s]", signer))
+			} else {
+				causes = append(causes, errors.Wrapf(ErrUnknownSigner, "party [%s] signed as [%s]", party, signer))
+			}
+			seenSigners[signer] = struct{}{}
+
+			continue
+		}
+		seenSigners[signer] = struct{}{}
 
 		quorum, known := agreed[digest]
 		if !known {
@@ -247,18 +370,19 @@ func (i *Initiator) bind(anchor [keys.AnchorLength]byte, delta *statedelta.State
 }
 
 // verify recovers the signer from sig over digest and confirms it is a registered endorser. It
-// returns the signer's registry key (its address hex) so the caller can de-duplicate. An unknown
-// signer is ErrUnknownSigner.
-func (i *Initiator) verify(digest [32]byte, sig []byte) (string, error) {
+// returns the signer's registry key (its address hex) and registered FSC identity so the caller
+// can bind the signature to the queried party and de-duplicate. An unknown signer is ErrUnknownSigner.
+func (i *Initiator) verify(digest [32]byte, sig []byte) (string, view.Identity, error) {
 	address, err := eip712.RecoverAddress(digest, sig)
 	if err != nil {
-		return "", errors.Wrap(err, "failed to recover signer")
+		return "", nil, errors.Wrap(err, "failed to recover signer")
 	}
-	if !i.registry.IsEndorser(address) {
-		return "", errors.Wrapf(ErrUnknownSigner, "address [%s]", address)
+	expectedParty, ok := i.registry.IdentityOf(address)
+	if !ok {
+		return "", nil, errors.Wrapf(ErrUnknownSigner, "address [%s]", address)
 	}
 
-	return address.Hex(), nil
+	return address.Hex(), expectedParty, nil
 }
 
 // noQuorum reports why the collection ended without one. It separates too few endorsements from

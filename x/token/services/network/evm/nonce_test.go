@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // TestNonceRecoversFromChain is the restart story: the manager holds no persisted state, so the first
@@ -383,4 +383,17 @@ func TestNonceGapCheckReadIsBounded(t *testing.T) {
 	clock.advance(DefaultNonceGapCheckInterval)
 	assert.Equal(t, uint64(6), allocate(t, n))
 	assert.Equal(t, 2, evm.PendingNonceAtCallCount())
+}
+
+// TestNonceManagerAdvancesWhenChainIsAhead verifies that if another sender advances the account's
+// on-chain pending nonce above the local counter, checkGap catches up immediately.
+func TestNonceManagerAdvancesWhenChainIsAhead(t *testing.T) {
+	evm := &mock.EVMClient{}
+	evm.PendingNonceAtReturns(5, nil)
+	n, clock := gapTestManager(evm)
+	require.Equal(t, uint64(5), allocate(t, n))
+
+	evm.PendingNonceAtReturns(9, nil)
+	clock.advance(DefaultNonceGapCheckInterval)
+	assert.Equal(t, uint64(9), allocate(t, n))
 }

@@ -82,4 +82,3 @@ token/services/storage/ttxdb/mock/ttx_store_service_manager.go
 token/services/utils/json/session/mock/json_session.go
 token/services/utils/session/mock/marshaller.go
 token/services/utils/session/mock/session.go
-x/token/services/network/evm/client/mock/evmclient.go

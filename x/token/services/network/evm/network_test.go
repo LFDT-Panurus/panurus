@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package evm
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"math/big"
@@ -22,9 +23,10 @@ import (
 	ncommon "github.com/LFDT-Panurus/panurus/token/services/network/common"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/token"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
 )
@@ -277,7 +279,7 @@ func TestRequestApprovalWithoutEndorsementService(t *testing.T) {
 // nothing configured means a clear error, not a nil dereference further down.
 func TestSetupPublicParamsWithoutEndorsementService(t *testing.T) {
 	n := testNetwork(t, nil, nil)
-	_, err := n.SetupPublicParams(nil, token2.TMSID{Network: "evm", Namespace: "token"}, []byte("pp"), nil, driverTxID())
+	_, err := n.SetupPublicParams(viewCtx(t), token2.TMSID{Network: "evm", Namespace: "token"}, []byte("pp"), nil, driverTxID())
 	require.Error(t, err)
 }
 
@@ -289,7 +291,9 @@ func TestSetupPublicParamsWithoutEndorsementService(t *testing.T) {
 // regardless of how correctly everything else was wired: first-time setup of a namespace, the one
 // thing this method exists to make possible, could not work at all.
 func TestSetupPublicParamsResolvesThroughTheIDBasedFactory(t *testing.T) {
-	n := testNetwork(t, nil, nil)
+	evm := &mock.EVMClient{}
+	evm.CallStub = chainHolding(nil, 0) // first-time setup: the chain holds no parameters
+	n := testNetwork(t, evm, nil)
 	tmsID := token2.TMSID{Network: "evm", Namespace: "token"}
 	stub := &stubEndorser{result: &endorsement.Result{Anchor: "anchor", Endorsements: [][]byte{{0x01}}}}
 
@@ -300,7 +304,7 @@ func TestSetupPublicParamsResolvesThroughTheIDBasedFactory(t *testing.T) {
 		return stub, nil
 	})
 
-	env, err := n.SetupPublicParams(nil, tmsID, []byte("pp"), nil, driverTxID())
+	env, err := n.SetupPublicParams(viewCtx(t), tmsID, []byte("pp"), nil, driverTxID())
 	require.NoError(t, err)
 	assert.NotNil(t, env)
 	assert.Equal(t, tmsID, seenID, "the factory must be asked to resolve exactly the TMS being set up")
@@ -314,12 +318,13 @@ func TestSetupPublicParamsResolvesThroughTheIDBasedFactory(t *testing.T) {
 // endorsement collection must not broadcast anything.
 func TestSetupPublicParamsDoesNotTouchTheChain(t *testing.T) {
 	evm := &mock.EVMClient{}
+	evm.CallStub = chainHolding(nil, 0)
 	n := testNetwork(t, evm, nil)
 	n.SetEndorsementFactoryByID(func(token2.TMSID) (EndorsementService, error) {
 		return &stubEndorser{err: errors.New("no quorum")}, nil
 	})
 
-	_, err := n.SetupPublicParams(nil, token2.TMSID{Network: "evm", Namespace: "token"}, []byte("pp"), nil, driverTxID())
+	_, err := n.SetupPublicParams(viewCtx(t), token2.TMSID{Network: "evm", Namespace: "token"}, []byte("pp"), nil, driverTxID())
 	require.Error(t, err)
 	assert.Zero(t, evm.SendRawTransactionCallCount(), "a failed setup must not broadcast")
 }
@@ -770,5 +775,62 @@ func TestConnectChecksTheTokenStateIsDeployed(t *testing.T) {
 
 		_, err := n.Connect("token")
 		require.NoError(t, err, "a failed read says the node could not be asked, not that the contract is missing")
+	})
+}
+
+// TestLookupTransferMetadataKeyAvoidsTornRead verifies that if a non-empty metadata value lands
+// between getTransferMetadata (empty) and hasTransferMetadata (true), LookupTransferMetadataKey
+// re-reads and returns the committed value instead of a stale empty slice.
+func TestLookupTransferMetadataKeyAvoidsTornRead(t *testing.T) {
+	encodeBytes := func(b []byte) []byte { return abi.EncodeCall("", abi.Bytes(b))[4:] }
+	encodeBool := func(b bool) []byte { return abi.EncodeCall("", abi.Bool(b))[4:] }
+
+	t.Run("re-reads non-empty value written between calls", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		var getCalls int
+		evm.CallStub = func(_ context.Context, _ client.Address, data []byte, _ string) ([]byte, error) {
+			if len(data) >= 4 {
+				switch string(data[:4]) {
+				case string(abi.MethodID(getTransferMetadataMethod)):
+					getCalls++
+					if getCalls == 1 {
+						return encodeBytes(nil), nil
+					}
+
+					return encodeBytes([]byte("the-preimage")), nil
+				case string(abi.MethodID(hasTransferMetadataMethod)):
+					return encodeBool(true), nil
+				}
+			}
+
+			return nil, nil
+		}
+		n := testNetwork(t, evm, nil)
+
+		got, err := n.LookupTransferMetadataKey(testNamespace, "htlc-key", time.Second)
+		require.NoError(t, err)
+		assert.Equal(t, []byte("the-preimage"), got)
+		assert.Equal(t, 2, getCalls)
+	})
+
+	t.Run("genuinely empty stored value resolves cleanly", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.CallStub = func(_ context.Context, _ client.Address, data []byte, _ string) ([]byte, error) {
+			if len(data) >= 4 {
+				switch string(data[:4]) {
+				case string(abi.MethodID(getTransferMetadataMethod)):
+					return encodeBytes(nil), nil
+				case string(abi.MethodID(hasTransferMetadataMethod)):
+					return encodeBool(true), nil
+				}
+			}
+
+			return nil, nil
+		}
+		n := testNetwork(t, evm, nil)
+
+		got, err := n.LookupTransferMetadataKey(testNamespace, "empty-key", time.Second)
+		require.NoError(t, err)
+		assert.Empty(t, got)
 	})
 }

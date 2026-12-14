@@ -18,7 +18,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -118,6 +120,10 @@ func deployContractsWithQuorum(
 	addresses := make([]string, len(endorsers))
 	for i, e := range endorsers {
 		addresses[i] = e.Hex()
+	}
+
+	if _, err := os.Stat(filepath.Join("contracts", "lib", "forge-std", "src", "Script.sol")); err != nil {
+		t.Skipf("skipping anvil e2e test: contracts/lib/forge-std not installed (run `forge test` in contracts/ first): %v", err)
 	}
 
 	// vm.startBroadcast() takes its sender from the CLI, so the key is passed as a flag rather than
@@ -650,8 +656,8 @@ func TestBroadcastRejectionIsClassifiedAgainstAnvil(t *testing.T) {
 		"an account that cannot pay for gas is a permanent refusal, not an unreachable node: "+
 			"reporting it as transient makes the caller retry a transaction the chain will never take")
 	assert.True(t, errors.Is(err, ErrTransactionRejected), "and it is the node declining to carry it")
-	assert.True(t, errors.Is(err, ErrTransactionReverted),
-		"joined with the original permanent class, so a caller that knows only those two still maps it to Invalid")
+	assert.False(t, errors.Is(err, ErrTransactionReverted),
+		"a node/funding refusal is not an on-chain contract revert and must stay distinct")
 	assert.False(t, errors.Is(err, ErrNonceMayBeConsumed),
 		"a transaction the node never accepted cannot have consumed a nonce")
 
@@ -1239,21 +1245,11 @@ func TestTransferMetadataRoundTripAgainstAnvil(t *testing.T) {
 	require.NoError(t, err, "a metadata value written on chain must be readable by the key it was written under")
 	assert.Equal(t, []byte("the-preimage"), value)
 
-	// A metadata entry written with an empty value cannot be read back. The apply above did not
-	// revert, so the contract accepted the entry and set metadataExists for its key, but that mapping
-	// has no getter: getTransferMetadata returns the value alone, and an empty one is what an unset
-	// key returns too. LookupTransferMetadataKey therefore polls until it gives up.
-	//
-	// No shipped token driver writes an empty metadata value, so nothing hits this today. It is pinned
-	// here because the failure is silent on the write side and only shows up as a reader timeout much
-	// later, and because closing it properly means exposing metadataExists from the contract rather
-	// than anything that can be done in Go.
-	// The message is deliberately not asserted. LookupTransferMetadataKey shares one deadline between
-	// the poll loop and the calls it makes, so whether the caller sees "not found within ..." or the
-	// underlying call's own deadline error depends on which side of the loop the timeout lands on.
-	_, err = n.LookupTransferMetadataKey("token", absent, 2*time.Second)
-	require.Error(t, err, "an empty metadata value is indistinguishable from an absent key on the read path")
-	t.Logf("reading back the empty-valued key gave: %v", err)
+	// A metadata entry written with an empty value is now distinguishable from an absent key via
+	// TokenState.hasTransferMetadata, so LookupTransferMetadataKey resolves it immediately.
+	emptyVal, err := n.LookupTransferMetadataKey("token", absent, 2*time.Second)
+	require.NoError(t, err, "an empty stored metadata value must resolve via hasTransferMetadata")
+	assert.Empty(t, emptyVal)
 }
 
 // anvilFixture is one TMS deployed on a fresh anvil node and wired through NewNetwork, with every

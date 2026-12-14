@@ -404,4 +404,35 @@ contract TokenStateTest is Test {
         vm.expectRevert(TokenState.NotInitialized.selector);
         fresh.applyStateDelta(d, _sign(d));
     }
+
+    function test_ChainFork_DomainSeparatorRecomputes() public {
+        StateDelta memory d = _issue(keccak256("fork-anchor"), "tok-A");
+        bytes[] memory oldChainSigs = _sign(d);
+
+        // Simulate a hard fork that changes block.chainid.
+        vm.chainId(block.chainid + 1);
+
+        // Signatures produced for the pre-fork chain id must not replay on the fork.
+        vm.expectPartialRevert(EndorsementVerifier.UnauthorizedSigner.selector);
+        ts.applyStateDelta(d, oldChainSigs);
+
+        // Signatures over the new chain id are accepted.
+        ts.applyStateDelta(d, _sign(d));
+        assertEq(ts.getToken(_tokenID(d.anchor, 0)), bytes("tok-A"));
+    }
+
+    function test_HasTransferMetadata_DistinguishesEmptyValueFromAbsent() public {
+        bytes32 k = keccak256("empty-val-key");
+        assertFalse(ts.hasTransferMetadata(k));
+
+        StateDelta memory d = _issue(keccak256("meta-empty"), "tok-A");
+        d.metadataKeys = new bytes32[](1);
+        d.metadataKeys[0] = k;
+        d.metadataVals = new bytes[](1);
+        d.metadataVals[0] = "";
+        ts.applyStateDelta(d, _sign(d));
+
+        assertTrue(ts.hasTransferMetadata(k));
+        assertEq(ts.getTransferMetadata(k).length, 0);
+    }
 }

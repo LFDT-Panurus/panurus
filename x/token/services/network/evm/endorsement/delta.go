@@ -9,6 +9,7 @@ package endorsement
 import (
 	"bytes"
 	"context"
+	"slices"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
 )
@@ -150,16 +152,88 @@ func (a *setupAction) GetSetupParameters() ([]byte, error) {
 // SetupParameters only for a setup delta - see _applySetup in TokenState.sol). Needing no existing TMS
 // is what makes first-time setup of a namespace possible: the responder is registered before any TMS
 // exists, and SetupPublicParams may run before one exists for this namespace at all.
+//
+// Replacing parameters the chain already holds needs the authorization of one of that chain's current
+// issuers (see authorize); the allowlist alone is not enough. Only the first setup of an empty
+// TokenState is open to every allowlisted requester.
 type SetupDeltaFactory struct {
-	ppValidator PublicParamsValidator
-	current     PublicParamsProvider
+	ppValidator      PublicParamsValidator
+	current          PublicParamsProvider
+	domain           eip712.Domain
+	verifiers        func() (IssuerVerifierProvider, error)
+	checkGraphHiding func(ctx context.Context) (bool, error)
 }
 
 // NewSetupDeltaFactory assembles a SetupDeltaFactory. current supplies the chain's currently active
 // public parameters (whatever a namespace's TokenState was deployed or last updated with), the baseline
-// the new setup delta's optimistic-concurrency check binds to.
-func NewSetupDeltaFactory(ppValidator PublicParamsValidator, current PublicParamsProvider) *SetupDeltaFactory {
-	return &SetupDeltaFactory{ppValidator: ppValidator, current: current}
+// the new setup delta's optimistic-concurrency check binds to. ServiceFactory.NewResponder wires the
+// on-chain graphHiding() check for first-time setup automatically.
+//
+// domain is the TokenState's EIP-712 domain, bound into the message an issuer signs. verifiers
+// resolves the issuer verifiers lazily, so a first-time setup, which runs before any TMS exists, never
+// needs it. A nil verifiers, or one that fails, makes every re-setup fail closed.
+func NewSetupDeltaFactory(
+	ppValidator PublicParamsValidator,
+	current PublicParamsProvider,
+	domain eip712.Domain,
+	verifiers func() (IssuerVerifierProvider, error),
+) *SetupDeltaFactory {
+	return &SetupDeltaFactory{ppValidator: ppValidator, current: current, domain: domain, verifiers: verifiers}
+}
+
+// authorize checks that req replaces currentRaw with the authorization of one of the issuers that
+// currentRaw itself declares. It runs only when the chain already holds parameters.
+//
+// The issuer set comes from the chain's parameters, never from the request or from this node's local
+// TMS, so a requester cannot choose who may approve it.
+func (f *SetupDeltaFactory) authorize(ctx context.Context, req *EndorseRequest, currentRaw []byte, currentVersion uint64) error {
+	if bytes.Equal(currentRaw, req.PublicParamsRaw) {
+		return errors.Join(ErrValidation, errors.New("the new public parameters equal the current ones"))
+	}
+	auth := req.SetupAuthorization
+	if auth == nil {
+		return errors.Wrap(ErrSetupUnauthorized, "missing setup authorization")
+	}
+
+	currentPP, err := f.ppValidator.PublicParametersFromBytes(currentRaw)
+	if err != nil {
+		return errors.Wrap(err, "failed to unmarshal the chain's current public parameters")
+	}
+	if currentPP == nil {
+		return errors.New("public parameters validator returned no current parameters")
+	}
+	issuers := currentPP.Issuers()
+	if len(issuers) == 0 {
+		return errors.Wrap(ErrSetupUnauthorized, "the current public parameters declare no issuers")
+	}
+	signer := token2.Identity(auth.Signer)
+	if !slices.ContainsFunc(issuers, signer.Equal) {
+		return errors.Wrap(ErrSetupUnauthorized, "signer is not a current issuer")
+	}
+
+	if f.verifiers == nil {
+		return errors.New("this endorser cannot verify issuer signatures")
+	}
+	provider, err := f.verifiers()
+	if err != nil {
+		return errors.Wrap(err, "failed to resolve the issuer verifiers")
+	}
+	if provider == nil {
+		return errors.New("this endorser cannot verify issuer signatures")
+	}
+	verifier, err := provider.IssuerVerifier(ctx, signer)
+	if err != nil {
+		return errors.Wrap(err, "failed to get the issuer verifier")
+	}
+	if verifier == nil {
+		return errors.New("this endorser cannot verify issuer signatures")
+	}
+	msg := SetupAuthorizationMessage(f.domain, currentVersion, currentRaw, req.PublicParamsRaw)
+	if err := verifier.Verify(msg, auth.Signature); err != nil {
+		return errors.Wrap(ErrSetupUnauthorized, "invalid setup authorization signature")
+	}
+
+	return nil
 }
 
 // Build validates req's new public parameters and returns the StateDelta to sign, binding it to the
@@ -186,6 +260,52 @@ func (f *SetupDeltaFactory) Build(ctx context.Context, req *EndorseRequest) (*st
 	currentRaw, currentVersion, err := f.current.PublicParams(ctx)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to load the chain's current public parameters")
+	}
+	// Verify the new parameters match the deployed TokenState clone's immutable graphHiding mode,
+	// including on first-time setup when currentRaw is still empty.
+	if f.checkGraphHiding != nil {
+		onChainGraphHiding, ghErr := f.checkGraphHiding(ctx)
+		if ghErr != nil {
+			return nil, errors.Wrap(ghErr, "failed to read on-chain graphHiding mode")
+		}
+		if newPP.GraphHiding() != onChainGraphHiding {
+			return nil, errors.Join(ErrValidation, errors.Errorf(
+				"public parameters graphHiding mode %t does not match deployed TokenState mode %t",
+				newPP.GraphHiding(), onChainGraphHiding))
+		}
+	}
+	// When replacing existing parameters, verify the new parameters stay compatible with the
+	// deployed TokenState clone: graphHiding is fixed at initialize() and cannot change, and
+	// switching token drivers mid-flight would render existing on-chain token bytes unreadable.
+	// Fail closed if the current parameters cannot be unmarshaled.
+	if len(currentRaw) != 0 {
+		currentPP, curErr := f.ppValidator.PublicParametersFromBytes(currentRaw)
+		if curErr != nil {
+			return nil, errors.Join(ErrValidation, errors.Wrap(curErr,
+				"failed to unmarshal current public parameters for compatibility check"))
+		}
+		if currentPP == nil {
+			return nil, errors.Join(ErrValidation,
+				errors.New("public parameters validator returned no current parameters"))
+		}
+		if newPP.GraphHiding() != currentPP.GraphHiding() {
+			return nil, errors.Join(ErrValidation, errors.Errorf(
+				"public parameters cannot change graphHiding mode from %t to %t",
+				currentPP.GraphHiding(), newPP.GraphHiding()))
+		}
+		if newPP.TokenDriverName() != currentPP.TokenDriverName() {
+			return nil, errors.Join(ErrValidation, errors.Errorf(
+				"public parameters cannot change token driver from [%s] to [%s]",
+				currentPP.TokenDriverName(), newPP.TokenDriverName()))
+		}
+	}
+
+	// An empty baseline is a TokenState waiting for its first parameters. Anything else is a rotation,
+	// which a current issuer must approve.
+	if len(currentRaw) != 0 {
+		if err := f.authorize(ctx, req, currentRaw, currentVersion); err != nil {
+			return nil, err
+		}
 	}
 
 	tr := statedelta.NewTranslator(anchor, currentRaw, currentVersion)

@@ -125,10 +125,12 @@ evm:
         fscIdentity: endorser-1
       - address: "0xBBB..."
         fscIdentity: endorser-2
-    allowlist:                      # FSC identities allowed to request endorsement - required, see below
+    allowlist:                      # FSC identities allowed to request ordinary approvals - required, see below
       - endorser-1
       - endorser-2
       - initiator-1
+    setupAllowlist:                 # optional, fail-closed: identities allowed to request public-parameters updates (KindSetup)
+      - operator-1
   endorser:                        # only on an endorsing node
     enabled: true
     keystore: /path/to/endorser.key
@@ -136,6 +138,12 @@ evm:
   submitter:                       # only on a node that broadcasts
     keystore: /path/to/submitter.key
     address: "0xSUB..."
+  gas:
+    strategy: estimate             # estimate (default) | fixed
+    multiplier: 1.2                # default 1.2
+    maxGasLimit: 0                 # optional hard ceiling on gas limit (0 = uncapped)
+    maxFeePerGasCap: ""            # optional wei cap (decimal or 0x hex) on EIP-1559 maxFeePerGas
+    maxPriorityFeePerGasCap: ""    # optional wei cap (decimal or 0x hex) on EIP-1559 maxPriorityFeePerGas
   finality:
     blockTag: finalized            # finalized (default) | safe | latest
     timeout: 20m                   # default 20m; must be >= 13m when blockTag is finalized
@@ -148,10 +156,14 @@ Four things are easy to get wrong here:
 
 - **Every node needs the full `endorsers` list**, not just the endorsers. It is how a requesting node
   routes to them and how it checks that a returned signature came from someone entitled to give it.
-- **`allowlist` is fail-closed, not a default-open list.** There is no fallback to "the TMS network's
-  nodes" - an endorsing node (`endorser.enabled: true`) with an empty allowlist fails at startup rather
-  than accepting requests from anyone. Every identity permitted to request endorsement, including the
-  node's own initiators, has to be named explicitly.
+- **`allowlist` and `setupAllowlist` are separate and fail-closed.** There is no fallback to "the
+  TMS network's nodes" — an endorsing node (`endorser.enabled: true`) with an empty `allowlist`
+  fails at startup rather than accepting requests from anyone. `setupAllowlist` governs
+  public-parameters updates (`KindSetup`) independently and **never** falls back to `allowlist`: if
+  `setupAllowlist` is empty, the endorser refuses all `KindSetup` requests.
+- **Private keys are loaded on demand and zeroed after each signature.** Both endorser and submitter
+  keystores are validated at startup, then read on demand per signing operation and zeroed
+  immediately afterwards so private key material does not linger in memory.
 - **`fscIdentity` is resolved to an identity, and the allowlist is compared against the identity a
   session authenticated with**, not against the name. A name that the identity provider cannot resolve
   produces requests that are refused as unauthorised.
@@ -202,17 +214,50 @@ that authorises a transfer. The contract stores the parameters, increments the v
 That is the same authority a transfer needs, deliberately. An operator with a setter could rewrite the
 issuer set unilaterally; this way parameters change only with endorser agreement.
 
+**Endorser agreement is not authorization.** An endorser signs a setup delta only if one of the
+*current* issuers authorized it. The allowlist decides who may ask, not who may change the parameters.
+Without this check, any allowlisted node could name itself issuer and auditor
+(GHSA-prr5-fq6p-qq7x).
+
+The rule, enforced by each endorser (`SetupDeltaFactory`):
+
+- **First setup** (the contract holds no parameters, `EVM_PP0` empty): no authorization. Any allowlisted
+  requester may set the first parameters, so deploy and set them before you open the allowlist.
+- **Any later update**: the request carries the signature of one of the issuers that the parameters *on
+  chain* declare, over the message `label || domainSeparator || currentVersion || SHA-256(current) || SHA-256(new)`.
+  The endorser refuses if the signer is not one of those issuers, if the signature does not verify, if
+  the new parameters equal the current ones, or if it cannot resolve the issuer verifiers. The message
+  binds the chain and the `TokenState`, the current parameters and their version, so an authorization
+  cannot be replayed on another contract, after the parameters changed, or after a return to the same
+  bytes (A to B to A).
+- **No issuers, no update.** Parameters that declare no issuers (the open policy) cannot be replaced
+  over this path. This is the same rule as the Fabric FSC responder.
+
 The procedure:
 
 1. Produce the new parameters with `tokengen`.
-2. Collect a quorum of endorsements over the setup delta. The delta asserts the parameters it
+2. Run the setup on a node that holds the key of a current issuer (`SetupPublicParams`). The node reads
+   the chain's current parameters, signs the message with that key, and sends the signature with the
+   request. A node that holds no issuer key cannot start a rotation.
+   The node picks the issuer from its *own* TMS's parameters, so run it after `pp.Watcher` has caught up
+   with the chain. If the chain has since dropped that issuer, the endorsers refuse with "signer is not a
+   current issuer"; retry once the node has reloaded.
+3. Collect a quorum of endorsements over the setup delta. The delta asserts the parameters it
    supersedes, so it must be built against the *current* version - if another update lands first, it
-   is stale and reverts with `StalePublicParams`.
-3. Submit it through a funded account and wait for the receipt. A revert here is much easier to read
+   is stale and reverts with `StalePublicParams`, and the authorization no longer verifies.
+4. Submit it through a funded account and wait for the receipt. A revert here is much easier to read
    than the timeouts it otherwise causes on every node afterwards.
 
-[`nwo.SetupUpdater`](../../x/token/services/network/evm/nwo/setup.go) does exactly this for a harness
-that holds every endorser key. In production the signatures come from the endorsers themselves.
+[`nwo.SetupUpdater`](../../x/token/services/network/evm/nwo/setup.go) builds and signs the delta
+directly for a test harness that holds every endorser key. It bypasses the endorsers' checks, so never
+use it as a model for production. In production the signatures come from the endorsers themselves.
+
+The contract is unchanged: it still accepts any delta signed by the quorum. The check lives in the
+endorsers, so every endorser in the quorum must run a version that has it. While a quorum mixes old
+and new endorsers, an old endorser still signs unauthorized updates; upgrade all of them. A quorum that is willing
+to sign an unauthorized update can still rewrite the parameters. Alert on every `PublicParametersUpdated`
+event of the `TokenState` contract. On-chain role gating is tracked in
+[#2669](https://github.com/LFDT-Panurus/panurus/issues/2669).
 
 Nodes pick the change up on their own. Each one polls the contract's version counter (`pp.Watcher`,
 once a second by default), and on a change reads the new parameters, reloads its TMS and stores them.

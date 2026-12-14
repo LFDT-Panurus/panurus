@@ -10,6 +10,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"strings"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -28,13 +29,16 @@ import (
 // submitter only decides *how* it reaches the chain (nonce, gas, fees). Paying for a transaction
 // grants no authority over its contents, which the contract verifies independently.
 type Submitter struct {
-	client     client.EVMClient
-	key        *secp256k1.PrivateKey
-	address    client.Address
-	tokenState client.Address
-	chainID    *big.Int
-	gas        GasConfig
-	nonces     *NonceManager
+	client                  client.EVMClient
+	key                     *secp256k1.PrivateKey
+	loadKey                 eip712.KeyLoader
+	address                 client.Address
+	tokenState              client.Address
+	chainID                 *big.Int
+	gas                     GasConfig
+	maxFeePerGasCap         *big.Int
+	maxPriorityFeePerGasCap *big.Int
+	nonces                  *NonceManager
 }
 
 // NewSubmitter assembles a Submitter for one TMS, with a nonce sequence of its own.
@@ -48,6 +52,19 @@ func NewSubmitter(
 	return buildSubmitter(evmClient, key, tokenState, chainID, gas, nil)
 }
 
+// NewSubmitterWithKeyLoader assembles a Submitter that loads and zeroes its signing key on each
+// broadcast rather than caching the private key in memory.
+func NewSubmitterWithKeyLoader(
+	evmClient client.EVMClient,
+	address client.Address,
+	loadKey eip712.KeyLoader,
+	tokenState client.Address,
+	chainID *big.Int,
+	gas GasConfig,
+) (*Submitter, error) {
+	return buildSubmitterWithLoader(evmClient, address, loadKey, tokenState, chainID, gas, nil)
+}
+
 // buildSubmitter is NewSubmitter with the nonce sequence supplied by the caller, so several
 // Submitters paying from one account can share one. A nil nonces gets the Submitter its own.
 func buildSubmitter(
@@ -58,28 +75,82 @@ func buildSubmitter(
 	gas GasConfig,
 	nonces *NonceManager,
 ) (*Submitter, error) {
-	if evmClient == nil {
-		return nil, errors.New("submitter: nil evm client")
-	}
 	if key == nil {
 		return nil, errors.New("submitter: nil signing key")
+	}
+
+	return assembleSubmitter(evmClient, key, nil, eip712.PubKeyToAddress(key.PubKey()), tokenState, chainID, gas, nonces)
+}
+
+// buildSubmitterWithLoader is buildSubmitter backed by a per-sign key loader so private key material
+// is never cached in memory.
+func buildSubmitterWithLoader(
+	evmClient client.EVMClient,
+	address client.Address,
+	loadKey eip712.KeyLoader,
+	tokenState client.Address,
+	chainID *big.Int,
+	gas GasConfig,
+	nonces *NonceManager,
+) (*Submitter, error) {
+	if loadKey == nil {
+		return nil, errors.New("submitter: nil key loader")
+	}
+	if address == (client.Address{}) {
+		return nil, errors.New("submitter: zero submitter address")
+	}
+
+	return assembleSubmitter(evmClient, nil, loadKey, address, tokenState, chainID, gas, nonces)
+}
+
+func assembleSubmitter(
+	evmClient client.EVMClient,
+	key *secp256k1.PrivateKey,
+	loadKey eip712.KeyLoader,
+	address client.Address,
+	tokenState client.Address,
+	chainID *big.Int,
+	gas GasConfig,
+	nonces *NonceManager,
+) (*Submitter, error) {
+	if evmClient == nil {
+		return nil, errors.New("submitter: nil evm client")
 	}
 	if chainID == nil || chainID.Sign() <= 0 {
 		return nil, errors.New("submitter: chain id must be set and positive")
 	}
-	address := eip712.PubKeyToAddress(key.PubKey())
+	maxFeeCap, err := parseOptionalFeeCap("maxFeePerGasCap", gas.MaxFeePerGasCap)
+	if err != nil {
+		return nil, err
+	}
+	maxTipCap, err := parseOptionalFeeCap("maxPriorityFeePerGasCap", gas.MaxPriorityFeePerGasCap)
+	if err != nil {
+		return nil, err
+	}
+	if maxFeeCap != nil && maxTipCap != nil && maxTipCap.Cmp(maxFeeCap) > 0 {
+		return nil, errors.Errorf("submitter: gas.maxPriorityFeePerGasCap [%s] exceeds gas.maxFeePerGasCap [%s]",
+			gas.MaxPriorityFeePerGasCap, gas.MaxFeePerGasCap)
+	}
 	if nonces == nil {
 		nonces = NewNonceManager(evmClient, address)
 	}
+	if gas.MaxGasLimit == 0 || maxFeeCap == nil || maxTipCap == nil {
+		logger.Warnf("submitter [%s]: gas/fee safety caps are not all configured (maxGasLimit=%d, maxFeePerGasCap=%q, maxPriorityFeePerGasCap=%q); "+
+			"configure all three in production so a misbehaving RPC node cannot drain submitter funds",
+			address, gas.MaxGasLimit, gas.MaxFeePerGasCap, gas.MaxPriorityFeePerGasCap)
+	}
 
 	return &Submitter{
-		client:     evmClient,
-		key:        key,
-		address:    address,
-		tokenState: tokenState,
-		chainID:    chainID,
-		gas:        gas,
-		nonces:     nonces,
+		client:                  evmClient,
+		key:                     key,
+		loadKey:                 loadKey,
+		address:                 address,
+		tokenState:              tokenState,
+		chainID:                 chainID,
+		gas:                     gas,
+		maxFeePerGasCap:         maxFeeCap,
+		maxPriorityFeePerGasCap: maxTipCap,
+		nonces:                  nonces,
 	}, nil
 }
 
@@ -114,6 +185,9 @@ func (s *Submitter) Submit(
 		if feeErr != nil {
 			return errors.Wrapf(ErrNetworkUnavailable, "submitter: failed to get gas fees: %v", feeErr)
 		}
+		if capErr := s.checkFeeCaps(gasLimit, fees); capErr != nil {
+			return capErr
+		}
 
 		tx := &client.DynamicFeeTx{
 			ChainID:              s.chainID,
@@ -126,19 +200,20 @@ func (s *Submitter) Submit(
 			Data:                 data,
 		}
 
-		signed, signErr := client.SignTx(tx, s.key)
+		signed, signErr := s.signTx(tx)
 		if signErr != nil {
 			return errors.Wrap(signErr, "submitter: failed to sign the transaction")
 		}
 
 		hash, sendErr := s.client.SendRawTransaction(ctx, signed)
 		if errors.Is(sendErr, client.ErrTransactionRejected) {
-			// The node looked at the transaction and would not take it, so it never entered the pool:
-			// the nonce is untouched and every resend is refused the same way. Reporting this as
-			// transient asks the caller to loop forever on a transaction the chain will never accept,
-			// which is what an account that has run out of gas money would otherwise do.
-			return errors.Wrapf(errors.Join(ErrTransactionReverted, ErrTransactionRejected),
-				"submitter: the node refused the transaction: %v", sendErr)
+			// The node refused to accept the transaction (e.g. insufficient submitter funds,
+			// intrinsic gas too low, oversized data). This is NOT an on-chain contract revert
+			// (ErrTransactionReverted), so keep the two classes distinct: the endorsed token delta
+			// itself may still be completely valid once the submitter account is funded or config
+			// is fixed.
+			return errors.Wrap(ErrTransactionRejected,
+				"submitter: the node refused the transaction: "+strings.TrimSuffix(sendErr.Error(), ": "+client.ErrTransactionRejected.Error()))
 		}
 		if sendErr != nil {
 			// A transaction the node refused to accept was never judged by the chain, so this is the
@@ -199,13 +274,77 @@ func (s *Submitter) gasLimit(ctx context.Context, data []byte) (uint64, error) {
 	}
 
 	multiplier := s.gas.Multiplier
-	if multiplier < 1 {
+	if math.IsNaN(multiplier) || math.IsInf(multiplier, 0) || multiplier < 1 {
 		multiplier = DefaultGasMultiplier
 	}
 	scaled := math.Ceil(float64(estimate) * multiplier)
-	if scaled > math.MaxInt64 {
+	if math.IsNaN(scaled) || math.IsInf(scaled, 0) || scaled > math.MaxInt64 {
 		return 0, errors.Errorf("submitter: gas estimate %v overflows", scaled)
 	}
 
 	return uint64(scaled), nil
+}
+
+// signTx signs tx using the on-demand key loader when configured (zeroing the key immediately after
+// signing) or the in-memory key in test/harness setups.
+func (s *Submitter) signTx(tx *client.DynamicFeeTx) ([]byte, error) {
+	key := s.key
+	if s.loadKey != nil {
+		loaded, err := s.loadKey()
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to load submitter signing key")
+		}
+		if loaded == nil {
+			return nil, errors.New("submitter: key loader returned a nil key")
+		}
+		defer loaded.Zero()
+		if got := eip712.PubKeyToAddress(loaded.PubKey()); got != s.address {
+			return nil, errors.Errorf("submitter: loaded key derives address %s, expected %s", got, s.address)
+		}
+		key = loaded
+	}
+	if key == nil {
+		return nil, errors.New("submitter: no signing key available")
+	}
+
+	return client.SignTx(tx, key)
+}
+
+// checkFeeCaps enforces configured gas-limit and fee safety ceilings so a malfunctioning or
+// malicious RPC node cannot induce the submitter to drain its ETH balance.
+//
+// Exceeding maxGasLimit is classified as ErrTransactionRejected (permanent for this transaction and
+// configuration), whereas exceeding fee caps is classified as ErrNetworkUnavailable (transient fee
+// spike or misbehaving RPC node, worth retrying with backoff).
+func (s *Submitter) checkFeeCaps(gasLimit uint64, fees client.GasFees) error {
+	if s.gas.MaxGasLimit != 0 && gasLimit > s.gas.MaxGasLimit {
+		return errors.Wrapf(ErrTransactionRejected,
+			"submitter: gas limit %d exceeds configured maxGasLimit %d",
+			gasLimit, s.gas.MaxGasLimit)
+	}
+	if fees.MaxFeePerGas == nil || fees.MaxFeePerGas.Sign() < 0 {
+		return errors.Wrapf(ErrNetworkUnavailable,
+			"submitter: node returned invalid maxFeePerGas %v", fees.MaxFeePerGas)
+	}
+	if fees.MaxPriorityFeePerGas == nil || fees.MaxPriorityFeePerGas.Sign() < 0 {
+		return errors.Wrapf(ErrNetworkUnavailable,
+			"submitter: node returned invalid maxPriorityFeePerGas %v", fees.MaxPriorityFeePerGas)
+	}
+	if fees.MaxPriorityFeePerGas.Cmp(fees.MaxFeePerGas) > 0 {
+		return errors.Wrapf(ErrNetworkUnavailable,
+			"submitter: suggested maxPriorityFeePerGas %s exceeds maxFeePerGas %s",
+			fees.MaxPriorityFeePerGas, fees.MaxFeePerGas)
+	}
+	if s.maxFeePerGasCap != nil && fees.MaxFeePerGas.Cmp(s.maxFeePerGasCap) > 0 {
+		return errors.Wrapf(ErrNetworkUnavailable,
+			"submitter: suggested maxFeePerGas %s exceeds configured cap %s",
+			fees.MaxFeePerGas, s.maxFeePerGasCap)
+	}
+	if s.maxPriorityFeePerGasCap != nil && fees.MaxPriorityFeePerGas.Cmp(s.maxPriorityFeePerGasCap) > 0 {
+		return errors.Wrapf(ErrNetworkUnavailable,
+			"submitter: suggested maxPriorityFeePerGas %s exceeds configured cap %s",
+			fees.MaxPriorityFeePerGas, s.maxPriorityFeePerGasCap)
+	}
+
+	return nil
 }

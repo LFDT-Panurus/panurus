@@ -24,6 +24,7 @@ const (
 	areTokensSpentMethod      = "areTokensSpent(bytes32[])" // #nosec G101 -- ABI method signature
 	getPublicParametersMethod = "getPublicParameters()"     // #nosec G101 -- ABI method signature
 	getTransferMetadataMethod = "getTransferMetadata(bytes32)"
+	hasTransferMetadataMethod = "hasTransferMetadata(bytes32)"
 	getTokenRequestHashMethod = "getTokenRequestHash(bytes32)"
 )
 
@@ -115,6 +116,26 @@ func (r *contractReader) transferMetadata(ctx context.Context, key [32]byte) ([]
 	}
 
 	return abi.DecodeBytes(raw)
+}
+
+// hasTransferMetadata reports whether key has been recorded on chain (including with an empty value).
+func (r *contractReader) hasTransferMetadata(ctx context.Context, key [32]byte) (bool, error) {
+	raw, err := r.client.Call(ctx, r.tokenState, abi.EncodeBytes32Call(hasTransferMetadataMethod, key), r.blockTag)
+	if err != nil {
+		return false, errors.Wrap(err, "hasTransferMetadata failed")
+	}
+	if len(raw) != 32 {
+		return false, errors.Errorf("hasTransferMetadata: expected 32-byte bool word, got %d bytes", len(raw))
+	}
+	v, err := abi.DecodeUint64(raw)
+	if err != nil {
+		return false, err
+	}
+	if v > 1 {
+		return false, errors.Errorf("hasTransferMetadata: invalid bool value %d", v)
+	}
+
+	return v == 1, nil
 }
 
 // TokenRequestHash returns the token-request hash recorded for an anchor, and whether the anchor has

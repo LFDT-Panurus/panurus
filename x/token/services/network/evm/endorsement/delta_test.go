@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // TestDeltaFactoryRefusesStalePublicParams is the regression test for F1: an endorser used to stamp a
@@ -63,17 +63,13 @@ func TestDeltaFactoryBindsToValidatorsPublicParams(t *testing.T) {
 // instead produce a well-formed setup delta binding the chain's current parameters as its
 // optimistic-concurrency baseline, with the new parameters as SetupParameters.
 func TestSetupDeltaFactoryBuildsASetupDelta(t *testing.T) {
-	current := &fakePP{raw: []byte(testPPRaw), version: testPPVer}
-	factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, current)
+	f := newSetupFixture(t)
 
-	newPP := []byte("new-public-parameters")
-	delta, err := factory.Build(context.Background(), &EndorseRequest{
-		Kind: KindSetup, PublicParamsRaw: newPP, TMSID: testTMSID(), Anchor: anchorHex(0xC1),
-	})
+	delta, err := f.factory().Build(context.Background(), f.request(f.authorizedBy(t, f.issuer)))
 	require.NoError(t, err)
 	require.NotNil(t, delta)
 	assert.True(t, delta.IsSetup)
-	assert.Equal(t, newPP, delta.SetupParameters)
+	assert.Equal(t, f.newRaw, delta.SetupParameters)
 	assert.Equal(t, crypto.SHA256([]byte(testPPRaw)), delta.PublicParamsHash[:],
 		"the CAS baseline is the chain's CURRENT parameters, not the new ones")
 	assert.Equal(t, testPPVer, delta.PublicParamsVersion)
@@ -84,7 +80,7 @@ func TestSetupDeltaFactoryBuildsASetupDelta(t *testing.T) {
 // TestSetupDeltaFactoryAcceptsEmptyChainBaseline checks first-time setup of a TokenState deployed with
 // an empty EVM_PP0: the delta binds to the hash of the empty string at version 0.
 func TestSetupDeltaFactoryAcceptsEmptyChainBaseline(t *testing.T) {
-	factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{})
+	factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{}, testDomain(), nil)
 
 	delta, err := factory.Build(context.Background(), &EndorseRequest{
 		Kind: KindSetup, PublicParamsRaw: []byte("new-pp"), TMSID: testTMSID(), Anchor: anchorHex(0xC1),
@@ -101,7 +97,7 @@ func TestSetupDeltaFactoryRejectsInvalidPublicParams(t *testing.T) {
 	current := &fakePP{raw: []byte(testPPRaw), version: testPPVer}
 
 	t.Run("unmarshal failure", func(t *testing.T) {
-		factory := NewSetupDeltaFactory(&fakePPValidator{err: assert.AnError}, current)
+		factory := NewSetupDeltaFactory(&fakePPValidator{err: assert.AnError}, current, testDomain(), nil)
 		delta, err := factory.Build(context.Background(), &EndorseRequest{
 			Kind: KindSetup, PublicParamsRaw: []byte("garbage"), TMSID: testTMSID(), Anchor: anchorHex(0xC1),
 		})
@@ -110,7 +106,7 @@ func TestSetupDeltaFactoryRejectsInvalidPublicParams(t *testing.T) {
 	})
 
 	t.Run("structural validation failure", func(t *testing.T) {
-		factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{err: assert.AnError}}, current)
+		factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{err: assert.AnError}}, current, testDomain(), nil)
 		delta, err := factory.Build(context.Background(), &EndorseRequest{
 			Kind: KindSetup, PublicParamsRaw: []byte("new-pp"), TMSID: testTMSID(), Anchor: anchorHex(0xC1),
 		})
@@ -122,7 +118,7 @@ func TestSetupDeltaFactoryRejectsInvalidPublicParams(t *testing.T) {
 // TestSetupDeltaFactorySurfacesChainReadFailure checks a failure to read the chain's current
 // parameters is surfaced rather than signing a delta with a fabricated CAS baseline.
 func TestSetupDeltaFactorySurfacesChainReadFailure(t *testing.T) {
-	factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{err: assert.AnError})
+	factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, &fakePP{err: assert.AnError}, testDomain(), nil)
 
 	delta, err := factory.Build(context.Background(), &EndorseRequest{
 		Kind: KindSetup, PublicParamsRaw: []byte("new-pp"), TMSID: testTMSID(), Anchor: anchorHex(0xC1),
@@ -135,7 +131,7 @@ func TestSetupDeltaFactorySurfacesChainReadFailure(t *testing.T) {
 // front: the chain read and the validator would both fail here, so reaching either would surface a
 // different error.
 func TestSetupDeltaFactoryRejectsMalformedAnchorBeforeAnyWork(t *testing.T) {
-	factory := NewSetupDeltaFactory(&fakePPValidator{err: assert.AnError}, &fakePP{err: assert.AnError})
+	factory := NewSetupDeltaFactory(&fakePPValidator{err: assert.AnError}, &fakePP{err: assert.AnError}, testDomain(), nil)
 
 	delta, err := factory.Build(context.Background(), &EndorseRequest{
 		Kind: KindSetup, PublicParamsRaw: []byte("new-pp"), TMSID: testTMSID(), Anchor: "not-hex",

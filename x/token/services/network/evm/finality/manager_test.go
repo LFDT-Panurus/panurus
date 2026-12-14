@@ -18,7 +18,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // stubState reports whether an anchor has been applied, and what hash it recorded.
@@ -148,6 +148,120 @@ func TestStatusByTxHash(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, driver.Unknown, code, "a dropped transaction must never be reported as the zero code")
 	})
+
+	t.Run("unfinalized mined receipt is Busy when blockTag is finalized", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.BlockNumberAtReturns(blockNumber-1, nil)
+		evm.GetTransactionReceiptReturns(&client.Receipt{BlockNumber: &blockNumber, Status: 1}, nil)
+
+		m := NewManager(evm, &stubState{}, testAddress(0xAA), 0, client.BlockTagFinalized, 5*time.Millisecond, time.Second)
+		code, _, err := m.StatusByTxHash(t.Context(), client.Hash{})
+		require.NoError(t, err)
+		assert.Equal(t, driver.Busy, code)
+		assert.Equal(t, 1, evm.BlockNumberAtCallCount())
+	})
+
+	t.Run("finalized mined receipt is Valid when blockTag is finalized", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.BlockNumberAtReturns(blockNumber, nil)
+		evm.GetTransactionReceiptReturns(&client.Receipt{BlockNumber: &blockNumber, Status: 1}, nil)
+
+		m := NewManager(evm, &stubState{}, testAddress(0xAA), 0, client.BlockTagFinalized, 5*time.Millisecond, time.Second)
+		code, _, err := m.StatusByTxHash(t.Context(), client.Hash{})
+		require.NoError(t, err)
+		assert.Equal(t, driver.Valid, code)
+	})
+
+	t.Run("BlockNumberAt error returns Unknown", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.BlockNumberAtReturns(0, errors.New("rpc down"))
+
+		m := NewManager(evm, &stubState{}, testAddress(0xAA), 0, client.BlockTagFinalized, 5*time.Millisecond, time.Second)
+		code, _, err := m.StatusByTxHash(t.Context(), client.Hash{})
+		require.Error(t, err)
+		assert.Equal(t, driver.Unknown, code)
+		assert.Zero(t, evm.GetTransactionReceiptCallCount(), "receipt must not be read when finality head fails")
+	})
+
+	t.Run("minority-fork receipt with mismatched BlockHash is Busy", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.BlockNumberAtReturns(blockNumber, nil)
+		receiptHash := client.Hash{0xAA}
+		canonicalHash := client.Hash{0xBB}
+		evm.GetTransactionReceiptReturns(&client.Receipt{
+			BlockNumber: &blockNumber,
+			BlockHash:   receiptHash,
+			Status:      1,
+		}, nil)
+		evm.BlockHashAtReturns(canonicalHash, nil)
+
+		m := NewManager(evm, &stubState{}, testAddress(0xAA), 0, client.BlockTagFinalized, 5*time.Millisecond, time.Second)
+		code, _, err := m.StatusByTxHash(t.Context(), client.Hash{})
+		require.NoError(t, err)
+		assert.Equal(t, driver.Busy, code)
+		assert.Equal(t, 1, evm.BlockHashAtCallCount())
+	})
+
+	t.Run("finalized receipt with matching BlockHash is Valid", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.BlockNumberAtReturns(blockNumber, nil)
+		canonicalHash := client.Hash{0xBB}
+		evm.GetTransactionReceiptReturns(&client.Receipt{
+			BlockNumber: &blockNumber,
+			BlockHash:   canonicalHash,
+			Status:      1,
+		}, nil)
+		evm.BlockHashAtReturns(canonicalHash, nil)
+
+		m := NewManager(evm, &stubState{}, testAddress(0xAA), 0, client.BlockTagFinalized, 5*time.Millisecond, time.Second)
+		code, _, err := m.StatusByTxHash(t.Context(), client.Hash{})
+		require.NoError(t, err)
+		assert.Equal(t, driver.Valid, code)
+	})
+
+	t.Run("BlockHashAt error returns Unknown", func(t *testing.T) {
+		evm := &mock.EVMClient{}
+		evm.BlockNumberAtReturns(blockNumber, nil)
+		evm.GetTransactionReceiptReturns(&client.Receipt{
+			BlockNumber: &blockNumber,
+			BlockHash:   client.Hash{0xAA},
+			Status:      1,
+		}, nil)
+		evm.BlockHashAtReturns(client.Hash{}, errors.New("rpc down"))
+
+		m := NewManager(evm, &stubState{}, testAddress(0xAA), 0, client.BlockTagFinalized, 5*time.Millisecond, time.Second)
+		code, _, err := m.StatusByTxHash(t.Context(), client.Hash{})
+		require.Error(t, err)
+		assert.Equal(t, driver.Unknown, code)
+	})
+}
+
+func TestAddListenerBoundsConcurrentWatchers(t *testing.T) {
+	state := &stubState{found: false}
+	m := fastManager(&mock.EVMClient{}, state, 200*time.Millisecond)
+
+	// Seed pending map to the cap directly so the test does not spawn 4096 goroutines.
+	m.mu.Lock()
+	for i := range maxPendingWatchers {
+		m.pending["seeded-"+string(rune(i/256+1))+"-"+string(rune(i%256+1))] = []driver.FinalityListener{newRecordingListener()}
+	}
+	m.mu.Unlock()
+
+	err := m.AddListener(t.Context(), anchor(99), "anchor-overflow", newRecordingListener())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "too many concurrent watchers")
+}
+
+func TestAddListenerBoundsPerAnchorListeners(t *testing.T) {
+	state := &stubState{found: false}
+	m := fastManager(&mock.EVMClient{}, state, 200*time.Millisecond)
+
+	for range maxListenersPerAnchor {
+		require.NoError(t, m.AddListener(t.Context(), anchor(1), "anchor-1", newRecordingListener()))
+	}
+	err := m.AddListener(t.Context(), anchor(1), "anchor-1", newRecordingListener())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "too many listeners")
 }
 
 // --- resolution by anchor --------------------------------------------------------------------------

@@ -20,9 +20,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	fabactions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
 )
@@ -98,7 +98,6 @@ func validRequest() *EndorseRequest {
 		TokenRequest: []byte("marshalled-request"),
 		TMSID:        testTMSID(),
 		Anchor:       anchorHex(0xC1),
-		Metadata:     map[string][]byte{"k": []byte("v")},
 	}
 }
 
@@ -126,6 +125,7 @@ func newResponder(t *testing.T, v RequestValidator, pp *fakePP, signer EndorserS
 
 	return NewResponder(
 		fixedAuthorizer(auth),
+		nil,
 		func(token2.TMSID) (*DeltaFactory, error) { return factory, nil },
 		nil,
 		signer,
@@ -143,22 +143,31 @@ func (f *fakePPValidator) PublicParametersFromBytes([]byte) (tdriver.PublicParam
 	return f.pp, f.err
 }
 
-// fakePublicParameters is a minimal PublicParameters double: only Validate is exercised by
-// SetupDeltaFactory, so it is the only method that needs a controllable answer.
+// fakePublicParameters is a minimal PublicParameters double for SetupDeltaFactory tests.
 type fakePublicParameters struct {
 	tdriver.PublicParameters
-	err error
+	driverName  tdriver.TokenDriverName
+	graphHiding bool
+	err         error
 }
 
-func (f *fakePublicParameters) Validate() error { return f.err }
+func (f *fakePublicParameters) Validate() error                          { return f.err }
+func (f *fakePublicParameters) GraphHiding() bool                        { return f.graphHiding }
+func (f *fakePublicParameters) TokenDriverName() tdriver.TokenDriverName { return f.driverName }
 
 func newResponderWithSetup(t *testing.T, ppValidator PublicParamsValidator, current *fakePP, signer EndorserSigner) *Responder {
 	t.Helper()
+
+	return newResponderWithSetupFactory(t, NewSetupDeltaFactory(ppValidator, current, testDomain(), nil), signer)
+}
+
+func newResponderWithSetupFactory(t *testing.T, factory *SetupDeltaFactory, signer EndorserSigner) *Responder {
+	t.Helper()
 	auth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
 	require.NoError(t, err)
-	factory := NewSetupDeltaFactory(ppValidator, current)
 
 	return NewResponder(
+		fixedAuthorizer(auth),
 		fixedAuthorizer(auth),
 		func(token2.TMSID) (*DeltaFactory, error) { return nil, errors.New("not a KindApproval test") },
 		func(token2.TMSID) (*SetupDeltaFactory, error) { return factory, nil },
@@ -257,6 +266,7 @@ func TestResponderHidesWhichTMSsItServes(t *testing.T) {
 
 			return nil, errors.Errorf("no allowlist for tms [%s]", tmsID)
 		},
+		nil,
 		func(token2.TMSID) (*DeltaFactory, error) { return factory, nil },
 		nil,
 		newSigner(t, 1),
@@ -283,6 +293,7 @@ func TestResponderRejectsUnservedTMS(t *testing.T) {
 
 	r := NewResponder(
 		fixedAuthorizer(auth),
+		nil,
 		func(tmsID token2.TMSID) (*DeltaFactory, error) {
 			return nil, errors.Errorf("no such tms [%s]", tmsID)
 		},
@@ -373,10 +384,10 @@ func TestResponderEndorsesASetupAction(t *testing.T) {
 // SetupDeltaFactory.Build instead, and the endorser signs the resulting setup delta.
 func TestResponderEndorsesASetupRequest(t *testing.T) {
 	signer := newSigner(t, 1)
-	current := &fakePP{raw: []byte(testPPRaw), version: testPPVer}
-	r := newResponderWithSetup(t, &fakePPValidator{pp: &fakePublicParameters{}}, current, signer)
+	f := newSetupFixture(t)
+	r := newResponderWithSetupFactory(t, f.factory(), signer)
 
-	req := validSetupRequest()
+	req := f.request(f.authorizedBy(t, f.issuer))
 	resp := r.Handle(context.Background(), view.Identity(testCaller), req)
 	require.NoError(t, resp.Error())
 	require.NotNil(t, resp.Delta)
@@ -387,6 +398,27 @@ func TestResponderEndorsesASetupRequest(t *testing.T) {
 	got, err := eip712.RecoverAddress(digest, resp.Signature)
 	require.NoError(t, err)
 	assert.Equal(t, signer.Address(), got, "endorser must have signed the setup delta it built")
+}
+
+// TestResponderRefusesAnUnauthorizedSetup is the advisory at the responder: an allowlisted caller that
+// is not an issuer gets no signature, whether it sends no authorization or its own.
+func TestResponderRefusesAnUnauthorizedSetup(t *testing.T) {
+	f := newSetupFixture(t)
+	r := newResponderWithSetupFactory(t, f.factory(), newSigner(t, 1))
+
+	for name, auth := range map[string]*SetupAuthorization{
+		"none":     nil,
+		"its own":  f.authorizedBy(t, f.attacker),
+		"a forged": {Signer: f.issuer.id, Signature: []byte("forged")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := r.Handle(context.Background(), view.Identity(testCaller), f.request(auth))
+			require.Error(t, resp.Error())
+			assert.Contains(t, resp.Error().Error(), ErrSetupUnauthorized.Error())
+			assert.Nil(t, resp.Delta)
+			assert.Empty(t, resp.Signature, "no signature may be released")
+		})
+	}
 }
 
 // TestResponderRejectsAnInvalidSetupRequest checks a KindSetup request whose new public parameters
@@ -410,6 +442,7 @@ func TestResponderRejectsSetupForAnUnservedTMS(t *testing.T) {
 
 	r := NewResponder(
 		fixedAuthorizer(auth),
+		fixedAuthorizer(auth),
 		func(token2.TMSID) (*DeltaFactory, error) { return nil, errors.New("not a KindApproval test") },
 		func(tmsID token2.TMSID) (*SetupDeltaFactory, error) {
 			return nil, errors.Errorf("no such tms [%s]", tmsID)
@@ -432,6 +465,7 @@ func TestResponderRejectsSetupWithNilSetupFactory(t *testing.T) {
 
 	r := NewResponder(
 		fixedAuthorizer(auth),
+		fixedAuthorizer(auth),
 		func(token2.TMSID) (*DeltaFactory, error) { return nil, errors.New("not a KindApproval test") },
 		nil,
 		newSigner(t, 1),
@@ -453,6 +487,7 @@ func TestResponderRejectsApprovalWithNilFactory(t *testing.T) {
 
 	r := NewResponder(
 		fixedAuthorizer(auth),
+		nil,
 		func(token2.TMSID) (*DeltaFactory, error) { return nil, nil },
 		func(token2.TMSID) (*SetupDeltaFactory, error) { return nil, errors.New("not a KindSetup test") },
 		newSigner(t, 1),
@@ -474,6 +509,7 @@ func TestResponderRejectsSetupWithNilFactoryValue(t *testing.T) {
 
 	r := NewResponder(
 		fixedAuthorizer(auth),
+		fixedAuthorizer(auth),
 		func(token2.TMSID) (*DeltaFactory, error) { return nil, errors.New("not a KindApproval test") },
 		func(token2.TMSID) (*SetupDeltaFactory, error) { return nil, nil },
 		newSigner(t, 1),
@@ -484,6 +520,177 @@ func TestResponderRejectsSetupWithNilFactoryValue(t *testing.T) {
 	require.Error(t, resp.Error())
 	assert.Contains(t, resp.Error().Error(), "does not serve")
 	assert.Empty(t, resp.Signature)
+}
+
+// TestResponderRefusesSetupFromOrdinaryAllowlistedCaller verifies that KindSetup uses its own
+// dedicated, fail-closed setupAuthorizerFor and never falls back to the ordinary approval allowlist.
+func TestResponderRefusesSetupFromOrdinaryAllowlistedCaller(t *testing.T) {
+	approvalAuth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
+	require.NoError(t, err)
+	setupAuth, err := NewAuthorizer([]view.Identity{view.Identity("setup-admin")})
+	require.NoError(t, err)
+
+	current := &fakePP{raw: nil, version: 0}
+	factory := NewSetupDeltaFactory(&fakePPValidator{pp: &fakePublicParameters{}}, current, testDomain(), nil)
+	r := NewResponder(
+		fixedAuthorizer(approvalAuth),
+		fixedAuthorizer(setupAuth),
+		func(token2.TMSID) (*DeltaFactory, error) { return nil, errors.New("not a KindApproval test") },
+		func(token2.TMSID) (*SetupDeltaFactory, error) { return factory, nil },
+		newSigner(t, 1),
+		func(token2.TMSID) (eip712.Domain, error) { return testDomain(), nil },
+	)
+
+	// An ordinary allowlisted wallet node must be refused for KindSetup.
+	denied := r.Handle(context.Background(), view.Identity(testCaller), validSetupRequest())
+	require.Error(t, denied.Error())
+	assert.Contains(t, denied.Error().Error(), ErrUnauthorized.Error())
+	assert.Empty(t, denied.Signature)
+
+	// The dedicated setup-admin identity is permitted.
+	allowed := r.Handle(context.Background(), view.Identity("setup-admin"), validSetupRequest())
+	require.NoError(t, allowed.Error())
+	assert.NotEmpty(t, allowed.Signature)
+}
+
+// TestResponderPropagatesStalePublicParamsAcrossWire checks ErrCodeStalePublicParams preserves
+// ErrStalePublicParams across JSON serialization.
+func TestResponderPropagatesStalePublicParamsAcrossWire(t *testing.T) {
+	chainPP := &fakePP{raw: []byte("chain-pp"), version: 2}
+	localPP := &fakePP{raw: []byte("stale-local-pp"), version: 1}
+	auth, err := NewAuthorizer([]view.Identity{view.Identity(testCaller)})
+	require.NoError(t, err)
+
+	factory := NewDeltaFactory(&fakeValidator{}, localPP, chainPP, &mock.EVMClient{}, addr(0xAA), "")
+	r := NewResponder(
+		fixedAuthorizer(auth),
+		nil,
+		func(token2.TMSID) (*DeltaFactory, error) { return factory, nil },
+		nil,
+		newSigner(t, 1),
+		func(token2.TMSID) (eip712.Domain, error) { return testDomain(), nil },
+	)
+
+	resp := r.Handle(context.Background(), view.Identity(testCaller), validRequest())
+	assert.Equal(t, ErrCodeStalePublicParams, resp.ErrCode)
+	assert.ErrorIs(t, resp.Error(), ErrStalePublicParams)
+}
+
+type compatPPValidator struct {
+	byRaw map[string]*fakePublicParameters
+	err   error
+}
+
+func (m *compatPPValidator) PublicParametersFromBytes(raw []byte) (tdriver.PublicParameters, error) {
+	if pp, ok := m.byRaw[string(raw)]; ok {
+		return pp, nil
+	}
+	if m.err != nil {
+		return nil, m.err
+	}
+
+	return nil, errors.New("unknown parameters")
+}
+
+// TestSetupDeltaFactoryCompatibilityChecks verifies that SetupDeltaFactory rejects graphHiding
+// changes, token driver changes, corrupt current parameters (fail-closed), and first-time setup
+// mismatches against the deployed TokenState clone.
+func TestSetupDeltaFactoryCompatibilityChecks(t *testing.T) {
+	t.Run("rejects graphHiding change", func(t *testing.T) {
+		v := &compatPPValidator{byRaw: map[string]*fakePublicParameters{
+			"cur": {driverName: "fabtoken", graphHiding: false},
+			"new": {driverName: "fabtoken", graphHiding: true},
+		}}
+		f := NewSetupDeltaFactory(v, &fakePP{raw: []byte("cur"), version: 1}, testDomain(), nil)
+		req := validSetupRequest()
+		req.PublicParamsRaw = []byte("new")
+
+		_, err := f.Build(t.Context(), req)
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrValidation)
+		assert.Contains(t, err.Error(), "graphHiding")
+	})
+
+	t.Run("rejects token driver change", func(t *testing.T) {
+		v := &compatPPValidator{byRaw: map[string]*fakePublicParameters{
+			"cur": {driverName: "fabtoken", graphHiding: false},
+			"new": {driverName: "zkatdlog", graphHiding: false},
+		}}
+		f := NewSetupDeltaFactory(v, &fakePP{raw: []byte("cur"), version: 1}, testDomain(), nil)
+		req := validSetupRequest()
+		req.PublicParamsRaw = []byte("new")
+
+		_, err := f.Build(t.Context(), req)
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrValidation)
+		assert.Contains(t, err.Error(), "token driver")
+	})
+
+	t.Run("fails closed when current parameters cannot be unmarshaled", func(t *testing.T) {
+		v := &compatPPValidator{
+			byRaw: map[string]*fakePublicParameters{
+				"new": {driverName: "fabtoken", graphHiding: false},
+			},
+			err: errors.New("corrupt bytes"),
+		}
+		f := NewSetupDeltaFactory(v, &fakePP{raw: []byte("corrupt-cur"), version: 1}, testDomain(), nil)
+		req := validSetupRequest()
+		req.PublicParamsRaw = []byte("new")
+
+		_, err := f.Build(t.Context(), req)
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrValidation)
+		assert.Contains(t, err.Error(), "current public parameters")
+	})
+
+	t.Run("rejects first-time setup whose graphHiding disagrees with TokenState", func(t *testing.T) {
+		v := &compatPPValidator{byRaw: map[string]*fakePublicParameters{
+			"new": {driverName: "fabtoken", graphHiding: false},
+		}}
+		f := NewSetupDeltaFactory(v, &fakePP{raw: nil, version: 0}, testDomain(), nil)
+		f.checkGraphHiding = func(context.Context) (bool, error) { return true, nil }
+		req := validSetupRequest()
+		req.PublicParamsRaw = []byte("new")
+
+		_, err := f.Build(t.Context(), req)
+		require.Error(t, err)
+		require.ErrorIs(t, err, ErrValidation)
+		assert.Contains(t, err.Error(), "deployed TokenState")
+	})
+}
+
+// TestResponderCallRejectsOversizedWireFrame verifies Responder.Call rejects frames larger than
+// maxWireRequestBytes before JSON/base64 decoding runs.
+func TestResponderCallRejectsOversizedWireFrame(t *testing.T) {
+	r := newResponder(t, &fakeValidator{}, &fakePP{raw: []byte(testPPRaw), version: testPPVer}, newSigner(t, 1))
+	initEnd, respEnd := newPipe(view.Identity(testCaller), view.Identity("endorser-1"))
+	require.NoError(t, initEnd.Send(t.Context(), make([]byte, maxWireRequestBytes+1)))
+
+	respCtx := &fakeContext{ctx: t.Context(), me: view.Identity("endorser-1"), own: respEnd}
+	_, err := r.Call(respCtx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "wire payload too large")
+}
+
+// TestResponderCallBoundsConcurrentEndorsements verifies that Responder.Call rejects requests
+// immediately when all concurrency slots are occupied, preventing unbounded goroutine pileup.
+func TestResponderCallBoundsConcurrentEndorsements(t *testing.T) {
+	r := newResponder(t, &fakeValidator{}, &fakePP{raw: []byte(testPPRaw), version: testPPVer}, newSigner(t, 1))
+	// Saturate the semaphore to simulate maxConcurrentEndorsements in-flight requests.
+	for range cap(r.sem) {
+		r.sem <- struct{}{}
+	}
+	defer func() {
+		for range cap(r.sem) {
+			<-r.sem
+		}
+	}()
+
+	_, respEnd := newPipe(view.Identity(testCaller), view.Identity("endorser-1"))
+	respCtx := &fakeContext{ctx: t.Context(), me: view.Identity("endorser-1"), own: respEnd}
+	_, err := r.Call(respCtx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "too many concurrent endorsement requests")
 }
 
 // compile-time check that the concrete signer satisfies the injected interface.

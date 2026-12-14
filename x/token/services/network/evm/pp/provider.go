@@ -7,12 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 package pp
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 )
 
 // getPublicParametersMethod is the canonical ABI signature of the TokenState read that returns the
@@ -109,7 +111,17 @@ func (p *ChainProvider) PublicParams(ctx context.Context) ([]byte, uint64, error
 			return nil, 0, err
 		}
 		if after == before {
-			return params, after, nil
+			hashRaw, hashErr := p.client.Call(ctx, p.tokenState, abi.MethodID(getPublicParamsHashMethod), p.blockTag)
+			if hashErr != nil {
+				return nil, 0, errors.Wrap(hashErr, "failed to read the public parameters hash")
+			}
+			chainHash, decErr := abi.DecodeBytes32(hashRaw)
+			if decErr != nil {
+				return nil, 0, errors.Wrap(decErr, "failed to decode the public parameters hash")
+			}
+			if bytes.Equal(chainHash[:], crypto.SHA256(params)) {
+				return params, after, nil
+			}
 		}
 		lastVersion = after
 	}

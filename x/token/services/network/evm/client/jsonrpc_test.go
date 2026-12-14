@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -49,12 +50,12 @@ func newTestServer(t *testing.T, results map[string]string) (*JSONRPCClient, *[]
 		result, ok := results[req.Method]
 		if !ok {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"method not found"}}`))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + strconv.FormatUint(req.ID, 10) + `,"error":{"code":-32601,"message":"method not found"}}`))
 
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":` + result + `}`))
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + strconv.FormatUint(req.ID, 10) + `,"result":` + result + `}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -610,6 +611,7 @@ func headSequenceServer(t *testing.T, heads ...string) (*JSONRPCClient, *int) {
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
+			ID     uint64 `json:"id"`
 			Method string `json:"method"`
 		}
 		if !assert.NoError(t, json.NewDecoder(r.Body).Decode(&req)) {
@@ -623,7 +625,7 @@ func headSequenceServer(t *testing.T, heads ...string) (*JSONRPCClient, *int) {
 			calls++
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":` + result + `}`))
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + strconv.FormatUint(req.ID, 10) + `,"result":` + result + `}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -680,15 +682,22 @@ func TestSendRawTransactionClassifiesARefusal(t *testing.T) {
 		rejected bool
 	}{
 		{"insufficient funds", "insufficient funds for gas * price + value", true},
+		{"besu upfront cost exceeds balance", "Upfront cost exceeds account balance", true},
 		{"intrinsic gas too low", "intrinsic gas too low", true},
+		{"besu intrinsic gas exceeds limit", "Intrinsic gas exceeds gas limit", true},
 		{"exceeds block gas limit", "exceeds block gas limit", true},
 		{"oversized data", "oversized data", true},
-		// The nonce cases stay retryable: they say the local nonce is wrong rather than the
-		// transaction is, and re-reading it from the chain is what fixes them.
+		// The nonce and transient cases stay retryable: they say the local nonce, fee, or pool
+		// state moved rather than that the transaction itself is permanently unacceptable.
 		{"nonce too low", "nonce too low", false},
 		{"nonce too high", "nonce too high", false},
 		{"already known", "already known", false},
+		{"known transaction", "known transaction: 0x1234", false},
 		{"replacement underpriced", "replacement transaction underpriced", false},
+		{"base fee jump", "max fee per gas less than block base fee: address 0x1", false},
+		{"txpool full", "txpool is full", false},
+		{"rate limited", "rate limit exceeded", false},
+		{"internal error", "internal error", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := newTestServer(t, nil)
@@ -743,4 +752,68 @@ func TestCodeAt(t *testing.T) {
 		require.NoError(t, err, "an address with no code is an answer, not a failure")
 		assert.Empty(t, code)
 	})
+}
+
+func TestBlockNumberAt(t *testing.T) {
+	t.Run("returns parsed block number and defaults empty tag to finalized", func(t *testing.T) {
+		c, calls := newTestServer(t, map[string]string{"eth_getBlockByNumber": `{"number":"0x2a"}`})
+
+		n, err := c.BlockNumberAt(context.Background(), "")
+		require.NoError(t, err)
+		assert.Equal(t, uint64(42), n)
+		require.Len(t, *calls, 1)
+		assert.Equal(t, []any{BlockTagFinalized, false}, (*calls)[0].Params)
+	})
+
+	t.Run("null block is an error", func(t *testing.T) {
+		c, _ := newTestServer(t, map[string]string{"eth_getBlockByNumber": `null`})
+
+		_, err := c.BlockNumberAt(context.Background(), BlockTagSafe)
+		require.Error(t, err)
+	})
+}
+
+func TestBlockHashAt(t *testing.T) {
+	wantHashHex := "0x" + "ab" + "00000000000000000000000000000000000000000000000000000000000000"
+	t.Run("returns parsed block hash for block number", func(t *testing.T) {
+		c, calls := newTestServer(t, map[string]string{"eth_getBlockByNumber": `{"hash":"` + wantHashHex + `"}`})
+
+		h, err := c.BlockHashAt(context.Background(), 42)
+		require.NoError(t, err)
+		assert.Equal(t, wantHashHex, h.Hex())
+		require.Len(t, *calls, 1)
+		assert.Equal(t, []any{"0x2a", false}, (*calls)[0].Params)
+	})
+
+	t.Run("null block is an error", func(t *testing.T) {
+		c, _ := newTestServer(t, map[string]string{"eth_getBlockByNumber": `null`})
+
+		_, err := c.BlockHashAt(context.Background(), 42)
+		require.Error(t, err)
+	})
+}
+
+func TestInvokeRejectsZeroOrMismatchedResponseID(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"zero id on success", `{"jsonrpc":"2.0","id":0,"result":"0x1"}`},
+		{"missing id on success", `{"jsonrpc":"2.0","result":"0x1"}`},
+		{"wrong id on success", `{"jsonrpc":"2.0","id":999,"result":"0x1"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			t.Cleanup(srv.Close)
+
+			c, err := NewJSONRPCClient(srv.URL, srv.Client())
+			require.NoError(t, err)
+			_, err = c.ChainID(context.Background())
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "does not match request id")
+		})
+	}
 }

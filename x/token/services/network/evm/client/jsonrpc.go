@@ -98,6 +98,39 @@ func (c *JSONRPCClient) Ping(ctx context.Context) error {
 	return err
 }
 
+// BlockNumberAt returns the block number at blockTag (e.g. "finalized", "safe", "latest").
+func (c *JSONRPCClient) BlockNumberAt(ctx context.Context, blockTag string) (uint64, error) {
+	if blockTag == "" {
+		blockTag = BlockTagFinalized
+	}
+	var head *struct {
+		Number string `json:"number"`
+	}
+	if err := c.call(ctx, "eth_getBlockByNumber", &head, blockTag, false); err != nil {
+		return 0, err
+	}
+	if head == nil || head.Number == "" {
+		return 0, errors.Errorf("evm client: eth_getBlockByNumber(%q) returned no block", blockTag)
+	}
+
+	return parseHexUint(head.Number)
+}
+
+// BlockHashAt returns the canonical block hash at blockNumber.
+func (c *JSONRPCClient) BlockHashAt(ctx context.Context, blockNumber uint64) (Hash, error) {
+	var head *struct {
+		Hash string `json:"hash"`
+	}
+	if err := c.call(ctx, "eth_getBlockByNumber", &head, encodeHexUint(blockNumber), false); err != nil {
+		return Hash{}, err
+	}
+	if head == nil || head.Hash == "" {
+		return Hash{}, errors.Errorf("evm client: eth_getBlockByNumber(%d) returned no block", blockNumber)
+	}
+
+	return HexToHash(head.Hash)
+}
+
 // Call performs a read-only contract call at the given block tag. A revert is classified the same way
 // EstimateGas classifies one (ErrExecutionReverted), so a caller that later adds a Call against a
 // method capable of reverting does not have to rediscover this distinction: eth_call and
@@ -403,21 +436,17 @@ func (c *JSONRPCClient) SendRawTransaction(ctx context.Context, rawTx []byte) (H
 	var out string
 	rpcErr, err := c.invoke(ctx, "eth_sendRawTransaction", &out, encodeHexBytes(rawTx))
 	if rpcErr != nil {
-		// A JSON-RPC error response is the node telling us it looked at the transaction and would not
-		// take it. That is a different thing from failing to reach the node, which arrives as a
-		// transport error instead, and the two want opposite responses from the caller: one is worth
-		// retrying and the other never will be.
-		//
-		// The nonce is the exception. "nonce too low", a replacement that is underpriced, or a
-		// transaction the pool already holds are all refusals that say the local nonce is wrong rather
-		// than the transaction is, and re-reading it from the chain is exactly what fixes them. Those
-		// stay in the retryable class so the nonce manager gets its chance.
-		if isNonceRelated(rpcErr.Message) {
-			return Hash{}, errors.Wrapf(rpcErr, "eth_sendRawTransaction failed")
+		// Fail-safe classification: only positively-known permanent submission refusals (such as
+		// insufficient funds, intrinsic gas too low, oversized data, or invalid RLP/sender) are
+		// marked ErrTransactionRejected. Transient or ambiguous errors (base fee moved, txpool
+		// full, rate limited, internal error, nonce/known-transaction collisions) stay retryable so
+		// callers retry and the nonce manager can resync with the chain.
+		if isPermanentSendRejection(rpcErr) {
+			return Hash{}, errors.Wrapf(ErrTransactionRejected,
+				"eth_sendRawTransaction failed: %s", rpcErr.Message)
 		}
 
-		return Hash{}, errors.Wrapf(ErrTransactionRejected,
-			"eth_sendRawTransaction failed: %s", rpcErr.Message)
+		return Hash{}, errors.Wrapf(rpcErr, "eth_sendRawTransaction failed")
 	}
 	if err != nil {
 		return Hash{}, err
@@ -426,19 +455,34 @@ func (c *JSONRPCClient) SendRawTransaction(ctx context.Context, rawTx []byte) (H
 	return HexToHash(out)
 }
 
-// isNonceRelated reports whether a refusal is about the nonce rather than the transaction.
-//
-// Matching on the message is unavoidable: nodes return these under the same implementation-defined
-// codes they use for everything else, so the code cannot separate them. Getting it wrong in this
-// direction is the safe one, because it only means a refusal is retried a few times before the
-// caller gives up rather than being reported as permanent immediately.
-func isNonceRelated(message string) bool {
-	m := strings.ToLower(message)
-
-	return strings.Contains(m, "nonce") ||
+// isPermanentSendRejection reports whether an eth_sendRawTransaction JSON-RPC error is a known
+// permanent refusal that will never succeed on retry with the same signed transaction. Everything
+// else (including nonce errors, "known transaction", base-fee jumps, full txpool, rate limits, and
+// internal node errors) defaults to retryable.
+func isPermanentSendRejection(err *rpcError) bool {
+	if err == nil || err.Code == -32603 {
+		return false
+	}
+	m := strings.ToLower(err.Message)
+	// Never classify nonce or pool-duplicate errors as permanent.
+	if strings.Contains(m, "nonce") ||
 		strings.Contains(m, "already known") ||
+		strings.Contains(m, "known transaction") ||
 		strings.Contains(m, "already imported") ||
-		strings.Contains(m, "replacement transaction underpriced")
+		strings.Contains(m, "underpriced") {
+		return false
+	}
+
+	return strings.Contains(m, "insufficient funds") ||
+		strings.Contains(m, "upfront cost exceeds account balance") ||
+		strings.Contains(m, "intrinsic gas too low") ||
+		strings.Contains(m, "intrinsic gas exceeds gas limit") ||
+		strings.Contains(m, "exceeds block gas limit") ||
+		strings.Contains(m, "oversized data") ||
+		strings.Contains(m, "invalid sender") ||
+		strings.Contains(m, "invalid chain id") ||
+		strings.Contains(m, "transaction type not supported") ||
+		strings.Contains(m, "rlp:")
 }
 
 // GetTransactionReceipt returns the receipt for txHash, or (nil, nil) if it is not yet mined.
@@ -491,6 +535,7 @@ func (e *rpcError) Error() string {
 }
 
 type rpcResponse struct {
+	ID     uint64          `json:"id"`
 	Result json.RawMessage `json:"result"`
 	Error  *rpcError       `json:"error"`
 }
@@ -530,7 +575,8 @@ func (c *JSONRPCClient) invoke(ctx context.Context, method string, out any, para
 	if params == nil {
 		params = []any{}
 	}
-	body, err := json.Marshal(&rpcRequest{JSONRPC: "2.0", ID: c.id.Add(1), Method: method, Params: params})
+	reqID := c.id.Add(1)
+	body, err := json.Marshal(&rpcRequest{JSONRPC: "2.0", ID: reqID, Method: method, Params: params})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to marshal %s request", method)
 	}
@@ -548,6 +594,9 @@ func (c *JSONRPCClient) invoke(ctx context.Context, method string, out any, para
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
+		// Drain a small prefix so HTTP/1.1 keep-alive connections can be reused.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+
 		return nil, errors.Errorf("%s call returned http %d", method, resp.StatusCode)
 	}
 
@@ -565,6 +614,12 @@ func (c *JSONRPCClient) invoke(ctx context.Context, method string, out any, para
 	var rpcResp rpcResponse
 	if err := json.Unmarshal(respBody, &rpcResp); err != nil {
 		return nil, errors.Wrapf(err, "failed to decode %s response", method)
+	}
+	if rpcResp.Error == nil && rpcResp.ID != reqID {
+		return nil, errors.Errorf("%s response id %d does not match request id %d", method, rpcResp.ID, reqID)
+	}
+	if rpcResp.Error != nil && rpcResp.ID != 0 && rpcResp.ID != reqID {
+		return nil, errors.Errorf("%s error response id %d does not match request id %d", method, rpcResp.ID, reqID)
 	}
 	if rpcResp.Error != nil {
 		return rpcResp.Error, nil
@@ -623,6 +678,7 @@ func (j *jsonLog) toLog() (Log, error) {
 
 type jsonReceipt struct {
 	TxHash      string    `json:"transactionHash"`
+	BlockHash   string    `json:"blockHash"`
 	BlockNumber *string   `json:"blockNumber"`
 	Status      string    `json:"status"`
 	Logs        []jsonLog `json:"logs"`
@@ -638,6 +694,13 @@ func (j *jsonReceipt) toReceipt() (*Receipt, error) {
 		return nil, errors.Wrap(err, "invalid receipt status")
 	}
 	out := &Receipt{TxHash: txHash, Status: status}
+	if j.BlockHash != "" {
+		bh, err := HexToHash(j.BlockHash)
+		if err != nil {
+			return nil, errors.Wrap(err, "invalid receipt block hash")
+		}
+		out.BlockHash = bh
+	}
 	if j.BlockNumber != nil {
 		bn, err := parseHexUint(*j.BlockNumber)
 		if err != nil {

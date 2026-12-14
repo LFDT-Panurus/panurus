@@ -10,6 +10,34 @@ import (
 )
 
 type EVMClient struct {
+	BlockHashAtStub        func(context.Context, uint64) (client.Hash, error)
+	blockHashAtMutex       sync.RWMutex
+	blockHashAtArgsForCall []struct {
+		arg1 context.Context
+		arg2 uint64
+	}
+	blockHashAtReturns struct {
+		result1 client.Hash
+		result2 error
+	}
+	blockHashAtReturnsOnCall map[int]struct {
+		result1 client.Hash
+		result2 error
+	}
+	BlockNumberAtStub        func(context.Context, string) (uint64, error)
+	blockNumberAtMutex       sync.RWMutex
+	blockNumberAtArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+	}
+	blockNumberAtReturns struct {
+		result1 uint64
+		result2 error
+	}
+	blockNumberAtReturnsOnCall map[int]struct {
+		result1 uint64
+		result2 error
+	}
 	CallStub        func(context.Context, client.Address, []byte, string) ([]byte, error)
 	callMutex       sync.RWMutex
 	callArgsForCall []struct {
@@ -166,6 +194,136 @@ type EVMClient struct {
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
+}
+
+func (fake *EVMClient) BlockHashAt(arg1 context.Context, arg2 uint64) (client.Hash, error) {
+	fake.blockHashAtMutex.Lock()
+	ret, specificReturn := fake.blockHashAtReturnsOnCall[len(fake.blockHashAtArgsForCall)]
+	fake.blockHashAtArgsForCall = append(fake.blockHashAtArgsForCall, struct {
+		arg1 context.Context
+		arg2 uint64
+	}{arg1, arg2})
+	stub := fake.BlockHashAtStub
+	fakeReturns := fake.blockHashAtReturns
+	fake.recordInvocation("BlockHashAt", []interface{}{arg1, arg2})
+	fake.blockHashAtMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *EVMClient) BlockHashAtCallCount() int {
+	fake.blockHashAtMutex.RLock()
+	defer fake.blockHashAtMutex.RUnlock()
+	return len(fake.blockHashAtArgsForCall)
+}
+
+func (fake *EVMClient) BlockHashAtCalls(stub func(context.Context, uint64) (client.Hash, error)) {
+	fake.blockHashAtMutex.Lock()
+	defer fake.blockHashAtMutex.Unlock()
+	fake.BlockHashAtStub = stub
+}
+
+func (fake *EVMClient) BlockHashAtArgsForCall(i int) (context.Context, uint64) {
+	fake.blockHashAtMutex.RLock()
+	defer fake.blockHashAtMutex.RUnlock()
+	argsForCall := fake.blockHashAtArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *EVMClient) BlockHashAtReturns(result1 client.Hash, result2 error) {
+	fake.blockHashAtMutex.Lock()
+	defer fake.blockHashAtMutex.Unlock()
+	fake.BlockHashAtStub = nil
+	fake.blockHashAtReturns = struct {
+		result1 client.Hash
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *EVMClient) BlockHashAtReturnsOnCall(i int, result1 client.Hash, result2 error) {
+	fake.blockHashAtMutex.Lock()
+	defer fake.blockHashAtMutex.Unlock()
+	fake.BlockHashAtStub = nil
+	if fake.blockHashAtReturnsOnCall == nil {
+		fake.blockHashAtReturnsOnCall = make(map[int]struct {
+			result1 client.Hash
+			result2 error
+		})
+	}
+	fake.blockHashAtReturnsOnCall[i] = struct {
+		result1 client.Hash
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *EVMClient) BlockNumberAt(arg1 context.Context, arg2 string) (uint64, error) {
+	fake.blockNumberAtMutex.Lock()
+	ret, specificReturn := fake.blockNumberAtReturnsOnCall[len(fake.blockNumberAtArgsForCall)]
+	fake.blockNumberAtArgsForCall = append(fake.blockNumberAtArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+	}{arg1, arg2})
+	stub := fake.BlockNumberAtStub
+	fakeReturns := fake.blockNumberAtReturns
+	fake.recordInvocation("BlockNumberAt", []interface{}{arg1, arg2})
+	fake.blockNumberAtMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *EVMClient) BlockNumberAtCallCount() int {
+	fake.blockNumberAtMutex.RLock()
+	defer fake.blockNumberAtMutex.RUnlock()
+	return len(fake.blockNumberAtArgsForCall)
+}
+
+func (fake *EVMClient) BlockNumberAtCalls(stub func(context.Context, string) (uint64, error)) {
+	fake.blockNumberAtMutex.Lock()
+	defer fake.blockNumberAtMutex.Unlock()
+	fake.BlockNumberAtStub = stub
+}
+
+func (fake *EVMClient) BlockNumberAtArgsForCall(i int) (context.Context, string) {
+	fake.blockNumberAtMutex.RLock()
+	defer fake.blockNumberAtMutex.RUnlock()
+	argsForCall := fake.blockNumberAtArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *EVMClient) BlockNumberAtReturns(result1 uint64, result2 error) {
+	fake.blockNumberAtMutex.Lock()
+	defer fake.blockNumberAtMutex.Unlock()
+	fake.BlockNumberAtStub = nil
+	fake.blockNumberAtReturns = struct {
+		result1 uint64
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *EVMClient) BlockNumberAtReturnsOnCall(i int, result1 uint64, result2 error) {
+	fake.blockNumberAtMutex.Lock()
+	defer fake.blockNumberAtMutex.Unlock()
+	fake.BlockNumberAtStub = nil
+	if fake.blockNumberAtReturnsOnCall == nil {
+		fake.blockNumberAtReturnsOnCall = make(map[int]struct {
+			result1 uint64
+			result2 error
+		})
+	}
+	fake.blockNumberAtReturnsOnCall[i] = struct {
+		result1 uint64
+		result2 error
+	}{result1, result2}
 }
 
 func (fake *EVMClient) Call(arg1 context.Context, arg2 client.Address, arg3 []byte, arg4 string) ([]byte, error) {

@@ -57,6 +57,13 @@ type PublicParamsValidator interface {
 	PublicParametersFromBytes(raw []byte) (tdriver.PublicParameters, error)
 }
 
+// IssuerVerifierProvider returns a signature verifier for an issuer identity. *token2.SignatureService
+// satisfies it. SetupDeltaFactory uses it to check the authorization of a public-parameters update.
+type IssuerVerifierProvider interface {
+	// IssuerVerifier returns a verifier for the given issuer identity.
+	IssuerVerifier(ctx context.Context, id token2.Identity) (token2.Verifier, error)
+}
+
 // EndorserSigner signs an EIP-712 digest with the endorser's secp256k1 key and exposes the Ethereum
 // address that key recovers to. *eip712.Signer satisfies it.
 type EndorserSigner interface {

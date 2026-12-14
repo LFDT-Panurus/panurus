@@ -93,14 +93,51 @@ func NewManager(
 	}
 }
 
+// maxPendingWatchers caps the number of distinct anchors being watched concurrently so a flood of
+// bogus or unsubmitted anchors cannot spawn unbounded goroutines and RPC polling load.
+const maxPendingWatchers = 4096
+
+// maxListenersPerAnchor caps how many listeners may attach to the same anchor so repeated
+// registrations on a single anchor cannot grow the pending slice without bound.
+const maxListenersPerAnchor = 64
+
 // StatusByTxHash resolves a transaction from its Ethereum hash, the path available to whoever
-// submitted it.
+// submitted it. When a reorg-safe blockTag (such as "finalized" or "safe") is configured, the
+// finality block number is read before the receipt so an orphaned receipt cannot race ahead of a
+// newly finalized fork block; any mined receipt above that block is reported as Busy rather than
+// Valid. When the receipt carries a BlockHash, it is also verified against the canonical block hash
+// at receipt.BlockNumber so a lagging or minority-fork replica behind an RPC load balancer cannot
+// spoof finality for an orphaned receipt.
 func (m *Manager) StatusByTxHash(ctx context.Context, txHash client.Hash) (driver.ValidationCode, string, error) {
+	checkFinality := m.blockTag != "" && m.blockTag != client.BlockTagLatest
+	var finalBlock uint64
+	if checkFinality {
+		var blockErr error
+		finalBlock, blockErr = m.client.BlockNumberAt(ctx, m.blockTag)
+		if blockErr != nil {
+			return driver.Unknown, "", errors.Wrapf(blockErr,
+				"failed to read %s block number while checking finality of [%s]", m.blockTag, txHash)
+		}
+	}
+
 	receipt, err := m.client.GetTransactionReceipt(ctx, txHash)
 	if err != nil {
 		return driver.Unknown, "", errors.Wrapf(err, "failed to read the receipt for [%s]", txHash)
 	}
 	if receipt != nil && receipt.BlockNumber != nil {
+		if checkFinality && *receipt.BlockNumber > finalBlock {
+			return driver.Busy, "", nil
+		}
+		if checkFinality && receipt.BlockHash != (client.Hash{}) {
+			canonicalHash, hashErr := m.client.BlockHashAt(ctx, *receipt.BlockNumber)
+			if hashErr != nil {
+				return driver.Unknown, "", errors.Wrapf(hashErr,
+					"failed to verify canonical block hash for block %d of [%s]", *receipt.BlockNumber, txHash)
+			}
+			if canonicalHash != receipt.BlockHash {
+				return driver.Busy, "", nil
+			}
+		}
 		if receipt.Status == 1 {
 			return driver.Valid, "", nil
 		}
@@ -169,8 +206,18 @@ func (m *Manager) AddListener(ctx context.Context, anchor [32]byte, anchorID str
 	// also audits it, another through the audit store, so the second registration failed and took the
 	// whole Append with it.
 	m.mu.Lock()
-	_, watching := m.pending[anchorID]
-	m.pending[anchorID] = append(m.pending[anchorID], once(listener))
+	existing, watching := m.pending[anchorID]
+	if !watching && len(m.pending) >= maxPendingWatchers {
+		m.mu.Unlock()
+
+		return errors.Errorf("finality: too many concurrent watchers (%d)", maxPendingWatchers)
+	}
+	if len(existing) >= maxListenersPerAnchor {
+		m.mu.Unlock()
+
+		return errors.Errorf("finality: too many listeners for anchor [%s] (%d)", anchorID, maxListenersPerAnchor)
+	}
+	m.pending[anchorID] = append(existing, once(listener))
 	m.mu.Unlock()
 	if watching {
 		return nil

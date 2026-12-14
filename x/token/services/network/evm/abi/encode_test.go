@@ -198,6 +198,11 @@ func TestStaticValues(t *testing.T) {
 		hex.EncodeToString(Uint256(big.NewInt(1234)).encode()))
 	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
 		hex.EncodeToString(Uint256(nil).encode()), "a nil big.Int encodes as zero")
+	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
+		hex.EncodeToString(Uint256(big.NewInt(-42)).encode()), "a negative big.Int encodes as zero")
+	overflow := new(big.Int).Lsh(big.NewInt(1), 256) // 2^256 would wrap to 0 if truncated
+	assert.Equal(t, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+		hex.EncodeToString(Uint256(overflow).encode()), "a value >= 2^256 saturates at maxUint256")
 
 	for _, v := range []Value{Uint64(1), Bool(true), Uint256(big.NewInt(1)), Bytes32(word(1))} {
 		assert.False(t, v.isDynamic())

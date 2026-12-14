@@ -7,11 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 package endorsement
 
 import (
+	"context"
 	"sync"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 )
@@ -69,8 +72,13 @@ type TMSConfig struct {
 	// PublicParams supplies the parameters a delta is bound to.
 	PublicParams PublicParamsProvider
 	// Authorizer is this TMS's allowlist of requesters, the identities this node endorses for on its
-	// behalf. Nil means this node is not an endorser for the TMS, and every request for it is refused.
+	// behalf for ordinary token approvals (KindApproval). Nil means this node is not an endorser for
+	// the TMS, and every request for it is refused.
 	Authorizer *Authorizer
+	// SetupAuthorizer is the separate, fail-closed allowlist of identities permitted to request
+	// public-parameters updates (KindSetup). Nil means this node refuses all KindSetup requests for
+	// this TMS; it never falls back to Authorizer.
+	SetupAuthorizer *Authorizer
 }
 
 // NewServiceFactory returns a factory for the given network. Register must be called once per TMS
@@ -190,7 +198,7 @@ func (f *ServiceFactory) NewResponder(
 		return nil, errors.New("endorsement factory: an endorser needs a way to resolve a tms")
 	}
 
-	return NewResponder(
+	r := NewResponder(
 		func(tmsID token2.TMSID) (*Authorizer, error) {
 			cfg, err := f.configFor(tmsID)
 			if err != nil {
@@ -201,6 +209,17 @@ func (f *ServiceFactory) NewResponder(
 			}
 
 			return cfg.Authorizer, nil
+		},
+		func(tmsID token2.TMSID) (*Authorizer, error) {
+			cfg, err := f.configFor(tmsID)
+			if err != nil {
+				return nil, err
+			}
+			if cfg.SetupAuthorizer == nil {
+				return nil, errors.Errorf("this node does not accept setup requests for tms [%s]", tmsID)
+			}
+
+			return cfg.SetupAuthorizer, nil
 		},
 		func(tmsID token2.TMSID) (*DeltaFactory, error) {
 			tms, err := resolve(tmsID)
@@ -228,7 +247,45 @@ func (f *ServiceFactory) NewResponder(
 				return nil, err
 			}
 
-			return NewSetupDeltaFactory(f.ppValidator, cfg.PublicParams), nil
+			// A re-setup is verified against the issuers' keys through the TMS, resolved only then: a
+			// first-time setup has no TMS, and a re-setup with none to resolve is refused.
+			verifiers := func() (IssuerVerifierProvider, error) {
+				tms, err := resolve(tmsID)
+				if err != nil {
+					return nil, errors.Wrapf(err, "failed to resolve tms [%s]", tmsID)
+				}
+				if tms == nil {
+					return nil, errors.Errorf("failed to resolve tms [%s]: nil management service", tmsID)
+				}
+				sig := tms.SigService()
+				if sig == nil {
+					return nil, errors.Errorf("failed to resolve signature service for tms [%s]", tmsID)
+				}
+
+				return sig, nil
+			}
+
+			sf := NewSetupDeltaFactory(f.ppValidator, cfg.PublicParams, cfg.Domain, verifiers)
+			sf.checkGraphHiding = func(ctx context.Context) (bool, error) {
+				raw, err := f.client.Call(ctx, cfg.TokenState, abi.MethodID("graphHiding()"), client.BlockTagLatest)
+				if err != nil {
+					return false, err
+				}
+				if len(raw) != 32 {
+					return false, errors.Errorf("graphHiding: expected 32-byte bool word, got %d bytes", len(raw))
+				}
+				v, err := abi.DecodeUint64(raw)
+				if err != nil {
+					return false, err
+				}
+				if v > 1 {
+					return false, errors.Errorf("graphHiding: invalid bool value %d", v)
+				}
+
+				return v == 1, nil
+			}
+
+			return sf, nil
 		},
 		signer,
 		func(tmsID token2.TMSID) (eip712.Domain, error) {
@@ -239,5 +296,26 @@ func (f *ServiceFactory) NewResponder(
 
 			return cfg.Domain, nil
 		},
-	), nil
+	)
+	r.knownCaller = f.isKnownCaller
+
+	return r, nil
+}
+
+// isKnownCaller reports whether caller is authorized by any registered TMS's approval or setup
+// allowlist, allowing Responder.Call to reject completely unknown peers before reading and
+// unmarshaling the wire payload.
+func (f *ServiceFactory) isKnownCaller(caller view.Identity) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, cfg := range f.perTMS {
+		if cfg.Authorizer != nil && cfg.Authorizer.Authorize(caller) == nil {
+			return true
+		}
+		if cfg.SetupAuthorizer != nil && cfg.SetupAuthorizer.Authorize(caller) == nil {
+			return true
+		}
+	}
+
+	return false
 }

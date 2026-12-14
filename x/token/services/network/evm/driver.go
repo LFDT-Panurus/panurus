@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
@@ -389,8 +390,8 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 	// endorserSigner is the key this node signs endorsements with. The responder is registered once
 	// for the whole node process (see registerEndorser's doc comment), so every TMS that enables
 	// endorsing must use the same key; which requesters each TMS admits is its own allowlist,
-	// registered with it below. Each distinct keystore is decrypted once, here, and the signer is
-	// handed to registerEndorser rather than loaded again.
+	// registered with it below. Each distinct keystore is validated once at startup, then reloaded
+	// and zeroed on demand per signature.
 	var endorserSigner *eip712.Signer
 	loaded := map[EndorserConfig]*eip712.Signer{}
 	for _, nc := range namespaces {
@@ -403,7 +404,10 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 			return errors.Wrapf(err, "evm: tms [%s]", nc.Namespace)
 		}
 		tmsID := token2.TMSID{Network: network, Channel: channel, Namespace: nc.Namespace}
-		var authorizer *endorsement.Authorizer
+		var (
+			authorizer      *endorsement.Authorizer
+			setupAuthorizer *endorsement.Authorizer
+		)
 		if nc.Config.Endorser.Enabled {
 			signer, ok := loaded[nc.Config.Endorser]
 			if !ok {
@@ -423,6 +427,9 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 			if authorizer, err = d.endorsementAuthorizer(nc.Config); err != nil {
 				return errors.Wrapf(err, "evm: tms [%s]", nc.Namespace)
 			}
+			if setupAuthorizer, err = d.setupAuthorizer(nc.Config); err != nil {
+				return errors.Wrapf(err, "evm: tms [%s]", nc.Namespace)
+			}
 		}
 		// PublicParams deliberately reads at BlockTagLatest, not nc.Config.Finality.BlockTag:
 		// TokenState.applyStateDelta enforces publicParamsVersion/publicParamsHash against its current
@@ -431,13 +438,14 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 		// setup update. BlockTag below is unrelated - it governs the token-existence reads in
 		// endorsement/ledger.go, where finalized is the correct, reorg-safe choice.
 		if err := factory.Register(tmsID, endorsement.TMSConfig{
-			Registry:     registry,
-			Threshold:    int(nc.Config.Endorsement.Threshold),
-			Domain:       eip712.Domain{ChainID: nc.Config.ChainIDBig(), VerifyingContract: tokenState},
-			TokenState:   tokenState,
-			BlockTag:     nc.Config.Finality.BlockTag,
-			PublicParams: pp.NewChainProvider(evmClient, tokenState, client.BlockTagLatest),
-			Authorizer:   authorizer,
+			Registry:        registry,
+			Threshold:       int(nc.Config.Endorsement.Threshold),
+			Domain:          eip712.Domain{ChainID: nc.Config.ChainIDBig(), VerifyingContract: tokenState},
+			TokenState:      tokenState,
+			BlockTag:        nc.Config.Finality.BlockTag,
+			PublicParams:    pp.NewChainProvider(evmClient, tokenState, client.BlockTagLatest),
+			Authorizer:      authorizer,
+			SetupAuthorizer: setupAuthorizer,
 		}); err != nil {
 			return errors.Wrapf(err, "evm: tms [%s]", nc.Namespace)
 		}
@@ -457,6 +465,8 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 	n.SetEndorsementFactoryByID(func(tmsID token2.TMSID) (EndorsementService, error) {
 		return factory.ForTMS(tmsID)
 	})
+
+	n.SetSetupAuthorizer(d.authorizeSetupWithLocalIssuer)
 
 	// Registration happens now, not on the first approval. An endorser node answers requests without
 	// ever making one, so registering lazily on the approval path would mean it never registers at
@@ -484,14 +494,20 @@ func (d *Driver) newSubmitter(config *Config, evmClient client.EVMClient) (*Subm
 	if err != nil {
 		return nil, err
 	}
+	address := eip712.PubKeyToAddress(key.PubKey())
+	key.Zero()
+
 	tokenState, err := config.TokenStateAddress()
 	if err != nil {
 		return nil, err
 	}
 
-	nonces := d.nonceManager(config.ChainID, eip712.PubKeyToAddress(key.PubKey()), evmClient)
+	nonces := d.nonceManager(config.ChainID, address, evmClient)
+	path, expected := config.Submitter.Keystore, address.Hex()
 
-	return buildSubmitter(evmClient, key, tokenState, config.ChainIDBig(), config.Gas, nonces)
+	return buildSubmitterWithLoader(evmClient, address, func() (*secp256k1.PrivateKey, error) {
+		return LoadKeyForAddress(path, expected)
+	}, tokenState, config.ChainIDBig(), config.Gas, nonces)
 }
 
 // nonceManager returns the nonce manager of a submitting account on a chain, creating it on first
@@ -549,10 +565,10 @@ func (d *Driver) registerEndorser(networkKey string, factory *endorsement.Servic
 	defer d.registerMu.Unlock()
 	if d.registeredFor != "" {
 		if d.registeredFor != networkKey {
-			logger.Errorf(
-				"[%s] is configured to endorse, but this node is already registered as the endorser for [%s]; "+
-					"one node can endorse for only one EVM network at a time, [%s] will not answer endorsement requests",
-				networkKey, d.registeredFor, networkKey)
+			return errors.Errorf(
+				"evm: [%s] is configured to endorse, but this node is already registered as the endorser for [%s]; "+
+					"one node can endorse for only one EVM network at a time",
+				networkKey, d.registeredFor)
 		}
 
 		return nil
@@ -580,6 +596,24 @@ func (d *Driver) endorsementAuthorizer(config *Config) (*endorsement.Authorizer,
 	authorizer, err := endorsement.NewAuthorizer(allowed)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to build the endorsement allowlist")
+	}
+
+	return authorizer, nil
+}
+
+// setupAuthorizer builds the separate, fail-closed allowlist of requesters permitted to submit
+// KindSetup requests for a TMS. Returns nil when SetupAllowlist is empty (all setup requests refused).
+func (d *Driver) setupAuthorizer(config *Config) (*endorsement.Authorizer, error) {
+	allowed, err := config.AllowedSetupRequesters(d.resolveIdentity)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to resolve the setup endorsement allowlist")
+	}
+	if len(allowed) == 0 {
+		return nil, nil
+	}
+	authorizer, err := endorsement.NewAuthorizer(allowed)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to build the setup endorsement allowlist")
 	}
 
 	return authorizer, nil

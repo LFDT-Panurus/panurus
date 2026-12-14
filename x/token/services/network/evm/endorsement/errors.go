@@ -55,4 +55,8 @@ var (
 	// transient: it means this node's pp.Watcher has not yet caught up with an update someone else
 	// already submitted, and it is retried rather than fatal.
 	ErrStalePublicParams = errors.New("local public parameters are stale, refusing to endorse")
+
+	// ErrSetupUnauthorized is returned by a responder when a public-parameters update, on a chain that
+	// already holds parameters, is not authorized by one of that chain's current issuers.
+	ErrSetupUnauthorized = errors.New("public parameters update not authorized by a current issuer")
 )

@@ -149,7 +149,10 @@ valid encodings are still correctly accepted.
 
 Every fuzz target ships with an `f.Add` seed corpus of deterministic valid and malformed
 inputs. These seeds run automatically as ordinary subtests whenever the package's unit
-tests run — no special flag is needed:
+tests run — no special flag is needed. Cryptographic fixtures must use the same keys and
+identities in the coordinator and every worker so shared corpus entries remain valid.
+For example, `FuzzSetupAuthorization` uses a fixed, public test-only P-256 issuer key to
+keep authorized inputs reaching signature verification during extended fuzzing:
 
 ```bash
 go test ./token/core/zkatdlog/nogh/v1/validator/...

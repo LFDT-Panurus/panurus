@@ -21,9 +21,9 @@ import (
 	tokendbmock "github.com/LFDT-Panurus/panurus/token/services/storage/tokendb/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client/mock"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/pp"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -248,8 +248,8 @@ func TestRegisterEndorserRefusesASecondNetwork(t *testing.T) {
 	assert.Equal(t, 1, registry.calls, "the first network must register")
 	assert.Equal(t, "network-a:", d.registeredFor)
 
-	require.NoError(t, d.registerEndorser("network-b:", factory, signer),
-		"a second network is refused loudly via a log line, not an error - see registerEndorser's doc comment")
+	require.Error(t, d.registerEndorser("network-b:", factory, signer),
+		"a second, different network must fail loudly rather than silently never answering")
 	assert.Equal(t, 1, registry.calls, "a second, different network must not overwrite the registration")
 	assert.Equal(t, "network-a:", d.registeredFor, "the first network's registration must stand")
 }

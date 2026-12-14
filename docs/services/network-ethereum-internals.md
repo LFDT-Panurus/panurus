@@ -197,8 +197,8 @@ value that would be wrong. Use `isSerialUsed` instead.
 This section is about `DeltaFactory`, the `KindApproval` path (`RequestApproval`). Its `KindSetup`
 counterpart, `SetupDeltaFactory` (also `evm/endorsement/delta.go`), is simpler by construction: there is
 no token request to validate against ledger state or existing public parameters, only the new
-parameters' own well-formedness to check, so the "what it validates with" distinction below does not
-apply to it - see "The endorsement flow (driver side)" in
+parameters' own well-formedness and, for a rotation, the authorization of a current issuer to check,
+so the "what it validates with" distinction below does not apply to it - see "The endorsement flow (driver side)" in
 [network-ethereum.md](./network-ethereum.md#the-endorsement-flow-driver-side) for what it does instead.
 It still binds a `PublicParamsHash`/`PublicParamsVersion` pair (the chain's *current* parameters, as an
 optimistic-concurrency baseline, not the new ones being set), so the block-tag distinction below applies
