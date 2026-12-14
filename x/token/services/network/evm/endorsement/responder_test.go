@@ -22,7 +22,7 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
 )

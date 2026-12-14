@@ -21,7 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 // testViewContext is a view.Context that only carries a context.Context; any other use panics.

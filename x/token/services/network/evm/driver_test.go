@@ -23,7 +23,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/pp"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"

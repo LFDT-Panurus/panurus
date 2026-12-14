@@ -17,7 +17,7 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
-	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
+	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 )
 
 func testFactoryConfig(t *testing.T) FactoryConfig {
