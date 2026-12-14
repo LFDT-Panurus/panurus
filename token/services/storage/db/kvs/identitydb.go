@@ -76,7 +76,7 @@ func (s *IdentityStore) AddConfiguration(ctx context.Context, wp storage.Identit
 		return errors.Wrapf(err, "failed to create key")
 	}
 
-	stored, err := s.GetConfiguration(ctx, wp.ID, wp.Type, wp.URL)
+	stored, err := s.getConfigurationRaw(ctx, k, wp.ID, wp.Type, wp.URL)
 	if err != nil {
 		return errors.Wrapf(err, "failed to check for an existing configuration for [%s:%s:%s]", wp.ID, wp.Type, wp.URL)
 	}
@@ -94,8 +94,8 @@ func (s *IdentityStore) AddConfiguration(ctx context.Context, wp storage.Identit
 // GetConfiguration returns the configuration stored for the given id, type, and url, or
 // (nil, nil) if none is stored. An error means the lookup failed: the answer is unknown.
 //
-// The record may belong to a different (id, url) pair sharing its row key; see
-// GetConfigurationID.
+// If a colliding (id, url) pair occupies the same mergeIDURL row key, (nil, nil) is returned
+// rather than the unrelated configuration.
 func (s *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url string) (*storage.IdentityConfiguration, error) {
 	k, err := kvs.CreateCompositeKey(
 		IdentityDBPrefix,
@@ -110,6 +110,20 @@ func (s *IdentityStore) GetConfiguration(ctx context.Context, id, typ, url strin
 		return nil, errors.Wrapf(err, "failed to create key")
 	}
 
+	res, err := s.getConfigurationRaw(ctx, k, id, typ, url)
+	if err != nil || res == nil {
+		return nil, err
+	}
+	if res.ID != id || res.Type != typ || res.URL != url {
+		return nil, nil
+	}
+
+	return res, nil
+}
+
+// getConfigurationRaw reads and decodes whichever IdentityConfiguration is stored under key k,
+// without filtering out mergeIDURL collisions so AddConfiguration can detect and refuse them.
+func (s *IdentityStore) getConfigurationRaw(ctx context.Context, k, id, typ, url string) (*storage.IdentityConfiguration, error) {
 	raw, found, err := getRaw(ctx, s.kvs, k)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get identity configuration [%s:%s:%s]", id, typ, url)
@@ -138,21 +152,6 @@ func (s *IdentityStore) GetConfigurationID(ctx context.Context, id, typ, url str
 	c, err := s.GetConfiguration(ctx, id, typ, url)
 	if err != nil || c == nil {
 		return "", err
-	}
-
-	// mergeIDURL keys a row by base64(id||url) with no separator, so distinct (id, url) pairs
-	// whose concatenations agree share one key: {ID: "bob", URL: "/msp/alice"} and
-	// {ID: "bob/msp", URL: "/alice"} both key on base64("bob/msp/alice"). The lookup
-	// above returns whichever record is stored there, so confirm it is the one asked for.
-	// Reporting a colliding record's conf_id would make confIDFor treat this configuration as
-	// stored and bind its identities under the other one's conf_id, overwriting that
-	// configuration's SignerRouter entry - a wrong-KeyManager route with the probe skipped,
-	// which is what deriving the conf_id from the tuple exists to prevent. Reporting "not
-	// stored" instead falls back to this configuration's own UniqueID, and the AddConfiguration
-	// that follows in commitLocalIdentity refuses the colliding insert rather than overwriting
-	// the record that is there.
-	if c.ID != id || c.Type != typ || c.URL != url {
-		return "", nil
 	}
 
 	return c.UniqueID(), nil
@@ -218,28 +217,15 @@ func (s *IdentityStore) ConfigurationsByID(ctx context.Context, id, configuratio
 	return res, nil
 }
 
-// ConfigurationExists reports whether a configuration is stored under the row key of the given
-// id, type, and url. An error means the lookup failed: the answer is unknown.
+// ConfigurationExists reports whether a configuration matching the given id, type, and url
+// is stored. An error means the lookup failed: the answer is unknown.
 func (s *IdentityStore) ConfigurationExists(ctx context.Context, id, configurationType, url string) (bool, error) {
-	k, err := kvs.CreateCompositeKey(
-		IdentityDBPrefix,
-		[]string{
-			IdentityDBConfigurationPrefix,
-			s.tmsID.String(),
-			configurationType,
-			mergeIDURL(id, url),
-		},
-	)
+	c, err := s.GetConfiguration(ctx, id, configurationType, url)
 	if err != nil {
-		return false, errors.Wrapf(err, "failed to create key")
+		return false, err
 	}
 
-	_, found, err := getRaw(ctx, s.kvs, k)
-	if err != nil {
-		return false, errors.Wrapf(err, "failed to check whether identity configuration [%s:%s:%s] exists", id, configurationType, url)
-	}
-
-	return found, nil
+	return c != nil, nil
 }
 
 func (s *IdentityStore) Notifier() (idriver.IdentityConfigurationNotifier, error) {
@@ -258,7 +244,7 @@ func (s *IdentityStore) StoreIdentityData(ctx context.Context, id []byte, identi
 	if err := integrity.CheckIdentity(id); err != nil {
 		return errors.WithMessage(err, "refusing to store identity data")
 	}
-	k := kvs.CreateCompositeKeyOrPanic(
+	k, err := kvs.CreateCompositeKey(
 		IdentityDBPrefix,
 		[]string{
 			IdentityDBData,
@@ -266,6 +252,9 @@ func (s *IdentityStore) StoreIdentityData(ctx context.Context, id []byte, identi
 			tdriver.Identity(id).String(),
 		},
 	)
+	if err != nil {
+		return errors.Wrapf(err, "failed to create key")
+	}
 	if err := s.kvs.Put(ctx, k, &RecipientData{
 		Identity:               id,
 		AuditInfo:              identityAudit,
@@ -292,7 +281,7 @@ func (s *IdentityStore) GetAuditInfo(ctx context.Context, identity []byte) ([]by
 	if err := integrity.CheckIdentity(identity); err != nil {
 		return nil, errors.WithMessage(err, "refusing to look up audit info")
 	}
-	k := kvs.CreateCompositeKeyOrPanic(
+	k, err := kvs.CreateCompositeKey(
 		IdentityDBPrefix,
 		[]string{
 			IdentityDBData,
@@ -300,6 +289,9 @@ func (s *IdentityStore) GetAuditInfo(ctx context.Context, identity []byte) ([]by
 			tdriver.Identity(identity).String(),
 		},
 	)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to create key")
+	}
 	res, found, err := s.getRecipientData(ctx, k, identity)
 	if err != nil || !found {
 		return nil, err
@@ -322,7 +314,7 @@ func (s *IdentityStore) GetTokenInfo(ctx context.Context, identity []byte) ([]by
 	if err := integrity.CheckIdentity(identity); err != nil {
 		return nil, nil, errors.WithMessage(err, "refusing to look up token info")
 	}
-	k := kvs.CreateCompositeKeyOrPanic(
+	k, err := kvs.CreateCompositeKey(
 		IdentityDBPrefix,
 		[]string{
 			IdentityDBData,
@@ -330,6 +322,9 @@ func (s *IdentityStore) GetTokenInfo(ctx context.Context, identity []byte) ([]by
 			tdriver.Identity(identity).String(),
 		},
 	)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "failed to create key")
+	}
 	res, found, err := s.getRecipientData(ctx, k, identity)
 	if err != nil || !found {
 		return nil, nil, err

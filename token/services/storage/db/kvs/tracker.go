@@ -63,9 +63,13 @@ func (f *TrackedKVS) Put(id string, entry any) error {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 
+	errorMsg := ""
 	err := f.Backend.Put(context.Background(), id, entry)
+	if err != nil {
+		errorMsg = err.Error()
+	}
 	f.PutCounter++
-	f.PutHistory = append(f.PutHistory, KeyValuePair{Key: id, Value: snapshot(entry), Error: ""})
+	f.PutHistory = append(f.PutHistory, KeyValuePair{Key: id, Value: snapshot(entry), Error: errorMsg})
 
 	return err
 }
@@ -118,5 +122,46 @@ func (f *TrackedKVS) Delete(id string) error {
 }
 
 func (f *TrackedKVS) Close() error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+
 	return f.Backend.Close()
+}
+
+// GetPutCounter returns the number of Put calls recorded so far.
+func (f *TrackedKVS) GetPutCounter() int {
+	f.mutex.RLock()
+	defer f.mutex.RUnlock()
+
+	return f.PutCounter
+}
+
+// GetGetCounter returns the number of Get calls recorded so far.
+func (f *TrackedKVS) GetGetCounter() int {
+	f.mutex.RLock()
+	defer f.mutex.RUnlock()
+
+	return f.GetCounter
+}
+
+// GetPutHistory returns a shallow copy of the recorded Put history.
+func (f *TrackedKVS) GetPutHistory() []KeyValuePair {
+	f.mutex.RLock()
+	defer f.mutex.RUnlock()
+
+	out := make([]KeyValuePair, len(f.PutHistory))
+	copy(out, f.PutHistory)
+
+	return out
+}
+
+// GetGetHistory returns a shallow copy of the recorded Get history.
+func (f *TrackedKVS) GetGetHistory() []KeyValuePair {
+	f.mutex.RLock()
+	defer f.mutex.RUnlock()
+
+	out := make([]KeyValuePair, len(f.GetHistory))
+	copy(out, f.GetHistory)
+
+	return out
 }

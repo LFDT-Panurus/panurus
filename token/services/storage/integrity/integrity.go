@@ -141,6 +141,20 @@ func CheckStoredTokenRequest(txID string, raw []byte) error {
 	if requestWithMetadata.Anchor != txID {
 		return errors.Wrapf(ErrAnchorMismatch, "token request stored under [%s] is anchored to [%s]", txID, requestWithMetadata.Anchor)
 	}
+	if requestWithMetadata.Request == nil {
+		return errors.Wrapf(ErrMalformedTokenRequest, "token request for [%s] carries no inner request", txID)
+	}
+	inner := &driver.TokenRequest{}
+	if err := inner.FromProtos(requestWithMetadata.Request); err != nil {
+		if errors.Is(err, driver.ErrUnsupportedVersion) {
+			return errors.Wrapf(ErrUnsupportedTokenRequestVersion, "token request for [%s] inner request: %v", txID, err)
+		}
+
+		return errors.Wrapf(ErrMalformedTokenRequest, "token request for [%s] inner request invalid: %v", txID, err)
+	}
+	if len(inner.Actions) == 0 {
+		return errors.Wrapf(ErrNoActions, "token request for [%s] carries no actions", txID)
+	}
 
 	return nil
 }

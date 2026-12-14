@@ -56,6 +56,9 @@ func (f *PaymentsFilter) Execute(ctx context.Context) (*PaymentsFilter, error) {
 func (f *PaymentsFilter) Sum() *big.Int {
 	sum := big.NewInt(0)
 	for _, record := range f.records {
+		if record == nil || record.Amount == nil {
+			continue
+		}
 		sum = sum.Add(sum, record.Amount)
 	}
 	sum.Neg(sum)
@@ -98,9 +101,12 @@ func (f *HoldingsFilter) Sum() *big.Int {
 	sum := big.NewInt(0)
 	logger.Debugf("HoldingsFilter [%v], sum [%d] records", f.params, len(f.records))
 	for _, record := range f.records {
+		if record == nil || record.Amount == nil {
+			continue
+		}
 		sum = sum.Add(sum, record.Amount)
 	}
-	logger.Debugf("HoldingsFilter [%v], sum of [%d] records = [%d]", f.params, len(f.records), sum.String())
+	logger.Debugf("HoldingsFilter [%v], sum of [%d] records = [%s]", f.params, len(f.records), sum.String())
 
 	return sum
 }
@@ -110,6 +116,9 @@ func (f *HoldingsFilter) Sum() *big.Int {
 func (f *HoldingsFilter) SumByEnrollmentID() map[string]*big.Int {
 	sums := make(map[string]*big.Int)
 	for _, record := range f.records {
+		if record == nil || record.Amount == nil {
+			continue
+		}
 		sum, ok := sums[record.EnrollmentID]
 		if !ok {
 			sum = big.NewInt(0)

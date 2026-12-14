@@ -9,6 +9,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -577,14 +578,70 @@ func TestNotifierGetSchema(t *testing.T) {
 
 	schema := db.GetSchema()
 	require.Contains(t, schema, `output = json_build_array(TG_OP, row."id1"::text)::text;`)
+	require.Contains(t, schema, `PERFORM pg_notify(TG_ARGV[0], output);`)
 	require.Contains(t, schema, `CREATE OR REPLACE TRIGGER "trigger_test_table"`)
 	require.Contains(t, schema, `AFTER INSERT ON test_table`)
+	require.Contains(t, schema, fmt.Sprintf(`FOR EACH ROW EXECUTE PROCEDURE notify_channel_by_id1('%s')`, pgChannelName("test_table")))
 
 	// Test with schema-qualified table name
 	db.table = "public.test_table"
 	schema = db.GetSchema()
 	require.Contains(t, schema, `CREATE OR REPLACE TRIGGER "trigger_public.test_table"`)
 	require.Contains(t, schema, `AFTER INSERT ON public.test_table`)
+	require.Contains(t, schema, fmt.Sprintf(`FOR EACH ROW EXECUTE PROCEDURE notify_channel_by_id1('%s')`, pgChannelName("public.test_table")))
+}
+
+func TestNotifierMultiTMSSharedPKNoClobber(t *testing.T) {
+	pks := []PrimaryKey{
+		{name: "tx_id", valueDecoder: identity},
+		{name: "idx", valueDecoder: identity},
+	}
+	n1 := &Notifier{
+		table:            "tms1_tokens",
+		channelName:      pgChannelName("tms1_tokens"),
+		notifyOperations: []driver.Operation{driver.Insert, driver.Update},
+		primaryKeys:      pks,
+	}
+	n2 := &Notifier{
+		table:            "tms2_tokens",
+		channelName:      pgChannelName("tms2_tokens"),
+		notifyOperations: []driver.Operation{driver.Insert, driver.Update},
+		primaryKeys:      pks,
+	}
+	require.NotEqual(t, n1.channelName, n2.channelName)
+
+	stmts1 := n1.schemaStatements()
+	stmts2 := n2.schemaStatements()
+	require.Len(t, stmts1, 2)
+	require.Len(t, stmts2, 2)
+
+	// Both tables share the exact same trigger function definition (using TG_ARGV[0]),
+	// so installing n2's schema does not clobber n1's notification channel.
+	require.Equal(t, stmts1[0], stmts2[0])
+	require.Contains(t, stmts1[0], `PERFORM pg_notify(TG_ARGV[0], output);`)
+	require.NotContains(t, stmts1[0], n1.channelName)
+	require.NotContains(t, stmts1[0], n2.channelName)
+
+	// Each trigger passes its own channel name as the trigger argument.
+	require.Contains(t, stmts1[1], fmt.Sprintf(`EXECUTE PROCEDURE notify_channel_by_tx_id_idx('%s')`, n1.channelName))
+	require.Contains(t, stmts2[1], fmt.Sprintf(`EXECUTE PROCEDURE notify_channel_by_tx_id_idx('%s')`, n2.channelName))
+}
+
+func TestNotifierUnsubscribeAllNoPanic(t *testing.T) {
+	called := 0
+	n := &Notifier{
+		subscribers: []driver.TriggerCallback{
+			func(driver.Operation, map[driver.ColumnKey]string) { called++ },
+		},
+	}
+	require.NoError(t, n.UnsubscribeAll())
+	require.Empty(t, n.subscribers)
+
+	// Dispatching after UnsubscribeAll must not panic on nil callbacks.
+	require.NotPanics(t, func() {
+		n.dispatch(driver.Insert, map[driver.ColumnKey]string{"id": "1"})
+	})
+	require.Equal(t, 0, called)
 }
 
 func TestRedactDataSource(t *testing.T) {
@@ -639,6 +696,30 @@ func TestRedactDataSource(t *testing.T) {
 			name:     "DSN with quoted password containing spaces",
 			input:    "host=localhost password='my secret pass' dbname=mydb",
 			expected: "host=localhost password=xxxxx dbname=mydb",
+		},
+		// #nosec
+		{
+			name:     "DSN with quoted password containing escaped single quote",
+			input:    `host=localhost password='my\'secret' dbname=mydb`,
+			expected: "host=localhost password=xxxxx dbname=mydb",
+		},
+		// #nosec
+		{
+			name:     "DSN with quoted password ending in escaped backslash",
+			input:    `host=localhost password='secret\\' dbname=mydb`,
+			expected: "host=localhost password=xxxxx dbname=mydb",
+		},
+		// #nosec
+		{
+			name:     "DSN with spaces around equals sign",
+			input:    `host=localhost password = 'secret' dbname=mydb`,
+			expected: "host=localhost password=xxxxx dbname=mydb",
+		},
+		// #nosec
+		{
+			name:     "malformed postgres URL does not leak password",
+			input:    "postgres://user:super%secret@localhost:5432/mydb",
+			expected: "postgres://<redacted-invalid-url>",
 		},
 	}
 
@@ -817,4 +898,48 @@ func TestNotifierTakeListenerErrNilWithLiveContext(t *testing.T) {
 	close(db.listenerErr)
 
 	require.ErrorIs(t, db.takeListenerErr(nil), ErrNotifierClosed)
+}
+
+func TestRedactDataSourceQueryParamAndUppercaseScheme(t *testing.T) {
+	redactedQuery := redactDataSource("postgres://user@localhost:5432/mydb?password=supersecret&sslpassword=keypass&sslmode=disable")
+	require.NotContains(t, redactedQuery, "supersecret")
+	require.NotContains(t, redactedQuery, "keypass")
+	require.Contains(t, redactedQuery, "sslmode=disable")
+
+	redactedUpper := redactDataSource("POSTGRES://user:supersecret@localhost:5432/mydb")
+	require.NotContains(t, redactedUpper, "supersecret")
+	require.Contains(t, redactedUpper, "xxxxx")
+
+	redactedMalformedQuery := redactDataSource("postgres://user@localhost:5432/mydb?password=super%secret")
+	require.NotContains(t, redactedMalformedQuery, "super%secret")
+	require.NotContains(t, redactedMalformedQuery, "secret")
+
+	redactedLeadingSpace := redactDataSource("  postgres://user:supersecret@localhost:5432/mydb")
+	require.NotContains(t, redactedLeadingSpace, "supersecret")
+
+	redactedUpperKV := redactDataSource("host=localhost PASSWORD=supersecret dbname=mydb")
+	require.NotContains(t, redactedUpperKV, "supersecret")
+
+	redactedUnclosedQuote := redactDataSource("host=localhost password='my secret")
+	require.NotContains(t, redactedUnclosedQuote, "secret")
+
+	redactedMultilineUnclosed := redactDataSource("host=localhost password='line1\nsecret_line2")
+	require.NotContains(t, redactedMultilineUnclosed, "line1")
+	require.NotContains(t, redactedMultilineUnclosed, "secret_line2")
+}
+
+func TestNotifierStep5UsesDistinctFunctionName(t *testing.T) {
+	n := &Notifier{
+		table:       "tms1_tokens",
+		channelName: "notify_abc",
+		primaryKeys: []PrimaryKey{{name: "tx_id"}, {name: "idx"}},
+		notifyOperations: []driver.Operation{
+			driver.Insert,
+		},
+	}
+	legacy := n.legacySchemaStatements()
+	upgraded := n.schemaStatements()
+	require.Contains(t, legacy[0], "FUNCTION notify_by_tx_id_idx()")
+	require.Contains(t, upgraded[0], "FUNCTION notify_channel_by_tx_id_idx()")
+	require.Contains(t, upgraded[1], "EXECUTE PROCEDURE notify_channel_by_tx_id_idx('notify_abc')")
 }

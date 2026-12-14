@@ -9,16 +9,24 @@ package postgres
 import (
 	"database/sql"
 	driver2 "database/sql/driver"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 	. "github.com/onsi/gomega"
 )
+
+type debugEnabledLogger struct {
+	logging.MockLogger
+}
+
+func (*debugEnabledLogger) IsEnabledFor(slog.Level) bool { return true }
 
 func mockTokenLockStorePostgress(db *sql.DB) *TokenLockStore {
 	var dbs = common2.RWDB{
@@ -30,6 +38,9 @@ func mockTokenLockStorePostgress(db *sql.DB) *TokenLockStore {
 		Tokens:     "TOKENS",
 		Requests:   "REQUESTS",
 	})
+	// Force DEBUG logging so logStaleLocks executes deterministically regardless
+	// of the package's global log level.
+	store.Logger = &debugEnabledLogger{}
 
 	return store
 }
@@ -67,8 +78,8 @@ func TestCleanup(t *testing.T) {
 	mockDB.
 		ExpectQuery("SELECT TOKEN_LOCKS.consumer_tx_id, TOKEN_LOCKS.tx_id, TOKEN_LOCKS.idx, REQUESTS.status, TOKEN_LOCKS.created_at, NOW\\(\\) AS now "+
 			"FROM TOKEN_LOCKS LEFT JOIN REQUESTS ON TOKEN_LOCKS.consumer_tx_id = REQUESTS.tx_id "+
-			"WHERE \\(\\(REQUESTS.status\\) IN \\(\\(\\$1\\), \\(\\$2\\)\\)\\) OR \\(TOKEN_LOCKS.created_at < NOW\\(\\) - INTERVAL '1 seconds'\\)").
-		WithArgs(driver.Deleted, driver.Orphan).
+			"WHERE \\(\\(REQUESTS.status\\) IN \\(\\(\\$1\\), \\(\\$2\\)\\)\\) OR \\(TOKEN_LOCKS.created_at < NOW\\(\\) - INTERVAL '1 seconds'\\) LIMIT \\$3").
+		WithArgs(driver.Deleted, driver.Orphan, 100).
 		WillReturnRows(mockDB.NewRows([]string{"consumer_tx_id", "tx_id", "idx", "status", "created_at", "now"}).AddRow(output...))
 
 	mockDB.ExpectExec("DELETE FROM TOKEN_LOCKS WHERE "+
@@ -113,8 +124,8 @@ func TestCleanupOrphan(t *testing.T) {
 	mockDB.
 		ExpectQuery("SELECT TOKEN_LOCKS.consumer_tx_id, TOKEN_LOCKS.tx_id, TOKEN_LOCKS.idx, REQUESTS.status, TOKEN_LOCKS.created_at, NOW\\(\\) AS now "+
 			"FROM TOKEN_LOCKS LEFT JOIN REQUESTS ON TOKEN_LOCKS.consumer_tx_id = REQUESTS.tx_id "+
-			"WHERE \\(\\(REQUESTS.status\\) IN \\(\\(\\$1\\), \\(\\$2\\)\\)\\) OR \\(TOKEN_LOCKS.created_at < NOW\\(\\) - INTERVAL '1 seconds'\\)").
-		WithArgs(driver.Deleted, driver.Orphan).
+			"WHERE \\(\\(REQUESTS.status\\) IN \\(\\(\\$1\\), \\(\\$2\\)\\)\\) OR \\(TOKEN_LOCKS.created_at < NOW\\(\\) - INTERVAL '1 seconds'\\) LIMIT \\$3").
+		WithArgs(driver.Deleted, driver.Orphan, 100).
 		WillReturnRows(mockDB.NewRows([]string{"consumer_tx_id", "tx_id", "idx", "status", "created_at", "now"}).AddRow(output...))
 
 	// Expect the DELETE query with both Deleted (3) and Orphan (4) statuses

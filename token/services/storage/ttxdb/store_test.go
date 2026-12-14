@@ -77,6 +77,16 @@ func TestDBWithDigitsInChannelName(t *testing.T) {
 	assert.Equal(t, []byte("sigma"), acks[token.Identity("alice").String()])
 }
 
+type wrongTypeProvider struct{}
+
+func (wrongTypeProvider) GetService(any) (any, error) { return "not-a-manager", nil }
+
+func TestGetByTMSId_WrongServiceType(t *testing.T) {
+	_, err := ttxdb.GetByTMSId(wrongTypeProvider{}, token.TMSID{Network: "n", Channel: "c", Namespace: "ns"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unexpected service type")
+}
+
 func TEndorserAcks(t *testing.T, db1, db2 *ttxdb.StoreService) {
 	t.Helper()
 	ctx := t.Context()

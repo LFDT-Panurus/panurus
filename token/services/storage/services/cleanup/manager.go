@@ -8,12 +8,12 @@ package cleanup
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/google/uuid"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
@@ -128,7 +128,7 @@ func (m *Manager) Start() error {
 	}
 
 	if m.config.InstanceID == "" {
-		m.config.InstanceID = fmt.Sprintf("cleanup-%p", m)
+		m.config.InstanceID = "cleanup-" + uuid.NewString()
 	}
 
 	// The context is deliberately held on the manager: it scopes the background cleanup loop
@@ -168,13 +168,18 @@ func (m *Manager) Stop() error {
 func (m *Manager) cleanupLoop() {
 	defer m.wg.Done()
 
-	ticker := time.NewTicker(m.config.ScanInterval)
-	defer ticker.Stop()
-
 	// Run initial sweep immediately
-	if err := m.runSweep(m.ctx); err != nil {
+	if err := m.runSweep(m.ctx); err != nil && !errors.Is(err, context.Canceled) {
 		m.logger.Warnf("initial keystore cleanup sweep failed: %v", err)
 	}
+	if m.ctx.Err() != nil {
+		m.logger.Debugf("cleanup loop stopped")
+
+		return
+	}
+
+	ticker := time.NewTicker(m.config.ScanInterval)
+	defer ticker.Stop()
 
 	for {
 		select {
@@ -183,7 +188,7 @@ func (m *Manager) cleanupLoop() {
 
 			return
 		case <-ticker.C:
-			if err := m.runSweep(m.ctx); err != nil {
+			if err := m.runSweep(m.ctx); err != nil && !errors.Is(err, context.Canceled) {
 				m.logger.Warnf("keystore cleanup sweep failed: %v", err)
 			}
 		}
@@ -253,14 +258,23 @@ func (m *Manager) cleanupTokens(ctx context.Context, tokens []DeletedToken) erro
 	}
 
 	// Fan out work to workers
+	var fanOutErr error
+fanOutLoop:
 	for _, token := range tokens {
+		if ctx.Err() != nil {
+			m.logger.Debugf("cleanup tokens cancelled")
+			fanOutErr = errors.Wrapf(ctx.Err(), "cleanup tokens cancelled")
+
+			break fanOutLoop
+		}
 		select {
 		case work <- token:
 			// continue
-		case <-m.ctx.Done():
+		case <-ctx.Done():
 			m.logger.Debugf("cleanup tokens cancelled")
+			fanOutErr = errors.Wrapf(ctx.Err(), "cleanup tokens cancelled")
 
-			return errors.Errorf("cleanup tokens cancelled [%w]", m.ctx.Err())
+			break fanOutLoop
 		}
 	}
 	close(work)
@@ -270,7 +284,10 @@ func (m *Manager) cleanupTokens(ctx context.Context, tokens []DeletedToken) erro
 
 	// Collect errors
 	failures := 0
-	errs := make([]error, 0, len(tokens))
+	errs := make([]error, 0, len(tokens)+1)
+	if fanOutErr != nil {
+		errs = append(errs, fanOutErr)
+	}
 	for err := range errCh {
 		if err == nil {
 			continue
@@ -280,9 +297,9 @@ func (m *Manager) cleanupTokens(ctx context.Context, tokens []DeletedToken) erro
 		errs = append(errs, err)
 	}
 
-	if failures > 0 {
-		m.logger.Warnf("completed cleanup sweep: processed=%d, succeeded=%d, failed=%d",
-			len(tokens), len(tokens)-failures, failures)
+	if failures > 0 || fanOutErr != nil {
+		m.logger.Warnf("completed cleanup sweep: fetched=%d, failed=%d, interrupted=%v",
+			len(tokens), failures, fanOutErr != nil)
 	} else {
 		m.logger.Debugf("completed cleanup sweep: processed=%d, all succeeded", len(tokens))
 	}
@@ -294,6 +311,9 @@ func (m *Manager) worker(ctx context.Context, wg *sync.WaitGroup, work <-chan De
 	defer wg.Done()
 
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -334,6 +354,10 @@ func (m *Manager) cleanupToken(ctx context.Context, token DeletedToken) error {
 		}
 
 		return nil
+	}
+
+	if keystore == nil {
+		return errors.Errorf("keystore is nil for token [%s:%d]", token.TxID, token.Index)
 	}
 
 	m.logger.Debugf("deleting %d key(s) for token [%s:%d]", len(skis), token.TxID, token.Index)

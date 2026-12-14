@@ -51,6 +51,10 @@ type KVS struct {
 
 // NewWithClient returns a new KVS instance for the passed hashicorp vault API client
 func NewWithClient(client *vault.Client, path string) (*KVS, error) {
+	if client == nil {
+		return nil, errors.New("vault client must not be nil")
+	}
+
 	// Add slash to the end of path if it is not exists
 	if !strings.HasSuffix(path, "/") {
 		path += "/"
@@ -70,11 +74,17 @@ func NewWithClient(client *vault.Client, path string) (*KVS, error) {
 // hashes routinely do - would otherwise drop or add path components and let two distinct
 // composite keys resolve to the same Vault path, for example CreateCompositeKey("",
 // []string{"1"}) and CreateCompositeKey("1", nil). It also keeps a "." or ".." component from
-// walking out of this KVS' path prefix. Ids that are not composite keys are appended as they
-// are.
+// walking out of this KVS' path prefix. Ids that are not composite keys are escaped as a single
+// path component via escapeComponent so that traversal segments ("..", "../") cannot escape
+// v.path and "/" cannot collide with multi-component composite key namespaces.
 func (v *KVS) NormalizeID(id string) string {
-	if !strings.Contains(id, CompositeKey) {
-		return v.path + id
+	// Only treat id as a composite key when it carries the exact leading and
+	// trailing CompositeKey framing produced by kvs.CreateCompositeKey; any
+	// other id (including one containing an embedded \x00) is escaped as a
+	// single path component so it cannot cross into multi-component composite
+	// key namespaces.
+	if len(id) < 2 || !strings.HasPrefix(id, CompositeKey) || !strings.HasSuffix(id, CompositeKey) {
+		return v.path + escapeComponent(id)
 	}
 
 	components := splitCompositeKey(id)
@@ -293,9 +303,9 @@ func (v *KVS) read(ctx context.Context, id string) ([]byte, bool, error) {
 	}
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
-		logger.Debugf("Failed to decode base64 string: %v, error: %v", value, err)
+		logger.Debugf("failed to decode base64 value for id [%s]: %v", normalized, err)
 
-		return nil, false, errors.Wrapf(err, "failed to decode base64 string: %v", value)
+		return nil, false, errors.Wrapf(err, "failed to decode base64 value for id [%s]", normalized)
 	}
 
 	return raw, true, nil
@@ -339,13 +349,26 @@ func (v *KVS) GetByPartialCompositeID(ctx context.Context, prefix string, attrs 
 		return nil, err
 	}
 
-	keys := make([]string, len(paths))
-	for i, path := range paths {
+	keys := make([]string, 0, len(paths))
+	for _, path := range paths {
 		key, err := v.deNormalizeID(path)
 		if err != nil {
-			return nil, err
+			// A foreign secret under a shared Vault mount may contain an
+			// unescaped '%' sequence that is not valid percent-encoding.
+			// Skip it rather than aborting the entire prefix scan.
+			logger.Warnf("skipping unreadable vault path [%s] during prefix scan: %v", path, err)
+
+			continue
 		}
-		keys[i] = key
+		if v.NormalizeID(key) != strings.TrimSuffix(path, pathSeparator) {
+			// A foreign secret with valid but non-canonical percent-encoding
+			// (e.g. %61 instead of a) would decode onto a legitimate composite
+			// key and cause the iterator to yield that legitimate secret twice.
+			logger.Warnf("skipping non-canonical vault path [%s] during prefix scan", path)
+
+			continue
+		}
+		keys = append(keys, key)
 	}
 	slices.Sort(keys)
 

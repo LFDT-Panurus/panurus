@@ -106,10 +106,14 @@ func (db *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]driver.W
 	if err != nil {
 		return nil, err
 	}
+	defer Close(rows)
 
 	it := common.NewIterator(rows, func(walletID *driver.WalletID) error { return rows.Scan(walletID) })
 	ids, err := iterators.ReadAllValues(it)
 	if err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	if err := db.limits.checkResultRows("GetWalletIDs", len(ids)); err != nil {

@@ -50,3 +50,9 @@ func (i *interpreter) TimeOffset(duration time.Duration, sb common2.Builder) {
 func (i *interpreter) InTuple(fields []common2.Serializable, vals []common2.Tuple, sb common2.Builder) {
 	common2.WriteInTuple(fields, vals, sb)
 }
+
+// WriteUnlimitedLimit emits SQLite's `LIMIT -1` required before OFFSET when no
+// limit is requested.
+func (i *interpreter) WriteUnlimitedLimit(sb common2.Builder) {
+	sb.WriteString(" LIMIT -1")
+}

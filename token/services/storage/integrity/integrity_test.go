@@ -183,6 +183,131 @@ func TestCheckStoredTokenRequest(t *testing.T) {
 			raw:      storedTokenRequest(uint32(driver.ProtocolV1), ""),
 			expected: integrity.ErrAnchorMismatch,
 		},
+		{
+			name: "nil inner request",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+			expected: integrity.ErrMalformedTokenRequest,
+		},
+		{
+			name: "unsupported inner request version",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+					Request: &request.TokenRequest{
+						Version: uint32(driver.ProtocolV1) + 1,
+						Actions: []*request.Action{{
+							Action: &request.Action_TypedAction{
+								TypedAction: &request.TypedAction{
+									Type: request.ActionType(1),
+									Raw:  []byte("action"),
+								},
+							},
+						}},
+					},
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+			expected: integrity.ErrUnsupportedTokenRequestVersion,
+		},
+		{
+			name: "empty inner action",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+					Request: &request.TokenRequest{
+						Version: uint32(driver.ProtocolV1),
+						Actions: []*request.Action{{}},
+					},
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+			expected: integrity.ErrMalformedTokenRequest,
+		},
+		{
+			name: "inner request with no actions",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+					Request: &request.TokenRequest{
+						Version: uint32(driver.ProtocolV1),
+					},
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+			expected: integrity.ErrNoActions,
+		},
+		{
+			name: "inner action with unspecified type",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+					Request: &request.TokenRequest{
+						Version: uint32(driver.ProtocolV1),
+						Actions: []*request.Action{{
+							Action: &request.Action_TypedAction{
+								TypedAction: &request.TypedAction{
+									Type: request.ActionType_ACTION_TYPE_UNSPECIFIED,
+									Raw:  []byte("action"),
+								},
+							},
+						}},
+					},
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+			expected: integrity.ErrMalformedTokenRequest,
+		},
+		{
+			name: "inner request with empty signature",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+					Request: &request.TokenRequest{
+						Version: uint32(driver.ProtocolV1),
+						Actions: []*request.Action{{
+							Action: &request.Action_TypedAction{
+								TypedAction: &request.TypedAction{
+									Type: request.ActionType_ACTION_TYPE_ISSUE,
+									Raw:  []byte("action"),
+								},
+							},
+						}},
+						Signatures: []*request.RequestSignature{{}},
+					},
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+			expected: integrity.ErrMalformedTokenRequest,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

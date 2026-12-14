@@ -208,10 +208,23 @@ func (db *TransactionStore) QueryFindings(ctx context.Context, params dbdriver.Q
 		Where(cond.And(conditions...)).
 		OrderBy(q.Desc(common3.FieldName("severity")), q.Desc(common3.FieldName("last_seen")))
 
+	if params.Limit < 0 {
+		return nil, errors.Errorf("QueryFindings limit must be non-negative, got %d", params.Limit)
+	}
+	if params.Limit > 0 {
+		if err := db.limits.checkResultRows("QueryFindings", params.Limit); err != nil {
+			return nil, err
+		}
+	}
+
 	var query string
 	var args []common3.Param
+	boundedByCap := false
 	if params.Limit > 0 {
 		query, args = selection.Limit(params.Limit).Format(db.ci)
+	} else if rowCap := db.limits.resultRowCap(); rowCap > 0 {
+		query, args = selection.Limit(rowCap).Format(db.ci)
+		boundedByCap = true
 	} else {
 		query, args = selection.Format(db.ci)
 	}
@@ -235,6 +248,11 @@ func (db *TransactionStore) QueryFindings(ctx context.Context, params dbdriver.Q
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errors.Wrapf(err, "failed querying findings")
+	}
+	if boundedByCap {
+		if err := db.limits.checkResultRows("QueryFindings", len(findings)); err != nil {
+			return nil, err
+		}
 	}
 
 	return findings, nil

@@ -37,7 +37,11 @@ func GetByTMSId(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, err
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get manager service")
 	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
+	manager, ok := s.(StoreServiceManager)
+	if !ok {
+		return nil, errors.Errorf("unexpected service type [%T], expected StoreServiceManager", s)
+	}
+	c, err := manager.StoreServiceByTMSId(tmsID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
 	}
@@ -92,6 +96,9 @@ func (t *ValidationRecordsIterator) Next() (*ValidationRecord, error) {
 	}
 	if next == nil {
 		return nil, nil
+	}
+	if err := integrity.CheckTokenRequestActions(next.TokenRequest); err != nil {
+		return nil, errors.WithMessagef(err, "stored validation record for [%s] failed integrity check", next.TxID)
 	}
 
 	return next, nil
@@ -262,7 +269,7 @@ func (d *StoreService) ValidationFailures(ctx context.Context, params QueryValid
 
 // SetStatus sets the status of the validation record with the passed transaction id to the passed status
 func (d *StoreService) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
-	logger.DebugfContext(ctx, "set status [%s][%s]...", txID, status)
+	logger.DebugfContext(ctx, "set status [%s][%s]...", txID, dbdriver.TxStatusMessage[status])
 	w, err := d.db.NewEndorserStoreTransaction()
 	if err != nil {
 		return errors.WithMessagef(err, "begin update for txid [%s] failed", txID)
@@ -285,9 +292,10 @@ func (d *StoreService) SetStatus(ctx context.Context, txID string, status dbdriv
 	// drop a notification for a status change that did succeed, the same bug
 	// fixed for ttxdb and auditdb. See issue #2316.
 	d.Notify(common.StatusEvent{
-		Ctx:            context.WithoutCancel(ctx),
-		TxID:           txID,
-		ValidationCode: status,
+		Ctx:               context.WithoutCancel(ctx),
+		TxID:              txID,
+		ValidationCode:    status,
+		ValidationMessage: message,
 	})
 	logger.DebugfContext(ctx, "set status [%s][%s] done", txID, dbdriver.TxStatusMessage[status])
 
@@ -302,7 +310,7 @@ func (d *StoreService) GetStatus(ctx context.Context, txID string) (TxStatus, st
 	if err != nil {
 		return Unknown, "", errors.Wrapf(err, "failed getting status [%s]", txID)
 	}
-	logger.DebugfContext(ctx, "got status [%s][%s]", txID, status)
+	logger.DebugfContext(ctx, "got status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
 
 	return status, message, nil
 }

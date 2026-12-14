@@ -60,8 +60,8 @@ type fscConfigProvider interface {
 }
 
 type Driver struct {
-	cp               configProvider
-	tableNamesConfig common2.TableNamesConfig
+	cp            configProvider
+	storageConfig common2.StorageConfig
 
 	TokenLock lazy.Provider[fscSqlite.Config, *TokenLockStore]
 	Wallet    lazy.Provider[fscSqlite.Config, *WalletStore]
@@ -89,33 +89,32 @@ func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvi
 	if err != nil {
 		logger.Warnf("failed to load storage config: %v — using defaults", err)
 	}
-	tableNamesConfig := storageConfig.TableNames
 	limits := storageConfig.Limits
 
 	d := &Driver{
-		cp:               schemaManagement{newConfigProvider(config), storageConfig.ExternalSchema(), invalidSchemaManagement(err)},
-		tableNamesConfig: tableNamesConfig,
+		cp:            schemaManagement{newConfigProvider(config), storageConfig.ExternalSchema(), invalidSchemaManagement(err)},
+		storageConfig: storageConfig,
 	}
 
-	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenLockStore, tableNamesConfig, limits)
-	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, tableNamesConfig, limits)
-	d.Wallet = newWalletStoreProvider(d, dbProvider, tableNamesConfig, limits)
-	d.Token = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenStore, tableNamesConfig, limits)
-	d.AuditTx = newProviderWithKeyMapper(d.cp, dbProvider, NewAuditTransactionStore, tableNamesConfig, limits)
-	d.OwnerTx = newProviderWithKeyMapper(d.cp, dbProvider, NewTransactionStore, tableNamesConfig, limits)
-	d.Endorser = newProviderWithKeyMapper(d.cp, dbProvider, NewEndorserStore, tableNamesConfig, limits)
-	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, tableNamesConfig, limits)
+	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenLockStore, storageConfig, limits)
+	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, storageConfig, limits)
+	d.Wallet = newWalletStoreProvider(d, dbProvider, storageConfig, limits)
+	d.Token = newProviderWithKeyMapper(d.cp, dbProvider, NewTokenStore, storageConfig, limits)
+	d.AuditTx = newProviderWithKeyMapper(d.cp, dbProvider, NewAuditTransactionStore, storageConfig, limits)
+	d.OwnerTx = newProviderWithKeyMapper(d.cp, dbProvider, NewTransactionStore, storageConfig, limits)
+	d.Endorser = newProviderWithKeyMapper(d.cp, dbProvider, NewEndorserStore, storageConfig, limits)
+	d.KeyStore = newProviderWithKeyMapper(d.cp, dbProvider, NewKeystoreStore, storageConfig, limits)
 
 	return d
 }
 
-func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider, tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
+func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider, storageConfig common2.StorageConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (*IdentityStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
 			return nil, err
 		}
-		tableNames, err := common2.GetTableNamesWithOverrides(o.TablePrefix, tableNamesConfig, o.TableNameParams...)
+		tableNames, err := common2.GetTableNamesWithConfig(o.TablePrefix, storageConfig, o.TableNameParams...)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +145,7 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider
 // newWalletStoreProvider returns a lazy provider for WalletStore. Wallets carries a hard
 // FOREIGN KEY to IdentityConfigurations (conf_id), so its schema must be created after the
 // Identity store's — lazy providers otherwise offer no ordering guarantee across stores.
-func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, tableNamesConfig common2.TableNamesConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *WalletStore] {
+func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, storageConfig common2.StorageConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *WalletStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (*WalletStore, error) {
 		// Ensure IdentityConfigurations exists before creating Wallets' schema.
 		if _, err := d.Identity.Get(o); err != nil {
@@ -157,7 +156,7 @@ func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, tableNam
 		if err != nil {
 			return nil, err
 		}
-		tableNames, err := common2.GetTableNamesWithOverrides(o.TablePrefix, tableNamesConfig, o.TableNameParams...)
+		tableNames, err := common2.GetTableNamesWithConfig(o.TablePrefix, storageConfig, o.TableNameParams...)
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +249,7 @@ func newProviderWithKeyMapper[V common.DBObject](
 	cp configProvider,
 	dbProvider fscSqlite.DbProvider,
 	constructor common2.PersistenceConstructor[V],
-	tableNamesConfig common2.TableNamesConfig,
+	storageConfig common2.StorageConfig,
 	limits common2.Limits,
 ) lazy.Provider[fscSqlite.Config, V] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (V, error) {
@@ -258,7 +257,7 @@ func newProviderWithKeyMapper[V common.DBObject](
 		if err != nil {
 			return utils.Zero[V](), err
 		}
-		tableNames, err := common2.GetTableNamesWithOverrides(o.TablePrefix, tableNamesConfig, o.TableNameParams...)
+		tableNames, err := common2.GetTableNamesWithConfig(o.TablePrefix, storageConfig, o.TableNameParams...)
 		if err != nil {
 			return utils.Zero[V](), err
 		}

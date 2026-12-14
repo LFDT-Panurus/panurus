@@ -40,7 +40,7 @@ func (s *TokenStore) Steps() []migrate.Step {
 		return steps
 	}
 
-	return append(steps, s.notifier.schemaStep(len(steps)+1))
+	return append(steps, s.notifier.schemaSteps(len(steps)+1)...)
 }
 
 // GetSchema overrides the base GetSchema to prefix with the advisory locks covering every

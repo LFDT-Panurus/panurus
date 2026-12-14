@@ -174,7 +174,8 @@ func LoadTableNamesConfig(cfg driver2.Config) (TableNamesConfig, error) {
 }
 
 // LoadStorageConfig reads all SQL storage options from cfg.
-// It returns a zero-value StorageConfig (and nil error) when cfg is nil.
+// When cfg is nil, it returns a StorageConfig populated with default values
+// (managed schema, insert lock strategy, DefaultPoolMetricsInterval, DefaultLimits) and nil error.
 //
 // On a validation error for one option, it still returns every option parsed successfully so
 // far (with LockStrategy defaulted to LockStrategyInsert), rather than discarding them. Callers
@@ -184,14 +185,14 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	schemaManagement := schemaManagementManaged
 	if cfg != nil && cfg.IsSet(ConfigKeySchemaManagement) {
 		if err := cfg.UnmarshalKey(ConfigKeySchemaManagement, &schemaManagement); err != nil {
-			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
+			return StorageConfig{SchemaManagement: schemaManagementManaged, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Join(ErrInvalidSchemaManagement, err)
 		}
 		switch schemaManagement {
 		case schemaManagementManaged, SchemaManagementExternal:
 		default:
 			bad := schemaManagement
 
-			return StorageConfig{SchemaManagement: schemaManagementManaged, Limits: DefaultLimits()}, errors.Wrapf(
+			return StorageConfig{SchemaManagement: schemaManagementManaged, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, errors.Wrapf(
 				ErrInvalidSchemaManagement,
 				"invalid value [%s] for [%s]: must be one of [%s, %s]",
 				bad, ConfigKeySchemaManagement, schemaManagementManaged, SchemaManagementExternal,
@@ -201,13 +202,13 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 
 	tableNames, err := LoadTableNamesConfig(cfg)
 	if err != nil {
-		return StorageConfig{SchemaManagement: schemaManagement, Limits: DefaultLimits()}, err
+		return StorageConfig{SchemaManagement: schemaManagement, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
 	}
 
 	var skipPrefix bool
 	if cfg != nil && cfg.IsSet(ConfigKeySkipPrefix) {
 		if err := cfg.UnmarshalKey(ConfigKeySkipPrefix, &skipPrefix); err != nil {
-			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, Limits: DefaultLimits()}, err
+			return StorageConfig{SchemaManagement: schemaManagement, TableNames: tableNames, PoolMetricsInterval: DefaultPoolMetricsInterval, Limits: DefaultLimits()}, err
 		}
 	}
 
@@ -249,6 +250,7 @@ func LoadStorageConfig(cfg driver2.Config) (StorageConfig, error) {
 	limits, err := LoadLimits(cfg)
 	if err != nil {
 		return StorageConfig{
+			SchemaManagement:    schemaManagement,
 			TableNames:          tableNames,
 			SkipPrefix:          skipPrefix,
 			LockStrategy:        lockStrategy,

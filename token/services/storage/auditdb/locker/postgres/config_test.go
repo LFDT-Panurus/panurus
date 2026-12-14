@@ -142,6 +142,48 @@ func TestConfig_WithDefaults(t *testing.T) {
 				Owner:             "cfg-owner",
 			},
 		},
+		{
+			name:          "ttl 1m defaults heartbeat to defaultHeartbeat",
+			cfg:           Config{TTL: time.Minute, Owner: "o"},
+			replicaID:     "replica-1",
+			expectedOwner: "o",
+			expected: Config{
+				TTL:               time.Minute,
+				AcquireBackoff:    defaultAcquireBackoff,
+				AcquireMaxBackoff: defaultAcquireMaxBackoff,
+				AcquireDeadline:   defaultAcquireDeadline,
+				Heartbeat:         defaultHeartbeat,
+				Owner:             "o",
+			},
+		},
+		{
+			name:          "short ttl 5s scales default heartbeat to ttl/3",
+			cfg:           Config{TTL: 5 * time.Second, Owner: "o"},
+			replicaID:     "replica-1",
+			expectedOwner: "o",
+			expected: Config{
+				TTL:               5 * time.Second,
+				AcquireBackoff:    defaultAcquireBackoff,
+				AcquireMaxBackoff: defaultAcquireMaxBackoff,
+				AcquireDeadline:   defaultAcquireDeadline,
+				Heartbeat:         (5 * time.Second) / 3,
+				Owner:             "o",
+			},
+		},
+		{
+			name:          "sub-300ms ttl scales default heartbeat to ttl/3",
+			cfg:           Config{TTL: 150 * time.Millisecond, Owner: "o"},
+			replicaID:     "replica-1",
+			expectedOwner: "o",
+			expected: Config{
+				TTL:               150 * time.Millisecond,
+				AcquireBackoff:    defaultAcquireBackoff,
+				AcquireMaxBackoff: defaultAcquireMaxBackoff,
+				AcquireDeadline:   defaultAcquireDeadline,
+				Heartbeat:         50 * time.Millisecond,
+				Owner:             "o",
+			},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -196,7 +238,7 @@ func TestConfig_Validate(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := Config{Owner: test.owner}.validate()
+			err := Config{Owner: test.owner, TTL: defaultTTL, Heartbeat: defaultHeartbeat}.validate()
 			if !test.wantErr {
 				require.NoError(t, err)
 
@@ -206,6 +248,34 @@ func TestConfig_Validate(t *testing.T) {
 			// the message must point the operator at both remedies
 			assert.Contains(t, err.Error(), "auditor.locker.postgres.owner")
 			assert.Contains(t, err.Error(), "fsc.id")
+		})
+	}
+}
+
+func TestConfig_ValidateTTLAndHeartbeat(t *testing.T) {
+	tests := []struct {
+		name      string
+		ttl       time.Duration
+		heartbeat time.Duration
+		wantErr   string
+	}{
+		{name: "valid 1m ttl", ttl: time.Minute, heartbeat: 10 * time.Second},
+		{name: "valid 5s ttl", ttl: 5 * time.Second, heartbeat: time.Second},
+		{name: "ttl below 1ms rejected", ttl: 500 * time.Microsecond, heartbeat: 100 * time.Microsecond, wantErr: "at least 1ms"},
+		{name: "zero heartbeat rejected", ttl: 5 * time.Second, heartbeat: 0, wantErr: "heartbeat"},
+		{name: "heartbeat equal to ttl rejected", ttl: 5 * time.Second, heartbeat: 5 * time.Second, wantErr: "heartbeat"},
+		{name: "heartbeat greater than ttl rejected", ttl: 5 * time.Second, heartbeat: 10 * time.Second, wantErr: "heartbeat"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Config{Owner: "replica-1", TTL: tc.ttl, Heartbeat: tc.heartbeat}.validate()
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
 		})
 	}
 }

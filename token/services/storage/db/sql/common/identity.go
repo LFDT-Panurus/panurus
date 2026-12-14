@@ -680,12 +680,32 @@ func (db *IdentityStore) GetSignerInfo(ctx context.Context, identity []byte) ([]
 
 // IterateSigners returns a page of SignerEntry values from the Signers table, ordered by
 // identity_hash, starting at the given offset and returning at most limit entries.
+// When limit is 0 (unbounded), it is fail-closed at MaxResultRows (see limits.go).
 func (db *IdentityStore) IterateSigners(ctx context.Context, offset, limit int) ([]idriver.SignerEntry, error) {
+	if offset < 0 {
+		return nil, errors.Errorf("IterateSigners offset must be non-negative, got %d", offset)
+	}
+	if limit < 0 {
+		return nil, errors.Errorf("IterateSigners limit must be non-negative, got %d", limit)
+	}
+	effectiveLimit := limit
+	if effectiveLimit > 0 {
+		if err := db.limits.checkResultRows("IterateSigners", effectiveLimit); err != nil {
+			return nil, err
+		}
+	}
+	boundedByCap := false
+	if effectiveLimit == 0 {
+		if rowCap := db.limits.resultRowCap(); rowCap > 0 {
+			effectiveLimit = rowCap
+			boundedByCap = true
+		}
+	}
 	query, args := q.Select().
 		FieldsByName("identity_hash", "identity").
 		From(q.Table(db.table.Signers)).
 		OrderBy(q.Asc(common3.FieldName("identity_hash"))).
-		Limit(limit).
+		Limit(effectiveLimit).
 		Offset(offset).
 		Format(db.ci)
 	logging.Debug(logger, query, args)
@@ -706,8 +726,16 @@ func (db *IdentityStore) IterateSigners(ctx context.Context, offset, limit int) 
 		}
 		entries = append(entries, e)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if boundedByCap {
+		if err := db.limits.checkResultRows("IterateSigners", len(entries)); err != nil {
+			return nil, err
+		}
+	}
 
-	return entries, rows.Err()
+	return entries, nil
 }
 
 // RegisterIdentityDescriptor stores the signer info and audit info of the descriptor's identity

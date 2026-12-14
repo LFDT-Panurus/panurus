@@ -9,6 +9,7 @@ package pagination
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -16,6 +17,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 )
+
+// validSQLIdentifier matches a simple or table-qualified SQL identifier
+// (e.g. "col_id" or "t.col_id") and rejects any SQL injection payloads.
+var validSQLIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)?$`)
 
 // PropertyName is the name of the field in the struct that is returned from the database
 // V is the type of the field
@@ -35,7 +40,7 @@ func (p PropertyName[V]) ExtractField(v any) V {
 type keyset[I comparable] struct {
 	Offset    int              `json:"offset"`
 	PageSize  int              `json:"page_size"`
-	SQLIDName common.FieldName `json:"sqlid_name"`
+	SQLIDName common.FieldName `json:"-"`
 	idGetter  func(any) I
 	// FirstID is the cursor the page starts after: rows are restricted with
 	// `<id column> > FirstID`. A nil FirstID means "no cursor available", in
@@ -89,14 +94,18 @@ func (k *keyset[I]) Serialize() ([]byte, error) {
 }
 
 // KeysetFromRaw initializes a Keyset pagination struct from a buffer.
-// It also needs to get the field name of the id in the struct returned by the database.
-// This is used in a member function and is not serializable.
-func KeysetFromRaw[I comparable](raw []byte, idFieldName PropertyName[I]) (*keyset[I], error) {
+// sqlIdName is passed as a trusted server-side SQL column identifier rather than
+// taken from the untrusted serialized payload; any sqlid_name in raw is ignored.
+// idFieldName is the exported struct field name of the id in the returned row.
+func KeysetFromRaw[I comparable](raw []byte, sqlIdName common.FieldName, idFieldName PropertyName[I]) (*keyset[I], error) {
+	if len(raw) > maxSerializedPaginationBytes {
+		return nil, errors.Errorf("serialized keyset pagination size %d exceeds maximum %d", len(raw), maxSerializedPaginationBytes)
+	}
 	var k keyset[I]
 	if err := json.Unmarshal(raw, &k); err != nil {
 		return nil, errors.Wrap(err, "failed unmarshalling keyset pagination")
 	}
-	k2, err := KeysetWithField(k.Offset, k.PageSize, k.SQLIDName, idFieldName)
+	k2, err := KeysetWithField(k.Offset, k.PageSize, sqlIdName, idFieldName)
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +131,9 @@ func Keyset[I comparable](offset, pageSize int, sqlIdName common.FieldName, idGe
 	}
 	if pageSize < 0 {
 		return nil, errors.Errorf("page size must not be negative. pageSize: %d", pageSize)
+	}
+	if !validSQLIdentifier.MatchString(string(sqlIdName)) {
+		return nil, errors.Errorf("invalid sql id name [%s]: must be a valid SQL identifier", sqlIdName)
 	}
 	if idGetter == nil {
 		return nil, errors.New("id getter must not be nil")
@@ -164,7 +176,7 @@ func (p *keyset[I]) GoToOffset(offset int) (driver.Pagination, error) {
 	}
 	// The cursor we hold only locates the page immediately after the current
 	// one; any other jump has to fall back to OFFSET.
-	if offset == p.Offset+p.PageSize && p.LastID != nil {
+	if nextOffset, ok := addInt(p.Offset, p.PageSize); ok && offset == nextOffset && p.LastID != nil {
 		lastID := *p.LastID
 		next.FirstID = &lastID
 	}
@@ -173,15 +185,34 @@ func (p *keyset[I]) GoToOffset(offset int) (driver.Pagination, error) {
 }
 
 func (p *keyset[I]) GoToPage(pageNum int) (driver.Pagination, error) {
-	return p.GoToOffset(pageNum * p.PageSize)
+	offset, ok := mulInt(pageNum, p.PageSize)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: pageNum=%d, pageSize=%d", pageNum, p.PageSize)
+	}
+
+	return p.GoToOffset(offset)
 }
 
 func (p *keyset[I]) GoForward(numOfpages int) (driver.Pagination, error) {
-	return p.GoToOffset(p.Offset + (numOfpages * p.PageSize))
+	delta, ok := mulInt(numOfpages, p.PageSize)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: numOfPages=%d, pageSize=%d", numOfpages, p.PageSize)
+	}
+	offset, ok := addInt(p.Offset, delta)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: offset=%d, delta=%d", p.Offset, delta)
+	}
+
+	return p.GoToOffset(offset)
 }
 
 func (p *keyset[I]) GoBack(numOfpages int) (driver.Pagination, error) {
-	return p.GoForward(-1 * numOfpages)
+	neg, ok := negInt(numOfpages)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: numOfPages=%d", numOfpages)
+	}
+
+	return p.GoForward(neg)
 }
 
 func (p *keyset[I]) Prev() (driver.Pagination, error) { return p.GoBack(1) }

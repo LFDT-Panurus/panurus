@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0
 package guard
 
 import (
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
@@ -61,6 +62,9 @@ func LoadPolicy(cfg driver.Config) (Policy, error) {
 		return Policy{}, err
 	}
 	if maxPayloadSize != nil {
+		if *maxPayloadSize < 0 {
+			return Policy{}, errors.Errorf("%s must be non-negative, got %d", ConfigKeyMaxPayloadSize, *maxPayloadSize)
+		}
 		p.MaxPayloadSize = *maxPayloadSize
 	}
 
@@ -69,6 +73,9 @@ func LoadPolicy(cfg driver.Config) (Policy, error) {
 		return Policy{}, err
 	}
 	if maxPageSize != nil {
+		if *maxPageSize < 0 {
+			return Policy{}, errors.Errorf("%s must be non-negative, got %d", ConfigKeyMaxPageSize, *maxPageSize)
+		}
 		p.MaxPageSize = *maxPageSize
 	}
 

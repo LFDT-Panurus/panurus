@@ -342,3 +342,20 @@ func TestSKIExtractor_BackwardCompatibility(t *testing.T) {
 		assert.Nil(t, skis)
 	})
 }
+
+func TestSKIExtractor_NilProviderGuards(t *testing.T) {
+	extractor := NewSKIExtractor()
+	extractor.RegisterProvider("idemix", nil)
+	extractor.SetDefaultProvider(nil)
+
+	// Must not panic when deriving SKIs after nil registrations.
+	skis, err := extractor.GetSKIsFromIdentity(context.Background(), []byte("id-bytes"), "idemix")
+	require.NoError(t, err)
+	assert.Len(t, skis, 1)
+
+	// Zero-value SKIExtractor must also not panic.
+	var zero SKIExtractor
+	skis, err = zero.GetSKIsFromIdentity(context.Background(), []byte("id-bytes"), "idemix")
+	require.NoError(t, err)
+	assert.Nil(t, skis)
+}

@@ -96,3 +96,17 @@ func TestLoadPolicyUnmarshalError(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadPolicyRejectsNegativeValues(t *testing.T) {
+	for _, key := range []string{ConfigKeyMaxPayloadSize, ConfigKeyMaxPageSize} {
+		p, err := LoadPolicy(&stubConfig{
+			values: map[string]int{key: -1},
+		})
+		if err == nil {
+			t.Fatalf("%s: expected error for negative value, got nil", key)
+		}
+		if p != (Policy{}) {
+			t.Fatalf("%s: expected a zero policy on error, got %+v", key, p)
+		}
+	}
+}

@@ -98,7 +98,7 @@ type MovementRecord struct {
 }
 
 func (r MovementRecord) String() string {
-	return fmt.Sprintf("[%s:%s:%s:%d:%d]", r.TxID, r.EnrollmentID, r.TokenType, r.Amount.Int64(), r.Status)
+	return fmt.Sprintf("[%s:%s:%s:%s:%d]", r.TxID, r.EnrollmentID, r.TokenType, r.Amount.String(), r.Status)
 }
 
 // TransactionRecord is a more finer-grained version of a movement record.

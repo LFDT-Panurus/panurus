@@ -121,6 +121,9 @@ func newSKIExtractor(identityStore idemixnym.IdentityStoreService) *SKIExtractor
 	} {
 		extractor.RegisterProvider(t, NewNoopSKIProvider())
 	}
+	// Fail closed for any unregistered owner type: never guess a key to delete
+	// by hashing raw identity bytes.
+	extractor.SetDefaultProvider(NewNoopSKIProvider())
 
 	return extractor
 }

@@ -42,7 +42,7 @@ func (s *IdentityStore) Steps() []migrate.Step {
 		return steps
 	}
 
-	return append(steps, s.notifier.schemaStep(len(steps)+1))
+	return append(steps, s.notifier.schemaSteps(len(steps)+1)...)
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver

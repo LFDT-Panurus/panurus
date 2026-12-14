@@ -112,7 +112,9 @@ func LoadConfig(cfg *config.Configuration) (Config, error) {
 	}
 
 	// Apply configuration values (preserve defaults if not set)
-	result.Enabled = config.Enabled
+	if cfg.IsSet(ConfigKeyRecovery + ".enabled") {
+		result.Enabled = config.Enabled
+	}
 	if config.TTL > 0 {
 		result.TTL = config.TTL
 	}

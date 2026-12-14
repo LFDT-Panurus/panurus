@@ -2,3 +2,4 @@
 2 5f5495801ce679b331ae61f621946e400dafb108c9a594bf54239ad1cbdbed50 add the columns that older schemas lack: add fsc_requests.recovery_claimed_by TEXT, add fsc_requests.recovery_claim_expires_at TIMESTAMP
 3 836426f881e0dda1a85588504d108d2b6c20396d5473988ab3978f659a96c359 create indexes
 4 72c3210fd9f39aecf9b2aef1eb5fbc7f01557f3cd57e7fbd06a805975fbd02a8 install the notification trigger
+5 9964b46b444ebedeb40a9c7f3acd2393f76f3f6f099a9648fe95ed2f67821916 pass notification channel via trigger argument

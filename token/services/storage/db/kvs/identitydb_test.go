@@ -64,12 +64,25 @@ func TestIdentityStoreGetConfigurationID(t *testing.T) {
 	}
 
 	// a configuration that collides with a stored one on base64(id||url) must still report no
-	// conf_id, never the stored configuration's
+	// conf_id, never the stored configuration's, and must not be returned by GetConfiguration
+	// or reported as existing by ConfigurationExists
 	first := storage.IdentityConfiguration{ID: "bob", Type: stored.Type, URL: "/msp/alice", Config: []byte("config")}
 	colliding := storage.IdentityConfiguration{ID: "bob/msp", Type: stored.Type, URL: "/alice"}
 	require.Equal(t, mergeIDURL(first.ID, first.URL), mergeIDURL(colliding.ID, colliding.URL),
 		"precondition: the two configurations must share a row key, otherwise this test proves nothing")
 	require.NoError(t, db.AddConfiguration(ctx, first))
+
+	collidingCfg, err := db.GetConfiguration(ctx, colliding.ID, colliding.Type, colliding.URL)
+	require.NoError(t, err)
+	assert.Nil(t, collidingCfg, "GetConfiguration must not return a colliding configuration")
+
+	collidingExists, err := db.ConfigurationExists(ctx, colliding.ID, colliding.Type, colliding.URL)
+	require.NoError(t, err)
+	assert.False(t, collidingExists, "ConfigurationExists must return false for a colliding configuration")
+
+	firstExists, err := db.ConfigurationExists(ctx, first.ID, first.Type, first.URL)
+	require.NoError(t, err)
+	assert.True(t, firstExists, "ConfigurationExists must return true for the stored configuration")
 
 	confID, err = db.GetConfigurationID(ctx, colliding.ID, colliding.Type, colliding.URL)
 	require.NoError(t, err)
@@ -95,4 +108,21 @@ func TestIdentityStoreGetConfigurationID(t *testing.T) {
 	all, err := db.ConfigurationsByID(ctx, first.ID, first.Type)
 	require.NoError(t, err)
 	assert.Equal(t, []storage.IdentityConfiguration{first}, all)
+}
+
+// TestIdentityStoreInvalidCompositeKeyReturnsError verifies StoreIdentityData, GetAuditInfo,
+// and GetTokenInfo return an error instead of panicking when composite key creation fails.
+func TestIdentityStoreInvalidCompositeKeyReturnsError(t *testing.T) {
+	backend, err := NewInMemory()
+	require.NoError(t, err)
+	// A null byte in an attribute causes kvs.CreateCompositeKey to fail.
+	badTMS := token.TMSID{Network: "net\x00bad", Channel: "ch", Namespace: "ns"}
+	db := NewIdentityStore(backend, badTMS)
+	ctx := t.Context()
+
+	require.Error(t, db.StoreIdentityData(ctx, []byte("alice"), []byte("audit"), nil, nil))
+	_, err = db.GetAuditInfo(ctx, []byte("alice"))
+	require.Error(t, err)
+	_, _, err = db.GetTokenInfo(ctx, []byte("alice"))
+	require.Error(t, err)
 }

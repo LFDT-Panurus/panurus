@@ -131,7 +131,7 @@ func TestBuildSpendableTokensQuery(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			query, args := buildSpendableTokensQuery(db, tc.params)
+			query, args := buildSpendableTokensQuery(db, tc.params, nil)
 			assert.Equal(t, tc.expectedSQL, query)
 			assert.Equal(t, tc.expectedArgs, args)
 		})
@@ -154,7 +154,7 @@ func TestBuildSpendableTokensIteratorByQueryShape(t *testing.T) {
 	for _, walletID := range []string{"", "alice"} {
 		for _, typ := range []token.Type{"", "TST"} {
 			iteratorQuery, iteratorArgs := buildSpendableTokensIteratorByQuery(db, walletID, typ)
-			query, args := buildSpendableTokensQuery(db, spendableTokensIteratorByParams(walletID, typ))
+			query, args := buildSpendableTokensQuery(db, spendableTokensIteratorByParams(walletID, typ), nil)
 			assert.Equal(t, query, iteratorQuery)
 			assert.Equal(t, args, iteratorArgs)
 			assert.Contains(t, iteratorQuery, "ORDER BY amount ASC")
@@ -185,19 +185,26 @@ func TestSpendableTokensStmtKey(t *testing.T) {
 		{WalletID: "alice", TokenType: token.Type("TST"), MinAmount: one, Order: driver2.AmountDescending, Limit: 1},
 	}
 
-	// Distinct SQL implies distinct keys.
-	keys := make(map[string]string, len(shapes))
-	for _, shape := range shapes {
-		query, _ := buildSpendableTokensQuery(db, shape)
-		key := spendableTokensStmtKey(shape)
-		if previous, seen := keys[key]; seen {
-			require.Equal(t, previous, query, "shapes sharing key %q must share SQL", key)
-
-			continue
-		}
-		keys[key] = query
+	// Distinct SQL implies distinct keys (including across supported format counts).
+	formatSets := [][]token.Format{
+		nil,
+		{"fmt1"},
+		{"fmt1", "fmt2"},
 	}
-	assert.Len(t, keys, len(shapes))
+	keys := make(map[string]string, len(shapes)*len(formatSets))
+	for _, fmts := range formatSets {
+		for _, shape := range shapes {
+			query, _ := buildSpendableTokensQuery(db, shape, fmts)
+			key := spendableTokensStmtKey(shape, fmts)
+			if previous, seen := keys[key]; seen {
+				require.Equal(t, previous, query, "shapes sharing key %q must share SQL", key)
+
+				continue
+			}
+			keys[key] = query
+		}
+	}
+	assert.Len(t, keys, len(shapes)*len(formatSets))
 
 	// Conversely, only the values differ between two calls of the same shape, so they share a
 	// key and therefore a prepared statement.
@@ -206,12 +213,12 @@ func TestSpendableTokensStmtKey(t *testing.T) {
 	}
 	other := shape
 	other.WalletID, other.TokenType, other.MinAmount, other.Limit = "bob", token.Type("ABC"), two, 9
-	assert.Equal(t, spendableTokensStmtKey(shape), spendableTokensStmtKey(other))
+	assert.Equal(t, spendableTokensStmtKey(shape, []token.Format{"f1"}), spendableTokensStmtKey(other, []token.Format{"f2"}))
 
 	// An unknown order keys as unordered, matching the SQL the builder emits for it.
 	unknown := driver2.SpendableTokensQuery{Order: driver2.AmountOrder(99)}
-	assert.Equal(t, spendableTokensStmtKey(driver2.SpendableTokensQuery{}), spendableTokensStmtKey(unknown))
-	unknownSQL, _ := buildSpendableTokensQuery(db, unknown)
-	unorderedSQL, _ := buildSpendableTokensQuery(db, driver2.SpendableTokensQuery{})
+	assert.Equal(t, spendableTokensStmtKey(driver2.SpendableTokensQuery{}, nil), spendableTokensStmtKey(unknown, nil))
+	unknownSQL, _ := buildSpendableTokensQuery(db, unknown, nil)
+	unorderedSQL, _ := buildSpendableTokensQuery(db, driver2.SpendableTokensQuery{}, nil)
 	assert.Equal(t, unorderedSQL, unknownSQL)
 }

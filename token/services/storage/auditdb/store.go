@@ -8,6 +8,8 @@ package auditdb
 
 import (
 	"context"
+	"database/sql"
+	"io"
 	"reflect"
 	"time"
 
@@ -64,19 +66,35 @@ func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver, rep
 			if err != nil {
 				return nil, err
 			}
+			lockerCfg := DefaultLockerConfig()
+			if cfg.IsSet("auditor.locker") {
+				if err := cfg.UnmarshalKey("auditor.locker", &lockerCfg); err != nil {
+					return nil, errors.Wrapf(err, "failed to unmarshal auditor.locker config for tms [%s]", tmsID)
+				}
+			}
+
+			// Do not close store on subsequent failure: SQL drivers cache stores in a
+			// lazy.Provider and share the underlying *sql.DB pool across stores/TMSes.
 			store, err := drivers.NewAuditTransaction(persistenceName, tmsID.Network, tmsID.Channel, tmsID.Namespace)
 			if err != nil {
 				return nil, err
 			}
-			lockerCfg := DefaultLockerConfig()
-			_ = cfg.UnmarshalKey("auditor.locker", &lockerCfg)
 
 			l, err := locker.NewFromConfig(lockerCfg, store, replicaID)
 			if err != nil {
 				return nil, errors.Wrapf(err, "failed to create auditor locker for tms [%s]", tmsID)
 			}
 
-			return NewStoreService(store, WithLocker(l))
+			svc, err := NewStoreService(store, WithLocker(l))
+			if err != nil {
+				if closer, ok := l.(io.Closer); ok {
+					_ = closer.Close()
+				}
+
+				return nil, err
+			}
+
+			return svc, nil
 		}),
 	}
 }
@@ -86,7 +104,11 @@ func GetByTMSID(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, err
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get manager service")
 	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
+	manager, ok := s.(StoreServiceManager)
+	if !ok {
+		return nil, errors.Errorf("unexpected service type [%T], expected StoreServiceManager", s)
+	}
+	c, err := manager.StoreServiceByTMSId(tmsID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
 	}
@@ -118,11 +140,11 @@ type ActionType = dbdriver.ActionType
 
 const (
 	// Issue is the action type for issuing tokens.
-	Issue ActionType = iota
+	Issue = dbdriver.Issue
 	// Transfer is the action type for transferring tokens.
-	Transfer
+	Transfer = dbdriver.Transfer
 	// Redeem is the action type for redeeming tokens.
-	Redeem
+	Redeem = dbdriver.Redeem
 )
 
 // MovementRecord is a record of a movement of assets.
@@ -168,9 +190,6 @@ type StoreService struct {
 	*common.StatusSupport
 	db     dbdriver.AuditTransactionStore
 	locker Locker
-
-	// status related fields
-	pendingTXs []string
 }
 
 // StoreServiceOption configures a StoreService at construction time.
@@ -178,7 +197,11 @@ type StoreServiceOption func(*StoreService)
 
 // WithLocker replaces the default in-memory Locker.
 func WithLocker(l Locker) StoreServiceOption {
-	return func(s *StoreService) { s.locker = l }
+	return func(s *StoreService) {
+		if l != nil {
+			s.locker = l
+		}
+	}
 }
 
 func NewStoreService(p dbdriver.AuditTransactionStore, opts ...StoreServiceOption) (*StoreService, error) {
@@ -186,7 +209,6 @@ func NewStoreService(p dbdriver.AuditTransactionStore, opts ...StoreServiceOptio
 		StatusSupport: common.NewStatusSupport(),
 		db:            p,
 		locker:        memory.New(),
-		pendingTXs:    make([]string, 0, 10000),
 	}
 	for _, o := range opts {
 		o(s)
@@ -259,6 +281,17 @@ func (d *StoreService) Append(ctx context.Context, req tokenRequest) error {
 
 		return errors.WithMessagef(err, "append transactions for txid [%s] failed", record.Anchor)
 	}
+	if asserter, ok := d.locker.(locker.TxLockAsserter); ok {
+		if sqlTx, ok := w.Impl().(*sql.Tx); ok && sqlTx != nil {
+			if err := asserter.AssertLocksHeldInTx(ctx, sqlTx, anchor); err != nil {
+				w.Rollback()
+
+				return errors.WithMessagef(err, "locks lost before commit for request [%s]", req)
+			}
+		} else {
+			logger.WarnfContext(ctx, "locker implements TxLockAsserter but tx implementation [%T] is not a non-nil *sql.Tx; skipping in-tx lock fencing for [%s]", w.Impl(), anchor)
+		}
+	}
 	if err := w.Commit(); err != nil {
 		return errors.WithMessagef(err, "committing tx for txid [%s] failed", record.Anchor)
 	}
@@ -273,9 +306,35 @@ func (d *StoreService) Transactions(ctx context.Context, params QueryTransaction
 	return d.db.QueryTransactions(ctx, params, pagination)
 }
 
-// TokenRequests returns an iterator over the token requests matching the passed params
+// TokenRequests returns an iterator over the token requests matching the passed params,
+// verifying each record's structural integrity on read.
 func (d *StoreService) TokenRequests(ctx context.Context, params QueryTokenRequestsParams) (dbdriver.TokenRequestIterator, error) {
-	return d.db.QueryTokenRequests(ctx, params)
+	it, err := d.db.QueryTokenRequests(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+
+	return &checkedTokenRequestIterator{it: it}, nil
+}
+
+type checkedTokenRequestIterator struct {
+	it dbdriver.TokenRequestIterator
+}
+
+func (c *checkedTokenRequestIterator) Next() (*dbdriver.TokenRequestRecord, error) {
+	rec, err := c.it.Next()
+	if err != nil || rec == nil {
+		return rec, err
+	}
+	if err := integrity.CheckStoredTokenRequest(rec.TxID, rec.TokenRequest); err != nil {
+		return nil, errors.WithMessagef(err, "stored token request for [%s] failed integrity check", rec.TxID)
+	}
+
+	return rec, nil
+}
+
+func (c *checkedTokenRequestIterator) Close() {
+	c.it.Close()
 }
 
 // NewPaymentsFilter returns a programmable filter over the payments sent or received by enrollment IDs.
@@ -294,7 +353,7 @@ func (d *StoreService) NewHoldingsFilter() *HoldingsFilter {
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
 func (d *StoreService) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
-	logger.DebugfContext(ctx, "set status [%s][%s]...", txID, status)
+	logger.DebugfContext(ctx, "set status [%s][%s]...", txID, dbdriver.TxStatusMessage[status])
 	if err := d.db.SetStatus(ctx, txID, status, message); err != nil {
 		return errors.Wrapf(err, "failed setting status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
 	}
@@ -304,6 +363,52 @@ func (d *StoreService) SetStatus(ctx context.Context, txID string, status dbdriv
 	logger.DebugfContext(ctx, "set status [%s][%s]...done without errors", txID, dbdriver.TxStatusMessage[status])
 
 	return nil
+}
+
+// SetStatusIfPending transitions txID to status only when its current status
+// is Pending, notifying status listeners when updated. The transition is atomic
+// when the underlying store implements conditional status updates.
+func (d *StoreService) SetStatusIfPending(ctx context.Context, txID string, status dbdriver.TxStatus, message string) (bool, error) {
+	type conditionalStatusStore interface {
+		SetStatusIfPending(ctx context.Context, txID string, status dbdriver.TxStatus, message string) (bool, error)
+	}
+	var updated bool
+	if cs, ok := d.db.(conditionalStatusStore); ok {
+		var err error
+		updated, err = cs.SetStatusIfPending(ctx, txID, status, message)
+		if err != nil {
+			return false, errors.Wrapf(err, "failed conditionally setting status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
+		}
+	} else {
+		cur, _, err := d.db.GetStatus(ctx, txID)
+		if err != nil {
+			return false, errors.Wrapf(err, "failed getting status [%s]", txID)
+		}
+		if cur != Pending {
+			return false, nil
+		}
+		if err := d.db.SetStatus(ctx, txID, status, message); err != nil {
+			return false, errors.Wrapf(err, "failed setting status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
+		}
+		updated = true
+	}
+	if updated {
+		d.NotifyStatus(ctx, txID, status, message)
+	}
+
+	return updated, nil
+}
+
+// Close releases resources held by the locker (such as background heartbeat
+// goroutines) and closes the underlying store.
+func (d *StoreService) Close() error {
+	var lockerErr error
+	if closer, ok := d.locker.(io.Closer); ok {
+		lockerErr = closer.Close()
+	}
+	dbErr := d.db.Close()
+
+	return errors.Join(lockerErr, dbErr)
 }
 
 // NotifyStatus pushes a status event to the in-process listeners without
@@ -329,7 +434,7 @@ func (d *StoreService) GetStatus(ctx context.Context, txID string) (TxStatus, st
 	if err != nil {
 		return Unknown, "", errors.Wrapf(err, "failed getting status [%s]", txID)
 	}
-	logger.DebugfContext(ctx, "Got status [%s][%s]", txID, status)
+	logger.DebugfContext(ctx, "Got status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
 
 	return status, message, nil
 }

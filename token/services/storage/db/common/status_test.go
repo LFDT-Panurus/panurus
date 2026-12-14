@@ -334,3 +334,78 @@ func TestMapGrowthWithMultipleListenersPerTx(t *testing.T) {
 
 	t.Logf("Map entry correctly maintained until last listener removed")
 }
+
+func TestNotifyNilContextDoesNotPanic(t *testing.T) {
+	ss := NewStatusSupport()
+	txID := "txNilCtx"
+	ch := make(chan StatusEvent, 1)
+	ss.AddStatusListener(txID, ch)
+	defer ss.DeleteStatusListener(txID, ch)
+
+	event := StatusEvent{
+		Ctx:               nil,
+		TxID:              txID,
+		ValidationCode:    0,
+		ValidationMessage: "nil ctx",
+	}
+
+	ss.Notify(event)
+
+	select {
+	case e := <-ch:
+		if e.TxID != txID {
+			t.Fatalf("Unexpected TxID: %s", e.TxID)
+		}
+	case <-time.After(1 * time.Second):
+		t.Fatalf("expected event delivery with nil context")
+	}
+}
+
+func TestNotifyStuckListenerDoesNotBlockSubsequentListener(t *testing.T) {
+	ss := NewStatusSupport()
+	ss.pollingTimeout = 50 * time.Millisecond
+	txID := "txStuck"
+
+	stuck := make(chan StatusEvent) // unbuffered, nobody reading
+	healthy := make(chan StatusEvent, 1)
+	ss.AddStatusListener(txID, stuck)
+	ss.AddStatusListener(txID, healthy)
+	defer ss.DeleteStatusListener(txID, stuck)
+	defer ss.DeleteStatusListener(txID, healthy)
+
+	event := StatusEvent{
+		Ctx:               context.WithoutCancel(t.Context()),
+		TxID:              txID,
+		ValidationCode:    0,
+		ValidationMessage: "after stuck",
+	}
+
+	done := make(chan struct{})
+	go func() {
+		ss.Notify(event)
+		close(done)
+	}()
+
+	select {
+	case e := <-healthy:
+		if e.TxID != txID {
+			t.Fatalf("Unexpected TxID: %s", e.TxID)
+		}
+	case <-time.After(1 * time.Second):
+		t.Fatalf("healthy listener was head-of-line blocked by stuck listener")
+	}
+
+	select {
+	case <-done:
+	case <-time.After(1 * time.Second):
+		t.Fatalf("Notify did not return after stuck listener timed out")
+	}
+}
+
+func TestAddStatusListenerIgnoresNilChannel(t *testing.T) {
+	ss := NewStatusSupport()
+	ss.AddStatusListener("tx-nil", nil)
+	if ids := ss.ListenerTxIDs(); len(ids) != 0 {
+		t.Fatalf("expected nil listener not to be registered, got %v", ids)
+	}
+}

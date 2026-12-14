@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -271,4 +272,26 @@ func TestWalletStoreIdentityExistsStoreFailurePropagates(t *testing.T) {
 	exists, err = NewWalletStore(absent, tmsID).IdentityExists(ctx, []byte("erin"), "erin_wallet", 0)
 	require.NoError(t, err)
 	assert.False(t, exists)
+}
+
+func TestWalletStoreRejectsEmptyIdentityAndWalletID(t *testing.T) {
+	backend, err := NewInMemory()
+	require.NoError(t, err)
+	db := NewWalletStore(backend, token.TMSID{Network: "empty", Channel: "empty", Namespace: "empty"})
+	ctx := t.Context()
+
+	for _, emptyID := range [][]byte{nil, {}} {
+		require.ErrorIs(t, db.StoreIdentity(ctx, emptyID, "eID", "w1", 0, nil, "c1"), integrity.ErrEmptyIdentity)
+		_, err = db.IdentityExists(ctx, emptyID, "w1", 0)
+		require.ErrorIs(t, err, integrity.ErrEmptyIdentity)
+		_, err = db.GetWalletID(ctx, emptyID, 0)
+		require.ErrorIs(t, err, integrity.ErrEmptyIdentity)
+		_, err = db.GetConfID(ctx, emptyID)
+		require.ErrorIs(t, err, integrity.ErrEmptyIdentity)
+		_, err = db.LoadMeta(ctx, emptyID, "w1", 0)
+		require.ErrorIs(t, err, integrity.ErrEmptyIdentity)
+	}
+
+	// Empty wallet ID is rejected in StoreIdentity.
+	require.Error(t, db.StoreIdentity(ctx, []byte("alice"), "eID", "", 0, nil, "c1"))
 }

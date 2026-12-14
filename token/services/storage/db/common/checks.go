@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -507,6 +508,12 @@ func (a *DefaultCheckers) compareTransactionStatus(ctx context.Context, l *netwo
 		}
 
 		return mismatch(SeverityCritical, "transaction record [%s] is invalid for vault but not for the ledger [%d]")
+	case transactionRecord.Status == driver.Orphan:
+		if lVC == network.Unknown || lVC == network.Invalid {
+			return nil
+		}
+
+		return mismatch(SeverityCritical, "transaction record [%s] is orphan for vault but not for the ledger [%d]")
 	case transactionRecord.Status == driver.Unknown && lVC != network.Unknown:
 		return mismatch(SeverityWarning, "transaction record [%s] is unknown for vault but not for the ledger [%d]")
 	case transactionRecord.Status == driver.Pending && lVC == network.Busy:
@@ -841,17 +848,20 @@ func checkSpendability(
 		return newFinding(CodeTokenNoRecipients, fmt.Sprintf("token recipient list is empty for [%s][%s]", tok.ID, tok.Format))
 	}
 
-	var findings []Finding
+	var errs []string
 	for _, recipient := range recipients {
 		if _, err := sigService.OwnerVerifier(ctx, recipient); err != nil {
-			findings = append(findings, newFinding(
-				CodeTokenRecipientUnverifiable,
-				fmt.Sprintf("failed to verify recipient [%s][%s][%s], [%s]", tok.ID, recipient, tok.Format, err),
-			)...)
+			errs = append(errs, fmt.Sprintf("[%s]: [%s]", recipient, err))
 		}
 	}
+	if len(errs) > 0 {
+		return newFinding(
+			CodeTokenRecipientUnverifiable,
+			fmt.Sprintf("failed to verify recipient(s) for [%s][%s]: %s", tok.ID, tok.Format, strings.Join(errs, "; ")),
+		)
+	}
 
-	return findings
+	return nil
 }
 
 // CheckLocalCompleteness looks for tokens the ledger produced for this node that

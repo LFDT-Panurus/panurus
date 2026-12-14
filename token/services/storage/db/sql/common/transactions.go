@@ -85,6 +85,7 @@ type TransactionStore struct {
 	table                 transactionTables
 	tablePrefix           string
 	tableParams           []string
+	skipPrefix            bool
 	ci                    common3.CondInterpreter
 	pi                    common3.PagInterpreter
 	notifier              dbdriver.TransactionNotifier
@@ -111,6 +112,7 @@ func newTransactionStore(
 	writeDB WriteDB,
 	tablePrefix string,
 	tableParams []string,
+	skipPrefix bool,
 	tables transactionTables,
 	ci common3.CondInterpreter,
 	pi common3.PagInterpreter,
@@ -124,6 +126,7 @@ func newTransactionStore(
 		table:                 tables,
 		tablePrefix:           tablePrefix,
 		tableParams:           tableParams,
+		skipPrefix:            skipPrefix,
 		ci:                    ci,
 		pi:                    pi,
 		notifier:              notifier,
@@ -149,7 +152,11 @@ func (s *TransactionStore) PrefixedTableName(name string) string {
 	if err != nil {
 		return name
 	}
-	formatted, err := nc.Format(name, s.tableParams...)
+	format := nc.Format
+	if s.skipPrefix {
+		format = nc.FormatWithoutPrefix
+	}
+	formatted, err := format(name, s.tableParams...)
 	if err != nil {
 		logger.Warnf("failed to format table name [%s]: %v — using it unformatted", name, err)
 
@@ -166,7 +173,7 @@ func NewAuditTransactionStore(readDB *sql.DB, writeDB WriteDB, tables TableNames
 
 // NewOwnerTransactionStore returns the TransactionStore of an owner. timeout bounds each statement; zero adds no deadline.
 func NewOwnerTransactionStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, pi common3.PagInterpreter, timeout QueryTimeout) (*TransactionStore, error) {
-	return newTransactionStore(readDB, writeDB, tables.Prefix, tables.Params, transactionTables{
+	return newTransactionStore(readDB, writeDB, tables.Prefix, tables.Params, tables.skipPrefix, transactionTables{
 		Movements:             tables.Movements,
 		Transactions:          tables.Transactions,
 		Requests:              tables.Requests,
@@ -185,7 +192,7 @@ func NewTransactionStoreWithNotifierAndRecovery(
 	recoveryLeaderFactory func(context.Context, WriteDB) (dbdriver.RecoveryLeadership, bool, error),
 	timeout QueryTimeout,
 ) (*TransactionStore, error) {
-	return newTransactionStore(readDB, writeDB, tables.Prefix, tables.Params, transactionTables{
+	return newTransactionStore(readDB, writeDB, tables.Prefix, tables.Params, tables.skipPrefix, transactionTables{
 		Movements:             tables.Movements,
 		Transactions:          tables.Transactions,
 		Requests:              tables.Requests,
@@ -269,6 +276,32 @@ func (db *TransactionStore) GetTokenRequests(ctx context.Context, txIDs []string
 }
 
 func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.QueryMovementsParams) (res []*dbdriver.MovementRecord, err error) {
+	if params.NumRecords < 0 {
+		return nil, errors.Errorf("QueryMovements numRecords must be non-negative, got %d", params.NumRecords)
+	}
+	if err := db.limits.checkIDCount("QueryMovements.EnrollmentIDs", len(params.EnrollmentIDs)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryMovements.TokenTypes", len(params.TokenTypes)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryMovements.TxStatuses", len(params.TxStatuses)); err != nil {
+		return nil, err
+	}
+	limit := params.NumRecords
+	if limit > 0 {
+		if err := db.limits.checkResultRows("QueryMovements", limit); err != nil {
+			return nil, err
+		}
+	}
+	boundedByCap := false
+	if limit == 0 {
+		if rowCap := db.limits.resultRowCap(); rowCap > 0 {
+			limit = rowCap
+			boundedByCap = true
+		}
+	}
+
 	movementsTable, requestsTable := q.Table(db.table.Movements), q.Table(db.table.Requests)
 	query, args := q.Select().
 		Fields(
@@ -280,7 +313,7 @@ func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.
 		).
 		Where(HasMovementsParams(params)).
 		OrderBy(orderBy(movementsTable.Field("stored_at"), params.SearchDirection)).
-		Limit(params.NumRecords).
+		Limit(limit).
 		Format(db.ci)
 
 	logging.Debug(logger, query, args)
@@ -303,10 +336,35 @@ func (db *TransactionStore) QueryMovements(ctx context.Context, params dbdriver.
 		return nil
 	}, cancel)
 
-	return iterators.ReadAllPointers(it)
+	records, err := iterators.ReadAllPointers(it)
+	if err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if boundedByCap {
+		if err := db.limits.checkResultRows("QueryMovements", len(records)); err != nil {
+			return nil, err
+		}
+	}
+
+	return records, nil
 }
 
 func (db *TransactionStore) QueryTransactions(ctx context.Context, params dbdriver.QueryTransactionsParams, pagination driver3.Pagination) (*driver3.PageIterator[*dbdriver.TransactionRecord], error) {
+	if err := db.limits.checkIDCount("QueryTransactions.IDs", len(params.IDs)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryTransactions.TokenTypes", len(params.TokenTypes)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryTransactions.Statuses", len(params.Statuses)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryTransactions.ActionTypes", len(params.ActionTypes)); err != nil {
+		return nil, err
+	}
 	transactionsTable, requestsTable := q.Table(db.table.Transactions), q.Table(db.table.Requests)
 	query, args := q.Select().
 		Fields(
@@ -403,6 +461,9 @@ func (db *TransactionStore) GetStatus(ctx context.Context, txID string) (dbdrive
 func (db *TransactionStore) GetStatuses(ctx context.Context, txIDs []string) (map[string]dbdriver.TxStatus, error) {
 	if len(txIDs) == 0 {
 		return map[string]dbdriver.TxStatus{}, nil
+	}
+	if err := db.limits.checkIDCount("GetStatuses", len(txIDs)); err != nil {
+		return nil, err
 	}
 	query, args := q.Select().
 		FieldsByName("tx_id", "status").
@@ -640,6 +701,37 @@ func (db *TransactionStore) SetStatus(ctx context.Context, txID string, status d
 	return nil
 }
 
+// SetStatusIfPending atomically updates the status of txID only when its current
+// status is Pending. It returns true when the row was updated and false when
+// the row does not exist or has already transitioned away from Pending.
+func (db *TransactionStore) SetStatusIfPending(ctx context.Context, txID string, status dbdriver.TxStatus, message string) (bool, error) {
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
+	upd := q.Update(db.table.Requests).
+		Set("status", status)
+	if len(message) != 0 {
+		upd = upd.Set("status_message", message)
+	}
+	query, args := upd.
+		Where(cond.And(
+			cond.Eq("tx_id", txID),
+			cond.Eq("status", dbdriver.Pending),
+		)).
+		Format(db.ci)
+	logging.Debug(logger, query, args)
+
+	res, err := db.writeDB.ExecContext(ctx, query, args...)
+	if err != nil {
+		return false, errors.Wrapf(err, "error conditionally updating tx [%s]", txID)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, errors.Wrapf(err, "error reading rows affected for tx [%s]", txID)
+	}
+
+	return n > 0, nil
+}
+
 // transactionSchema returns the DDL of the transaction store: the Requests, Transactions,
 // Movements, TransactionEndorseAck and Findings tables. Requests is shared with the token
 // store, which creates it with the same definition, see requestsSchema.
@@ -735,6 +827,9 @@ func (w *TransactionStoreTransaction) Impl() dbdriver.TransactionImpl {
 }
 
 func (w *TransactionStoreTransaction) Commit() error {
+	if w.txn == nil {
+		return errors.New("no db transaction in progress")
+	}
 	if err := w.txn.Commit(); err != nil {
 		return errors.Wrap(err, "could not commit transaction")
 	}
@@ -761,6 +856,9 @@ func (w *TransactionStoreTransaction) AddTransaction(ctx context.Context, rs ...
 
 	if w.txn == nil {
 		return errors.New("no db transaction in progress")
+	}
+	if len(rs) == 0 {
+		return nil
 	}
 	rows := make([]common3.Tuple, len(rs))
 	for i, r := range rs {
@@ -818,7 +916,7 @@ func (w *TransactionStoreTransaction) AddTokenRequest(ctx context.Context, txID 
 	}
 	jp, err := marshal(publicMetadata)
 	if err != nil {
-		return errors.New("error marshaling application metadata")
+		return errors.New("error marshaling public metadata")
 	}
 
 	query, args := q.InsertInto(w.table.Requests).
@@ -874,6 +972,10 @@ func (w *TransactionStoreTransaction) AddMovement(ctx context.Context, rs ...dbd
 func (w *TransactionStoreTransaction) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	ctx, cancel := w.timeout.Context(ctx)
 	defer cancel()
+
+	if w.txn == nil {
+		return errors.New("no db transaction in progress")
+	}
 
 	var err error
 	if len(message) != 0 {

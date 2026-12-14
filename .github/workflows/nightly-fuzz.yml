@@ -231,6 +231,9 @@ jobs:
           - name: storage-pagination-keyset-from-raw
             pkg: ./token/services/storage/db/sql/query/pagination
             func: FuzzKeysetFromRawNoPanic
+          - name: storage-pagination-offset-from-raw
+            pkg: ./token/services/storage/db/sql/query/pagination
+            func: FuzzOffsetFromRaw
           - name: identity-htlc-verify-owner
             pkg: ./token/services/identity/interop/htlc
             func: FuzzVerifyOwnerNoPanic

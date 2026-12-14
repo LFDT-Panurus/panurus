@@ -9,6 +9,7 @@ package guard
 import (
 	"context"
 	"database/sql"
+	"math"
 	"math/big"
 	"time"
 
@@ -16,31 +17,50 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	driver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
 )
 
-// WrapOwnerTransaction wraps an owner transaction store with the guard policy.
+// WrapOwnerTransaction wraps an owner transaction store with the guard policy,
+// preserving optional conditional status support only when implemented by s.
 func WrapOwnerTransaction(s driver.TokenTransactionStore, p Policy) driver.TokenTransactionStore {
 	if s == nil {
 		return s
 	}
 
-	return &guardedOwnerTx{TokenTransactionStore: s, policy: p}
+	g := &guardedOwnerTx{TokenTransactionStore: s, policy: p}
+	if cs, ok := s.(conditionalStatusStore); ok {
+		return &guardedConditionalOwnerTx{guardedOwnerTx: g, cs: cs}
+	}
+
+	return g
 }
 
-// WrapAuditTransaction wraps an audit transaction store with the guard policy.
+// WrapAuditTransaction wraps an audit transaction store with the guard policy,
+// preserving optional writeDB and conditional status capabilities only when
+// implemented by s.
 func WrapAuditTransaction(s driver.AuditTransactionStore, p Policy) driver.AuditTransactionStore {
 	if s == nil {
 		return s
 	}
 
 	g := &guardedAuditTx{AuditTransactionStore: s, policy: p}
-	if w, ok := s.(writeDBProvider); ok {
+	w, hasWriteDB := s.(writeDBProvider)
+	cs, hasCond := s.(conditionalStatusStore)
+	switch {
+	case hasWriteDB && hasCond:
+		return &guardedConditionalSQLAuditTx{
+			guardedSQLAuditTx: &guardedSQLAuditTx{guardedAuditTx: g, db: w},
+			cs:                cs,
+		}
+	case hasWriteDB:
 		return &guardedSQLAuditTx{guardedAuditTx: g, db: w}
+	case hasCond:
+		return &guardedConditionalAuditTx{guardedAuditTx: g, cs: cs}
+	default:
+		return g
 	}
-
-	return g
 }
 
 // writeDBProvider mirrors locker.WriteDBProvider.
@@ -145,6 +165,74 @@ func (g *guardedOwnerTx) QueryTransactions(ctx context.Context, params driver.Qu
 	return g.TokenTransactionStore.QueryTransactions(ctx, params, p)
 }
 
+func (g *guardedOwnerTx) QueryMovements(ctx context.Context, params driver.QueryMovementsParams) ([]*driver.MovementRecord, error) {
+	if err := checkLimit("QueryMovements", params.NumRecords, g.policy.MaxPageSize); err != nil {
+		return nil, err
+	}
+
+	return g.TokenTransactionStore.QueryMovements(ctx, params)
+}
+
+func (g *guardedOwnerTx) QueryFindings(ctx context.Context, params driver.QueryFindingsParams) ([]*driver.FindingRecord, error) {
+	if err := checkLimit("QueryFindings", params.Limit, g.policy.MaxPageSize); err != nil {
+		return nil, err
+	}
+
+	return g.TokenTransactionStore.QueryFindings(ctx, params)
+}
+
+func (g *guardedOwnerTx) ClaimPendingTransactions(ctx context.Context, params driver.RecoveryClaimParams) ([]*driver.RecoveryClaim, error) {
+	if err := CheckPayload("ClaimPendingTransactions", len(params.Owner), g.policy.MaxPayloadSize); err != nil {
+		return nil, err
+	}
+	if err := checkLimit("ClaimPendingTransactions", params.Limit, g.policy.MaxPageSize); err != nil {
+		return nil, err
+	}
+
+	return g.TokenTransactionStore.ClaimPendingTransactions(ctx, params)
+}
+
+type conditionalStatusStore interface {
+	SetStatusIfPending(ctx context.Context, txID string, status driver.TxStatus, message string) (bool, error)
+}
+
+func (g *guardedOwnerTx) SetStatus(ctx context.Context, txID string, status driver.TxStatus, message string) error {
+	if err := CheckPayload("SetStatus", len(txID)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.TokenTransactionStore.SetStatus(ctx, txID, status, message)
+}
+
+type guardedConditionalOwnerTx struct {
+	*guardedOwnerTx
+	cs conditionalStatusStore
+}
+
+func (g *guardedConditionalOwnerTx) SetStatusIfPending(ctx context.Context, txID string, status driver.TxStatus, message string) (bool, error) {
+	if err := CheckPayload("SetStatusIfPending", len(txID)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return false, err
+	}
+
+	return g.cs.SetStatusIfPending(ctx, txID, status, message)
+}
+
+func (g *guardedOwnerTx) ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, message string) error {
+	if err := CheckPayload("ReleaseRecoveryClaim", len(txID)+len(owner)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.TokenTransactionStore.ReleaseRecoveryClaim(ctx, txID, owner, message)
+}
+
+func (g *guardedOwnerTx) UpsertFindings(ctx context.Context, findings []driver.FindingRecord, seenAt time.Time) error {
+	if err := checkUpsertFindingsPayload(findings, g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.TokenTransactionStore.UpsertFindings(ctx, findings, seenAt)
+}
+
 // QueryTokenRequests is intentionally not row-capped on either transaction store
 // and delegates to the embedded store unchanged: QueryTokenRequestsParams carries
 // only a status filter, with no page size or cursor, so a caller that hits a cap
@@ -182,6 +270,83 @@ func (g *guardedAuditTx) QueryTransactions(ctx context.Context, params driver.Qu
 	return g.AuditTransactionStore.QueryTransactions(ctx, params, p)
 }
 
+func (g *guardedAuditTx) QueryMovements(ctx context.Context, params driver.QueryMovementsParams) ([]*driver.MovementRecord, error) {
+	if err := checkLimit("QueryMovements", params.NumRecords, g.policy.MaxPageSize); err != nil {
+		return nil, err
+	}
+
+	return g.AuditTransactionStore.QueryMovements(ctx, params)
+}
+
+func (g *guardedAuditTx) QueryFindings(ctx context.Context, params driver.QueryFindingsParams) ([]*driver.FindingRecord, error) {
+	if err := checkLimit("QueryFindings", params.Limit, g.policy.MaxPageSize); err != nil {
+		return nil, err
+	}
+
+	return g.AuditTransactionStore.QueryFindings(ctx, params)
+}
+
+func (g *guardedAuditTx) ClaimPendingTransactions(ctx context.Context, params driver.RecoveryClaimParams) ([]*driver.RecoveryClaim, error) {
+	if err := CheckPayload("ClaimPendingTransactions", len(params.Owner), g.policy.MaxPayloadSize); err != nil {
+		return nil, err
+	}
+	if err := checkLimit("ClaimPendingTransactions", params.Limit, g.policy.MaxPageSize); err != nil {
+		return nil, err
+	}
+
+	return g.AuditTransactionStore.ClaimPendingTransactions(ctx, params)
+}
+
+func (g *guardedAuditTx) SetStatus(ctx context.Context, txID string, status driver.TxStatus, message string) error {
+	if err := CheckPayload("SetStatus", len(txID)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.AuditTransactionStore.SetStatus(ctx, txID, status, message)
+}
+
+type guardedConditionalAuditTx struct {
+	*guardedAuditTx
+	cs conditionalStatusStore
+}
+
+func (g *guardedConditionalAuditTx) SetStatusIfPending(ctx context.Context, txID string, status driver.TxStatus, message string) (bool, error) {
+	if err := CheckPayload("SetStatusIfPending", len(txID)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return false, err
+	}
+
+	return g.cs.SetStatusIfPending(ctx, txID, status, message)
+}
+
+type guardedConditionalSQLAuditTx struct {
+	*guardedSQLAuditTx
+	cs conditionalStatusStore
+}
+
+func (g *guardedConditionalSQLAuditTx) SetStatusIfPending(ctx context.Context, txID string, status driver.TxStatus, message string) (bool, error) {
+	if err := CheckPayload("SetStatusIfPending", len(txID)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return false, err
+	}
+
+	return g.cs.SetStatusIfPending(ctx, txID, status, message)
+}
+
+func (g *guardedAuditTx) ReleaseRecoveryClaim(ctx context.Context, txID string, owner string, message string) error {
+	if err := CheckPayload("ReleaseRecoveryClaim", len(txID)+len(owner)+len(message), g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.AuditTransactionStore.ReleaseRecoveryClaim(ctx, txID, owner, message)
+}
+
+func (g *guardedAuditTx) UpsertFindings(ctx context.Context, findings []driver.FindingRecord, seenAt time.Time) error {
+	if err := checkUpsertFindingsPayload(findings, g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.AuditTransactionStore.UpsertFindings(ctx, findings, seenAt)
+}
+
 func (g *guardedAuditTx) NewTransactionStoreTransaction() (driver.TransactionStoreTransaction, error) {
 	w, err := g.AuditTransactionStore.NewTransactionStoreTransaction()
 	if err != nil {
@@ -207,6 +372,9 @@ func (w *guardedStoreTx) AddTransaction(ctx context.Context, records ...driver.T
 	for _, r := range records {
 		size += len(r.TxID) + len(r.SenderEID) + len(r.RecipientEID) + len(r.TokenType) + amountLen(r.Amount)
 	}
+	if len(records) > size {
+		size = len(records)
+	}
 	if err := CheckPayload("AddTransaction", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
@@ -219,6 +387,9 @@ func (w *guardedStoreTx) AddMovement(ctx context.Context, records ...driver.Move
 	for _, r := range records {
 		size += len(r.TxID) + len(r.EnrollmentID) + len(r.TokenType) + amountLen(r.Amount)
 	}
+	if len(records) > size {
+		size = len(records)
+	}
 	if err := CheckPayload("AddMovement", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
@@ -227,7 +398,7 @@ func (w *guardedStoreTx) AddMovement(ctx context.Context, records ...driver.Move
 }
 
 func (w *guardedStoreTx) AddTokenRequest(ctx context.Context, txID string, tr []byte, applicationMetadata, publicMetadata map[string][]byte, ppHash tdriver.PPHash) error {
-	size := len(tr) + BlobMapSize(applicationMetadata) + BlobMapSize(publicMetadata)
+	size := len(txID) + len(tr) + BlobMapSize(applicationMetadata) + BlobMapSize(publicMetadata) + len(ppHash)
 	if err := CheckPayload("AddTokenRequest", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
@@ -235,12 +406,56 @@ func (w *guardedStoreTx) AddTokenRequest(ctx context.Context, txID string, tr []
 	return w.TransactionStoreTransaction.AddTokenRequest(ctx, txID, tr, applicationMetadata, publicMetadata, ppHash)
 }
 
-// amountLen returns the decimal-string length of a token amount, treating a nil
-// amount as zero-length (the underlying store validates the amount itself).
+func (w *guardedStoreTx) SetStatus(ctx context.Context, txID string, status tdriver.TxStatus, message string) error {
+	if err := CheckPayload("SetStatus", len(txID)+len(message), w.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return w.TransactionStoreTransaction.SetStatus(ctx, txID, status, message)
+}
+
+func checkUpsertFindingsPayload(findings []driver.FindingRecord, maxPayloadSize int) error {
+	size := 0
+	for _, f := range findings {
+		size += len(f.Key) + len(f.Checker) + len(f.Code) + len(f.TxID) + len(f.TokenID) + len(f.Message)
+	}
+	if len(findings) > size {
+		size = len(findings)
+	}
+
+	return CheckPayload("UpsertFindings", size, maxPayloadSize)
+}
+
+// checkLimit rejects negative limits and explicit limits above maxPageSize,
+// leaving limit == 0 untouched so callers that use 0 for fail-closed
+// MaxResultRows caps (QueryMovements, QueryFindings) or LIMIT 0
+// (GetDeletedTokensPendingSKICleanup, ClaimPendingTransactions) retain their
+// exact semantics.
+func checkLimit(op string, limit, maxPageSize int) error {
+	if limit < 0 {
+		return errors.Errorf("%s page size must be non-negative, got %d", op, limit)
+	}
+	if maxPageSize > 0 && limit > maxPageSize {
+		return errors.Errorf("%s page size %d exceeds maximum %d", op, limit, maxPageSize)
+	}
+
+	return nil
+}
+
+// amountLen returns an O(1), non-allocating upper bound on the decimal-string
+// length of a token amount, treating a nil amount as zero-length (the underlying
+// store validates the amount itself).
 func amountLen(amount *big.Int) int {
 	if amount == nil {
 		return 0
 	}
+	if amount.Sign() == 0 {
+		return 1
+	}
+	digits := int(math.Ceil(float64(amount.BitLen()) * math.Log10(2)))
+	if amount.Sign() < 0 {
+		digits++
+	}
 
-	return len(amount.String())
+	return digits
 }

@@ -15,6 +15,7 @@ import (
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
+	localSqlite "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 )
 
 func TestSelectSimple(t *testing.T) { //nolint:paralleltest
@@ -86,4 +87,30 @@ func TestSelectInnerJoin(t *testing.T) { //nolint:paralleltest
 		"LIMIT $2 " +
 		"OFFSET $3"))
 	Expect(params).To(ConsistOf(5, 2, 1))
+}
+
+func TestSelectOffsetWithoutLimit(t *testing.T) { //nolint:paralleltest
+	RegisterTestingT(t)
+
+	myTable := q.Table("my_table")
+
+	// SQLite requires LIMIT -1 before OFFSET when no limit is specified.
+	sqliteQuery, sqliteParams := q.Select().FieldsByName("id").
+		From(myTable).
+		OrderBy(q.Asc(common.FieldName("id"))).
+		Limit(0).
+		Offset(10).
+		Format(localSqlite.NewConditionInterpreter())
+	Expect(sqliteQuery).To(Equal("SELECT id FROM my_table ORDER BY id ASC LIMIT -1 OFFSET $1"))
+	Expect(sqliteParams).To(ConsistOf(10))
+
+	// Postgres rejects LIMIT -1 and accepts OFFSET without LIMIT.
+	pgQuery, pgParams := q.Select().FieldsByName("id").
+		From(myTable).
+		OrderBy(q.Asc(common.FieldName("id"))).
+		Limit(0).
+		Offset(10).
+		Format(localPostgres.NewConditionInterpreter())
+	Expect(pgQuery).To(Equal("SELECT id FROM my_table ORDER BY id ASC OFFSET $1"))
+	Expect(pgParams).To(ConsistOf(10))
 }

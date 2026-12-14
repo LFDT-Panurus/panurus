@@ -10,6 +10,9 @@ import (
 	"context"
 	"database/sql"
 	"sync"
+	"sync/atomic"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // PreparedStmtHolder caches prepared statements keyed by K, executing a
@@ -45,9 +48,12 @@ type PreparedStmtHolder[K comparable] interface {
 // writes for any key that has settled — exactly the access pattern sync.Map is
 // optimized for, letting the hot (already-prepared) path stay lock-free.
 type preparedStmtHolder[K comparable] struct {
-	stmts sync.Map   // K -> *sql.Stmt
-	mutex sync.Mutex // serializes prepare-on-miss only
+	stmts  sync.Map    // K -> *sql.Stmt
+	mutex  sync.Mutex  // serializes prepare-on-miss and Close
+	closed atomic.Bool // set under mutex in Close; lock-free readable on hot path
 }
+
+var errPreparedStmtHolderClosed = errors.New("prepared statement holder is closed")
 
 func newPreparedStmtHolder[K comparable]() *preparedStmtHolder[K] {
 	return &preparedStmtHolder[K]{}
@@ -62,6 +68,8 @@ func (h *preparedStmtHolder[K]) Execute(ctx context.Context, db *sql.DB, key K, 
 	if stmt, err := h.getOrPrepare(ctx, db, key, query); err == nil {
 		if rows, qErr := stmt.QueryContext(ctx, args...); qErr == nil {
 			return rows, nil
+		} else if h.closed.Load() {
+			return nil, errPreparedStmtHolderClosed
 		} else if ctx.Err() != nil {
 			// The context is already done - retrying via the fallback path
 			// would fail identically and only obscure the original
@@ -81,7 +89,7 @@ func (h *preparedStmtHolder[K]) Execute(ctx context.Context, db *sql.DB, key K, 
 			}
 			logger.Warnf("prepared statement query failed for key [%v], falling back to unprepared query: %s", key, qErr)
 		}
-	} else if ctx.Err() != nil {
+	} else if ctx.Err() != nil || errors.Is(err, errPreparedStmtHolderClosed) {
 		return nil, err
 	} else {
 		logger.Warnf("failed preparing statement for key [%v], falling back to unprepared query: %s", key, err)
@@ -94,12 +102,18 @@ func (h *preparedStmtHolder[K]) Execute(ctx context.Context, db *sql.DB, key K, 
 }
 
 func (h *preparedStmtHolder[K]) getOrPrepare(ctx context.Context, db *sql.DB, key K, query string) (*sql.Stmt, error) {
+	if h.closed.Load() {
+		return nil, errPreparedStmtHolderClosed
+	}
 	if v, ok := h.stmts.Load(key); ok {
 		return v.(*sql.Stmt), nil
 	}
 
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
+	if h.closed.Load() {
+		return nil, errPreparedStmtHolderClosed
+	}
 	// re-check: another goroutine may have prepared it while we waited
 	if v, ok := h.stmts.Load(key); ok {
 		return v.(*sql.Stmt), nil
@@ -146,6 +160,10 @@ func (h *preparedStmtHolder[K]) Count() int {
 }
 
 func (h *preparedStmtHolder[K]) Close() error {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	h.closed.Store(true)
+
 	var firstErr error
 	h.stmts.Range(func(key, v any) bool {
 		if err := v.(*sql.Stmt).Close(); err != nil && firstErr == nil {

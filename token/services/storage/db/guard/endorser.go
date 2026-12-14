@@ -59,10 +59,18 @@ type guardedEndorserStoreTx struct {
 }
 
 func (w *guardedEndorserStoreTx) AddValidationRecord(ctx context.Context, txID string, tokenRequest []byte, meta map[string][]byte, ppHash tokendriver.PPHash) error {
-	size := len(txID) + len(tokenRequest) + BlobMapSize(meta)
+	size := len(txID) + len(tokenRequest) + BlobMapSize(meta) + len(ppHash)
 	if err := CheckPayload("AddValidationRecord", size, w.policy.MaxPayloadSize); err != nil {
 		return err
 	}
 
 	return w.EndorserStoreTransaction.AddValidationRecord(ctx, txID, tokenRequest, meta, ppHash)
+}
+
+func (w *guardedEndorserStoreTx) SetStatus(ctx context.Context, txID string, status driver.TxStatus, message string) error {
+	if err := CheckPayload("SetStatus", len(txID)+len(message), w.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return w.EndorserStoreTransaction.SetStatus(ctx, txID, status, message)
 }

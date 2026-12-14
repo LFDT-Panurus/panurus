@@ -331,3 +331,29 @@ func TestLoadStorageConfigPoolMetricsIntervalNegativeRejected(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, common.DefaultPoolMetricsInterval, result.PoolMetricsInterval)
 }
+
+// TestLoadStorageConfigLimitsErrorPreservesSchemaManagement checks that an invalid
+// limit setting does not silently drop SchemaManagement="external" back to managed.
+func TestLoadStorageConfigLimitsErrorPreservesSchemaManagement(t *testing.T) {
+	cfg := &mockConfig{
+		isSet: true,
+		unmarshal: func(key string, rawVal any) error {
+			switch key {
+			case common.ConfigKeySchemaManagement:
+				*rawVal.(*string) = common.SchemaManagementExternal
+			case common.ConfigKeySkipPrefix:
+				*rawVal.(*bool) = true
+			case common.ConfigKeyMaxResultRows:
+				*rawVal.(*int) = -1
+			}
+
+			return nil
+		},
+	}
+
+	result, err := common.LoadStorageConfig(cfg)
+	require.Error(t, err)
+	assert.True(t, result.ExternalSchema(), "SchemaManagement=external must survive a limits error")
+	assert.True(t, result.SkipPrefix)
+	assert.Equal(t, common.DefaultLimits(), result.Limits)
+}
