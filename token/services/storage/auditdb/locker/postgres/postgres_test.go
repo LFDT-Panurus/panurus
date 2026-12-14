@@ -227,7 +227,7 @@ func TestLocker_SameOwnerSameAnchorRefreshesLease(t *testing.T) {
 
 	l := newLocker(t, db, table, lockerpostgres.Config{
 		TTL: 30 * time.Second, AcquireBackoff: 25 * time.Millisecond,
-		AcquireDeadline: 300 * time.Millisecond, Heartbeat: time.Hour,
+		AcquireDeadline: 300 * time.Millisecond, Heartbeat: 10 * time.Second,
 		Owner: "owner-1",
 	})
 
@@ -252,31 +252,37 @@ func TestLocker_SameOwnerSameAnchorRefreshesLease(t *testing.T) {
 }
 
 // TestLocker_ExpiredLeaseIsClaimableByAnotherAnchor verifies the crash-recovery
-// path still works: once a lease expires it may be taken over, even by a
-// different anchor of the same owner. Heartbeat is longer than the TTL so no
-// renewal interferes.
+// path still works: once a lease expires (after the holding replica stops
+// heartbeating) it may be taken over, even by a different anchor of the same
+// owner.
 func TestLocker_ExpiredLeaseIsClaimableByAnotherAnchor(t *testing.T) {
 	db := startPostgres(t)
 	table := "test_eid_lease_expired"
 	cleanTable(t, db, table)
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
-	l := newLocker(t, db, table, lockerpostgres.Config{
+	l1 := newLocker(t, db, table, lockerpostgres.Config{
 		TTL: 200 * time.Millisecond, AcquireBackoff: 25 * time.Millisecond,
-		AcquireDeadline: 5 * time.Second, Heartbeat: time.Hour,
+		AcquireDeadline: 5 * time.Second, Heartbeat: 100 * time.Millisecond,
+		Owner: "owner-1",
+	})
+	l2 := newLocker(t, db, table, lockerpostgres.Config{
+		TTL: 200 * time.Millisecond, AcquireBackoff: 25 * time.Millisecond,
+		AcquireDeadline: 5 * time.Second, Heartbeat: 100 * time.Millisecond,
 		Owner: "owner-1",
 	})
 
 	ctx := context.Background()
-	require.NoError(t, l.AcquireLocks(ctx, "anchor1", "alice"))
+	require.NoError(t, l1.AcquireLocks(ctx, "anchor1", "alice"))
+	require.NoError(t, l1.Close())     // simulate crash: stop heartbeating without releasing DB rows
 	time.Sleep(400 * time.Millisecond) // outlive the lease
 
-	require.NoError(t, l.AcquireLocks(ctx, "anchor2", "alice"))
+	require.NoError(t, l2.AcquireLocks(ctx, "anchor2", "alice"))
 
 	var anchor string
 	require.NoError(t, db.QueryRow("SELECT anchor FROM "+table+" WHERE eid = $1", "alice").Scan(&anchor))
 	assert.Equal(t, "anchor2", anchor)
-	l.ReleaseLocks(ctx, "anchor2")
+	l2.ReleaseLocks(ctx, "anchor2")
 }
 
 // TestLocker_ConcurrentSharedEIDSingleWinner is the concurrency shape the issue
@@ -290,7 +296,7 @@ func TestLocker_ConcurrentSharedEIDSingleWinner(t *testing.T) {
 
 	l := newLocker(t, db, table, lockerpostgres.Config{
 		TTL: 30 * time.Second, AcquireBackoff: 25 * time.Millisecond,
-		AcquireDeadline: 300 * time.Millisecond, Heartbeat: time.Hour,
+		AcquireDeadline: 300 * time.Millisecond, Heartbeat: 10 * time.Second,
 		Owner: "owner-1",
 	})
 
@@ -384,7 +390,7 @@ func TestLocker_ContentionBacksOffWithoutBusyPolling(t *testing.T) {
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
 	l := newLocker(t, db, table, lockerpostgres.Config{
-		TTL: 30 * time.Second, Heartbeat: time.Hour, Owner: "owner-1",
+		TTL: 30 * time.Second, Heartbeat: 10 * time.Second, Owner: "owner-1",
 		AcquireBackoff:  10 * time.Millisecond,
 		AcquireDeadline: 700 * time.Millisecond,
 	})
@@ -424,7 +430,7 @@ func TestLocker_ContentionReportedWhenCallerDeadlineIsShorter(t *testing.T) {
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
 	l := newLocker(t, db, table, lockerpostgres.Config{
-		TTL: 30 * time.Second, Heartbeat: time.Hour, Owner: "owner-1",
+		TTL: 30 * time.Second, Heartbeat: 10 * time.Second, Owner: "owner-1",
 		AcquireBackoff: 10 * time.Millisecond,
 		// Far longer than the caller's context below, as in a default deployment.
 		AcquireDeadline: 30 * time.Second,
@@ -459,7 +465,7 @@ func TestLocker_UncontendedTimeoutIsNotContention(t *testing.T) {
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
 	l := newLocker(t, db, table, lockerpostgres.Config{
-		TTL: 30 * time.Second, Heartbeat: time.Hour, Owner: "owner-1",
+		TTL: 30 * time.Second, Heartbeat: 10 * time.Second, Owner: "owner-1",
 		AcquireBackoff: time.Millisecond,
 		// Too short to complete a round trip, so the attempt fails on the deadline
 		// while "alice" is free and nothing is contending for it.
@@ -498,7 +504,7 @@ func TestLocker_RejectedReacquireKeepsLiveSession(t *testing.T) {
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
 	cfg := lockerpostgres.Config{
-		TTL: 30 * time.Second, Heartbeat: time.Hour,
+		TTL: 30 * time.Second, Heartbeat: 10 * time.Second,
 		AcquireBackoff:  10 * time.Millisecond,
 		AcquireDeadline: 300 * time.Millisecond,
 	}
@@ -542,7 +548,7 @@ func TestLocker_ReleaseWithCancelledContextStillDeletes(t *testing.T) {
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
 	l := newLocker(t, db, table, lockerpostgres.Config{
-		TTL: 30 * time.Second, Heartbeat: time.Hour, Owner: "owner-1",
+		TTL: 30 * time.Second, Heartbeat: 10 * time.Second, Owner: "owner-1",
 		AcquireBackoff:  10 * time.Millisecond,
 		AcquireDeadline: 300 * time.Millisecond,
 	})
@@ -628,7 +634,7 @@ func TestLocker_NarrowingDeletesDroppedLeaseRows(t *testing.T) {
 	t.Cleanup(func() { cleanTable(t, db, table) })
 
 	cfg := lockerpostgres.Config{
-		TTL: 30 * time.Second, Heartbeat: time.Hour,
+		TTL: 30 * time.Second, Heartbeat: 10 * time.Second,
 		AcquireBackoff:  10 * time.Millisecond,
 		AcquireDeadline: 300 * time.Millisecond,
 		Owner:           "owner-1",
@@ -654,4 +660,36 @@ func TestLocker_NarrowingDeletesDroppedLeaseRows(t *testing.T) {
 
 	// The counts the session, its heartbeat and its assertions all rely on now agree.
 	require.NoError(t, l.AssertLocksHeld(ctx, "anchor1"))
+}
+
+func TestLocker_AssertLocksHeldInTx_FencesAndDetectsTheft(t *testing.T) {
+	db := startPostgres(t)
+	table := "test_eid_lease_fencing"
+	cleanTable(t, db, table)
+	t.Cleanup(func() { cleanTable(t, db, table) })
+
+	l1 := newLocker(t, db, table, lockerpostgres.Config{
+		TTL: 30 * time.Second, Heartbeat: 100 * time.Millisecond,
+		AcquireBackoff: 10 * time.Millisecond, AcquireDeadline: 300 * time.Millisecond,
+		Owner: "owner-1",
+	})
+	t.Cleanup(func() { _ = l1.Close() })
+
+	ctx := context.Background()
+	require.NoError(t, l1.AcquireLocks(ctx, "anchor-fence", "alice", "bob"))
+	t.Cleanup(func() { l1.ReleaseLocks(ctx, "anchor-fence") })
+
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, l1.AssertLocksHeldInTx(ctx, tx, "anchor-fence"))
+	require.NoError(t, tx.Commit())
+
+	// Simulate lease theft by another replica directly in DB.
+	_, err = db.ExecContext(ctx, "UPDATE "+table+" SET owner = 'owner-2' WHERE eid = 'alice'")
+	require.NoError(t, err)
+
+	tx2, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx2.Rollback() }()
+	require.ErrorIs(t, l1.AssertLocksHeldInTx(ctx, tx2, "anchor-fence"), errs.ErrLockNotHeld)
 }

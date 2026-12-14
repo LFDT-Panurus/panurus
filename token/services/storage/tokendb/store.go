@@ -32,7 +32,11 @@ func GetByTMSId(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, err
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get manager service")
 	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
+	manager, ok := s.(StoreServiceManager)
+	if !ok {
+		return nil, errors.Errorf("unexpected service type [%T], expected StoreServiceManager", s)
+	}
+	c, err := manager.StoreServiceByTMSId(tmsID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
 	}

@@ -77,7 +77,7 @@ func TestRuntimeExtractor_OtherTypes(t *testing.T) {
 	inner := []byte("unknown-inner")
 	skis, err = e.GetSKIsFromIdentity(t.Context(), inner, "unknown")
 	require.NoError(t, err)
-	assert.Equal(t, []string{sha256Hex(inner)}, skis)
+	assert.Empty(t, skis, "unregistered owner types must fail closed and derive no SKIs")
 }
 
 // recordingKeystore wraps a real keystore and records Delete calls.
@@ -146,4 +146,40 @@ func TestManager_MultisigTokenLeavesComponentKey(t *testing.T) {
 	var v string
 	require.NoError(t, ks.Get(compSKIs[0], &v), "component key is still present")
 	assert.Equal(t, "component-secret", v)
+}
+
+// Cleaning a token with an unregistered owner type deletes no keys (fail-closed).
+func TestManager_UnknownOwnerTypeDoesNotDeleteKey(t *testing.T) {
+	inner := []byte("future-owner-type-bytes")
+	fallbackSKI := sha256Hex(inner)
+
+	db, err := sql.Open("sqlite", "file:"+path.Join(t.TempDir(), "ks.sqlite"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	ks, err := sqlcommon.NewKeystoreStore(db, db, sqlcommon.TableNames{KeyStore: "KEYSTORE"}, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
+	require.NoError(t, err)
+	require.NoError(t, ks.CreateSchema())
+	require.NoError(t, ks.Put(fallbackSKI, "must-survive"))
+	keystore := &recordingKeystore{KeystoreStore: ks}
+
+	storage := &Storage{}
+	storage.AcquireCleanupLeadershipReturns(&Leadership{}, true, nil)
+	storage.GetDeletedTokensPendingSKICleanupReturnsOnCall(0, []cleanup.DeletedToken{{
+		TxID: "tx_unknown", OwnerIdentity: inner, OwnerType: "unregistered-owner-type", DeletedAt: time.Now(),
+	}}, nil)
+	storage.GetDeletedTokensPendingSKICleanupReturns(nil, nil)
+	ksProvider := &KeystoreProvider{}
+	ksProvider.KeystoreReturns(keystore, nil)
+
+	m := cleanup.NewManager(logging.MustGetLogger(), storage, runtimeExtractor(), ksProvider,
+		token.TMSID{Network: "n", Channel: "c", Namespace: "ns"},
+		cleanup.Config{Enabled: true, TTL: time.Hour, ScanInterval: time.Hour, BatchSize: 10, WorkerCount: 1})
+	require.NoError(t, m.Start())
+	require.Eventually(t, func() bool { return storage.MarkTokenCleanedCallCount() == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, m.Stop())
+
+	assert.Empty(t, keystore.deleted, "unregistered owner type must not delete keys")
+	var v string
+	require.NoError(t, ks.Get(fallbackSKI, &v), "key must still be present")
+	assert.Equal(t, "must-survive", v)
 }

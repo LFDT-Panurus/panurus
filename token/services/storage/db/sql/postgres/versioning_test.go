@@ -124,12 +124,12 @@ func TestStoresAreVersioned(t *testing.T) {
 	require.NoError(t, rows.Err())
 
 	assert.Equal(t, map[string]int{
-		tables.Tokens:                 4, // the last step installs the trigger
+		tables.Tokens:                 5, // the last steps install and upgrade the trigger
 		tables.TokenLocks:             3,
-		tables.IdentityConfigurations: 4, // the last step installs the trigger
+		tables.IdentityConfigurations: 5, // the last steps install and upgrade the trigger
 		tables.Wallets:                3,
 		tables.KeyStore:               1,
-		tables.Transactions:           4, // the last step installs the trigger
+		tables.Transactions:           5, // the last steps install and upgrade the trigger
 		auditTables.Transactions:      3,
 		tables.Validations:            3,
 	}, versions)

@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package common
 
 import (
+	"math"
+
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
@@ -129,6 +131,9 @@ func (l Limits) checkIDCount(op string, n int) error {
 func (l Limits) resultRowCap() int {
 	if l.MaxResultRows <= 0 {
 		return 0
+	}
+	if l.MaxResultRows == math.MaxInt {
+		return math.MaxInt
 	}
 
 	return l.MaxResultRows + 1

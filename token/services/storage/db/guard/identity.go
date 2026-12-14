@@ -12,6 +12,7 @@ import (
 	tokendriver "github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	driver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 // WrapIdentity wraps an identity store with the guard policy.
@@ -71,4 +72,18 @@ func (g *guardedIdentityStore) RegisterIdentityDescriptor(ctx context.Context, d
 	}
 
 	return g.IdentityStore.RegisterIdentityDescriptor(ctx, descriptor, alias)
+}
+
+func (g *guardedIdentityStore) IterateSigners(ctx context.Context, offset, limit int) ([]idriver.SignerEntry, error) {
+	if offset < 0 {
+		return nil, errors.Errorf("IterateSigners offset must be non-negative, got %d", offset)
+	}
+	if limit <= 0 {
+		return nil, errors.Errorf("IterateSigners page size must be positive, got %d", limit)
+	}
+	if g.policy.MaxPageSize > 0 && limit > g.policy.MaxPageSize {
+		return nil, errors.Errorf("IterateSigners page size %d exceeds maximum %d", limit, g.policy.MaxPageSize)
+	}
+
+	return g.IdentityStore.IterateSigners(ctx, offset, limit)
 }

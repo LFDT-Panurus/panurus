@@ -71,11 +71,7 @@ func TestLoadConfig_ClampsDefaultTransactionTimeoutBelowConfiguredLeaseDuration(
 		func(_ string, rawVal any) error {
 			cfg, ok := rawVal.(*recovery2.Config)
 			require.True(t, ok)
-			// Enabled is applied unconditionally in LoadConfig (not IsSet-gated
-			// like the other fields here), so it has to be set explicitly to
-			// match a real operator's recovery block. Left at the Go zero value,
-			// Start() returns before validateConfig ever runs and this test
-			// passes without exercising the clamp at all.
+			// Set Enabled explicitly so Start() exercises validateConfig and the clamp.
 			cfg.Enabled = true
 			cfg.LeaseDuration = 60 * time.Second
 
@@ -221,6 +217,50 @@ func TestLoadConfig_RejectsTransactionTimeoutBelowFloor(t *testing.T) {
 	_, err := recovery2.LoadConfig(tmsCfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "10s")
+}
+
+func TestLoadConfig_EnabledPreservesDefaultWhenUnset(t *testing.T) {
+	t.Run("omitting enabled keeps default true", func(t *testing.T) {
+		tmsCfg := newTestTMSConfig(
+			func(key string) bool {
+				return strings.HasSuffix(key, recovery2.ConfigKeyRecovery) ||
+					strings.HasSuffix(key, recovery2.ConfigKeyRecovery+".ttl")
+			},
+			func(_ string, rawVal any) error {
+				cfg, ok := rawVal.(*recovery2.Config)
+				require.True(t, ok)
+				cfg.TTL = 45 * time.Second
+				// cfg.Enabled left at Go zero value (false) because key was not set.
+
+				return nil
+			},
+		)
+
+		result, err := recovery2.LoadConfig(tmsCfg)
+		require.NoError(t, err)
+		assert.True(t, result.Enabled, "omitting enabled in recovery block must keep DefaultConfig().Enabled == true")
+		assert.Equal(t, 45*time.Second, result.TTL)
+	})
+
+	t.Run("explicit enabled false disables recovery", func(t *testing.T) {
+		tmsCfg := newTestTMSConfig(
+			func(key string) bool {
+				return strings.HasSuffix(key, recovery2.ConfigKeyRecovery) ||
+					strings.HasSuffix(key, recovery2.ConfigKeyRecovery+".enabled")
+			},
+			func(_ string, rawVal any) error {
+				cfg, ok := rawVal.(*recovery2.Config)
+				require.True(t, ok)
+				cfg.Enabled = false
+
+				return nil
+			},
+		)
+
+		result, err := recovery2.LoadConfig(tmsCfg)
+		require.NoError(t, err)
+		assert.False(t, result.Enabled)
+	})
 }
 
 func TestManager_StartValidatesConfig(t *testing.T) {

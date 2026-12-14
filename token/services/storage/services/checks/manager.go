@@ -109,11 +109,12 @@ type Manager struct {
 	// checks silently never ran.
 	lockID int64
 	//nolint:containedctx // long-running service lifecycle, not a per-request context
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
-	started bool
-	mu      sync.Mutex
+	ctx      context.Context
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	started  bool
+	mu       sync.Mutex
+	sweepSem chan struct{}
 }
 
 // NewManager creates a checks manager for one store of one TMS. The role names
@@ -127,15 +128,20 @@ func NewManager(
 	role string,
 	tmsID token.TMSID,
 ) *Manager {
+	if metrics == nil {
+		metrics = NewMetrics(nil)
+	}
+
 	return &Manager{
-		logger:  logger,
-		storage: storage,
-		checker: checker,
-		metrics: metrics,
-		config:  config,
-		role:    role,
-		tmsID:   tmsID,
-		lockID:  checksLockID(tmsID, role),
+		logger:   logger,
+		storage:  storage,
+		checker:  checker,
+		metrics:  metrics,
+		config:   config,
+		role:     role,
+		tmsID:    tmsID,
+		lockID:   checksLockID(tmsID, role),
+		sweepSem: make(chan struct{}, 1),
 	}
 }
 
@@ -287,6 +293,25 @@ func (m *Manager) RunSweep(ctx context.Context) error {
 }
 
 func (m *Manager) runSweep(ctx context.Context) error {
+	// Fail fast on an already-cancelled context so Go's random select choice
+	// cannot acquire sweepSem and wipe the active leader's FindingsOpen gauge.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	// Serialize in-process sweeps so an explicit RunSweep() cannot race with
+	// checksLoop on the same replica, fail AcquireLeadership against itself,
+	// and wipe the active leader's FindingsOpen gauge. Use a channel semaphore
+	// so waiting callers honor ctx cancellation and Stop() cannot hang.
+	if m.sweepSem != nil {
+		select {
+		case m.sweepSem <- struct{}{}:
+			defer func() { <-m.sweepSem }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
 	leadership, acquired, err := m.storage.AcquireLeadership(ctx, m.lockID)
 	if err != nil {
 		m.metrics.SweepsTotal.With("role", m.role, "outcome", m.sweepOutcome(err)).Add(1)

@@ -87,6 +87,7 @@ func (db *KeystoreStore) Put(key string, state any) error {
 	if err != nil {
 		return errors.Wrapf(err, "cannot marshal state with key [%s]", key)
 	}
+	defer clear(raw)
 	// Bound the marshaled size (opaque until now, and outside the guard decorator).
 	if err := db.limits.checkPayloadSize("Keystore.Put", len(raw)); err != nil {
 		return err
@@ -95,7 +96,8 @@ func (db *KeystoreStore) Put(key string, state any) error {
 		Fields("key", "val").
 		Row(key, raw).
 		Format()
-	logging.Debug(logger, query, args)
+	// Never log args here: args[1] is the marshaled secret key material.
+	logger.Debugf("%s [key=%s, len=%d]", query, key, len(raw))
 
 	ctx, cancel := db.timeout.Context(context.Background())
 	defer cancel()
@@ -106,6 +108,7 @@ func (db *KeystoreStore) Put(key string, state any) error {
 		if getErr != nil {
 			return errors.Wrapf(getErr, "key [%s] exists already but its stored value could not be read back", key)
 		}
+		defer clear(rawFromDB)
 		if rawFromDB == nil {
 			// The insert hit the unique constraint, so the row exists on the
 			// write side, yet the read-back found nothing. GetRaw maps a missing
@@ -143,6 +146,7 @@ func (db *KeystoreStore) Get(key string, state any) error {
 	if err != nil {
 		return err
 	}
+	defer clear(raw)
 	if len(raw) == 0 {
 		return errors.Errorf("key [%s] does not exist", key)
 	}

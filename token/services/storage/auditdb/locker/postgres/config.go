@@ -116,7 +116,7 @@ func (c Config) withDefaults(owner string) Config {
 		c.AcquireDeadline = defaultAcquireDeadline
 	}
 	if c.Heartbeat <= 0 {
-		c.Heartbeat = defaultHeartbeat
+		c.Heartbeat = min(defaultHeartbeat, c.TTL/3)
 	}
 	c.Owner = strings.TrimSpace(c.Owner)
 	if c.Owner == "" {
@@ -126,14 +126,13 @@ func (c Config) withDefaults(owner string) Config {
 	return c
 }
 
-// validate reports whether the defaulted configuration is usable. Only Owner is
-// checked: it is the identity every lease query is scoped by (the acquire
-// upsert, releaseAnchor, AssertLocksHeld and renewLeases all compare against
-// it), so a blank value shared by every replica would make those predicates
-// match cluster-wide and silently turn the distributed lock into a no-op.
-// Failing here is deliberate — synthesizing an owner instead would make lease
-// ownership unstable across restarts, so a restarted replica could no longer
-// renew or release the leases it still holds.
+// validate reports whether the defaulted configuration is usable.
+// Owner is checked because it is the identity every lease query is scoped by
+// (the acquire upsert, releaseAnchor, AssertLocksHeld and renewLeases all
+// compare against it), so a blank value shared by every replica would make
+// those predicates match cluster-wide and silently turn the distributed lock
+// into a no-op. TTL and Heartbeat are also checked so leases are never born
+// expired or un-renewable.
 func (c Config) validate() error {
 	if strings.TrimSpace(c.Owner) == "" {
 		return errors.WithMessage(
@@ -141,6 +140,12 @@ func (c Config) validate() error {
 			"resolved owner is empty: set token.tms.<name>.auditor.locker.postgres.owner "+
 				"to a value unique per replica, or set fsc.id so the replica ID is non-empty and unique per node",
 		)
+	}
+	if c.TTL < time.Millisecond {
+		return errors.Errorf("postgres locker ttl [%s] must be at least 1ms", c.TTL)
+	}
+	if c.Heartbeat <= 0 || c.Heartbeat >= c.TTL {
+		return errors.Errorf("postgres locker heartbeat [%s] must be > 0 and < ttl [%s]", c.Heartbeat, c.TTL)
 	}
 
 	return nil

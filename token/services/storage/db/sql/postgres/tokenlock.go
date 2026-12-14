@@ -272,9 +272,17 @@ func (db *TokenLockStore) tryLockSkipLocked(ctx context.Context, tokenIDs []*tok
 // read the one statement snapshot, so the unlocked scan answers spendability for exactly the
 // rows the locked one considered. See #2395.
 func (db *TokenLockStore) claimCandidates(ctx context.Context, tokenIDs []*token.ID, consumerTxID transaction.ID, createdAt time.Time, skipLocked bool) (driver.BatchLockOutcome, error) {
+	seen := make(map[token.ID]struct{}, len(tokenIDs))
 	args := make([]any, 0, len(tokenIDs)*2+5)
 	values := make([]string, 0, len(tokenIDs))
 	for _, id := range tokenIDs {
+		if id == nil {
+			return driver.BatchLockOutcome{}, errors.New("token id must not be nil")
+		}
+		if _, dup := seen[*id]; dup {
+			continue
+		}
+		seen[*id] = struct{}{}
 		values = append(values, fmt.Sprintf("($%d, $%d::bigint)", len(args)+1, len(args)+2))
 		args = append(args, id.TxId, id.Index)
 	}
@@ -414,7 +422,7 @@ func (db *TokenLockStore) Cleanup(ctx context.Context, leaseExpiry time.Duration
 // NOW() returns timestamptz; created_at is also TIMESTAMPTZ, so both sides of
 // the age comparison are timezone-consistent.
 func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Duration) error {
-	if !db.Logger.IsEnabledFor(slog.LevelInfo) {
+	if !db.Logger.IsEnabledFor(slog.LevelDebug) {
 		return nil
 	}
 	tokenLocks, tokenRequests := q.Table(db.Table.TokenLocks), q.Table(db.Table.Requests)
@@ -425,7 +433,9 @@ func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Du
 			tokenRequests.Field("status"), tokenLocks.Field("created_at"), common3.FieldName("NOW() AS now"),
 		).
 		From(tokenLocks.Join(tokenRequests, cond.Cmp(tokenLocks.Field("consumer_tx_id"), "=", tokenRequests.Field("tx_id")))).
-		Where(common5.IsExpiredToken(tokenRequests, tokenLocks, leaseExpiry)).Format(db.ci)
+		Where(common5.IsExpiredToken(tokenRequests, tokenLocks, leaseExpiry)).
+		Limit(100).
+		Format(db.ci)
 	db.Logger.Debug(query, args)
 
 	ctx, cancel := db.Timeout.Context(ctx)
@@ -442,6 +452,9 @@ func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Du
 	})
 	lockEntries, err := iterators.ReadAllValues(it)
 	if err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
 		return err
 	}
 

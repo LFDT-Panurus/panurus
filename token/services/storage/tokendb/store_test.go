@@ -34,3 +34,13 @@ func TestDB(t *testing.T) {
 	_, err = manager.StoreServiceByTMSId(token.TMSID{Network: "grapes", Namespace: "ns"})
 	require.NoError(t, err)
 }
+
+type wrongTypeProvider struct{}
+
+func (wrongTypeProvider) GetService(any) (any, error) { return "not-a-manager", nil }
+
+func TestGetByTMSId_WrongServiceType(t *testing.T) {
+	_, err := tokendb.GetByTMSId(wrongTypeProvider{}, token.TMSID{Network: "n", Channel: "c", Namespace: "ns"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "unexpected service type")
+}

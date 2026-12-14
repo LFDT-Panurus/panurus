@@ -8,6 +8,7 @@ package pagination
 
 import (
 	"encoding/json"
+	"math"
 
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -52,26 +53,82 @@ func (k *offset) Serialize() ([]byte, error) {
 	return ret, err
 }
 
+// maxSerializedPaginationBytes bounds untrusted serialized pagination tokens
+// passed to OffsetFromRaw / KeysetFromRaw before JSON decoding.
+const maxSerializedPaginationBytes = 64 << 10
+
 func OffsetFromRaw(raw []byte) (*offset, error) {
+	if len(raw) > maxSerializedPaginationBytes {
+		return nil, errors.Errorf("serialized offset pagination size %d exceeds maximum %d", len(raw), maxSerializedPaginationBytes)
+	}
 	var k offset
-	err := json.Unmarshal(raw, &k)
-	if err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &k); err != nil {
+		return nil, errors.Wrap(err, "failed unmarshalling offset pagination")
 	}
 
-	return &k, nil
+	return Offset(k.Offset, k.PageSize)
 }
 
 func (p *offset) GoToPage(pageNum int) (driver.Pagination, error) {
-	return p.GoToOffset(pageNum * p.PageSize)
+	off, ok := mulInt(pageNum, p.PageSize)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: pageNum=%d, pageSize=%d", pageNum, p.PageSize)
+	}
+
+	return p.GoToOffset(off)
 }
 
 func (p *offset) GoForward(numOfpages int) (driver.Pagination, error) {
-	return p.GoToOffset(p.Offset + (numOfpages * p.PageSize))
+	delta, ok := mulInt(numOfpages, p.PageSize)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: numOfPages=%d, pageSize=%d", numOfpages, p.PageSize)
+	}
+	off, ok := addInt(p.Offset, delta)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: offset=%d, delta=%d", p.Offset, delta)
+	}
+
+	return p.GoToOffset(off)
 }
 
 func (p *offset) GoBack(numOfpages int) (driver.Pagination, error) {
-	return p.GoForward(-1 * numOfpages)
+	neg, ok := negInt(numOfpages)
+	if !ok {
+		return nil, errors.Errorf("pagination offset overflow: numOfPages=%d", numOfpages)
+	}
+
+	return p.GoForward(neg)
+}
+
+func negInt(a int) (int, bool) {
+	if a == math.MinInt {
+		return 0, false
+	}
+
+	return -a, true
+}
+
+func addInt(a, b int) (int, bool) {
+	if b > 0 && a > math.MaxInt-b {
+		return 0, false
+	}
+	if b < 0 && a < math.MinInt-b {
+		return 0, false
+	}
+
+	return a + b, true
+}
+
+func mulInt(a, b int) (int, bool) {
+	if a == 0 || b == 0 {
+		return 0, true
+	}
+	res := a * b
+	if (a == -1 && b == math.MinInt) || (b == -1 && a == math.MinInt) || res/a != b {
+		return 0, false
+	}
+
+	return res, true
 }
 
 func (p *offset) Prev() (driver.Pagination, error) { return p.GoBack(1) }

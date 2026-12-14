@@ -37,6 +37,9 @@ func NewStatusSupport() *StatusSupport {
 }
 
 func (c *StatusSupport) AddStatusListener(txID string, ch chan StatusEvent) {
+	if ch == nil {
+		return
+	}
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
@@ -94,6 +97,9 @@ func (c *StatusSupport) DeleteStatusListener(txID string, ch chan StatusEvent) {
 }
 
 func (c *StatusSupport) Notify(event StatusEvent) {
+	if event.Ctx == nil {
+		event.Ctx = context.Background()
+	}
 	logger.DebugfContext(event.Ctx, "Start notify for [%s]", event.TxID)
 	defer logger.DebugfContext(event.Ctx, "Notified for [%s]", event.TxID)
 	c.mutex.RLock()
@@ -119,25 +125,45 @@ func (c *StatusSupport) Notify(event StatusEvent) {
 // close(ch); a bare send would panic on a closed channel, which the deferred
 // recover below turns into a log line instead of a crash.
 //
-// event.Ctx.Done() is a second escape hatch for a stuck listener, but every
-// current caller of Notify (ttxdb, auditdb and endorserdb's NotifyStatus/
-// SetStatus) passes a context.WithoutCancel-derived Ctx, specifically so a
-// caller's own expiring deadline cannot drop a notification for a write that
-// already succeeded - see #2316. That context is therefore never Done, so for
-// these callers the Done() case never fires: the only thing that unblocks a
-// send stuck on a departed consumer is DeleteStatusListener followed by
-// close(ch), which the sole consumer (finalityView.dbFinality) always does in
-// a defer. The Done() case remains for a caller with a genuine reason to bound
-// how long it waits here with a live context instead.
+// event.Ctx.Done() and pollingTimeout are escape hatches for a stuck listener.
+// Current callers of Notify (ttxdb, auditdb and endorserdb) pass a
+// context.WithoutCancel-derived Ctx so a caller's expiring deadline cannot drop
+// a notification for a write that already succeeded - see #2316. When the
+// listener channel is full and never drained, pollingTimeout bounds the wait so
+// the notifier goroutine cannot block indefinitely.
 func (c *StatusSupport) safeSend(event StatusEvent, listener chan StatusEvent) {
+	if listener == nil {
+		return
+	}
+	ctx := event.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	defer func() {
 		if r := recover(); r != nil {
-			logger.WarnfContext(event.Ctx, "listener channel closed for tx [%s], skipping", event.TxID)
+			logger.WarnfContext(ctx, "listener channel closed for tx [%s], skipping", event.TxID)
 		}
 	}()
+
+	// Fast path: avoid allocating a timer when the buffered channel has room.
 	select {
 	case listener <- event:
-	case <-event.Ctx.Done():
-		logger.WarnfContext(event.Ctx, "context canceled while notifying listener for tx [%s]", event.TxID)
+		return
+	default:
+	}
+
+	timeout := c.pollingTimeout
+	if timeout <= 0 {
+		timeout = 1 * time.Second
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	select {
+	case listener <- event:
+	case <-ctx.Done():
+		logger.WarnfContext(ctx, "context canceled while notifying listener for tx [%s]", event.TxID)
+	case <-timer.C:
+		logger.WarnfContext(ctx, "timed out notifying listener for tx [%s], skipping", event.TxID)
 	}
 }

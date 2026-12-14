@@ -1549,7 +1549,6 @@ github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStor
 github.com/LFDT-Panurus/panurus/token/services/storage/db/guard.BlobMapSize
 github.com/LFDT-Panurus/panurus/token/services/storage/db/guard.CheckPayload
 github.com/LFDT-Panurus/panurus/token/services/storage/db/guard.ConfigKeyMaxPageSize
-github.com/LFDT-Panurus/panurus/token/services/storage/db/guard.ConfigKeyMaxPayloadSize
 github.com/LFDT-Panurus/panurus/token/services/storage/db/guard.DefaultMaxPageSize
 github.com/LFDT-Panurus/panurus/token/services/storage/db/guard.DefaultMaxPayloadSize
 github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs.Backend
@@ -1578,14 +1577,13 @@ github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.ConfigKeyMa
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.ConfigKeyMaxQueryIDs
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.ConfigKeyMaxResultRows
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.ConfigKeyPoolMetricsInterval
-github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.ConfigKeySkipPrefix
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.ConfigKeyTableNames
-github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.DefaultLimits
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.DefaultMaxPayloadSize
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.DefaultMaxQueryIDs
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.DefaultMaxResultRows
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.DefaultMaxValidationFailureRecords
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.EndorserStoreTransaction
+github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.GetTableNamesWithOverrides
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.GetTableNamesWithOverridesSkipPrefix
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.HasMovementsParams
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.HasTokenDetails
@@ -1602,6 +1600,7 @@ github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.NewTableNam
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.PreparedStmtHolder
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.SeedBenchTokens
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.TableNameCreator
+github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.TableNamesConfig
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.TokenTransaction
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.TransactionStoreTransaction
 github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common.TxBeginner
@@ -1696,7 +1695,6 @@ github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb.ValidationFail
 github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb.ValidationRecord
 github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb.ValidationRecordsIterator
 github.com/LFDT-Panurus/panurus/token/services/storage/identitydb.StoreServiceManager
-github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrEmptyIdentity
 github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrIdentityMismatch
 github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrNoActions
 github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrPublicParamsHashMismatch

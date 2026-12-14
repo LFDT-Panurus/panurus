@@ -45,7 +45,11 @@ func GetByTMSId(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, err
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get manager service")
 	}
-	c, err := s.(StoreServiceManager).StoreServiceByTMSId(tmsID)
+	manager, ok := s.(StoreServiceManager)
+	if !ok {
+		return nil, errors.Errorf("unexpected service type [%T], expected StoreServiceManager", s)
+	}
+	c, err := manager.StoreServiceByTMSId(tmsID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get db for tms [%s]", tmsID)
 	}
@@ -180,9 +184,35 @@ func (d *StoreService) Transactions(ctx context.Context, params QueryTransaction
 	return d.db.QueryTransactions(ctx, params, pagination)
 }
 
-// TokenRequests returns an iterator over the token requests matching the passed params
+// TokenRequests returns an iterator over the token requests matching the passed params,
+// verifying each record's structural integrity on read.
 func (d *StoreService) TokenRequests(ctx context.Context, params QueryTokenRequestsParams) (dbdriver.TokenRequestIterator, error) {
-	return d.db.QueryTokenRequests(ctx, params)
+	it, err := d.db.QueryTokenRequests(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+
+	return &checkedTokenRequestIterator{it: it}, nil
+}
+
+type checkedTokenRequestIterator struct {
+	it dbdriver.TokenRequestIterator
+}
+
+func (c *checkedTokenRequestIterator) Next() (*dbdriver.TokenRequestRecord, error) {
+	rec, err := c.it.Next()
+	if err != nil || rec == nil {
+		return rec, err
+	}
+	if err := integrity.CheckStoredTokenRequest(rec.TxID, rec.TokenRequest); err != nil {
+		return nil, errors.WithMessagef(err, "stored token request for [%s] failed integrity check", rec.TxID)
+	}
+
+	return rec, nil
+}
+
+func (c *checkedTokenRequestIterator) Close() {
+	c.it.Close()
 }
 
 func (d *StoreService) NewTransaction() (dbdriver.TransactionStoreTransaction, error) {
@@ -253,7 +283,7 @@ func (d *StoreService) AppendTransactionRecord(ctx context.Context, req *token.R
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
 func (d *StoreService) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
-	logger.DebugfContext(ctx, "set status [%s][%s]...", txID, status)
+	logger.DebugfContext(ctx, "set status [%s][%s]...", txID, dbdriver.TxStatusMessage[status])
 	if err := d.db.SetStatus(ctx, txID, status, message); err != nil {
 		return errors.Wrapf(err, "failed setting status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
 	}
@@ -263,6 +293,40 @@ func (d *StoreService) SetStatus(ctx context.Context, txID string, status dbdriv
 	logger.DebugfContext(ctx, "set status [%s][%s] done", txID, dbdriver.TxStatusMessage[status])
 
 	return nil
+}
+
+// SetStatusIfPending transitions txID to status only when its current status
+// is Pending, notifying status listeners when updated. The transition is atomic
+// when the underlying store implements conditional status updates.
+func (d *StoreService) SetStatusIfPending(ctx context.Context, txID string, status dbdriver.TxStatus, message string) (bool, error) {
+	type conditionalStatusStore interface {
+		SetStatusIfPending(ctx context.Context, txID string, status dbdriver.TxStatus, message string) (bool, error)
+	}
+	var updated bool
+	if cs, ok := d.db.(conditionalStatusStore); ok {
+		var err error
+		updated, err = cs.SetStatusIfPending(ctx, txID, status, message)
+		if err != nil {
+			return false, errors.Wrapf(err, "failed conditionally setting status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
+		}
+	} else {
+		cur, _, err := d.db.GetStatus(ctx, txID)
+		if err != nil {
+			return false, errors.Wrapf(err, "failed getting status [%s]", txID)
+		}
+		if cur != Pending {
+			return false, nil
+		}
+		if err := d.db.SetStatus(ctx, txID, status, message); err != nil {
+			return false, errors.Wrapf(err, "failed setting status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
+		}
+		updated = true
+	}
+	if updated {
+		d.NotifyStatus(ctx, txID, status, message)
+	}
+
+	return updated, nil
 }
 
 // NotifyStatus pushes a status event to the in-process listeners without
@@ -288,7 +352,7 @@ func (d *StoreService) GetStatus(ctx context.Context, txID string) (TxStatus, st
 	if err != nil {
 		return Unknown, "", errors.Wrapf(err, "failed getting status [%s]", txID)
 	}
-	logger.DebugfContext(ctx, "got status [%s][%s]", txID, status)
+	logger.DebugfContext(ctx, "got status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
 
 	return status, message, nil
 }
@@ -411,7 +475,7 @@ func (d *StoreService) GetTransactionEndorsementAcks(ctx context.Context, txID s
 	}
 	emptyEndorserKey := token.Identity(nil).UniqueID()
 	for endorser, sigma := range acks {
-		if endorser == emptyEndorserKey {
+		if endorser == "" || endorser == emptyEndorserKey {
 			logger.ErrorfContext(ctx, "dropping stored endorsement ack for [%s]: %v", txID, integrity.ErrEmptyEndorser)
 			delete(acks, endorser)
 
@@ -643,7 +707,7 @@ func Movements(ctx context.Context, record *token.AuditRecord, created time.Time
 				continue
 			}
 
-			logger.DebugfContext(ctx, "adding movement [%s:%d]", eID, diff.Int64())
+			logger.DebugfContext(ctx, "adding movement [%s:%s]", eID, diff.String())
 			mv = append(mv, dbdriver.MovementRecord{
 				TxID:         string(record.Anchor),
 				EnrollmentID: eID,

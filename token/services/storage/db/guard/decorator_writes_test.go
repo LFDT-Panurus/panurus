@@ -8,9 +8,12 @@ package guard_test
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	tokendriver "github.com/LFDT-Panurus/panurus/token/driver"
@@ -18,6 +21,7 @@ import (
 	driver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
+	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
@@ -104,6 +108,7 @@ func TestWrapWalletPassesThroughNil(t *testing.T) {
 	require.Nil(t, guard.WrapToken(nil, guard.DefaultPolicy()))
 	require.Nil(t, guard.WrapOwnerTransaction(nil, guard.DefaultPolicy()))
 	require.Nil(t, guard.WrapAuditTransaction(nil, guard.DefaultPolicy()))
+	require.Nil(t, guard.WrapKeyStore(nil, guard.DefaultPolicy()))
 }
 
 // --- identity store --------------------------------------------------------
@@ -135,6 +140,12 @@ func (f *fakeIdentityStore) RegisterIdentityDescriptor(context.Context, *idriver
 	f.calls++
 
 	return nil
+}
+
+func (f *fakeIdentityStore) IterateSigners(context.Context, int, int) ([]idriver.SignerEntry, error) {
+	f.calls++
+
+	return nil, nil
 }
 
 // TestGuardBoundsIdentityWrites verifies the size arithmetic of every guarded
@@ -245,10 +256,16 @@ func (f *fakeEndorserStoreTx) AddValidationRecord(context.Context, string, []byt
 	return nil
 }
 
+func (f *fakeEndorserStoreTx) SetStatus(context.Context, string, driver.TxStatus, string) error {
+	f.calls++
+
+	return nil
+}
+
 // TestGuardBoundsAddValidationRecord verifies the endorser-transaction guard sums
-// the tx id, token request and metadata map (keys included) of a validation record.
+// the tx id, token request, metadata map (keys included) and ppHash of a validation record.
 func TestGuardBoundsAddValidationRecord(t *testing.T) {
-	assertSizeBoundary(t, "AddValidationRecord", 4+5+(1+3), func(t *testing.T, p guard.Policy) (int, error) {
+	assertSizeBoundary(t, "AddValidationRecord", 4+5+(1+3)+6, func(t *testing.T, p guard.Policy) (int, error) {
 		t.Helper()
 		fake := &fakeEndorserStore{tx: &fakeEndorserStoreTx{}}
 		w, err := guard.WrapEndorser(fake, p).NewEndorserStoreTransaction()
@@ -259,8 +276,21 @@ func TestGuardBoundsAddValidationRecord(t *testing.T) {
 			strings.Repeat("t", 4),
 			make([]byte, 5),
 			map[string][]byte{"k": make([]byte, 3)},
-			nil,
+			tokendriver.PPHash(make([]byte, 6)),
 		)
+
+		return fake.tx.calls, err
+	})
+}
+
+func TestGuardBoundsEndorserSetStatus(t *testing.T) {
+	assertSizeBoundary(t, "SetStatus", 4+7, func(t *testing.T, p guard.Policy) (int, error) {
+		t.Helper()
+		fake := &fakeEndorserStore{tx: &fakeEndorserStoreTx{}}
+		w, err := guard.WrapEndorser(fake, p).NewEndorserStoreTransaction()
+		require.NoError(t, err)
+
+		err = w.SetStatus(t.Context(), strings.Repeat("t", 4), driver.Confirmed, strings.Repeat("m", 7))
 
 		return fake.tx.calls, err
 	})
@@ -355,9 +385,9 @@ func TestGuardBoundsTokenStoreWrites(t *testing.T) {
 			},
 		},
 		{
-			// Only the certification blobs are summed, not the token-id keys.
+			// Sums both the token-id TxId and the certification blob.
 			op:       "StoreCertifications",
-			wantSize: 7,
+			wantSize: 6 + 7,
 			write: func(t *testing.T, ctx context.Context, s driver.TokenStore) (int, error) {
 				t.Helper()
 
@@ -446,6 +476,30 @@ func (f *fakeAuditTxStore) NewTransactionStoreTransaction() (driver.TransactionS
 	return f.tx, nil
 }
 
+func (f *fakeAuditTxStore) QueryMovements(context.Context, driver.QueryMovementsParams) ([]*driver.MovementRecord, error) {
+	f.queries++
+
+	return nil, nil
+}
+
+func (f *fakeAuditTxStore) SetStatus(context.Context, string, driver.TxStatus, string) error {
+	f.queries++
+
+	return nil
+}
+
+func (f *fakeAuditTxStore) ReleaseRecoveryClaim(context.Context, string, string, string) error {
+	f.queries++
+
+	return nil
+}
+
+func (f *fakeAuditTxStore) UpsertFindings(context.Context, []driver.FindingRecord, time.Time) error {
+	f.queries++
+
+	return nil
+}
+
 type fakeStoreTx struct {
 	driver.TransactionStoreTransaction
 	calls int
@@ -464,6 +518,12 @@ func (f *fakeStoreTx) AddTransaction(context.Context, ...driver.TransactionRecor
 }
 
 func (f *fakeStoreTx) AddMovement(context.Context, ...driver.MovementRecord) error {
+	f.calls++
+
+	return nil
+}
+
+func (f *fakeStoreTx) SetStatus(context.Context, string, tokendriver.TxStatus, string) error {
 	f.calls++
 
 	return nil
@@ -523,7 +583,7 @@ func TestGuardBoundsAuditStoreTransactionWrites(t *testing.T) {
 	require.Contains(t, err.Error(), "exceeds maximum")
 	require.Zero(t, fake.tx.calls, "a rejected write must not reach the store")
 
-	require.NoError(t, w.AddTokenRequest(t.Context(), "tx", make([]byte, 20), nil, nil, nil))
+	require.NoError(t, w.AddTokenRequest(t.Context(), "tx", make([]byte, 18), nil, nil, nil))
 	require.Equal(t, 1, fake.tx.calls)
 }
 
@@ -552,6 +612,30 @@ func (f *fakeOwnerTxStore) NewTransactionStoreTransaction() (driver.TransactionS
 }
 
 func (f *fakeOwnerTxStore) AddTransactionEndorsementAck(context.Context, string, token2.Identity, []byte) error {
+	f.calls++
+
+	return nil
+}
+
+func (f *fakeOwnerTxStore) QueryMovements(context.Context, driver.QueryMovementsParams) ([]*driver.MovementRecord, error) {
+	f.queries++
+
+	return nil, nil
+}
+
+func (f *fakeOwnerTxStore) SetStatus(context.Context, string, driver.TxStatus, string) error {
+	f.calls++
+
+	return nil
+}
+
+func (f *fakeOwnerTxStore) ReleaseRecoveryClaim(context.Context, string, string, string) error {
+	f.calls++
+
+	return nil
+}
+
+func (f *fakeOwnerTxStore) UpsertFindings(context.Context, []driver.FindingRecord, time.Time) error {
 	f.calls++
 
 	return nil
@@ -704,4 +788,488 @@ func TestGuardPropagatesTransactionOpenError(t *testing.T) {
 		require.ErrorIs(t, err, openErr)
 		require.Nil(t, w)
 	})
+}
+
+// --- token inserter optional interface -------------------------------------
+
+type fakeTokenInserterTx struct {
+	fakeTokenStoreTx
+	ifAbsentCalls int
+}
+
+func (f *fakeTokenInserterTx) StoreTokenIfAbsent(context.Context, driver.TokenRecord, []string) (bool, error) {
+	f.ifAbsentCalls++
+
+	return true, nil
+}
+
+type fakeTokenStoreWithTx struct {
+	driver.TokenStore
+	tx driver.TokenStoreTransaction
+}
+
+func (f *fakeTokenStoreWithTx) NewTokenDBTransaction() (driver.TokenStoreTransaction, error) {
+	return f.tx, nil
+}
+
+func (f *fakeTokenStoreWithTx) ContinueTokenDBTransaction(driver.Transaction) (driver.TokenStoreTransaction, error) {
+	return f.tx, nil
+}
+
+func TestGuardTokenStoreTxPreservesTokenInserter(t *testing.T) {
+	plain := &fakeTokenStoreWithTx{tx: &fakeTokenStoreTx{}}
+	w, err := guard.WrapToken(plain, guard.DefaultPolicy()).NewTokenDBTransaction()
+	require.NoError(t, err)
+	_, ok := w.(driver.TokenInserter)
+	require.False(t, ok, "wrapped tx must not implement TokenInserter when underlying tx does not")
+
+	inserter := &fakeTokenInserterTx{}
+	withInserter := &fakeTokenStoreWithTx{tx: inserter}
+	w2, err := guard.WrapToken(withInserter, guard.Policy{MaxPayloadSize: 10}).ContinueTokenDBTransaction(nil)
+	require.NoError(t, err)
+	ti, ok := w2.(driver.TokenInserter)
+	require.True(t, ok, "wrapped tx must implement TokenInserter when underlying tx does")
+
+	_, err = ti.StoreTokenIfAbsent(t.Context(), driver.TokenRecord{TxID: strings.Repeat("x", 11)}, nil)
+	require.Error(t, err)
+	require.Zero(t, inserter.ifAbsentCalls)
+
+	inserted, err := ti.StoreTokenIfAbsent(t.Context(), driver.TokenRecord{TxID: strings.Repeat("x", 10)}, nil)
+	require.NoError(t, err)
+	require.True(t, inserted)
+	require.Equal(t, 1, inserter.ifAbsentCalls)
+}
+
+func TestGuardStoreCertificationsNilKey(t *testing.T) {
+	fake := &fakeTokenStore{}
+	store := guard.WrapToken(fake, guard.Policy{MaxPayloadSize: 5})
+	err := store.StoreCertifications(t.Context(), map[*token.ID][]byte{nil: make([]byte, 6)})
+	require.Error(t, err)
+	require.Zero(t, fake.calls)
+
+	require.NoError(t, store.StoreCertifications(t.Context(), map[*token.ID][]byte{nil: make([]byte, 5)}))
+	require.Equal(t, 1, fake.calls)
+}
+
+// --- additional transaction, identity and keystore guards ------------------
+
+func TestGuardBoundsAddTokenRequestIncludesTxIDAndPPHash(t *testing.T) {
+	assertSizeBoundary(t, "AddTokenRequest", 4+5+(1+2)+(1+3)+6, func(t *testing.T, p guard.Policy) (int, error) {
+		t.Helper()
+		fake := &fakeOwnerTxStore{tx: &fakeStoreTx{}}
+		w, err := guard.WrapOwnerTransaction(fake, p).NewTransactionStoreTransaction()
+		require.NoError(t, err)
+
+		err = w.AddTokenRequest(
+			t.Context(),
+			strings.Repeat("t", 4),
+			make([]byte, 5),
+			map[string][]byte{"a": make([]byte, 2)},
+			map[string][]byte{"p": make([]byte, 3)},
+			tokendriver.PPHash(make([]byte, 6)),
+		)
+
+		return fake.tx.calls, err
+	})
+}
+
+func TestGuardBoundsTransactionMutations(t *testing.T) {
+	t.Run("owner SetStatus", func(t *testing.T) {
+		assertSizeBoundary(t, "SetStatus", 4+6, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeOwnerTxStore{}
+			err := guard.WrapOwnerTransaction(fake, p).SetStatus(t.Context(), strings.Repeat("t", 4), driver.Confirmed, strings.Repeat("m", 6))
+
+			return fake.calls, err
+		})
+	})
+
+	t.Run("audit SetStatus", func(t *testing.T) {
+		assertSizeBoundary(t, "SetStatus", 4+6, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeAuditTxStore{}
+			err := guard.WrapAuditTransaction(fake, p).SetStatus(t.Context(), strings.Repeat("t", 4), driver.Confirmed, strings.Repeat("m", 6))
+
+			return fake.queries, err
+		})
+	})
+
+	t.Run("tx SetStatus", func(t *testing.T) {
+		assertSizeBoundary(t, "SetStatus", 4+6, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeOwnerTxStore{tx: &fakeStoreTx{}}
+			w, err := guard.WrapOwnerTransaction(fake, p).NewTransactionStoreTransaction()
+			require.NoError(t, err)
+			err = w.SetStatus(t.Context(), strings.Repeat("t", 4), driver.Confirmed, strings.Repeat("m", 6))
+
+			return fake.tx.calls, err
+		})
+	})
+
+	t.Run("owner ReleaseRecoveryClaim", func(t *testing.T) {
+		assertSizeBoundary(t, "ReleaseRecoveryClaim", 4+5+6, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeOwnerTxStore{}
+			err := guard.WrapOwnerTransaction(fake, p).ReleaseRecoveryClaim(t.Context(), strings.Repeat("t", 4), strings.Repeat("o", 5), strings.Repeat("m", 6))
+
+			return fake.calls, err
+		})
+	})
+
+	t.Run("audit ReleaseRecoveryClaim", func(t *testing.T) {
+		assertSizeBoundary(t, "ReleaseRecoveryClaim", 4+5+6, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeAuditTxStore{}
+			err := guard.WrapAuditTransaction(fake, p).ReleaseRecoveryClaim(t.Context(), strings.Repeat("t", 4), strings.Repeat("o", 5), strings.Repeat("m", 6))
+
+			return fake.queries, err
+		})
+	})
+
+	findings := []driver.FindingRecord{{
+		Key:     strings.Repeat("k", 2),
+		Checker: strings.Repeat("c", 3),
+		Code:    strings.Repeat("d", 4),
+		TxID:    strings.Repeat("t", 5),
+		TokenID: strings.Repeat("i", 6),
+		Message: strings.Repeat("m", 7),
+	}}
+	const findingsSize = 2 + 3 + 4 + 5 + 6 + 7
+
+	t.Run("owner UpsertFindings", func(t *testing.T) {
+		assertSizeBoundary(t, "UpsertFindings", findingsSize, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeOwnerTxStore{}
+			err := guard.WrapOwnerTransaction(fake, p).UpsertFindings(t.Context(), findings, time.Now())
+
+			return fake.calls, err
+		})
+	})
+
+	t.Run("audit UpsertFindings", func(t *testing.T) {
+		assertSizeBoundary(t, "UpsertFindings", findingsSize, func(t *testing.T, p guard.Policy) (int, error) {
+			t.Helper()
+			fake := &fakeAuditTxStore{}
+			err := guard.WrapAuditTransaction(fake, p).UpsertFindings(t.Context(), findings, time.Now())
+
+			return fake.queries, err
+		})
+	})
+}
+
+func TestGuardBoundsQueryMovements(t *testing.T) {
+	const maxPage = 10
+	p := guard.Policy{MaxPayloadSize: guard.DefaultMaxPayloadSize, MaxPageSize: maxPage}
+
+	for _, name := range []string{"owner", "audit"} {
+		t.Run(name, func(t *testing.T) {
+			var query func(params driver.QueryMovementsParams) (int, error)
+			if name == "owner" {
+				fake := &fakeOwnerTxStore{}
+				s := guard.WrapOwnerTransaction(fake, p)
+				query = func(params driver.QueryMovementsParams) (int, error) {
+					_, err := s.QueryMovements(t.Context(), params)
+
+					return fake.queries, err
+				}
+			} else {
+				fake := &fakeAuditTxStore{}
+				s := guard.WrapAuditTransaction(fake, p)
+				query = func(params driver.QueryMovementsParams) (int, error) {
+					_, err := s.QueryMovements(t.Context(), params)
+
+					return fake.queries, err
+				}
+			}
+
+			calls, err := query(driver.QueryMovementsParams{NumRecords: -1})
+			require.Error(t, err)
+			require.Zero(t, calls)
+
+			calls, err = query(driver.QueryMovementsParams{NumRecords: maxPage + 1})
+			require.Error(t, err)
+			require.Zero(t, calls)
+
+			calls, err = query(driver.QueryMovementsParams{NumRecords: maxPage})
+			require.NoError(t, err)
+			require.Equal(t, 1, calls)
+
+			calls, err = query(driver.QueryMovementsParams{NumRecords: 0})
+			require.NoError(t, err)
+			require.Equal(t, 2, calls)
+		})
+	}
+}
+
+func TestGuardBoundsHugeBigIntAmount(t *testing.T) {
+	// 1 << 10000 has >3000 decimal digits; amountLen must reject it without allocating via big.Int.String().
+	huge := new(big.Int).Lsh(big.NewInt(1), 10000)
+	fake := &fakeOwnerTxStore{tx: &fakeStoreTx{}}
+	w, err := guard.WrapOwnerTransaction(fake, guard.Policy{MaxPayloadSize: 100}).NewTransactionStoreTransaction()
+	require.NoError(t, err)
+
+	err = w.AddTransaction(t.Context(), driver.TransactionRecord{Amount: huge})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "exceeds maximum")
+	require.Zero(t, fake.tx.calls)
+}
+
+func TestGuardBoundsIterateSigners(t *testing.T) {
+	const maxPage = 10
+	p := guard.Policy{MaxPayloadSize: guard.DefaultMaxPayloadSize, MaxPageSize: maxPage}
+
+	fake := &fakeIdentityStore{}
+	s := guard.WrapIdentity(fake, p)
+
+	_, err := s.IterateSigners(t.Context(), 0, 0)
+	require.Error(t, err)
+	require.Zero(t, fake.calls)
+
+	_, err = s.IterateSigners(t.Context(), 0, -5)
+	require.Error(t, err)
+	require.Zero(t, fake.calls)
+
+	_, err = s.IterateSigners(t.Context(), 0, maxPage+1)
+	require.Error(t, err)
+	require.Zero(t, fake.calls)
+
+	_, err = s.IterateSigners(t.Context(), 0, maxPage)
+	require.NoError(t, err)
+	require.Equal(t, 1, fake.calls)
+}
+
+type fakeKeyStore struct {
+	driver.KeyStore
+	calls int
+}
+
+func (f *fakeKeyStore) Put(string, any) error {
+	f.calls++
+
+	return nil
+}
+
+func TestGuardBoundsKeyStorePut(t *testing.T) {
+	// "abcd" (4 bytes) + "12345" (5 bytes) => 9 bytes.
+	assertSizeBoundary(t, "Put", 4+5, func(t *testing.T, p guard.Policy) (int, error) {
+		t.Helper()
+		fake := &fakeKeyStore{}
+		err := guard.WrapKeyStore(fake, p).Put("abcd", "12345")
+
+		return fake.calls, err
+	})
+
+	// Opaque non-JSON-marshalable values are not forced through json.Marshal at the guard layer.
+	fake := &fakeKeyStore{}
+	require.NoError(t, guard.WrapKeyStore(fake, guard.Policy{MaxPayloadSize: 10}).Put("id", make(chan int)))
+	require.Equal(t, 1, fake.calls)
+}
+
+type fakeConditionalOwnerTxStore struct {
+	fakeOwnerTxStore
+	ifPendingCalls int
+}
+
+func (f *fakeConditionalOwnerTxStore) SetStatusIfPending(context.Context, string, driver.TxStatus, string) (bool, error) {
+	f.ifPendingCalls++
+
+	return true, nil
+}
+
+type fakeConditionalAuditTxStore struct {
+	fakeAuditTxStore
+	ifPendingCalls int
+}
+
+func (f *fakeConditionalAuditTxStore) SetStatusIfPending(context.Context, string, driver.TxStatus, string) (bool, error) {
+	f.ifPendingCalls++
+
+	return true, nil
+}
+
+func TestGuardConditionalSetStatusIfPending(t *testing.T) {
+	type condStatus interface {
+		SetStatusIfPending(ctx context.Context, txID string, status driver.TxStatus, message string) (bool, error)
+	}
+	p := guard.Policy{MaxPayloadSize: 16}
+
+	// Plain fakes do not implement SetStatusIfPending, so wrapped stores must not expose it either.
+	_, ok := guard.WrapOwnerTransaction(&fakeOwnerTxStore{}, p).(condStatus)
+	require.False(t, ok)
+	_, ok = guard.WrapAuditTransaction(&fakeAuditTxStore{}, p).(condStatus)
+	require.False(t, ok)
+
+	// Conditional stores preserve SetStatusIfPending and enforce payload bounds.
+	condOwner := &fakeConditionalOwnerTxStore{}
+	csOwner, ok := guard.WrapOwnerTransaction(condOwner, p).(condStatus)
+	require.True(t, ok)
+	_, err := csOwner.SetStatusIfPending(t.Context(), "tx-1", driver.Confirmed, strings.Repeat("m", 13))
+	require.Error(t, err)
+	require.Zero(t, condOwner.ifPendingCalls)
+	updated, err := csOwner.SetStatusIfPending(t.Context(), "tx-1", driver.Confirmed, strings.Repeat("m", 12))
+	require.NoError(t, err)
+	require.True(t, updated)
+	require.Equal(t, 1, condOwner.ifPendingCalls)
+
+	condAudit := &fakeConditionalAuditTxStore{}
+	csAudit, ok := guard.WrapAuditTransaction(condAudit, p).(condStatus)
+	require.True(t, ok)
+	_, err = csAudit.SetStatusIfPending(t.Context(), "tx-1", driver.Confirmed, strings.Repeat("m", 13))
+	require.Error(t, err)
+	require.Zero(t, condAudit.ifPendingCalls)
+	updated, err = csAudit.SetStatusIfPending(t.Context(), "tx-1", driver.Confirmed, strings.Repeat("m", 12))
+	require.NoError(t, err)
+	require.True(t, updated)
+	require.Equal(t, 1, condAudit.ifPendingCalls)
+}
+
+type fakeTokenLockStore struct {
+	driver.TokenLockStore
+	calls      int
+	batchCalls int
+}
+
+func (f *fakeTokenLockStore) Lock(context.Context, *token.ID, transaction.ID, string) error {
+	f.calls++
+
+	return nil
+}
+
+func (f *fakeTokenLockStore) LockAt(context.Context, *token.ID, transaction.ID, string, time.Time) error {
+	f.calls++
+
+	return nil
+}
+
+type fakeBatchTokenLockStore struct {
+	fakeTokenLockStore
+}
+
+func (f *fakeBatchTokenLockStore) LockBatch(context.Context, []*token.ID, transaction.ID, string) (driver.BatchLockOutcome, error) {
+	f.batchCalls++
+
+	return driver.BatchLockOutcome{}, nil
+}
+
+func TestGuardBoundsTokenLock(t *testing.T) {
+	p := guard.Policy{MaxPayloadSize: 10}
+	require.Nil(t, guard.WrapTokenLock(nil, p))
+
+	fake := &fakeTokenLockStore{}
+	g := guard.WrapTokenLock(fake, p)
+
+	require.Error(t, g.Lock(t.Context(), &token.ID{TxId: "123456"}, "12345", ""))
+	require.Zero(t, fake.calls)
+
+	require.NoError(t, g.Lock(t.Context(), &token.ID{TxId: "12345"}, "12345", ""))
+	require.Equal(t, 1, fake.calls)
+
+	require.Error(t, g.LockAt(t.Context(), &token.ID{TxId: "123456"}, "12345", "", time.Now()))
+	require.Equal(t, 1, fake.calls)
+	require.NoError(t, g.LockAt(t.Context(), &token.ID{TxId: "12345"}, "12345", "", time.Now()))
+	require.Equal(t, 2, fake.calls)
+
+	type batchLocker interface {
+		LockBatch(context.Context, []*token.ID, transaction.ID, string) (driver.BatchLockOutcome, error)
+	}
+	_, ok := g.(batchLocker)
+	require.False(t, ok)
+
+	bf := &fakeBatchTokenLockStore{}
+	bg, ok := guard.WrapTokenLock(bf, p).(batchLocker)
+	require.True(t, ok)
+	// Cardinality bypass check: 11 empty token IDs must exceed MaxPayloadSize=10.
+	emptyIDs := make([]*token.ID, 11)
+	for i := range emptyIDs {
+		emptyIDs[i] = &token.ID{}
+	}
+	_, err := bg.LockBatch(t.Context(), emptyIDs, "", "")
+	require.Error(t, err)
+	require.Zero(t, bf.batchCalls)
+
+	_, err = bg.LockBatch(t.Context(), []*token.ID{{TxId: "12345"}}, "12345", "")
+	require.NoError(t, err)
+	require.Equal(t, 1, bf.batchCalls)
+}
+
+func TestGuardEmptySliceCardinalityAndNamedKeyStoreValues(t *testing.T) {
+	p := guard.Policy{MaxPayloadSize: 10}
+
+	// AddTransaction with 11 zero-value records must be rejected.
+	txFake := &fakeStoreTx{}
+	auditFake := &fakeAuditTxStore{tx: txFake}
+	w, err := guard.WrapAuditTransaction(auditFake, p).NewTransactionStoreTransaction()
+	require.NoError(t, err)
+	require.Error(t, w.AddTransaction(t.Context(), make([]driver.TransactionRecord, 11)...))
+	require.Zero(t, txFake.calls)
+
+	// AddMovement with 11 zero-value records must be rejected.
+	require.Error(t, w.AddMovement(t.Context(), make([]driver.MovementRecord, 11)...))
+	require.Zero(t, txFake.calls)
+
+	// StoreToken with 11 empty owners must be rejected.
+	tokTxFake := &fakeTokenStoreTx{}
+	tokStore := guard.WrapToken(&fakeTokenStore{tx: tokTxFake}, p)
+	tw, err := tokStore.NewTokenDBTransaction()
+	require.NoError(t, err)
+	require.Error(t, tw.StoreToken(t.Context(), driver.TokenRecord{}, make([]string, 11)))
+	require.Zero(t, tokTxFake.calls)
+
+	// KeyStore.Put with named byte-slice/string types and pointers must be bounded.
+	ksFake := &fakeKeyStore{}
+	ks := guard.WrapKeyStore(ksFake, p)
+	require.Error(t, ks.Put("k", json.RawMessage(strings.Repeat("a", 10))))
+	named := token2.Identity(strings.Repeat("b", 10))
+	require.Error(t, ks.Put("k", named))
+	require.Error(t, ks.Put("k", &named))
+	bigStr := strings.Repeat("c", 10)
+	require.Error(t, ks.Put("k", &bigStr))
+	require.Zero(t, ksFake.calls)
+	require.NoError(t, ks.Put("k", json.RawMessage("12345")))
+	require.Equal(t, 1, ksFake.calls)
+}
+
+type fakeConditionalSQLAuditStore struct {
+	fakeConditionalAuditTxStore
+	db *sql.DB
+}
+
+func (f *fakeConditionalSQLAuditStore) WriteDB() *sql.DB      { return f.db }
+func (f *fakeConditionalSQLAuditStore) TablePrefix() string   { return "p" }
+func (f *fakeConditionalSQLAuditStore) SkipCreateTable() bool { return false }
+func (f *fakeConditionalSQLAuditStore) ExternalSchema() bool  { return false }
+func (f *fakeConditionalSQLAuditStore) PrefixedTableName(s string) string {
+	return "p_" + s
+}
+
+func TestWrapAuditTransaction_PreservesBothWriteDBAndConditionalStatus(t *testing.T) {
+	type writeDBProvider interface {
+		WriteDB() *sql.DB
+		TablePrefix() string
+		SkipCreateTable() bool
+		ExternalSchema() bool
+		PrefixedTableName(string) string
+	}
+	type condStatus interface {
+		SetStatusIfPending(context.Context, string, driver.TxStatus, string) (bool, error)
+	}
+
+	raw := &fakeConditionalSQLAuditStore{db: &sql.DB{}}
+	wrapped := guard.WrapAuditTransaction(raw, guard.Policy{MaxPayloadSize: 10})
+
+	wp, ok := wrapped.(writeDBProvider)
+	require.True(t, ok, "must preserve writeDBProvider when both optional interfaces are implemented")
+	require.Equal(t, raw.db, wp.WriteDB())
+
+	cs, ok := wrapped.(condStatus)
+	require.True(t, ok, "must preserve conditionalStatusStore when both optional interfaces are implemented")
+
+	_, err := cs.SetStatusIfPending(t.Context(), "123456", driver.Orphan, "12345")
+	require.Error(t, err)
+	require.Zero(t, raw.ifPendingCalls)
+
+	updated, err := cs.SetStatusIfPending(t.Context(), "tx1", driver.Orphan, "ok")
+	require.NoError(t, err)
+	require.True(t, updated)
+	require.Equal(t, 1, raw.ifPendingCalls)
 }

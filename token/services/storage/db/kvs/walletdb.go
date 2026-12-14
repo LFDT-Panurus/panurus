@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
@@ -64,6 +65,12 @@ func NewWalletStore(kvs KVS, tmsID token.TMSID) *WalletStore {
 // the call rewrites the same values and completes the binding. A partially applied sequence is
 // never reported as a complete one.
 func (s *WalletStore) StoreIdentity(ctx context.Context, identity driver2.Identity, eID string, wID storage.WalletID, roleID int, meta []byte, confID string) error {
+	if err := integrity.CheckIdentity(identity); err != nil {
+		return errors.WithMessage(err, "refusing to store wallet identity")
+	}
+	if len(wID) == 0 {
+		return errors.New("refusing to store wallet identity: wallet id must not be empty")
+	}
 	idHash := identity.UniqueID()
 	tmsID := s.tmsID.String()
 	role := strconv.Itoa(roleID)
@@ -128,6 +135,9 @@ func (s *WalletStore) StoreIdentity(ctx context.Context, identity driver2.Identi
 // anyway — GetWalletID already reserves "" for "no binding".
 // TODO(#2063): replace isNotFoundErr message-matching with the FSC sentinel once it lands.
 func (s *WalletStore) IdentityExists(ctx context.Context, identity driver2.Identity, wID storage.WalletID, roleID int) (bool, error) {
+	if err := integrity.CheckIdentity(identity); err != nil {
+		return false, errors.WithMessage(err, "refusing to check wallet identity existence")
+	}
 	idHash := identity.UniqueID()
 	k, err := kvs.CreateCompositeKey(walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID), idHash, wID})
 	if err != nil {
@@ -150,6 +160,9 @@ func (s *WalletStore) IdentityExists(ctx context.Context, identity driver2.Ident
 // ("", nil) when it is not bound to any. An error means the lookup itself failed and the
 // answer is unknown; it must not be read as "not bound".
 func (s *WalletStore) GetWalletID(ctx context.Context, identity driver2.Identity, roleID int) (storage.WalletID, error) {
+	if err := integrity.CheckIdentity(identity); err != nil {
+		return "", errors.WithMessage(err, "refusing to look up wallet id")
+	}
 	idHash := identity.UniqueID()
 	k, err := kvs.CreateCompositeKey(walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID), idHash})
 	if err != nil {
@@ -228,6 +241,9 @@ func (s *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]storage.W
 // "configid"], role- and wallet-scoped rather than a flat identity_hash lookup, so this scans all
 // entries under the TMS and filters for one whose idHash attribute matches.
 func (s *WalletStore) GetConfID(ctx context.Context, identity driver2.Identity) (string, error) {
+	if err := integrity.CheckIdentity(identity); err != nil {
+		return "", errors.WithMessage(err, "refusing to look up configuration id")
+	}
 	idHash := identity.UniqueID()
 	it, err := s.kvs.GetByPartialCompositeID(ctx, walletStorePrefix, []string{s.tmsID.String()})
 	if err != nil {
@@ -261,6 +277,9 @@ func (s *WalletStore) GetConfID(ctx context.Context, identity driver2.Identity) 
 // LoadMeta returns the metadata StoreIdentity recorded for the passed identity-wallet-role
 // binding, or nil when none was stored.
 func (s *WalletStore) LoadMeta(ctx context.Context, identity driver2.Identity, wID storage.WalletID, roleID int) ([]byte, error) {
+	if err := integrity.CheckIdentity(identity); err != nil {
+		return nil, errors.WithMessage(err, "refusing to load wallet metadata")
+	}
 	idHash := identity.UniqueID()
 	k, err := kvs.CreateCompositeKey(walletStorePrefix, []string{s.tmsID.String(), strconv.Itoa(roleID), idHash, wID, metaSuffix})
 	if err != nil {

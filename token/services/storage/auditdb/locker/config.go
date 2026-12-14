@@ -41,7 +41,6 @@ func DefaultConfig() Config {
 			TTL:             30 * time.Second,
 			AcquireBackoff:  100 * time.Millisecond,
 			AcquireDeadline: time.Minute,
-			Heartbeat:       10 * time.Second,
 		},
 	}
 }

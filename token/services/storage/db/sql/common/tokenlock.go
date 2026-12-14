@@ -40,6 +40,8 @@ type TokenLockStore struct {
 	Logger       logging.Logger
 	ci           common3.CondInterpreter
 	errorWrapper fscdriver.SQLErrorWrapper
+	// limits bounds ListLocks; see limits.go.
+	limits Limits
 	// Timeout bounds each statement of the store; zero adds no deadline.
 	Timeout QueryTimeout
 }
@@ -52,9 +54,13 @@ func newTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables tokenLockTables, 
 		Logger:       logger,
 		ci:           ci,
 		errorWrapper: errorWrapper,
+		limits:       DefaultLimits(),
 		Timeout:      timeout,
 	}
 }
+
+// ApplyLimits implements LimitsConfigurable; see limits.go.
+func (db *TokenLockStore) ApplyLimits(l Limits) { db.limits = l }
 
 // NewTokenLockStore returns a TokenLockStore. timeout bounds each statement; zero adds no deadline.
 func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci common3.CondInterpreter, errorWrapper fscdriver.SQLErrorWrapper, timeout QueryTimeout) (*TokenLockStore, error) {
@@ -96,6 +102,9 @@ func (db *TokenLockStore) Lock(ctx context.Context, tokenID *token.ID, consumerT
 // the predicate a lock can be acquired on a token that was spent since the caller read
 // it - after which the caller returns it to a consumer that cannot load it. See #2395.
 func (db *TokenLockStore) LockAt(ctx context.Context, tokenID *token.ID, consumerTxID transaction.ID, _ string, createdAt time.Time) error {
+	if tokenID == nil {
+		return errors.New("tokenID cannot be nil")
+	}
 	query, args := db.lockQuery(tokenID, consumerTxID, createdAt)
 	logging.Debug(logger, query, tokenID, consumerTxID)
 	ctx, cancel := db.Timeout.Context(ctx)
@@ -172,13 +181,19 @@ func (db *TokenLockStore) UnlockByTxID(ctx context.Context, consumerTxID transac
 func (db *TokenLockStore) ListLocks(ctx context.Context) ([]driver.LockRecord, error) {
 	tokenLocks, tokenRequests := q.Table(db.Table.TokenLocks), q.Table(db.Table.Requests)
 
-	query, args := q.Select().
+	sel := q.Select().
 		Fields(
 			tokenLocks.Field("consumer_tx_id"), tokenLocks.Field("tx_id"), tokenLocks.Field("idx"),
 			tokenRequests.Field("status"), tokenLocks.Field("created_at"),
 		).
-		From(tokenLocks.Join(tokenRequests, cond.Cmp(tokenLocks.Field("consumer_tx_id"), "=", tokenRequests.Field("tx_id")))).
-		Format(db.ci)
+		From(tokenLocks.Join(tokenRequests, cond.Cmp(tokenLocks.Field("consumer_tx_id"), "=", tokenRequests.Field("tx_id"))))
+	var query string
+	var args []any
+	if rowCap := db.limits.resultRowCap(); rowCap > 0 {
+		query, args = sel.Limit(rowCap).Format(db.ci)
+	} else {
+		query, args = sel.Format(db.ci)
+	}
 	logging.Debug(logger, query, args)
 
 	ctx, cancel := db.Timeout.Context(ctx)
@@ -210,6 +225,9 @@ func (db *TokenLockStore) ListLocks(ctx context.Context) ([]driver.LockRecord, e
 	// actually held, with no indication anything went wrong.
 	if err := rows.Err(); err != nil {
 		return nil, errors.Wrap(err, "failed to read lock records")
+	}
+	if err := db.limits.checkResultRows("ListLocks", len(records)); err != nil {
+		return nil, err
 	}
 
 	return records, nil

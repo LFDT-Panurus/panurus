@@ -518,10 +518,13 @@ func (db *Notifier) UnsubscribeAll() error {
 	// unregister all callbacks
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	clear(db.subscribers)
+	db.subscribers = nil
 
 	return nil
 }
+
+// validChannelName matches safe PostgreSQL channel identifiers emitted into trigger DDL.
+var validChannelName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 // schemaStatements returns the statements that create the notification function and the
 // trigger of the table, in order. Both are idempotent: CREATE OR REPLACE.
@@ -530,10 +533,71 @@ func (db *Notifier) schemaStatements() []string {
 	for i, key := range db.primaryKeys {
 		primaryKeys[i] = key.name
 	}
-	funcName := triggerFuncName(primaryKeys)
+	funcName := triggerFuncNameV2(primaryKeys)
+
+	channelName := db.channelName
+	if channelName == "" {
+		channelName = pgChannelName(db.table)
+	}
+	if !validChannelName.MatchString(channelName) {
+		panic(fmt.Sprintf("invalid postgres notification channel name: %q", channelName))
+	}
 
 	// We use unquoted identifiers for the trigger and table name to match how tables are created
 	// in the TokenStore. This allows Postgres to handle case-insensitivity consistently.
+	// The channel name is passed via TG_ARGV[0] from each trigger so multiple tables sharing
+	// identical primary key columns reuse the same notify_by_<pks>() function without
+	// clobbering each other's notification channel.
+	function := fmt.Sprintf(`CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$
+			DECLARE
+			row RECORD;
+			output TEXT;
+
+			BEGIN
+
+			-- Checking the Operation Type
+			IF (TG_OP = 'DELETE') THEN
+				row = OLD;
+			ELSE
+				row = NEW;
+			END IF;
+
+			-- Forming the Output as notification.
+			-- We use json_build_array for robust encoding of primary key values.
+			output = json_build_array(TG_OP, %s)::text;
+
+			-- Calling the pg_notify with output as payload
+			PERFORM pg_notify(TG_ARGV[0], output);
+
+			-- Returning null because it is an after trigger.
+			RETURN NULL;
+			END;
+	$$ LANGUAGE plpgsql`,
+		funcName,
+		concatenateIDs(primaryKeys),
+	)
+	trigger := fmt.Sprintf(`CREATE OR REPLACE TRIGGER "trigger_%s"
+	AFTER %s ON %s
+	FOR EACH ROW EXECUTE PROCEDURE %s('%s')`,
+		db.table,
+		convertOperations(db.notifyOperations), db.table,
+		funcName,
+		channelName,
+	)
+
+	return []string{function, trigger}
+}
+
+// legacySchemaStatements returns the original (released step 4) trigger DDL that hardcoded
+// db.channelName inside the function body. Kept immutable so released migration step hashes
+// never change; schemaSteps immediately follows it with the TG_ARGV[0] upgrade step.
+func (db *Notifier) legacySchemaStatements() []string {
+	primaryKeys := make([]driver.ColumnKey, len(db.primaryKeys))
+	for i, key := range db.primaryKeys {
+		primaryKeys[i] = key.name
+	}
+	funcName := triggerFuncName(primaryKeys)
+
 	function := fmt.Sprintf(`CREATE OR REPLACE FUNCTION %s() RETURNS TRIGGER AS $$
 			DECLARE
 			row RECORD;
@@ -574,12 +638,23 @@ func (db *Notifier) schemaStatements() []string {
 	return []string{function, trigger}
 }
 
-// schemaStep returns the migration step that installs the notification function and the trigger.
-// The table must exist, so it comes after the steps that create it. The function name does not
-// depend on the table prefix, so the step takes the function lock first: the migrate lock is per
-// prefix and would not serialize two prefixes that replace the same function.
-func (db *Notifier) schemaStep(version int) migrate.Step {
-	return migrate.Step{Version: version, Name: "install the notification trigger", SQL: append([]string{db.lockStatement()}, db.schemaStatements()...)}
+// schemaSteps returns the migration steps that install and upgrade the notification function and
+// trigger. Step startVersion preserves the released step unchanged; step startVersion+1 upgrades
+// both existing and new databases to pass the channel name via TG_ARGV[0] so multiple tables
+// sharing identical primary keys do not clobber each other's channel.
+func (db *Notifier) schemaSteps(startVersion int) []migrate.Step {
+	return []migrate.Step{
+		{
+			Version: startVersion,
+			Name:    "install the notification trigger",
+			SQL:     append([]string{db.lockStatement()}, db.legacySchemaStatements()...),
+		},
+		{
+			Version: startVersion + 1,
+			Name:    "pass notification channel via trigger argument",
+			SQL:     append([]string{db.lockStatement()}, db.schemaStatements()...),
+		},
+	}
 }
 
 // lockStatement returns the statement that takes the transaction-scoped lock of the notification function.
@@ -733,6 +808,14 @@ func triggerFuncName(keys []string) string {
 	return "notify_by_" + strings.Join(keys, "_")
 }
 
+// triggerFuncNameV2 returns the function name used by the TG_ARGV[0] upgrade
+// step. Keeping it distinct from triggerFuncName prevents a newly-initialized
+// TMS running legacy Step 4 from overwriting the live Step 5 function shared
+// by already-upgraded TMSes.
+func triggerFuncNameV2(keys []string) string {
+	return "notify_channel_by_" + strings.Join(keys, "_")
+}
+
 func concatenateIDs(keys []string) string {
 	fields := make([]string, len(keys))
 	for i, key := range keys {
@@ -755,20 +838,52 @@ func pgChannelName(input string) string {
 	return prefix + hex.EncodeToString(sum[:])[:16] // 23 chars total
 }
 
+var (
+	quotedPasswordKVRegex         = regexp.MustCompile(`(?is)password\s*=\s*'(?:\\.|[^'\\])*'`)
+	unclosedQuotedPasswordKVRegex = regexp.MustCompile(`(?is)password\s*=\s*'.*$`)
+	plainPasswordKVRegex          = regexp.MustCompile(`(?i)password\s*=\s*[^\s]*`)
+)
+
 // redactDataSource removes the password from a PostgreSQL connection string before logging.
 func redactDataSource(dataSource string) string {
-	if strings.HasPrefix(dataSource, "postgres://") || strings.HasPrefix(dataSource, "postgresql://") {
-		if u, err := url.Parse(dataSource); err == nil {
-			if _, pwSet := u.User.Password(); pwSet {
-				u.User = url.UserPassword(u.User.Username(), "xxxxx")
-			}
-
-			return u.String()
+	trimmed := strings.TrimSpace(dataSource)
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "postgres://") || strings.HasPrefix(lower, "postgresql://") {
+		u, err := url.Parse(trimmed)
+		if err != nil {
+			// Never fall through to KV regexes on a malformed URL: they do not
+			// match URI credentials and would log the raw password unredacted.
+			return "postgres://<redacted-invalid-url>"
 		}
-	}
-	quotedKV := regexp.MustCompile(`password='[^']*'`)
-	dataSource = quotedKV.ReplaceAllLiteralString(dataSource, "password=xxxxx")
-	plainKV := regexp.MustCompile(`password=[^ ]*`)
+		if _, pwSet := u.User.Password(); pwSet {
+			u.User = url.UserPassword(u.User.Username(), "xxxxx")
+		}
+		if u.RawQuery != "" {
+			q, err := url.ParseQuery(u.RawQuery)
+			if err != nil {
+				// url.Parse does not validate percent-encoding in RawQuery, and
+				// u.Query() silently drops malformed keys while leaving u.RawQuery
+				// intact. Redact the entire query rather than leaking it.
+				u.RawQuery = "redacted=invalid-query"
+			} else {
+				changed := false
+				for k := range q {
+					switch strings.ToLower(k) {
+					case "password", "sslpassword":
+						q.Set(k, "xxxxx")
+						changed = true
+					}
+				}
+				if changed {
+					u.RawQuery = q.Encode()
+				}
+			}
+		}
 
-	return plainKV.ReplaceAllLiteralString(dataSource, "password=xxxxx")
+		return u.String()
+	}
+	dataSource = quotedPasswordKVRegex.ReplaceAllLiteralString(trimmed, "password=xxxxx")
+	dataSource = unclosedQuotedPasswordKVRegex.ReplaceAllLiteralString(dataSource, "password=xxxxx")
+
+	return plainPasswordKVRegex.ReplaceAllLiteralString(dataSource, "password=xxxxx")
 }

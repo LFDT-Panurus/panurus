@@ -8,6 +8,7 @@ package locker
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/errs"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/id"
@@ -63,6 +64,14 @@ type Locker interface {
 	// legitimate writes — and would do so only on the backends able to notice,
 	// which is the divergence this contract exists to prevent.
 	AssertLocksHeld(ctx context.Context, anchor string) error
+}
+
+// TxLockAsserter is an optional interface implemented by distributed lockers
+// that can re-verify held leases inside the caller's SQL write transaction
+// (e.g. via SELECT ... FOR SHARE) to close the TOCTOU window between
+// AssertLocksHeld and transaction commit.
+type TxLockAsserter interface {
+	AssertLocksHeldInTx(ctx context.Context, tx *sql.Tx, anchor string) error
 }
 
 // ReplicaIDProvider supplies the stable replica identifier used as the locker owner.

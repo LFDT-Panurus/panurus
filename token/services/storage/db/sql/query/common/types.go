@@ -38,6 +38,14 @@ type CondInterpreter interface {
 	InTuple(fields []Serializable, vals []Tuple, sb Builder)
 }
 
+// UnlimitedOffsetInterpreter is an optional interface that a CondInterpreter
+// may implement when its SQL dialect requires an explicit LIMIT clause before
+// OFFSET with no upper bound (e.g., SQLite requires `LIMIT -1 OFFSET $1`,
+// whereas PostgreSQL accepts `OFFSET $1` without `LIMIT` and rejects `LIMIT -1`).
+type UnlimitedOffsetInterpreter interface {
+	WriteUnlimitedLimit(sb Builder)
+}
+
 type ModifiableQuery interface {
 	AddField(Field)
 	AddWhere(Condition)

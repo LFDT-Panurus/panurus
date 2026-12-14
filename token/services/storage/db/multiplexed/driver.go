@@ -24,6 +24,14 @@ var (
 func NewDriver(config driver4.Config, ds ...driver4.NamedDriver) Driver {
 	drivers := make(map[driver3.PersistenceType]driver4.Driver, len(ds))
 	for _, d := range ds {
+		if d.Driver == nil {
+			logger.Warnf("ignoring nil storage driver registered for type [%s]", d.Name)
+
+			continue
+		}
+		if _, exists := drivers[d.Name]; exists {
+			logger.Warnf("duplicate storage driver registered for type [%s], overriding previous driver", d.Name)
+		}
 		drivers[d.Name] = d.Driver
 	}
 
@@ -53,8 +61,12 @@ func (d Driver) NewTokenLock(name driver2.PersistenceName, params ...string) (dr
 	if err != nil {
 		return nil, err
 	}
+	s, err := dr.NewTokenLock(name, params...)
+	if err != nil {
+		return nil, err
+	}
 
-	return dr.NewTokenLock(name, params...)
+	return guard.WrapTokenLock(s, d.policy), nil
 }
 
 func (d Driver) NewWallet(name driver2.PersistenceName, params ...string) (driver4.WalletStore, error) {
@@ -88,8 +100,12 @@ func (d Driver) NewKeyStore(name driver2.PersistenceName, params ...string) (dri
 	if err != nil {
 		return nil, err
 	}
+	s, err := dr.NewKeyStore(name, params...)
+	if err != nil {
+		return nil, err
+	}
 
-	return dr.NewKeyStore(name, params...)
+	return guard.WrapKeyStore(s, d.policy), nil
 }
 
 func (d Driver) NewToken(name driver2.PersistenceName, params ...string) (driver4.TokenStore, error) {
@@ -149,7 +165,7 @@ func (d Driver) getDriver(name driver2.PersistenceName) (driver4.Driver, error) 
 	if err != nil {
 		return nil, err
 	}
-	if dr, ok := d.drivers[t]; ok {
+	if dr, ok := d.drivers[t]; ok && dr != nil {
 		return dr, nil
 	}
 

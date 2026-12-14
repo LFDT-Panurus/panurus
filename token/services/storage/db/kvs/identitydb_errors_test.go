@@ -110,7 +110,7 @@ func TestIdentityStoreReadsDoNotSwallowErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "ConfigurationExists", hit: mustJSON(t, conf),
+			name: "ConfigurationExists", decodes: true, hit: mustJSON(t, conf),
 			run: func(t *testing.T, ctx context.Context, db *IdentityStore) (bool, error) {
 				t.Helper()
 

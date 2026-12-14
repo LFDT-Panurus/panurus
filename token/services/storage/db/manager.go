@@ -58,7 +58,14 @@ func NewStoreServiceManager[S any, T any](
 				return utils.Zero[T](), err
 			}
 
-			return mapper(s)
+			// Do not close s on mapper error: SQL drivers cache stores in a
+			// lazy.Provider and share the underlying *sql.DB pool across stores/TMSes.
+			t, err := mapper(s)
+			if err != nil {
+				return utils.Zero[T](), err
+			}
+
+			return t, nil
 		}),
 	}
 }

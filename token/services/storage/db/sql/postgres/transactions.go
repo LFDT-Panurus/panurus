@@ -106,7 +106,7 @@ func (s *TransactionStore) Steps() []migrate.Step {
 		return steps
 	}
 
-	return append(steps, s.notifier.schemaStep(len(steps)+1))
+	return append(steps, s.notifier.schemaSteps(len(steps)+1)...)
 }
 
 // recoveryClaimStore holds the PostgreSQL-specific recovery claim operations shared by the
@@ -330,6 +330,7 @@ func (db *recoveryClaimStore) claimPending(ctx context.Context, params tokensdri
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to claim pending transactions")
 	}
+	defer sqlcommon.Close(rows)
 
 	// Parse results
 	results := common.NewIterator(rows, func(r *tokensdriver.RecoveryClaim) error {
@@ -338,6 +339,9 @@ func (db *recoveryClaimStore) claimPending(ctx context.Context, params tokensdri
 
 	claimed, err := iterators.ReadAllPointers(results)
 	if err != nil {
+		return nil, errors.Wrapf(err, "failed to read claimed transactions")
+	}
+	if err := rows.Err(); err != nil {
 		return nil, errors.Wrapf(err, "failed to read claimed transactions")
 	}
 
@@ -401,16 +405,20 @@ func (db *recoveryClaimStore) releaseClaim(ctx context.Context, txID string, own
 	return nil
 }
 
+func buildCleanupExpiredQuery(requestsTable string) (string, []any) {
+	return q.Update(requestsTable).
+		Set("recovery_claimed_by", nil).
+		Set("recovery_claim_expires_at", nil).
+		Where(cond.InPast(common3.FieldName("recovery_claim_expires_at"))).
+		Format(NewConditionInterpreter())
+}
+
 // cleanupExpired removes expired recovery claims.
 // Returns the number of claims cleaned up.
 func (db *recoveryClaimStore) cleanupExpired(ctx context.Context) (int, error) {
 	logger.Debug("Cleaning up expired recovery claims")
 
-	query, args := q.Update(db.tables.Requests).
-		Set("recovery_claimed_by", nil).
-		Set("recovery_claim_expires_at", nil).
-		Where(cond.Lt("recovery_claim_expires_at", common3.FieldName("NOW()"))).
-		Format(NewConditionInterpreter())
+	query, args := buildCleanupExpiredQuery(db.tables.Requests)
 
 	logger.Debug(query, args)
 

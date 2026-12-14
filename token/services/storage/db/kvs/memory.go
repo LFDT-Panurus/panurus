@@ -9,7 +9,6 @@ package kvs
 import (
 	"context"
 
-	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/memory"
@@ -17,9 +16,14 @@ import (
 )
 
 func NewInMemory() (KVS, error) {
-	store := utils.MustGet(mem.NewDriver().NewKVS(""))
+	store, err := mem.NewDriver().NewKVS("")
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to create in-memory kvs store")
+	}
 	k, err := kvs.New(store, "", kvs.DefaultCacheSize)
 	if err != nil {
+		_ = store.Close()
+
 		return nil, err
 	}
 

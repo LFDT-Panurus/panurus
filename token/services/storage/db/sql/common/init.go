@@ -52,6 +52,7 @@ var knownShortCodes = map[string]struct{}{
 type TableNames struct {
 	Prefix                 string
 	Params                 []string
+	skipPrefix             bool
 	Movements              string
 	Transactions           string
 	Requests               string
@@ -114,7 +115,13 @@ func GetTableNamesWithOverridesSkipPrefix(prefix string, overrides TableNamesCon
 		return TableNames{}, err
 	}
 
-	return buildTableNames(prefix, params, overrides, nc.FormatWithoutPrefix)
+	tn, err := buildTableNames(prefix, params, overrides, nc.FormatWithoutPrefix)
+	if err != nil {
+		return TableNames{}, err
+	}
+	tn.skipPrefix = true
+
+	return tn, nil
 }
 
 // buildTableNames constructs a TableNames value by applying format to each

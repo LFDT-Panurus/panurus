@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"math/big"
 	"runtime/debug"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -221,6 +223,9 @@ func (db *TokenStore) DeleteTokens(ctx context.Context, deletedBy string, ids ..
 	// Reject oversized batches: this is a mutation, so a LIMIT would silently
 	// leave tokens undeleted. Callers chunk large deletes.
 	if err := db.limits.checkIDCount("DeleteTokens", len(ids)); err != nil {
+		return err
+	}
+	if err := validateTokenIDs(ids); err != nil {
 		return err
 	}
 
@@ -500,7 +505,7 @@ func (it *dedupedTokenRowsIterator) Next() (*token.UnspentToken, error) {
 // can compare the dynamic path against a prepared-once path using identical
 // SQL (see #1919).
 func buildSpendableTokensIteratorByQuery(db *TokenStore, walletID string, typ token.Type) (string, []any) {
-	return buildSpendableTokensQuery(db, spendableTokensIteratorByParams(walletID, typ))
+	return buildSpendableTokensQuery(db, spendableTokensIteratorByParams(walletID, typ), db.getSupportedTokenFormats())
 }
 
 // spendableTokensIteratorByParams is the SpendableTokensQuery that SpendableTokensIteratorBy
@@ -533,7 +538,7 @@ func spendableTokensIteratorByParams(walletID string, typ token.Type) driver.Spe
 // idx_spendable_amount covers the equality predicates, the amount range and the sort, and
 // the LIMIT stops the scan early instead of after the whole spendable set has been read and
 // re-parsed in Go (see #2020).
-func buildSpendableTokensQuery(db *TokenStore, params driver.SpendableTokensQuery) (string, []any) {
+func buildSpendableTokensQuery(db *TokenStore, params driver.SpendableTokensQuery, supportedFormats []token.Format) (string, []any) {
 	tokenTable := q.Table(db.table.Tokens)
 	tokenLocksTable := q.Table(db.table.TokenLocks)
 
@@ -545,7 +550,7 @@ func buildSpendableTokensQuery(db *TokenStore, params driver.SpendableTokensQuer
 				WalletID:           params.WalletID,
 				TokenType:          params.TokenType,
 				Spendable:          driver.SpendableOnly,
-				LedgerTokenFormats: db.getSupportedTokenFormats(),
+				LedgerTokenFormats: supportedFormats,
 				MinAmount:          params.MinAmount,
 				MaxAmount:          params.MaxAmount,
 			}, nil),
@@ -579,14 +584,16 @@ func buildSpendableTokensQuery(db *TokenStore, params driver.SpendableTokensQuer
 //
 // The key is fixed-width, one byte per dimension, so that two shapes whose SQL differs cannot
 // spell the same key and be handed each other's cached statement.
-func spendableTokensStmtKey(params driver.SpendableTokensQuery) string {
+func spendableTokensStmtKey(params driver.SpendableTokensQuery, supportedFormats []token.Format) string {
 	key := []byte(unspentTokensStmtKey(params.WalletID, params.TokenType))
 	key = append(key,
 		setKeyByte(params.MinAmount != nil),
 		setKeyByte(params.MaxAmount != nil),
 		orderKeyByte(params.Order),
 		setKeyByte(params.Limit > 0),
+		':',
 	)
+	key = strconv.AppendInt(key, int64(len(supportedFormats)), 10)
 
 	return string(key)
 }
@@ -646,11 +653,12 @@ func (db *TokenStore) SpendableTokensIteratorBy(ctx context.Context, walletID st
 
 // QuerySpendableTokens returns an iterator over the spendable tokens matching params.
 func (db *TokenStore) QuerySpendableTokens(ctx context.Context, params driver.SpendableTokensQuery) (tdriver.SpendableTokensIterator, error) {
-	key := spendableTokensStmtKey(params)
+	formats := db.getSupportedTokenFormats()
+	key := spendableTokensStmtKey(params, formats)
 	// The deadline lasts until the iterator is closed, so it covers reading the rows.
 	ctx, cancel := db.timeout.Context(ctx)
 	rows, err := db.spendableTokensStmts.Execute(ctx, db.readDB, key, func() (string, []any, error) {
-		query, args := buildSpendableTokensQuery(db, params)
+		query, args := buildSpendableTokensQuery(db, params, formats)
 
 		return query, args, nil
 	})
@@ -687,6 +695,9 @@ func buildHasEnoughSpendableTokensQuery(db *TokenStore, walletID string, typ tok
 // fast fail, so that a wallet holding dust that could never cover the requested amount
 // fails immediately instead of burning the immediate-retry/backoff budget first.
 func (db *TokenStore) HasEnoughSpendableTokens(ctx context.Context, walletID string, typ token.Type, target *big.Int) (bool, error) {
+	if target == nil {
+		return false, errors.New("target amount must not be nil")
+	}
 	query, args := buildHasEnoughSpendableTokensQuery(db, walletID, typ)
 
 	ctx, cancel := db.timeout.Context(ctx)
@@ -728,6 +739,9 @@ func (db *TokenStore) UnsupportedTokensIteratorBy(ctx context.Context, walletID 
 		return nil, errors.Wrapf(err, "failed to get unspendable token formats")
 	}
 	logger.DebugfContext(ctx, "after filtering we have [%v]", includeFormats)
+	if len(includeFormats) == 0 {
+		return collections.NewEmptyIterator[*token.LedgerToken](), nil
+	}
 
 	// now, select the tokens with the list of ledger tokens
 
@@ -776,12 +790,43 @@ func (db *TokenStore) Balance(ctx context.Context, walletID string, typ token.Ty
 func buildBalanceQuery(db *TokenStore, opts driver.QueryTokenDetailsParams) (string, []any) {
 	tokenTable, ownershipTable := q.Table(db.table.Tokens), q.Table(db.table.Ownership)
 
+	effectiveWallets := opts.WalletIDs
+	if len(effectiveWallets) == 0 && len(opts.WalletID) > 0 {
+		effectiveWallets = []string{opts.WalletID}
+	}
+
+	// Build non-wallet predicates on tokenTable alone (no LEFT JOIN ownership) and
+	// match shared ownership via EXISTS so a token with N shared ownership rows is
+	// summed at most once.
+	optsNoWallet := opts
+	optsNoWallet.WalletID = ""
+	optsNoWallet.WalletIDs = nil
+
+	where := HasTokenDetails(optsNoWallet, tokenTable)
+	if len(effectiveWallets) > 0 {
+		ownershipConds := []cond.Condition{
+			cond.Cmp(ownershipTable.Field("tx_id"), "=", tokenTable.Field("tx_id")),
+			cond.Cmp(ownershipTable.Field("idx"), "=", tokenTable.Field("idx")),
+			cond.FieldIn(ownershipTable.Field("wallet_id"), effectiveWallets...),
+		}
+		if !opts.IncludeDeleted {
+			ownershipConds = append(ownershipConds, unspentOwnershipCond())
+		}
+		walletMatch := cond.Or(
+			cond.Exists(
+				q.Select().
+					Fields(common3.FieldName("1")).
+					From(ownershipTable).
+					Where(cond.And(ownershipConds...)),
+			),
+			cond.In("owner_wallet_id", effectiveWallets...),
+		)
+		where = cond.And(where, walletMatch)
+	}
+
 	return q.Select().FieldsByName("SUM(amount)").
-		From(tokenTable.Join(ownershipTable, cond.And(
-			cond.Cmp(tokenTable.Field("tx_id"), "=", ownershipTable.Field("tx_id")),
-			cond.Cmp(tokenTable.Field("idx"), "=", ownershipTable.Field("idx"))),
-		)).
-		Where(HasTokenDetails(opts, tokenTable)).
+		From(tokenTable).
+		Where(where).
 		Format(db.ci)
 }
 
@@ -838,16 +883,29 @@ func (db *TokenStore) balance(ctx context.Context, opts driver.QueryTokenDetails
 	return sum.Int, nil
 }
 
-// ListUnspentTokensBy returns the list of unspent tokens, filtered by owner and token type
+// ListUnspentTokensBy returns the list of unspent tokens, filtered by owner and token type.
+// It materialises the full result, so it is fail-closed at MaxResultRows (see limits.go).
 func (db *TokenStore) ListUnspentTokensBy(ctx context.Context, walletID string, typ token.Type) (*token.UnspentTokens, error) {
 	logger.DebugfContext(ctx, "list unspent token by [%s,%s]", walletID, typ)
 	it, err := db.UnspentTokensIteratorBy(ctx, walletID, typ)
 	if err != nil {
 		return nil, err
 	}
-	tokens, err := iterators.ReadAllPointers(it)
-	if err != nil {
-		return nil, err
+	defer it.Close()
+
+	var tokens []*token.UnspentToken
+	for {
+		tok, err := it.Next()
+		if err != nil {
+			return nil, err
+		}
+		if tok == nil {
+			break
+		}
+		tokens = append(tokens, tok)
+		if err := db.limits.checkResultRows("ListUnspentTokensBy", len(tokens)); err != nil {
+			return nil, err
+		}
 	}
 
 	return &token.UnspentTokens{Tokens: tokens}, nil
@@ -878,6 +936,9 @@ func (db *TokenStore) ListAuditTokens(ctx context.Context, ids ...*token.ID) ([]
 	}
 	// Cap the id input; this also bounds the result (one slot per id).
 	if err := db.limits.checkIDCount("ListAuditTokens", len(ids)); err != nil {
+		return nil, err
+	}
+	if err := validateTokenIDs(ids); err != nil {
 		return nil, err
 	}
 
@@ -1067,6 +1128,12 @@ func (db *TokenStore) getLedgerToken(ctx context.Context, ids []*token.ID) ([][]
 	if len(ids) == 0 {
 		return [][]byte{}, nil
 	}
+	if err := db.limits.checkIDCount("getLedgerToken", len(ids)); err != nil {
+		return nil, err
+	}
+	if err := validateTokenIDs(ids); err != nil {
+		return nil, err
+	}
 
 	query, args := q.Select().
 		FieldsByName("tx_id, idx, ledger").
@@ -1114,6 +1181,12 @@ func (db *TokenStore) getLedgerToken(ctx context.Context, ids []*token.ID) ([][]
 func (db *TokenStore) getLedgerTokenAndMeta(ctx context.Context, ids []*token.ID) ([][]byte, [][]byte, []token.Format, error) {
 	if len(ids) == 0 {
 		return nil, nil, nil, nil
+	}
+	if err := db.limits.checkIDCount("getLedgerTokenAndMeta", len(ids)); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := validateTokenIDs(ids); err != nil {
+		return nil, nil, nil, err
 	}
 
 	query, args := q.Select().
@@ -1171,6 +1244,9 @@ func (db *TokenStore) GetTokens(ctx context.Context, inputs ...*token.ID) ([]*to
 	if err := db.limits.checkIDCount("GetTokens", len(inputs)); err != nil {
 		return nil, err
 	}
+	if err := validateTokenIDs(inputs); err != nil {
+		return nil, err
+	}
 
 	query, args := q.Select().
 		FieldsByName("tx_id", "idx", "owner_raw", "token_type", "quantity").
@@ -1196,10 +1272,13 @@ func (db *TokenStore) GetTokens(ctx context.Context, inputs ...*token.ID) ([]*to
 	counter := 0
 	tokens := make([]*token.Token, len(inputs))
 	err = iterators.ForEach(it, func(tok *token.UnspentToken) error {
-		// put in the right position
+		// put in the right position (fill all matching slots for duplicate inputs)
 		found := false
 		for j := range inputs {
 			if inputs[j].Equal(tok.Id) {
+				if tokens[j] == nil {
+					counter++
+				}
 				tokens[j] = &token.Token{
 					Owner:    tok.Owner,
 					Type:     tok.Type,
@@ -1207,14 +1286,11 @@ func (db *TokenStore) GetTokens(ctx context.Context, inputs ...*token.ID) ([]*to
 				}
 				logger.DebugfContext(ctx, "set token at location [%s:%s]-[%d]", tok.Type, tok.Quantity, j)
 				found = true
-
-				break
 			}
 		}
 		if !found {
 			return errors.Errorf("retrieved wrong token [%v]", tok.Id)
 		}
-		counter++
 
 		return nil
 	})
@@ -1264,6 +1340,23 @@ func (db *TokenStore) HasTokenForIdentity(ctx context.Context, ownerIdentity []b
 // OwnerEnrollment is the Ownership wallet_id. A token without an Ownership row is
 // returned once, with OwnerEnrollment set to its owner_wallet_id (empty if unset).
 func (db *TokenStore) QueryTokenDetails(ctx context.Context, params driver.QueryTokenDetailsParams) (driver.TokenDetailsIterator, error) {
+	if len(params.IDs) > 0 {
+		if err := db.limits.checkIDCount("QueryTokenDetails", len(params.IDs)); err != nil {
+			return nil, err
+		}
+		if err := validateTokenIDs(params.IDs); err != nil {
+			return nil, err
+		}
+	}
+	if err := db.limits.checkIDCount("QueryTokenDetails.TransactionIDs", len(params.TransactionIDs)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryTokenDetails.WalletIDs", len(params.WalletIDs)); err != nil {
+		return nil, err
+	}
+	if err := db.limits.checkIDCount("QueryTokenDetails.LedgerTokenFormats", len(params.LedgerTokenFormats)); err != nil {
+		return nil, err
+	}
 	tokenTable, ownershipTable := q.Table(db.table.Tokens), q.Table(db.table.Ownership)
 	query, args := q.Select().
 		Fields(
@@ -1312,6 +1405,12 @@ func (db *TokenStore) WhoDeletedTokens(ctx context.Context, inputs ...*token.ID)
 	if len(inputs) == 0 {
 		return []string{}, []bool{}, nil
 	}
+	if err := db.limits.checkIDCount("WhoDeletedTokens", len(inputs)); err != nil {
+		return nil, nil, err
+	}
+	if err := validateTokenIDs(inputs); err != nil {
+		return nil, nil, err
+	}
 
 	query, args := q.Select().
 		FieldsByName("tx_id", "idx", "spent_by", "is_deleted").
@@ -1342,16 +1441,17 @@ func (db *TokenStore) WhoDeletedTokens(ctx context.Context, inputs ...*token.ID)
 			return spentBy, isSpent, err
 		}
 		// order is not necessarily the same, so we have to set it in a loop
+		// (fill all matching slots for duplicate inputs)
 		for i, inp := range inputs {
 			if inp.TxId == txID && inp.Index == idx {
+				if !found[i] {
+					counter++
+				}
 				isSpent[i] = isSp
 				spentBy[i] = spBy
 				found[i] = true
-
-				break // stop searching for this id but continue looping over rows
 			}
 		}
-		counter++
 	}
 	logger.DebugfContext(ctx, "found [%d] records, expected [%d]", counter, len(inputs))
 	if err = rows.Err(); err != nil {
@@ -1501,8 +1601,15 @@ func (db *TokenStore) PublicParamsHashes(ctx context.Context) ([]tdriver.PPHash,
 	defer Close(rows)
 
 	it := common.NewIterator(rows, func(h *tdriver.PPHash) error { return rows.Scan(h) })
+	hashes, err := iterators.ReadAllValues(it)
+	if err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
-	return iterators.ReadAllValues(it)
+	return hashes, nil
 }
 
 // PublicParamsByHash returns the public parameters whose hash matches the passed
@@ -1538,6 +1645,9 @@ func (db *TokenStore) PublicParamsByHash(ctx context.Context, rawHash tdriver.PP
 func (db *TokenStore) StoreCertifications(ctx context.Context, certifications map[*token.ID][]byte) error {
 	if len(certifications) == 0 {
 		return nil
+	}
+	if err := db.limits.checkIDCount("StoreCertifications", len(certifications)); err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 
@@ -1592,6 +1702,12 @@ func (db *TokenStore) ExistsCertification(ctx context.Context, tokenID *token.ID
 func (db *TokenStore) GetCertifications(ctx context.Context, ids []*token.ID) ([][]byte, error) {
 	if len(ids) == 0 {
 		return nil, nil
+	}
+	if err := db.limits.checkIDCount("GetCertifications", len(ids)); err != nil {
+		return nil, err
+	}
+	if err := validateTokenIDs(ids); err != nil {
+		return nil, err
 	}
 
 	query, args := q.Select().
@@ -1915,8 +2031,11 @@ func (db *TokenStore) NewTokenDBTransaction() (driver.TokenStoreTransaction, err
 }
 
 func (db *TokenStore) ContinueTokenDBTransaction(tx driver.Transaction) (driver.TokenStoreTransaction, error) {
+	if tx == nil {
+		return nil, errors.Errorf("failed continuing a db transaction, expecting an sql transaction")
+	}
 	sqlTx, ok := tx.Impl().(*sql.Tx)
-	if !ok {
+	if !ok || sqlTx == nil {
 		return nil, errors.Errorf("failed continuing a db transaction, expecting an sql transaction")
 	}
 
@@ -1925,7 +2044,7 @@ func (db *TokenStore) ContinueTokenDBTransaction(tx driver.Transaction) (driver.
 
 func (db *TokenStore) SetSupportedTokenFormats(formats []token.Format) error {
 	db.sttMutex.Lock()
-	db.supportedTokenFormats = formats
+	db.supportedTokenFormats = slices.Clone(formats)
 	db.sttMutex.Unlock()
 
 	return nil
@@ -1965,8 +2084,15 @@ func (db *TokenStore) unspendableTokenFormats(ctx context.Context, walletID stri
 
 	all := common.NewIterator(rows, func(f *token.Format) error { return rows.Scan(f) })
 	unsupported := iterators.Filter(all, func(f *token.Format) bool { return !supported.Contains(*f) })
+	formats, err := iterators.ReadAllValues(unsupported)
+	if err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
-	return iterators.ReadAllValues(unsupported)
+	return formats, nil
 }
 
 type TokenTransaction struct {
@@ -2248,6 +2374,16 @@ func (t *TokenTransaction) Commit() error {
 
 func (t *TokenTransaction) Rollback() error {
 	return t.tx.Rollback()
+}
+
+func validateTokenIDs(ids []*token.ID) error {
+	for i, id := range ids {
+		if id == nil {
+			return errors.Errorf("token id at index %d cannot be nil", i)
+		}
+	}
+
+	return nil
 }
 
 func tokenDBError(err error) error {

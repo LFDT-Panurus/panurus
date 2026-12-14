@@ -181,3 +181,151 @@ func TestIsPowerOfTwo(t *testing.T) {
 	assert.False(t, isPowerOfTwo(5))
 	assert.True(t, isPowerOfTwo(8))
 }
+
+func TestFinishAbandonedRecovery_BoundsCleanupWithTimeoutAndClearsInFlight(t *testing.T) {
+	var hasDeadline bool
+	store := &stubStorage{
+		releaseFn: func(ctx context.Context, _, _, _ string) error {
+			_, hasDeadline = ctx.Deadline()
+			<-ctx.Done()
+
+			return ctx.Err()
+		},
+	}
+
+	m := NewManager(logging.MustGetLogger(), store, nil, Config{
+		InstanceID:         "inst",
+		TransactionTimeout: 50 * time.Millisecond,
+	})
+	//nolint:fatcontext // test double for Start's own field assignment
+	m.ctx, m.cancel = context.WithCancel(context.Background())
+	defer m.cancel()
+
+	require.True(t, m.tryMarkInFlight("tx-bound"))
+	resultCh := make(chan error, 1)
+	resultCh <- nil
+	_, cancelRecover := context.WithCancel(context.Background())
+
+	done := make(chan struct{})
+	go func() {
+		m.finishAbandonedRecovery(m.ctx, "inst", "tx-bound", time.Time{}, resultCh, cancelRecover)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("finishAbandonedRecovery did not time out a hung release")
+	}
+
+	assert.True(t, hasDeadline, "cleanup context must carry a deadline")
+	assert.True(t, m.tryMarkInFlight("tx-bound"), "inFlight must be cleared after cleanup finishes")
+}
+
+type statusReaderStorage struct {
+	stubStorage
+	status storage.TxStatus
+	getErr error
+}
+
+func (s *statusReaderStorage) GetStatus(context.Context, string) (storage.TxStatus, string, error) {
+	return s.status, "", s.getErr
+}
+
+type conditionalStatusStorage struct {
+	stubStorage
+	called  bool
+	updated bool
+	err     error
+}
+
+func (s *conditionalStatusStorage) SetStatusIfPending(context.Context, string, storage.TxStatus, string) (bool, error) {
+	s.called = true
+
+	return s.updated, s.err
+}
+
+func TestTryMarkOrphan_ChecksPendingStatus(t *testing.T) {
+	t.Run("skips SetStatus when StatusReader reports Confirmed", func(t *testing.T) {
+		setCalled := false
+		store := &statusReaderStorage{
+			setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+				setCalled = true
+
+				return nil
+			},
+			status: storage.Confirmed,
+		}
+		m := NewManager(logging.MustGetLogger(), store, nil, Config{NotFoundGracePeriod: time.Millisecond})
+		assert.False(t, m.tryMarkOrphan(context.Background(), "tx-confirmed", "orphan"))
+		assert.False(t, setCalled, "must not overwrite Confirmed with Orphan")
+	})
+
+	t.Run("marks Orphan when StatusReader reports Pending", func(t *testing.T) {
+		setCalled := false
+		store := &statusReaderStorage{
+			setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+				setCalled = true
+
+				return nil
+			},
+			status: storage.Pending,
+		}
+		m := NewManager(logging.MustGetLogger(), store, nil, Config{NotFoundGracePeriod: time.Millisecond})
+		assert.True(t, m.tryMarkOrphan(context.Background(), "tx-pending", "orphan"))
+		assert.True(t, setCalled)
+	})
+
+	t.Run("prefers ConditionalStatusStore when implemented", func(t *testing.T) {
+		setCalled := false
+		store := &conditionalStatusStorage{
+			setStatusFn: func(context.Context, string, storage.TxStatus, string) error {
+				setCalled = true
+
+				return nil
+			},
+			updated: false,
+		}
+		m := NewManager(logging.MustGetLogger(), store, nil, Config{NotFoundGracePeriod: time.Millisecond})
+		assert.False(t, m.tryMarkOrphan(context.Background(), "tx-cas", "orphan"))
+		assert.True(t, store.called)
+		assert.False(t, setCalled)
+	})
+}
+
+type stubLeadership struct {
+	closed bool
+}
+
+func (l *stubLeadership) Close() error {
+	l.closed = true
+
+	return nil
+}
+
+type failingClaimStorage struct {
+	stubStorage
+	claimErr error
+}
+
+func (s *failingClaimStorage) ClaimPendingTransactions(context.Context, time.Duration, time.Duration, int, string) ([]*ttxdb.RecoveryClaim, error) {
+	return nil, s.claimErr
+}
+
+func TestRunSweep_ReleasesReusedLeadershipOnError(t *testing.T) {
+	leader := &stubLeadership{}
+	store := &failingClaimStorage{claimErr: errors.New("connection lost")}
+	m := NewManager(logging.MustGetLogger(), store, nil, Config{
+		InstanceID:  "inst",
+		BatchSize:   1,
+		WorkerCount: 1,
+	})
+	// Simulate leadership held across sweeps because an abandoned tx is still inFlight.
+	m.leadership = leader
+	require.True(t, m.tryMarkInFlight("tx-stuck"))
+
+	err := m.runSweep(context.Background())
+	require.Error(t, err)
+	assert.True(t, leader.closed, "reused leadership must be released when sweep fails so next sweep re-acquires cleanly")
+	assert.Nil(t, m.leadership)
+}

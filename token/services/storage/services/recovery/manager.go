@@ -78,6 +78,20 @@ type Storage interface {
 	SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error
 }
 
+// conditionalStatusStore is an optional interface a Storage implementation may
+// provide (implemented by both ttxdb.StoreService and auditdb.StoreService) to
+// atomically transition a transaction's status only when it is still Pending.
+type conditionalStatusStore interface {
+	SetStatusIfPending(ctx context.Context, txID string, status storage.TxStatus, message string) (bool, error)
+}
+
+// statusReader is an optional interface a Storage implementation may provide
+// so recovery can verify a transaction is still Pending before promoting it to
+// Orphan when conditionalStatusStore is not implemented.
+type statusReader interface {
+	GetStatus(ctx context.Context, txID string) (storage.TxStatus, string, error)
+}
+
 //go:generate counterfeiter -test -o fake_handler_test.go -fake-name Handler . Handler
 
 // Handler handles the recovery of a single transaction
@@ -412,6 +426,7 @@ func (m *Manager) warnIfLeaseMayExpireBetweenSweeps() {
 func (m *Manager) runSweep(ctx context.Context) error {
 	m.pruneTimeoutCounts()
 
+	reusedLeadership := m.leadership != nil
 	if m.leadership == nil {
 		leadership, acquired, err := m.storage.AcquireRecoveryLeadership(ctx)
 		if err != nil {
@@ -425,13 +440,18 @@ func (m *Manager) runSweep(ctx context.Context) error {
 		m.leadership = leadership
 	}
 
-	sweepErr := m.recoverTransactions(ctx)
+	claimFailed, sweepErr := m.recoverTransactions(ctx)
 
 	// Only release leadership once nothing is left abandoned in inFlight: see
 	// the leadership field's doc comment for why holding it across sweeps
 	// while inFlight is non-empty is what keeps this instance's own reclaim
 	// renewing an abandoned row's lease, instead of leaving that to chance.
-	if !m.hasInFlight() {
+	// If leadership was reused from a prior sweep and ClaimPendingTransactions
+	// itself failed, release it so the next sweep re-acquires cleanly (the
+	// underlying DB session holding the advisory lock may have been disrupted).
+	// Routine per-transaction handler errors must NOT release reused leadership
+	// while other abandoned attempts are still inFlight.
+	if !m.hasInFlight() || (reusedLeadership && claimFailed) {
 		m.releaseLeadership()
 	}
 
@@ -460,7 +480,8 @@ func (m *Manager) releaseLeadership() {
 }
 
 // recoverTransactions claims pending transactions and re-registers finality listeners using local workers.
-func (m *Manager) recoverTransactions(ctx context.Context) error {
+// The first return value reports whether ClaimPendingTransactions itself failed.
+func (m *Manager) recoverTransactions(ctx context.Context) (bool, error) {
 	// Captured once and threaded through the whole sweep (workers, callHandler,
 	// and any finishAbandonedRecovery goroutine it spawns) instead of read live
 	// off m.config.InstanceID later: Start() rewrites that field on every
@@ -481,13 +502,13 @@ func (m *Manager) recoverTransactions(ctx context.Context) error {
 		ownerID,
 	)
 	if err != nil {
-		return errors.Wrapf(err, "failed to claim pending transactions")
+		return true, errors.Wrapf(err, "failed to claim pending transactions")
 	}
 
 	if len(records) == 0 {
 		m.logger.Debugf("no pending transactions found needing recovery")
 
-		return nil
+		return false, nil
 	}
 
 	m.logger.Debugf("claimed %d pending transaction(s) needing recovery", len(records))
@@ -568,10 +589,10 @@ func (m *Manager) recoverTransactions(ctx context.Context) error {
 	}
 
 	if fanOutErr != nil {
-		return errors.Join(fanOutErr, firstErr)
+		return false, errors.Join(fanOutErr, firstErr)
 	}
 
-	return firstErr
+	return false, firstErr
 }
 
 // fanOut dispatches the claimed records to the worker pool.
@@ -742,10 +763,9 @@ func preferResult(resultCh <-chan error) (ok bool, err error) {
 // sweep's own ctx has long since completed and m.ctx may already be cancelled
 // by Stop(). Tying this goroutine's cleanup to either would mean the release
 // either never happens or is attempted with an already-cancelled context;
-// context.Background() below is deliberate for the same reason. A release
-// call that itself hangs (e.g. the store is unreachable) blocks only this one
-// detached goroutine, the same accepted leak shape as the Recover call it is
-// finishing up after.
+// deriving the cleanup context from context.Background() with a bounded
+// timeout below is deliberate for the same reason, ensuring a stalled store
+// cannot leak this goroutine indefinitely.
 //
 // sweepCtx is the context callHandler was itself called with, i.e. the
 // specific sweep's ctx at the moment this attempt was abandoned, not
@@ -767,16 +787,23 @@ func preferResult(resultCh <-chan error) (ok bool, err error) {
 // rewrites that field on every restart, and this goroutine can still be
 // running after a later Start() has already done so.
 func (m *Manager) finishAbandonedRecovery(sweepCtx context.Context, ownerID string, txID string, storedAt time.Time, resultCh <-chan error, cancel context.CancelFunc) {
+	defer m.clearInFlight(txID)
+
 	err := <-resultCh
 	cancel()
 	stoppedBeforeReturn := sweepCtx.Err() != nil
 	m.logger.Infof("recovery: tx [%s] finished after previously timing out; finalizing now", txID)
 
-	if releaseErr := m.finishRecovery(context.Background(), txID, storedAt, err, !stoppedBeforeReturn, ownerID); releaseErr != nil {
+	cleanupTimeout := m.config.TransactionTimeout
+	if cleanupTimeout <= 0 {
+		cleanupTimeout = 30 * time.Second
+	}
+	cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), cleanupTimeout)
+	defer cleanupCancel()
+
+	if releaseErr := m.finishRecovery(cleanupCtx, txID, storedAt, err, !stoppedBeforeReturn, ownerID); releaseErr != nil {
 		m.logger.Warnf("recovery: abandoned attempt for transaction [%s] finished with an error: %v", txID, releaseErr)
 	}
-
-	m.clearInFlight(txID)
 }
 
 // tryMarkInFlight reports whether txID was not already in flight, marking it
@@ -949,12 +976,10 @@ func (m *Manager) recoverTransaction(ctx context.Context, ownerID string, txID s
 // releases leadership regardless of inFlight (see the leadership field), so a
 // live peer could since have legitimately reclaimed and resolved txID, to
 // say Confirmed, while this attempt was still finishing in the background.
-// SetStatus is unconditional and owner-blind, unlike the owner-scoped release
-// below it, so an unguarded write here could stomp that outcome with a stale
-// Orphan (round 8 review, finding 3). Skipping the promotion in that case
-// still releases the claim and logs the real outcome; a true fix needs an
-// owner/status-scoped CAS at the SQL layer, filed as a follow-up rather than
-// widening this PR into the storage driver.
+// When the store supports SetStatusIfPending, tryMarkOrphan performs an atomic
+// Pending-only CAS so a concurrent finalization is never overwritten; skipping
+// promotion when allowOrphanPromotion is false provides defense in depth for
+// stores that only expose unconditional SetStatus.
 //
 // ownerID is the InstanceID that made the claim, captured by the caller at
 // claim time rather than read live off m.config.InstanceID here: Start()
@@ -968,12 +993,7 @@ func (m *Manager) finishRecovery(ctx context.Context, txID string, storedAt time
 		age := time.Since(storedAt)
 		if age > m.config.NotFoundGracePeriod {
 			orphanMsg := fmt.Sprintf("tx never reached ledger (NotFound after %v, grace=%v)", age.Truncate(time.Second), m.config.NotFoundGracePeriod)
-			m.logger.Warnf("recovery: marking tx [%s] as Orphan: %s", txID, orphanMsg)
-			if setErr := m.storage.SetStatus(ctx, txID, storage.Orphan, orphanMsg); setErr != nil {
-				m.logger.Errorf("recovery: failed to mark tx [%s] Orphan: %v", txID, setErr)
-			} else {
-				markedOrphan = true
-			}
+			markedOrphan = m.tryMarkOrphan(ctx, txID, orphanMsg)
 		}
 	}
 
@@ -1017,4 +1037,50 @@ func isNotFoundError(err error) bool {
 
 func (m *Manager) releaseClaim(ctx context.Context, txID string, ownerID string, message string) error {
 	return m.storage.ReleaseRecoveryClaim(ctx, txID, ownerID, message)
+}
+
+// tryMarkOrphan promotes txID to Orphan only if it is still Pending.
+// When the storage supports conditionalStatusStore it uses the atomic
+// SetStatusIfPending path; otherwise, when it supports statusReader, it checks
+// GetStatus first so a concurrently confirmed/deleted transaction is not
+// overwritten with Orphan.
+func (m *Manager) tryMarkOrphan(ctx context.Context, txID string, orphanMsg string) bool {
+	if cs, ok := m.storage.(conditionalStatusStore); ok {
+		updated, setErr := cs.SetStatusIfPending(ctx, txID, storage.Orphan, orphanMsg)
+		if setErr != nil {
+			m.logger.Errorf("recovery: failed to mark tx [%s] Orphan: %v", txID, setErr)
+
+			return false
+		}
+		if updated {
+			m.logger.Warnf("recovery: marked tx [%s] as Orphan: %s", txID, orphanMsg)
+		} else {
+			m.logger.Debugf("recovery: skipping Orphan promotion for tx [%s], status is no longer Pending", txID)
+		}
+
+		return updated
+	}
+
+	if sr, ok := m.storage.(statusReader); ok {
+		status, _, getErr := sr.GetStatus(ctx, txID)
+		if getErr != nil {
+			m.logger.Errorf("recovery: failed to check status of tx [%s] before Orphan promotion: %v", txID, getErr)
+
+			return false
+		}
+		if status != storage.Pending {
+			m.logger.Debugf("recovery: skipping Orphan promotion for tx [%s], current status is [%s]", txID, dbdriver.TxStatusMessage[status])
+
+			return false
+		}
+	}
+
+	m.logger.Warnf("recovery: marking tx [%s] as Orphan: %s", txID, orphanMsg)
+	if setErr := m.storage.SetStatus(ctx, txID, storage.Orphan, orphanMsg); setErr != nil {
+		m.logger.Errorf("recovery: failed to mark tx [%s] Orphan: %v", txID, setErr)
+
+		return false
+	}
+
+	return true
 }

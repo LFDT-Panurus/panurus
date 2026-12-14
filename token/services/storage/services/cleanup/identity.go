@@ -107,6 +107,11 @@ func NewSKIExtractor() *SKIExtractor {
 //
 // Note: This method should be called during initialization, before concurrent access.
 func (s *SKIExtractor) RegisterProvider(identityType string, provider TypedSKIProvider) {
+	if provider == nil {
+		logger.Warnf("Ignoring nil SKI provider registration for identity type: %s", identityType)
+
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.providers[identityType] = provider
@@ -121,6 +126,11 @@ func (s *SKIExtractor) RegisterProvider(identityType string, provider TypedSKIPr
 //
 // Note: This method should be called during initialization, before concurrent access.
 func (s *SKIExtractor) SetDefaultProvider(provider TypedSKIProvider) {
+	if provider == nil {
+		logger.Warnf("Ignoring nil default SKI provider")
+
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.defaultProvider = provider
@@ -165,6 +175,9 @@ func (s *SKIExtractor) GetSKIsFromIdentity(ctx context.Context, identity []byte,
 	s.mu.RUnlock()
 
 	// Delegate to the provider
+	if provider == nil {
+		return nil, nil
+	}
 	skis, err := provider.GetSKIsFromIdentity(ctx, identity)
 	if err != nil {
 		return nil, err

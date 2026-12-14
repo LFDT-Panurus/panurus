@@ -171,8 +171,8 @@ func TestBalancePreparedReuse(t *testing.T) {
 	}
 	require.Equal(t, 1, store.balanceStmts.Count())
 
-	// different shape (walletID+tokenType both absent) -> a second statement
-	mockDB.ExpectPrepare(queryPattern).
+	// different shape (walletID+tokenType both absent) -> a second statement (no ownership semi-join needed)
+	mockDB.ExpectPrepare("(?s)SELECT.*SUM.*tokens.*").
 		ExpectQuery().WillReturnRows(sqlmock.NewRows(cols).AddRow("100"))
 
 	_, err = store.Balance(t.Context(), "", "")
