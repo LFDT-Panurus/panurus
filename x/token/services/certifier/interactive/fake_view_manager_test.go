@@ -4,7 +4,7 @@ package interactive_test
 import (
 	"sync"
 
-	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
+	"github.com/LFDT-Panurus/panurus/x/token/services/certifier/interactive"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
