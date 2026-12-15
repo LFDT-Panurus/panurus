@@ -1812,6 +1812,7 @@ github.com/LFDT-Panurus/panurus/token/services/ttx.SigRequest
 github.com/LFDT-Panurus/panurus/token/services/ttx.SigResponseTimeout
 github.com/LFDT-Panurus/panurus/token/services/ttx.SignResponse
 github.com/LFDT-Panurus/panurus/token/services/ttx.SignerProvider
+github.com/LFDT-Panurus/panurus/token/services/ttx.SlotProof
 github.com/LFDT-Panurus/panurus/token/services/ttx.StoreServiceManager
 github.com/LFDT-Panurus/panurus/token/services/ttx.StreamExternalWalletMsg
 github.com/LFDT-Panurus/panurus/token/services/ttx.StreamExternalWalletMsgType

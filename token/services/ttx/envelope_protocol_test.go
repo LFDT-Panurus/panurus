@@ -74,6 +74,7 @@ func TestVersionedMultisigRecipientDataRoundTrip(t *testing.T) {
 	original := &MultisigRecipientData{
 		RecipientData: &token.RecipientData{Identity: []byte("ms")},
 		Nodes:         []view.Identity{view.Identity("a")},
+		Proofs:        []SlotProof{{Local: true, WalletID: []byte("w"), Nonce: []byte("n"), SessionID: "s", ContextID: "c", Signature: []byte("sig")}},
 	}
 	roundTripTTXMessage(t, TypeMultisigRecipientData, original, &MultisigRecipientData{})
 }
@@ -81,6 +82,7 @@ func TestVersionedMultisigRecipientDataRoundTrip(t *testing.T) {
 func TestVersionedPolicyRecipientDataRoundTrip(t *testing.T) {
 	original := &PolicyRecipientData{
 		RecipientData: &token.RecipientData{Identity: []byte("pol")},
+		Proofs:        []SlotProof{{WalletID: []byte("w"), Nonce: []byte("n"), SessionID: "s", ContextID: "c", Signature: []byte("sig")}},
 	}
 	roundTripTTXMessage(t, TypePolicyRecipientData, original, &PolicyRecipientData{})
 }

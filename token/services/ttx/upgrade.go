@@ -354,7 +354,7 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 		return nil, errors.Wrapf(err, "failed to register recipient identity")
 	}
 
-	// Update the Endpoint Resolver
+	// Update the Endpoint Resolver. The attestation proved the caller's node holds the key.
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", request.RecipientData.Identity, caller)
 	es, err := endpoint.GetService(context)
 	if err != nil {
