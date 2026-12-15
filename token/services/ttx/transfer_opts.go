@@ -15,8 +15,11 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
+// Attribute keys used to carry issuer identity information in token.TransferOptions.Attributes.
 const (
-	IssuerFSCIdentityKey        = "IssuerFSCIdentityKey"
+	// IssuerFSCIdentityKey is the attribute key for the issuer's FSC node identity.
+	IssuerFSCIdentityKey = "IssuerFSCIdentityKey"
+	// IssuerPublicParamsPublicKey is the attribute key for the issuer's public-parameters signing key.
 	IssuerPublicParamsPublicKey = "IssuerPublicParamsPublicKey"
 )
 
@@ -54,6 +57,7 @@ func GetFSCIssuerIdentityFromOpts(attributes map[string]any) (view.Identity, err
 	return view.Identity(id), nil
 }
 
+// WithIssuerPublicParamsPublicKey sets the issuer's public-parameters signing key in TransferOptions.Attributes.
 func WithIssuerPublicParamsPublicKey(issuerSigningKey view.Identity) token.TransferOption {
 	return func(options *token.TransferOptions) error {
 		if options.Attributes == nil {
@@ -65,6 +69,7 @@ func WithIssuerPublicParamsPublicKey(issuerSigningKey view.Identity) token.Trans
 	}
 }
 
+// GetIssuerPublicParamsPublicKeyFromOpts extracts the issuer's public-parameters signing key from attributes.
 func GetIssuerPublicParamsPublicKeyFromOpts(attributes map[string]any) (view.Identity, error) {
 	if attributes == nil {
 		return nil, nil

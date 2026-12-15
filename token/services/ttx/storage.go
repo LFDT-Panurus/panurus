@@ -36,17 +36,27 @@ type StorageProvider interface {
 
 // GetStorageProvider retrieves the StorageProvider instance from the given service provider
 func GetStorageProvider(sp token.ServiceProvider) (StorageProvider, error) {
+	if sp == nil {
+		return nil, errors.New("service provider is nil")
+	}
 	s, err := sp.GetService(storageProviderType)
 	if err != nil {
 		return nil, err
 	}
+	provider, ok := s.(StorageProvider)
+	if !ok || provider == nil {
+		return nil, errors.Errorf("unexpected storage provider type [%T]", s)
+	}
 
-	return s.(StorageProvider), nil
+	return provider, nil
 }
 
 // StoreTransactionRecords stores the transaction records extracted from the passed transaction to the
 // Storage bound to the transaction's TMS ID
 func StoreTransactionRecords(ctx view.Context, tx *Transaction) error {
+	if tx == nil || tx.TMS == nil {
+		return errors.Wrap(ErrStorage, "transaction or TMS is nil")
+	}
 	sp, err := GetStorageProvider(ctx)
 	if err != nil {
 		return errors.Join(ErrStorage, err)

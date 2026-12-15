@@ -8,6 +8,7 @@ package ttx
 
 import (
 	"context"
+	"sync"
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
@@ -34,8 +35,75 @@ type (
 
 const txIdLabel tracing.LabelName = "tx_id"
 
+// CheckService verifies consistency between the transaction database and the token vault.
 type CheckService interface {
 	Check(ctx context.Context) ([]string, error)
+}
+
+// cachedMetricsProvider memoizes counters and histograms by name so finality.NewListener
+// does not re-register Prometheus metrics (and unwind call stacks) on every Service.Append.
+type cachedMetricsProvider struct {
+	mu         sync.Mutex
+	base       metrics.Provider
+	counters   map[string]metrics.Counter
+	histograms map[string]metrics.Histogram
+	gauges     map[string]metrics.Gauge
+}
+
+func newCachedMetricsProvider(base metrics.Provider) metrics.Provider {
+	if base == nil {
+		return nil
+	}
+
+	return &cachedMetricsProvider{
+		base:       base,
+		counters:   make(map[string]metrics.Counter),
+		histograms: make(map[string]metrics.Histogram),
+		gauges:     make(map[string]metrics.Gauge),
+	}
+}
+
+func metricCacheKey(namespace, subsystem, name string) string {
+	return namespace + "/" + subsystem + "/" + name
+}
+
+func (c *cachedMetricsProvider) NewCounter(opts metrics.CounterOpts) metrics.Counter {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := metricCacheKey(opts.Namespace, opts.Subsystem, opts.Name)
+	if v, ok := c.counters[key]; ok {
+		return v
+	}
+	v := c.base.NewCounter(opts)
+	c.counters[key] = v
+
+	return v
+}
+
+func (c *cachedMetricsProvider) NewHistogram(opts metrics.HistogramOpts) metrics.Histogram {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := metricCacheKey(opts.Namespace, opts.Subsystem, opts.Name)
+	if v, ok := c.histograms[key]; ok {
+		return v
+	}
+	v := c.base.NewHistogram(opts)
+	c.histograms[key] = v
+
+	return v
+}
+
+func (c *cachedMetricsProvider) NewGauge(opts metrics.GaugeOpts) metrics.Gauge {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := metricCacheKey(opts.Namespace, opts.Subsystem, opts.Name)
+	if v, ok := c.gauges[key]; ok {
+		return v
+	}
+	v := c.base.NewGauge(opts)
+	c.gauges[key] = v
+
+	return v
 }
 
 // Service is the interface for the owner service
@@ -52,16 +120,21 @@ type Service struct {
 
 // Append adds the passed transaction to the database
 func (a *Service) Append(ctx context.Context, tx *Transaction) error {
+	if tx == nil || tx.Payload == nil || tx.TokenRequest == nil {
+		return errors.New("transaction is nil or uninitialized")
+	}
+	// Resolve network before persisting so a missing network does not leave an orphaned DB record
+	net, err := a.networkProvider.GetNetwork(tx.Network(), tx.Channel())
+	if err != nil {
+		return errors.WithMessagef(err, "failed getting network instance for [%s:%s]", tx.Network(), tx.Channel())
+	}
+
 	// append request to the db
 	if err := a.ttxStoreService.AppendTransactionRecord(ctx, tx.Request()); err != nil {
 		return errors.WithMessagef(err, "failed appending request %s", tx.ID())
 	}
 
 	// listen to events
-	net, err := a.networkProvider.GetNetwork(tx.Network(), tx.Channel())
-	if err != nil {
-		return errors.WithMessagef(err, "failed getting network instance for [%s:%s]", tx.Network(), tx.Channel())
-	}
 	logger.DebugfContext(ctx, "register tx status listener for tx [%s:%s] at network", tx.ID(), tx.Network())
 
 	if err := net.AddFinalityListener(
@@ -136,6 +209,11 @@ func (a *Service) GetTransactionEndorsementAcks(ctx context.Context, id string) 
 	return a.ttxStoreService.GetTransactionEndorsementAcks(ctx, id)
 }
 
+// Check runs consistency checks between the transaction store and the token vault.
 func (a *Service) Check(ctx context.Context) ([]string, error) {
+	if a.checkService == nil {
+		return nil, errors.New("check service is not configured")
+	}
+
 	return a.checkService.Check(ctx)
 }

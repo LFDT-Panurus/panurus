@@ -37,6 +37,8 @@ func (p *SDK) Install() error {
 		return errors2.Join(
 			registry.RegisterFactory("MultiSigLock", &views.MultiSigLockViewFactory{}),
 			registry.RegisterFactory("MultiSigSpend", &views.MultiSigSpendViewFactory{}),
+			registry.RegisterFactory("ForgedPayment", &views.ForgedPaymentViewFactory{}),
+			registry.RegisterFactory("ForgedEscrowSpend", &views.ForgedEscrowSpendViewFactory{}),
 			registry.RegisterFactory("CoOwnedBalance", &views.CoOwnedBalanceViewFactory{}),
 			registry.RegisterFactory("transfer", &views.TransferViewFactory{}),
 			registry.RegisterFactory("transferWithSelector", &views.TransferWithSelectorViewFactory{}),
@@ -84,6 +86,8 @@ func (p *SDK) Install() error {
 			registry.RegisterFactory("PolicyOwnedBalance", &views.PolicyOwnedBalanceViewFactory{}),
 			registry.RegisterResponder(&views.AcceptCashView{}, &views.MultiSigLockView{}),
 			registry.RegisterResponder(&views.AcceptCashView{}, &views.MultiSigSpendView{}),
+			registry.RegisterResponder(&views.AcceptCashView{}, &views.ForgedPaymentView{}),
+			registry.RegisterResponder(&views.AcceptCashView{}, &views.ForgedEscrowSpendView{}),
 			registry.RegisterResponder(&views.MultiSigAcceptSpendView{}, &multisig.RequestSpendView{}),
 			registry.RegisterResponder(&views.AcceptCashView{}, &views.PolicyLockView{}),
 			registry.RegisterResponder(&views.AcceptCashView{}, &views.PolicySpendView{}),

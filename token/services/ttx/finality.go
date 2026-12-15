@@ -8,7 +8,9 @@ package ttx
 
 import (
 	"context"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
@@ -25,7 +27,7 @@ type finalityDB interface {
 	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	ListenerTxIDs() []string
 	NotifyStatus(ctx context.Context, txID string, status TxStatus, message string)
-	GetStatus(ctx context.Context, txID string) (TxStatus, string, error)
+	GetStatus(ctx context.Context, txID string) (TxStatus, error)
 	GetStatuses(ctx context.Context, txIDs []string) (map[string]TxStatus, error)
 }
 
@@ -41,11 +43,12 @@ func NewFinalityView(tx *Transaction, opts ...TxOption) *finalityView {
 	return NewFinalityWithOpts(append([]TxOption{WithTransactions(tx)}, opts...)...)
 }
 
+// NewFinalityWithOpts creates a finality view configured with the given transaction options.
 func NewFinalityWithOpts(opts ...TxOption) *finalityView {
 	pollingTimeout := 1 * time.Second
 	options, err := CompileOpts(opts...)
 	if err == nil && options.PollingTimeout > 0 {
-		pollingTimeout = options.PollingTimeout
+		pollingTimeout = max(options.PollingTimeout, minPollingTimeout)
 	}
 
 	return &finalityView{opts: opts, pollingTimeout: pollingTimeout}
@@ -101,25 +104,49 @@ func defaultFinalityTimeout(sp token.ServiceProvider, tmsID token.TMSID, fallbac
 	return coverNetworkFinality(fallback, nw.FinalityTimeout(tmsID.Namespace))
 }
 
+const maxFinalityTimeout = 24 * time.Hour
+
 // coverNetworkFinality returns fallback, or the network's finality timeout plus the margin when that
-// is longer. A zero network timeout means the network does not say.
+// is longer, clamped to maxFinalityTimeout so default calls never fail input validation or overflow.
+// A zero network timeout means the network does not say.
 func coverNetworkFinality(fallback, networkTimeout time.Duration) time.Duration {
-	if networkTimeout > 0 && networkTimeout+finalityTimeoutMargin > fallback {
+	if networkTimeout <= 0 {
+		return fallback
+	}
+	if networkTimeout >= maxFinalityTimeout-finalityTimeoutMargin {
+		if fallback > maxFinalityTimeout {
+			return fallback
+		}
+
+		return maxFinalityTimeout
+	}
+	if networkTimeout+finalityTimeoutMargin > fallback {
 		return networkTimeout + finalityTimeoutMargin
 	}
 
 	return fallback
 }
 
+const maxFinalityTxIDLength = 512
+
 // validateFinalityCallInputs checks that txID and timeout are within accepted bounds.
 func validateFinalityCallInputs(txID string, timeout time.Duration) error {
 	if txID == "" {
 		return errors.Wrapf(ErrInvalidInput, "transaction ID cannot be empty")
 	}
+	if len(txID) > maxFinalityTxIDLength {
+		return errors.Wrapf(ErrInvalidInput, "transaction ID length %d exceeds maximum %d", len(txID), maxFinalityTxIDLength)
+	}
+	if strings.IndexByte(txID, 0) >= 0 {
+		return errors.Wrapf(ErrInvalidInput, "transaction ID cannot contain NUL byte")
+	}
+	if !utf8.ValidString(txID) {
+		return errors.Wrapf(ErrInvalidInput, "transaction ID must be valid UTF-8")
+	}
 	if timeout < 0 {
 		return errors.Wrapf(ErrInvalidInput, "timeout cannot be negative")
 	}
-	if timeout > 24*time.Hour {
+	if timeout > maxFinalityTimeout {
 		return errors.Wrapf(ErrInvalidInput, "timeout cannot exceed 24 hours")
 	}
 
@@ -127,15 +154,20 @@ func validateFinalityCallInputs(txID string, timeout time.Duration) error {
 }
 
 // checkTransactionKnown reports whether txID is already known (has a non-Unknown status) in the
-// transaction DB and/or the audit DB.
-func checkTransactionKnown(ctx view.Context, txID string, transactionDB, auditDB finalityDB) (knownInTTXDB, knownInAuditDB bool) {
-	statusTTXDB, _, errTTXDB := transactionDB.GetStatus(ctx.Context(), txID)
+// transaction DB and/or the audit DB. Any storage lookup error is returned so callers do not skip
+// monitoring a database on dual-role nodes or mistake a storage failure for ErrTransactionUnknown.
+func checkTransactionKnown(ctx context.Context, txID string, transactionDB, auditDB finalityDB) (knownInTTXDB, knownInAuditDB bool, err error) {
+	statusTTXDB, errTTXDB := transactionDB.GetStatus(ctx, txID)
 	knownInTTXDB = errTTXDB == nil && statusTTXDB != ttxdb.Unknown
 
-	statusAuditDB, _, errAuditDB := auditDB.GetStatus(ctx.Context(), txID)
+	statusAuditDB, errAuditDB := auditDB.GetStatus(ctx, txID)
 	knownInAuditDB = errAuditDB == nil && statusAuditDB != ttxdb.Unknown
 
-	return knownInTTXDB, knownInAuditDB
+	if errTTXDB != nil || errAuditDB != nil {
+		return false, false, errors.Join(errTTXDB, errAuditDB)
+	}
+
+	return knownInTTXDB, knownInAuditDB, nil
 }
 
 func (f *finalityView) call(ctx view.Context, txID string, tmsID token.TMSID, timeout time.Duration) (any, error) {
@@ -163,7 +195,10 @@ func (f *finalityView) call(ctx view.Context, txID string, tmsID token.TMSID, ti
 
 	// Check if transaction is known in at least one database
 	// Note: We check both databases to determine which ones to monitor
-	knownInTTXDB, knownInAuditDB := checkTransactionKnown(ctx, txID, transactionDB, auditDB)
+	knownInTTXDB, knownInAuditDB, err := checkTransactionKnown(c, txID, transactionDB, auditDB)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed checking status of transaction [%s] for [%s]", txID, tmsID)
+	}
 	if !knownInTTXDB && !knownInAuditDB {
 		return nil, errors.Wrapf(ErrTransactionUnknown, "transaction [%s] is unknown for [%s]", txID, tmsID)
 	}
@@ -217,32 +252,39 @@ func (f *finalityView) dbFinality(ctx context.Context, txID string, finalityDB f
 	defer unregister()
 
 	logger.DebugfContext(ctx, "Get status")
-	status, _, err := finalityDB.GetStatus(ctx, txID)
+	status, err := finalityDB.GetStatus(ctx, txID)
 	if err == nil {
 		if status == ttxdb.Confirmed {
 			return nil
 		}
-		if status == ttxdb.Deleted {
-			logger.ErrorfContext(ctx, "Deleted tx")
+		if status == ttxdb.Deleted || status == ttxdb.Orphan {
+			logger.ErrorfContext(ctx, "Terminal non-confirmed tx [%s] status [%s]", txID, TxStatusMessage[status])
 
-			return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid", txID)
+			return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[status])
 		}
 	}
 
 	logger.DebugfContext(ctx, "Listen DB channels")
-	select {
-	case <-ctx.Done():
-		logger.ErrorfContext(ctx, "Is [%s] final? Failed to listen to transaction for timeout", txID)
+	for {
+		select {
+		case <-ctx.Done():
+			logger.ErrorfContext(ctx, "Is [%s] final? Failed to listen to transaction for timeout", txID)
 
-		return errors.Wrapf(ErrFinalityTimeout, "failed to listen to transaction [%s] for timeout", txID)
-	case event := <-dbChannel:
-		trace.SpanFromContext(ctx).AddLink(trace.LinkFromContext(event.Ctx))
-		logger.DebugfContext(ctx, "Got an answer to finality of [%s]: [%s]", txID, event)
-		if event.ValidationCode == ttxdb.Confirmed {
-			return nil
+			return errors.Wrapf(ErrFinalityTimeout, "failed to listen to transaction [%s] for timeout", txID)
+		case event := <-dbChannel:
+			trace.SpanFromContext(ctx).AddLink(trace.LinkFromContext(event.Ctx))
+			logger.DebugfContext(ctx, "Got an answer to finality of [%s]: [%s]", txID, event)
+			switch event.ValidationCode {
+			case ttxdb.Confirmed:
+				return nil
+			case ttxdb.Deleted, ttxdb.Orphan:
+				logger.ErrorfContext(ctx, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])
+
+				return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])
+			default:
+				// Ignore non-terminal status events (e.g. Pending, Unknown) and keep waiting.
+				continue
+			}
 		}
-		logger.ErrorfContext(ctx, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])
-
-		return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])
 	}
 }

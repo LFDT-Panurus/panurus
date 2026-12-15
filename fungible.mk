@@ -130,6 +130,10 @@ integration-tests-dlog-fabric-t17:
 integration-tests-dlog-fabric-t18:
 	make integration-tests-dlog-fabric TEST_FILTER="T18"
 
+.PHONY: integration-tests-dlog-fabric-t19
+integration-tests-dlog-fabric-t19:
+	make integration-tests-dlog-fabric TEST_FILTER="T19"
+
 # T1, T17, T4, T5, T3, T2.1 and T2 share one network per infrastructure type (see the
 # "T1 Fungible with Auditor ne Issuer and extras" container in
 # integration/token/fungible/dlog), and T6 and T7 another one (the "Fungible with
@@ -243,6 +247,10 @@ integration-tests-fabtoken-fabric-t5:
 .PHONY: integration-tests-fabtoken-fabric-t17
 integration-tests-fabtoken-fabric-t17:
 	make integration-tests-fabtoken-fabric TEST_FILTER="T17"
+
+.PHONY: integration-tests-fabtoken-fabric-t19
+integration-tests-fabtoken-fabric-t19:
+	make integration-tests-fabtoken-fabric TEST_FILTER="T19"
 
 .PHONY: integration-tests-fabtoken-mldsa-fabric-t1
 # run the fabtoken fungible integration tests with ML-DSA x509 identities

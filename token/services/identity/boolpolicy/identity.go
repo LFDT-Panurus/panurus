@@ -215,6 +215,31 @@ func validateComponentIdentities(ids [][]byte, maxComponents int) error {
 	return nil
 }
 
+func validatePolicyRefs(n Node, count int) error {
+	switch v := n.(type) {
+	case *RefNode:
+		if v.Index < 0 || v.Index >= count {
+			return errors.Errorf("policy references out-of-range identity index $%d (have %d identities)", v.Index, count)
+		}
+
+		return nil
+	case *AndNode:
+		if err := validatePolicyRefs(v.Left, count); err != nil {
+			return err
+		}
+
+		return validatePolicyRefs(v.Right, count)
+	case *OrNode:
+		if err := validatePolicyRefs(v.Left, count); err != nil {
+			return err
+		}
+
+		return validatePolicyRefs(v.Right, count)
+	default:
+		return errors.Errorf("unsupported policy AST node [%T]", n)
+	}
+}
+
 // WrapPolicyIdentity encodes policy and identities into a fully-enveloped
 // token.Identity (TypedIdentity with type tag Policy).
 func WrapPolicyIdentity(policy string, ids ...token.Identity) (token.Identity, error) {
@@ -224,7 +249,8 @@ func WrapPolicyIdentity(policy string, ids ...token.Identity) (token.Identity, e
 	if policy == "" {
 		return nil, errors.New("policy expression must not be empty")
 	}
-	if _, err := Parse(policy); err != nil {
+	ast, err := Parse(policy)
+	if err != nil {
 		return nil, errors.Wrapf(err, "invalid policy expression [%s]", policy)
 	}
 
@@ -233,6 +259,9 @@ func WrapPolicyIdentity(policy string, ids ...token.Identity) (token.Identity, e
 		raw2D[k] = id
 	}
 	if err := validateComponentIdentities(raw2D, utils.DefaultResourceLimits().MaxIdentityComponents); err != nil {
+		return nil, err
+	}
+	if err := validatePolicyRefs(ast, len(ids)); err != nil {
 		return nil, err
 	}
 	pi := &PolicyIdentity{Policy: policy, Identities: raw2D}

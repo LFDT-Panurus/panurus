@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	"slices"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
@@ -39,6 +41,9 @@ func MyWallet(context view.Context, opts ...token.ServiceOption) *token.OwnerWal
 // MyWalletFromTx returns the default wallet for the tuple (network, channel, namespace) as identified by the passed
 // transaction. Returns nil if no wallet is found.
 func MyWalletFromTx(context view.Context, tx *Transaction) *token.OwnerWallet {
+	if tx == nil || tx.Payload == nil {
+		return nil
+	}
 	tms, err := token.GetManagementService(
 		context,
 		token.WithNetwork(tx.Network()),
@@ -76,7 +81,7 @@ func GetWallet(context view.Context, id string, opts ...token.ServiceOption) *to
 // If the passed id is empty, GetWalletForChannel has the same behaviour of MyWalletFromTx.
 // It returns nil, if no wallet is found.
 func GetWalletForChannel(context view.Context, channel, id string, opts ...token.ServiceOption) *token.OwnerWallet {
-	tms, err := token.GetManagementService(context, append(opts, token.WithChannel(channel))...)
+	tms, err := token.GetManagementService(context, slices.Concat(opts, []token.ServiceOption{token.WithChannel(channel)})...)
 	if err != nil {
 		return nil
 	}
@@ -122,7 +127,7 @@ func GetIssuerWallet(context view.Context, id string, opts ...token.ServiceOptio
 // If the passed id is empty, GetIssuerWalletForChannel has the same behaviour of MyIssuerWallet.
 // It returns nil, if no wallet is found.
 func GetIssuerWalletForChannel(context view.Context, channel, id string, opts ...token.ServiceOption) *token.IssuerWallet {
-	tms, err := token.GetManagementService(context, append(opts, token.WithChannel(channel))...)
+	tms, err := token.GetManagementService(context, slices.Concat(opts, []token.ServiceOption{token.WithChannel(channel)})...)
 	if err != nil {
 		return nil
 	}
@@ -151,12 +156,12 @@ func MyAuditorWallet(context view.Context, opts ...token.ServiceOption) *token.A
 // GetAuditorWallet returns the wallet whose id is the passed id.
 // If the passed id is empty, GetAuditorWallet has the same behaviour of MyAuditorWallet.
 // It returns nil, if no wallet is found.
-func GetAuditorWallet(context view.Context, opts ...token.ServiceOption) *token.AuditorWallet {
+func GetAuditorWallet(context view.Context, id string, opts ...token.ServiceOption) *token.AuditorWallet {
 	tms, err := token.GetManagementService(context, opts...)
 	if err != nil {
 		return nil
 	}
-	w, err := tms.WalletManager().AuditorWallet(context.Context(), "")
+	w, err := tms.WalletManager().AuditorWallet(context.Context(), id)
 	if err != nil {
 		return nil
 	}

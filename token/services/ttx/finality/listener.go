@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package finality
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"time"
 
-	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -22,8 +23,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
+// MaxRetry is the maximum number of retry attempts made by the finality listener on transient errors.
 const MaxRetry = 3
 
 // ErrUnrecognizedStatus reports a finality notification carrying a status this listener
@@ -78,9 +81,9 @@ type selectorManagerProvider interface {
 	SelectorManager() (token.SelectorManager, error)
 }
 
+// Listener handles asynchronous finality status notifications from the network backend.
 type Listener struct {
 	logger                  logging.Logger
-	net                     dep.Network
 	namespace               string
 	hasher                  tokenRequestHasher
 	ttxDB                   transactionDB
@@ -91,9 +94,10 @@ type Listener struct {
 	retryRunner             utils.RetryRunner
 }
 
+// NewListener creates a finality Listener for the given namespace and dependencies.
 func NewListener(
 	logger logging.Logger,
-	net Network,
+	_ Network,
 	namespace string,
 	hasher tokenRequestHasher,
 	ttxDB transactionDB,
@@ -102,9 +106,12 @@ func NewListener(
 	tracer trace.Tracer,
 	metricsProvider metrics.Provider,
 ) *Listener {
+	if tracer == nil {
+		tracer = noop.NewTracerProvider().Tracer("")
+	}
+
 	return &Listener{
 		logger:                  logger,
-		net:                     net,
 		namespace:               namespace,
 		hasher:                  hasher,
 		ttxDB:                   ttxDB,
@@ -139,6 +146,7 @@ func (t *Listener) OnError(_ context.Context, txID string, err error) {
 	t.logger.Errorf("finality listener: all retries exhausted for tx [%s]: %v", txID, err)
 }
 
+// OnStatus handles a finality status callback from the network backend, retrying transient failures.
 func (t *Listener) OnStatus(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) {
 	start := time.Now()
 	newCtx, span := t.tracer.Start(ctx, "on_status")
@@ -160,6 +168,9 @@ func (t *Listener) OnStatus(ctx context.Context, txID string, status int, messag
 			return false, err
 		}
 	}); err != nil {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrUnrecognizedStatus) {
+			t.metrics.RetryExhausted.Add(1)
+		}
 		t.logger.Errorf("finality listener on [%s] failed with error: [%+v], stop.", txID, err)
 		if status != network.Invalid {
 			// Giving up on anything other than a rejection leaves the locks held. The release
@@ -215,53 +226,64 @@ func (t *Listener) OnStatus(ctx context.Context, txID string, status int, messag
 }
 
 // handleValidStatus processes a network.Valid status change for txID: it loads (or reuses the
-// cached) token request, checks its hash against tokenRequestHash, and commits it. It returns
-// the resulting tx status (Confirmed, or Deleted on a hash mismatch) and status message.
-func (t *Listener) handleValidStatus(ctx context.Context, txID, message string, tokenRequestHash []byte) (storage.TxStatus, string, error) {
+// cached) token request, checks its SHA-256 hash against tokenRequestHash, and commits it.
+// It returns the resulting tx status (Confirmed, or Deleted on a hash mismatch), status message,
+// and whether a hash mismatch occurred.
+func handleValidStatus(
+	ctx context.Context,
+	logger logging.Logger,
+	tokens tokensService,
+	ttxDB transactionDB,
+	hasher tokenRequestHasher,
+	m *Metrics,
+	txID, message string,
+	tokenRequestHash []byte,
+) (storage.TxStatus, string, bool, error) {
 	txStatus := storage.Confirmed
-	t.logger.DebugfContext(ctx, "get token request for [%s]", txID)
+	logger.DebugfContext(ctx, "get token request for [%s]", txID)
 
-	tr, msgToSign := t.tokens.GetCachedTokenRequest(txID)
+	tr, msgToSign := tokens.GetCachedTokenRequest(txID)
 	if tr == nil {
 		// load it
-		tokenRequestRaw, err := t.ttxDB.GetTokenRequest(ctx, txID)
+		tokenRequestRaw, err := ttxDB.GetTokenRequest(ctx, txID)
 		if err != nil {
-			t.logger.ErrorfContext(ctx, "failed retrieving token request [%s]: [%s]", txID, err)
+			logger.ErrorfContext(ctx, "failed retrieving token request [%s]: [%s]", txID, err)
 
-			return txStatus, message, errors.Errorf("failed retrieving token request [%s]: [%w]", txID, err)
+			return txStatus, message, false, errors.Wrapf(err, "failed retrieving token request [%s]", txID)
 		}
-		t.logger.DebugfContext(ctx, "Read token request")
+		logger.DebugfContext(ctx, "Read token request")
 
 		// Process token request using the hasher
-		tr, msgToSign, err = t.hasher.ProcessTokenRequest(ctx, tokenRequestRaw)
+		tr, msgToSign, err = hasher.ProcessTokenRequest(ctx, tokenRequestRaw)
 		if err != nil {
-			return txStatus, message, errors.Errorf("failed to process token request [%s]: [%w]", txID, err)
+			return txStatus, message, false, errors.Wrapf(err, "failed to process token request [%s]", txID)
 		}
 	}
-	t.logger.DebugfContext(ctx, "Check token request")
-	if err := t.checkTokenRequest(txID, msgToSign, tokenRequestHash); err != nil {
-		t.logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
-		t.metrics.HashMismatches.Add(1)
+	logger.DebugfContext(ctx, "Check token request")
+	if err := checkTokenRequest(logger, txID, msgToSign, tokenRequestHash); err != nil {
+		logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
+		m.HashMismatches.Add(1)
 
-		return storage.Deleted, err.Error(), nil
+		return storage.Deleted, err.Error(), true, nil
 	}
 
-	if err := Commit(ctx, t.logger, t.tokens, t.ttxDB, txID, tr); err != nil {
-		t.logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
+	if err := Commit(ctx, logger, tokens, ttxDB, txID, tr); err != nil {
+		logger.ErrorfContext(ctx, "tx [%s], %s", txID, err)
 
-		return txStatus, message, err
+		return txStatus, message, false, err
 	}
 
-	return txStatus, message, nil
+	return txStatus, message, false, nil
 }
 
 func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, message string, tokenRequestHash []byte) error {
-	t.logger.DebugfContext(ctx, "tx status changed for tx [%s]: [%s]", txID, status)
+	t.logger.DebugfContext(ctx, "tx status changed for tx [%s]: [%d]", txID, status)
 	var txStatus storage.TxStatus
+	hashMismatch := false
 	switch status {
 	case network.Valid:
 		var err error
-		txStatus, message, err = t.handleValidStatus(ctx, txID, message, tokenRequestHash)
+		txStatus, message, hashMismatch, err = handleValidStatus(ctx, t.logger, t.tokens, t.ttxDB, t.hasher, t.metrics, txID, message, tokenRequestHash)
 		if err != nil {
 			return err
 		}
@@ -287,9 +309,9 @@ func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, mes
 	// update the status, if here, either txStatus is not Confirmed
 	if txStatus != storage.Confirmed {
 		if err := t.ttxDB.SetStatus(ctx, txID, txStatus, message); err != nil {
-			t.logger.ErrorfContext(ctx, "<message> [%s]: [%s]", txID, err)
+			t.logger.ErrorfContext(ctx, "failed to set status for tx [%s]: [%s]", txID, err)
 
-			return errors.Errorf("<message> [%s]: [%w]", txID, err)
+			return errors.Wrapf(err, "failed to set status for tx [%s]", txID)
 		}
 	}
 
@@ -298,8 +320,13 @@ func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, mes
 	} else {
 		t.metrics.DeletedTransactions.Add(1)
 	}
-	releaseLocks(ctx, t.logger, t.selectorManagerProvider, txID)
-	t.logger.DebugfContext(ctx, "tx status changed for tx [%s]: [%s] done", txID, status)
+	// Do not release token selection locks when the ledger confirmed the transaction as Valid
+	// but the local token request hash mismatched: the on-chain tx may have spent those inputs,
+	// so unlocking them while they remain unspent locally could let Select re-pick spent tokens.
+	if !hashMismatch {
+		releaseLocks(ctx, t.logger, t.selectorManagerProvider, txID)
+	}
+	t.logger.DebugfContext(ctx, "tx status changed for tx [%s]: [%d] done", txID, status)
 
 	return nil
 }
@@ -308,6 +335,9 @@ func (t *Listener) runOnStatus(ctx context.Context, txID string, status int, mes
 // status is terminal (#2395 mechanism 4). It must never fail the settlement
 // path, so it logs and continues on error, mirroring Transaction.Release.
 func releaseLocks(ctx context.Context, logger logging.Logger, sp selectorManagerProvider, txID string) {
+	if sp == nil {
+		return
+	}
 	sm, err := sp.SelectorManager()
 	if err != nil {
 		logger.WarnfContext(ctx, "failed to get selector manager to release locks for tx [%s]: [%s]", txID, err)
@@ -323,19 +353,35 @@ func releaseLocks(ctx context.Context, logger logging.Logger, sp selectorManager
 }
 
 func (t *Listener) checkTokenRequest(txID string, trToSign []byte, reference []byte) error {
-	if base64.StdEncoding.EncodeToString(reference) != utils.Hashable(trToSign).String() {
-		t.logger.Errorf("tx [%s], tr hashes [%s][%s]", txID, base64.StdEncoding.EncodeToString(reference), utils.Hashable(trToSign))
+	return checkTokenRequest(t.logger, txID, trToSign, reference)
+}
+
+func checkTokenRequest(logger logging.Logger, txID string, trToSign []byte, reference []byte) error {
+	if len(trToSign) == 0 {
+		logger.Errorf("tx [%s], empty token request to sign", txID)
+
+		return errors.New("token requests do not match: token request to sign is empty")
+	}
+	if len(reference) != sha256.Size {
+		logger.Errorf("tx [%s], invalid reference hash length [%d]", txID, len(reference))
+
+		return errors.Errorf("token requests do not match: invalid reference hash length [%d]", len(reference))
+	}
+	computed := utils.Hashable(trToSign).Raw()
+	if !bytes.Equal(reference, computed) {
+		logger.Errorf("tx [%s], tr hashes [%s][%s]", txID, base64.StdEncoding.EncodeToString(reference), base64.StdEncoding.EncodeToString(computed))
 		// no further processing of the tokens of these transactions
 		return errors.Errorf(
 			"token requests do not match, tr hashes [%s][%s]",
 			base64.StdEncoding.EncodeToString(reference),
-			utils.Hashable(trToSign),
+			base64.StdEncoding.EncodeToString(computed),
 		)
 	}
 
 	return nil
 }
 
+// Commit stores the tokens and marks the transaction as Confirmed in ttxDB.
 func Commit(
 	ctx context.Context,
 	logger logging.Logger,

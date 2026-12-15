@@ -1,0 +1,91 @@
+/*
+Copyright IBM Corp. All Rights Reserved.
+
+SPDX-License-Identifier: Apache-2.0
+*/
+
+package ttx_test
+
+// Follow-up to GHSA-fp75-wf9h-gh57: defensive regression checks on the real message shapes of two
+// sibling signing sites a review flagged as candidates for the same signing-oracle class --
+// endorse.go's token-request signer (signer.Sign(tokenRequestToSign), DER ASN.1 bytes of a
+// peer-controlled issue/transfer action and anchor) and interop/htlc's ClaimSigner.Sign
+// (tokenRequestAndTxID || preimage). Neither message, as the real code actually shapes it, parses
+// as an FSC protos.Command naming a creator. This checks the current real wire shapes; it is not a
+// search over encodings for one that does parse, which is explicitly out of scope.
+//
+// The companion claims -- that by default the token identity provider cannot resolve the FSC
+// node's default identity, and that an operator who deliberately reuses the node's cert+key as an
+// x509 wallet does get a working signer for it -- are tested in
+// token/services/identity/key_separation_test.go.
+
+import (
+	"testing"
+
+	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/grpc/server"
+	"github.com/stretchr/testify/require"
+)
+
+type captureSigner struct {
+	signed []byte
+}
+
+func (s *captureSigner) Sign(msg []byte) ([]byte, error) {
+	s.signed = append([]byte(nil), msg...)
+
+	return []byte("sig"), nil
+}
+
+// TestEndorseSignedMessageIsRejectedAsACommand checks the real endorse.go message shape: the
+// ASN.1 bytes TokenRequest.MarshalToSign produces for a peer-controlled issue action.
+func TestEndorseSignedMessageIsRejectedAsACommand(t *testing.T) {
+	r := &token.Request{
+		Anchor: "attacker-chosen-anchor",
+		Actions: &driver.TokenRequest{
+			Actions: []*driver.TypedAction{
+				{Raw: []byte("attacker-controlled issue action bytes, as long as a real one")},
+			},
+		},
+	}
+	msg, err := r.MarshalToSign()
+	require.NoError(t, err)
+
+	cmd, err := server.UnmarshalCommand(msg)
+	if err != nil {
+		return // rejected outright: not a parseable command
+	}
+	require.Empty(t, cmd.GetHeader().GetCreator(), "the ASN.1-wrapped request must not parse with a creator")
+}
+
+// TestHTLCClaimSignedMessageIsRejectedAsACommand mirrors the previous test for htlc's
+// ClaimSigner.Sign message shape: the real MarshalToSign() output concatenated with the preimage.
+func TestHTLCClaimSignedMessageIsRejectedAsACommand(t *testing.T) {
+	r := &token.Request{
+		Anchor: "attacker-chosen-anchor",
+		Actions: &driver.TokenRequest{
+			Actions: []*driver.TypedAction{
+				{Raw: []byte("attacker-controlled claim transfer action bytes")},
+			},
+		},
+	}
+	tokenRequestAndTxID, err := r.MarshalToSign()
+	require.NoError(t, err)
+
+	capture := &captureSigner{}
+	cs := &htlc.ClaimSigner{
+		Recipient: capture,
+		Preimage:  []byte("attacker-chosen preimage bytes"),
+	}
+	_, err = cs.Sign(tokenRequestAndTxID)
+	require.NoError(t, err)
+	require.NotEmpty(t, capture.signed)
+
+	cmd, err := server.UnmarshalCommand(capture.signed)
+	if err != nil {
+		return
+	}
+	require.Empty(t, cmd.GetHeader().GetCreator(), "the claim message must not parse with a creator")
+}

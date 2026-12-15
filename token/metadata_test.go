@@ -401,6 +401,12 @@ func TestMetadata_SpentTokenID(t *testing.T) {
 	assert.Len(t, spentIDs, 2)
 	assert.Contains(t, spentIDs, issueTokenID)
 	assert.Contains(t, spentIDs, transferTokenID)
+
+	// Nil input entries (reachable from a decoded message) are skipped, not dereferenced.
+	metadata.TokenRequestMetadata.Actions[0].IssueMetadata.Inputs = append(metadata.TokenRequestMetadata.Actions[0].IssueMetadata.Inputs, nil)
+	metadata.TokenRequestMetadata.Actions[1].TransferMetadata.Inputs = append(metadata.TokenRequestMetadata.Actions[1].TransferMetadata.Inputs, nil)
+	require.NotPanics(t, func() { spentIDs = metadata.SpentTokenID() })
+	assert.Len(t, spentIDs, 2)
 }
 
 // TestMetadata_Issue_Transfer tests the Issue and Transfer retrieval functions of Metadata.
@@ -813,4 +819,103 @@ func TestTransferMetadata_Match_OwnerSigners(t *testing.T) {
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}
+}
+
+// TestMatch_InputTokenIDs checks that Match rejects metadata token IDs that differ from the action's
+// input IDs (GHSA-wh8g-22f8-6cqm). The metadata is not signed, so these IDs must not be trusted.
+func TestMatch_InputTokenIDs(t *testing.T) {
+	id0 := &token2.ID{TxId: "tx0", Index: 0}
+	id1 := &token2.ID{TxId: "tx1", Index: 1}
+	other := &token2.ID{TxId: "victim", Index: 0}
+	sameTxOtherIndex := &token2.ID{TxId: "tx0", Index: 7}
+	issuer := token.Identity("issuer")
+
+	tests := []struct {
+		name      string
+		actionIDs []*token2.ID
+		metaIDs   []*token2.ID
+		wantErr   string
+	}{
+		{name: "equal", actionIDs: []*token2.ID{id0, id1}, metaIDs: []*token2.ID{id0, id1}},
+		{name: "equal by value, not pointer", actionIDs: []*token2.ID{id0}, metaIDs: []*token2.ID{{TxId: "tx0", Index: 0}}},
+		{name: "nil metadata IDs (filtered copy)", actionIDs: []*token2.ID{id0, id1}, metaIDs: []*token2.ID{nil, nil}},
+		{name: "one nil, one equal is rejected", actionIDs: []*token2.ID{id0, id1}, metaIDs: []*token2.ID{nil, id1}, wantErr: "missing token ID at input [0]"},
+		{name: "nil action IDs (graph hiding)", actionIDs: []*token2.ID{nil}, metaIDs: []*token2.ID{id0}},
+		{name: "no action IDs reported", actionIDs: nil, metaIDs: []*token2.ID{id0}},
+		{name: "different tx", actionIDs: []*token2.ID{id0}, metaIDs: []*token2.ID{other}, wantErr: "token ID mismatch at input [0]"},
+		{name: "same tx, different index", actionIDs: []*token2.ID{id0}, metaIDs: []*token2.ID{sameTxOtherIndex}, wantErr: "token ID mismatch at input [0]"},
+		{name: "mismatch on the second input", actionIDs: []*token2.ID{id0, id1}, metaIDs: []*token2.ID{id0, other}, wantErr: "token ID mismatch at input [1]"},
+		{name: "metadata swaps the inputs", actionIDs: []*token2.ID{id0, id1}, metaIDs: []*token2.ID{id1, id0}, wantErr: "token ID mismatch at input [0]"},
+		{name: "metadata repeats one ID", actionIDs: []*token2.ID{id0, id1}, metaIDs: []*token2.ID{id0, id0}, wantErr: "token ID mismatch at input [1]"},
+	}
+
+	for _, tc := range tests {
+		t.Run("transfer/"+tc.name, func(t *testing.T) {
+			action := &mock.TransferAction{}
+			action.GetIssuerReturns(issuer)
+			action.NumInputsReturns(len(tc.metaIDs))
+			action.NumOutputsReturns(1)
+			action.GetInputsReturns(tc.actionIDs)
+
+			inputs := make([]*driver.TransferInputMetadata, len(tc.metaIDs))
+			for i, id := range tc.metaIDs {
+				inputs[i] = &driver.TransferInputMetadata{TokenID: id}
+			}
+			meta := &token.TransferMetadata{TransferMetadata: &driver.TransferMetadata{
+				Issuer:  driver.AuditableIdentity{Identity: issuer},
+				Inputs:  inputs,
+				Outputs: []*driver.TransferOutputMetadata{{}},
+			}}
+
+			err := meta.Match(&token.TransferAction{TransferAction: action})
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+		})
+
+		t.Run("issue/"+tc.name, func(t *testing.T) {
+			action := &mock.IssueAction{}
+			action.GetIssuerReturns(issuer)
+			action.NumInputsReturns(len(tc.metaIDs))
+			action.NumOutputsReturns(1)
+			action.GetInputsReturns(tc.actionIDs)
+
+			inputs := make([]*driver.IssueInputMetadata, len(tc.metaIDs))
+			for i, id := range tc.metaIDs {
+				inputs[i] = &driver.IssueInputMetadata{TokenID: id}
+			}
+			meta := &token.IssueMetadata{IssueMetadata: &driver.IssueMetadata{
+				Issuer:  driver.AuditableIdentity{Identity: issuer},
+				Inputs:  inputs,
+				Outputs: []*driver.IssueOutputMetadata{{}},
+			}}
+
+			err := meta.Match(token.NewIssueAction(action))
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.wantErr)
+		})
+	}
+
+	t.Run("nil input metadata entry is skipped", func(t *testing.T) {
+		action := &mock.TransferAction{}
+		action.GetIssuerReturns(issuer)
+		action.NumInputsReturns(1)
+		action.NumOutputsReturns(1)
+		action.GetInputsReturns([]*token2.ID{id0})
+		meta := &token.TransferMetadata{TransferMetadata: &driver.TransferMetadata{
+			Issuer:  driver.AuditableIdentity{Identity: issuer},
+			Inputs:  []*driver.TransferInputMetadata{nil},
+			Outputs: []*driver.TransferOutputMetadata{{}},
+		}}
+		require.NoError(t, meta.Match(&token.TransferAction{TransferAction: action}))
+	})
 }

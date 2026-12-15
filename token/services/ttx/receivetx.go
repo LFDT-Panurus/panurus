@@ -8,7 +8,6 @@ package ttx
 
 import (
 	"encoding/json"
-	"runtime/debug"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -42,7 +41,7 @@ func (f *ReceiveTransactionView) Call(context view.Context) (any, error) {
 	if err != nil {
 		return nil, errors.Join(err, ErrFailedCompilingOptions)
 	}
-	if options.Timeout == 0 {
+	if options.Timeout <= 0 {
 		options.Timeout = DefaultReceiveTransactionTimeout
 	}
 
@@ -58,7 +57,7 @@ func (f *ReceiveTransactionView) Call(context view.Context) (any, error) {
 	}
 	if len(raw) == 0 {
 		info := context.Session().Info()
-		logger.ErrorfContext(context.Context(), "received empty message, session closed [%s:%v]: [%s]", info.ID, info.Closed, string(debug.Stack()))
+		logger.ErrorfContext(context.Context(), "received empty message, session closed [%s:%v]", info.ID, info.Closed)
 
 		return nil, errors.Errorf("received empty message, session closed [%s:%v]", info.ID, info.Closed)
 	}

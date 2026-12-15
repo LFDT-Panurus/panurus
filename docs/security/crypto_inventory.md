@@ -159,6 +159,7 @@ CBOMkit detects the following, so they appear in the CBOM built by `bom.yml`:
 | Use | Packages | Where |
 |-----|----------|-------|
 | SHA-256 hashing (identifiers, keys, [store integrity](store_integrity_verification.md), transcript) | `crypto/sha256` | Many packages, for example `token/services/utils`, `token/services/network/common/rws/keys`, `token/services/storage/db/sql/dbpool`. |
+| ttx acknowledgement digest: SHA-256 over the label `panurus/ttx/ack/v1`, the TMS ID, the transaction ID and the SHA-256 of the received transaction bytes, signed by the node's default identity (see [TTX Responder Threat Model](../services/ttx/ttx_responder_security.md#acknowledgement-signature)) | `crypto/sha256` | `token/services/ttx/ack.go` |
 | Random numbers | `crypto/rand` | For example `token/services/ttx`, `token/services/nfttx`, `.../crypto/upgrade`. |
 | ChaCha20 stream cipher | `golang.org/x/crypto/chacha20` | `token/core/common/crypto/rng/rng.go` (fast RNG). |
 | SHA-3 | `golang.org/x/crypto/sha3`, `crypto/sha3` | `token/services/identity/x509/crypto/csp/csp.go` (x/crypto), `token/core/common/crypto/hashsuite` (standard library). |

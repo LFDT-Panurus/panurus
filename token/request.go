@@ -980,7 +980,12 @@ func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream,
 func (r *Request) extractIssueInputs(actionIndex int, metadata *IssueMetadata) ([]*Input, error) {
 	var inputs []*Input
 	for j, input := range metadata.Inputs {
-		inputs = append(inputs, NewInput(request.ActionType_ACTION_TYPE_ISSUE, actionIndex, j, input.TokenID))
+		// A nil entry carries no token ID, like a filtered copy.
+		var id *token.ID
+		if input != nil {
+			id = input.TokenID
+		}
+		inputs = append(inputs, NewInput(request.ActionType_ACTION_TYPE_ISSUE, actionIndex, j, id))
 	}
 
 	return inputs, nil

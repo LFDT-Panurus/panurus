@@ -10,8 +10,9 @@ package multisig_test
 
 import (
 	"context"
-	"errors"
 	"testing"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token"

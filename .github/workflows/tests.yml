@@ -301,6 +301,8 @@ jobs:
 #          dlog-fabric-t14,
           dlog-fabric-t15,
           dlog-fabric-t18,
+          dlog-fabric-t19,
+          fabtoken-fabric-t19,
           chaguar-dlog-t1-websocket,
           chaguar-dlog-t1-libp2p,
           chaguar-dlog-t1-replicas,

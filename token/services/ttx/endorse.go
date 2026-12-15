@@ -14,6 +14,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
@@ -24,6 +25,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"google.golang.org/protobuf/proto"
 )
 
 // EndorseView is used to accept tokens with, possibly, the need to generate some signature for the tokens that belong to this node.
@@ -81,20 +83,24 @@ func (s *EndorseView) Call(context view.Context) (any, error) {
 	}
 
 	// acknowledge reception.
-	if err := s.ack(context, receivedTx); err != nil {
+	if err := s.ack(context, receivedTx.FromRaw); err != nil {
 		return nil, errors.Wrapf(err, "failed acknowledging transaction")
 	}
 
-	// cache the token request into the tokens db, should we use the received token request?
+	// cache the received (endorsed) token request into the tokens db
 	sp, err := GetStorageProvider(context)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to storage provider")
 	}
-	if err := sp.CacheRequest(context.Context(), s.tx.TMSID(), s.tx.TokenRequest); err != nil {
-		logger.Warnf("failed to cache token request [%s], this might cause delay, investigate when possible: [%s]", s.tx.TokenRequest.Anchor, err)
+	reqToCache := receivedTx.TokenRequest
+	if reqToCache == nil {
+		reqToCache = s.tx.TokenRequest
+	}
+	if err := sp.CacheRequest(context.Context(), s.tx.TMSID(), reqToCache); err != nil {
+		logger.Warnf("failed to cache token request [%s], this might cause delay, investigate when possible: [%s]", reqToCache.Anchor, err)
 	}
 
-	return s.tx, nil
+	return receivedTx, nil
 }
 
 // handleSignatureRequests processes the signature requests for the transaction this view has been constructed with.
@@ -230,7 +236,7 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 // receiveTransaction is used to intercept the last round of transaction distribution from CollectEndorsementsView.
 // Indeed, after having collected the auditor signatures, if needed, and the approval,
 // CollectEndorsementsView distributes the token request with the additional signatures.
-func (s *EndorseView) receiveTransaction(context view.Context) ([]byte, error) {
+func (s *EndorseView) receiveTransaction(context view.Context) (*Transaction, error) {
 	logger.DebugfContext(context.Context(), "receive transaction...")
 	tx, err := s.nextTransaction(context)
 	if err != nil {
@@ -241,7 +247,7 @@ func (s *EndorseView) receiveTransaction(context view.Context) ([]byte, error) {
 		return nil, err
 	}
 
-	return tx.FromRaw, nil
+	return tx, nil
 }
 
 // nextTransaction returns the distributed transaction, reusing a pendingMessage if set.
@@ -333,8 +339,157 @@ func validateEndorsedTransaction(expected, received *Transaction) error {
 	if !equalTransient(expected.Transient, received.Transient) {
 		return errors.New("invalid endorsed transaction: transient data changed")
 	}
+	var expectedApp, receivedApp map[string][]byte
+	if expected.TokenRequest.Metadata != nil {
+		expectedApp = expected.TokenRequest.Metadata.Application
+	}
+	if received.TokenRequest.Metadata != nil {
+		receivedApp = received.TokenRequest.Metadata.Application
+	}
+	if !equalTransient(expectedApp, receivedApp) {
+		return errors.New("invalid endorsed transaction: application metadata changed")
+	}
+	if err := checkEndorsedActionMetadata(expected.TokenRequest.Metadata, received.TokenRequest.Metadata); err != nil {
+		return errors.Wrap(err, "invalid endorsed transaction: action metadata changed")
+	}
+	if received.Envelope != nil && received.Envelope.TxID() != expected.ID() {
+		return errors.Errorf("invalid endorsed transaction: envelope tx id [%s] does not match expected [%s]", received.Envelope.TxID(), expected.ID())
+	}
 
 	return nil
+}
+
+// checkEndorsedActionMetadata verifies that received action metadata preserves the action
+// structure (count, order, ActionID, kind, input/output counts) and does not mutate any
+// input/output entry that is populated in both expected and received. Entries populated on
+// only one side are permitted because signing and distribution may filter metadata by
+// different enrollment-ID sets (e.g., multi-wallet-per-node or CollectActionsView swaps).
+func checkEndorsedActionMetadata(expected, received *driver.TokenRequestMetadata) error {
+	var expActions, recActions []*driver.ActionMetadataEntry
+	if expected != nil {
+		expActions = expected.Actions
+	}
+	if received != nil {
+		recActions = received.Actions
+	}
+	if len(expActions) != len(recActions) {
+		return errors.Errorf("action metadata count mismatch: expected [%d], got [%d]", len(expActions), len(recActions))
+	}
+	for i := range expActions {
+		ex, rc := expActions[i], recActions[i]
+		if ex == nil || rc == nil {
+			return errors.Errorf("nil action metadata entry at index [%d]", i)
+		}
+		if ex.ActionID != rc.ActionID {
+			return errors.Errorf("action metadata ID mismatch at index [%d]: expected [%d], got [%d]", i, ex.ActionID, rc.ActionID)
+		}
+		if (ex.IssueMetadata != nil && ex.TransferMetadata != nil) || (rc.IssueMetadata != nil && rc.TransferMetadata != nil) {
+			return errors.Errorf("action metadata entry [%d] sets both issue and transfer metadata", ex.ActionID)
+		}
+		if (ex.IssueMetadata != nil) != (rc.IssueMetadata != nil) || (ex.TransferMetadata != nil) != (rc.TransferMetadata != nil) {
+			return errors.Errorf("action metadata kind mismatch at action [%d]", ex.ActionID)
+		}
+		if ex.IssueMetadata != nil {
+			if err := checkEndorsedIssueMetadata(ex.ActionID, ex.IssueMetadata, rc.IssueMetadata); err != nil {
+				return err
+			}
+		}
+		if ex.TransferMetadata != nil {
+			if err := checkEndorsedTransferMetadata(ex.ActionID, ex.TransferMetadata, rc.TransferMetadata); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func checkEndorsedIssueMetadata(actionID uint32, ex, rc *driver.IssueMetadata) error {
+	if len(ex.Inputs) != len(rc.Inputs) || len(ex.Outputs) != len(rc.Outputs) {
+		return errors.Errorf("issue action [%d] metadata input/output count changed", actionID)
+	}
+	for j := range ex.Inputs {
+		if isEmptyIssueInput(ex.Inputs[j]) || isEmptyIssueInput(rc.Inputs[j]) {
+			continue
+		}
+		if !ex.Inputs[j].TokenID.Equal(*rc.Inputs[j].TokenID) {
+			return errors.Errorf("issue action [%d] input [%d] token ID changed", actionID, j)
+		}
+	}
+	for j := range ex.Outputs {
+		if isEmptyIssueOutput(ex.Outputs[j]) || isEmptyIssueOutput(rc.Outputs[j]) {
+			continue
+		}
+		p1, err := ex.Outputs[j].ToProtos()
+		if err != nil {
+			return err
+		}
+		p2, err := rc.Outputs[j].ToProtos()
+		if err != nil {
+			return err
+		}
+		if !proto.Equal(p1, p2) {
+			return errors.Errorf("issue action [%d] output [%d] metadata changed", actionID, j)
+		}
+	}
+
+	return nil
+}
+
+func checkEndorsedTransferMetadata(actionID uint32, ex, rc *driver.TransferMetadata) error {
+	if len(ex.Inputs) != len(rc.Inputs) || len(ex.Outputs) != len(rc.Outputs) {
+		return errors.Errorf("transfer action [%d] metadata input/output count changed", actionID)
+	}
+	for j := range ex.Inputs {
+		if isEmptyTransferInput(ex.Inputs[j]) || isEmptyTransferInput(rc.Inputs[j]) {
+			continue
+		}
+		p1, err := ex.Inputs[j].ToProtos()
+		if err != nil {
+			return err
+		}
+		p2, err := rc.Inputs[j].ToProtos()
+		if err != nil {
+			return err
+		}
+		if !proto.Equal(p1, p2) {
+			return errors.Errorf("transfer action [%d] input [%d] metadata changed", actionID, j)
+		}
+	}
+	for j := range ex.Outputs {
+		if isEmptyTransferOutput(ex.Outputs[j]) || isEmptyTransferOutput(rc.Outputs[j]) {
+			continue
+		}
+		p1, err := ex.Outputs[j].ToProtos()
+		if err != nil {
+			return err
+		}
+		p2, err := rc.Outputs[j].ToProtos()
+		if err != nil {
+			return err
+		}
+		if !proto.Equal(p1, p2) {
+			return errors.Errorf("transfer action [%d] output [%d] metadata changed", actionID, j)
+		}
+	}
+
+	return nil
+}
+
+func isEmptyIssueInput(m *driver.IssueInputMetadata) bool {
+	return m == nil || m.TokenID == nil
+}
+
+func isEmptyIssueOutput(m *driver.IssueOutputMetadata) bool {
+	return m == nil || (len(m.OutputMetadata) == 0 && len(m.OutputAuditInfo) == 0 && len(m.Receivers) == 0)
+}
+
+func isEmptyTransferInput(m *driver.TransferInputMetadata) bool {
+	return m == nil || (m.TokenID == nil && len(m.Senders) == 0)
+}
+
+func isEmptyTransferOutput(m *driver.TransferOutputMetadata) bool {
+	return m == nil || (len(m.OutputMetadata) == 0 && len(m.OutputAuditInfo) == 0 && len(m.Receivers) == 0)
 }
 
 func equalTransient(left, right map[string][]byte) bool {
@@ -351,7 +506,8 @@ func equalTransient(left, right map[string][]byte) bool {
 	return true
 }
 
-// ack sends back an acknowledgement message to the initiator of the endorsement collection process.
+// ack sends back an acknowledgement to the initiator of the endorsement collection process:
+// the node's signature over ackMessage of msg. It never signs the peer's bytes.
 func (s *EndorseView) ack(context view.Context, msg []byte) error {
 	inSession := context.Session()
 	// Send back an acknowledgement
@@ -365,7 +521,7 @@ func (s *EndorseView) ack(context view.Context, msg []byte) error {
 	if err != nil {
 		return errors.WithMessagef(err, "failed to get signer for default identity")
 	}
-	sigma, err := signer.Sign(msg)
+	sigma, err := signer.Sign(ackMessage(s.tx.TMSID(), s.tx.ID(), msg))
 	if err != nil {
 		return errors.WithMessagef(err, "failed to sign ack response")
 	}

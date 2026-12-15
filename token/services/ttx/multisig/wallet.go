@@ -13,7 +13,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -21,11 +20,13 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
+// QueryEngine queries unspent tokens by wallet ID and token type.
 type QueryEngine interface {
 	// UnspentTokensIteratorBy returns an iterator over all unspent tokens by type and id. Type can be empty
 	UnspentTokensIteratorBy(ctx context.Context, id string, tokenType token2.Type) (driver.UnspentTokensIterator, error)
 }
 
+// TokenVault supports deleting tokens from the vault.
 type TokenVault interface {
 	DeleteTokens(ctx context.Context, toDelete ...*token2.ID) error
 }
@@ -34,15 +35,13 @@ type TokenVault interface {
 type OwnerWallet struct {
 	wallet      *token.OwnerWallet
 	queryEngine QueryEngine
-	vault       TokenVault
-	bufferSize  int
 }
 
 // ListTokensAsEscrow returns a list of tokens which are co-owned by OwnerWallet
 func (w *OwnerWallet) ListTokensAsEscrow(ctx context.Context, opts ...token.ListTokensOption) (iterators.Iterator[*token2.UnspentToken], error) {
 	compiledOpts, err := token.CompileListTokensOption(opts...)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to compile options")
+		return nil, errors.Wrap(err, "failed to compile options")
 	}
 
 	return w.filterIterator(ctx, compiledOpts.TokenType)
@@ -52,7 +51,7 @@ func (w *OwnerWallet) ListTokensAsEscrow(ctx context.Context, opts ...token.List
 func (w *OwnerWallet) ListTokens(ctx context.Context, opts ...token.ListTokensOption) (*token2.UnspentTokens, error) {
 	compiledOpts, err := token.CompileListTokensOption(opts...)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to compile options")
+		return nil, errors.Wrap(err, "failed to compile options")
 	}
 
 	it, err := w.filterIterator(ctx, compiledOpts.TokenType)
@@ -71,7 +70,7 @@ func (w *OwnerWallet) ListTokens(ctx context.Context, opts ...token.ListTokensOp
 func (w *OwnerWallet) ListTokensIterator(ctx context.Context, opts ...token.ListTokensOption) (iterators.Iterator[*token2.UnspentToken], error) {
 	compiledOpts, err := token.CompileListTokensOption(opts...)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to compile options")
+		return nil, errors.Wrap(err, "failed to compile options")
 	}
 
 	return w.filterIterator(ctx, compiledOpts.TokenType)
@@ -81,7 +80,7 @@ func (w *OwnerWallet) filterIterator(ctx context.Context, tokenType token2.Type)
 	walletID := escrowWallet(w.wallet)
 	it, err := w.queryEngine.UnspentTokensIteratorBy(ctx, walletID, tokenType)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to get iterator over unspent tokens")
+		return nil, errors.WithMessage(err, "failed to get iterator over unspent tokens")
 	}
 
 	return iterators.Filter(it, containsEscrow), nil
@@ -93,26 +92,21 @@ func GetWallet(context view.Context, id string, opts ...token.ServiceOption) *to
 }
 
 // Wallet returns an OwnerWallet which contains a wallet and a query service
-func Wallet(context view.Context, wallet *token.OwnerWallet) *OwnerWallet {
+func Wallet(_ view.Context, wallet *token.OwnerWallet) *OwnerWallet {
 	if wallet == nil {
-		return nil
-	}
-
-	tms := wallet.TMS()
-	tokens, err := tokens.GetService(context, tms.ID())
-	if err != nil {
 		return nil
 	}
 
 	return &OwnerWallet{
 		wallet:      wallet,
-		vault:       tokens,
-		queryEngine: tms.Vault().NewQueryEngine(),
-		bufferSize:  100,
+		queryEngine: wallet.TMS().Vault().NewQueryEngine(),
 	}
 }
 
 func containsEscrow(tok *token2.UnspentToken) bool {
+	if tok == nil {
+		return false
+	}
 	owner, err := identity.UnmarshalTypedIdentity(tok.Owner)
 	if err != nil {
 		logger.Debugf("Is Mine [%s,%s,%s]? No, failed unmarshalling [%s]", view.Identity(tok.Owner), tok.Type, tok.Quantity, err)
@@ -123,9 +117,13 @@ func containsEscrow(tok *token2.UnspentToken) bool {
 		return false
 	}
 
-	if err := (&multisig.MultiIdentity{}).Deserialize(owner.Identity); err != nil {
+	mi := &multisig.MultiIdentity{}
+	if err := mi.Deserialize(owner.Identity); err != nil {
 		logger.Debugf("token [%s,%s,%s,%s] contains an escrow? No", tok.Id, view.Identity(tok.Owner).UniqueID(), tok.Type, tok.Quantity)
 
+		return false
+	}
+	if len(mi.Identities) == 0 {
 		return false
 	}
 

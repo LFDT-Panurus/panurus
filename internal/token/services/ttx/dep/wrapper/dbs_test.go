@@ -13,8 +13,10 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	auditmock "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/mock"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	ttxmock "github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb/mock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,7 +69,7 @@ func TestBatchingStatusDB_CoalescesConcurrentGetStatus(t *testing.T) {
 		wg.Add(1)
 		go func(i int, id string) {
 			defer wg.Done()
-			s, _, err := d.GetStatus(t.Context(), id)
+			s, err := d.GetStatus(t.Context(), id)
 			assert.NoError(t, err)
 			results[i] = s
 		}(i, id)
@@ -83,10 +85,9 @@ func TestBatchingStatusDB_MissingTxIsUnknown(t *testing.T) {
 	store := &fakeStatusStore{responses: map[string]dbdriver.TxStatus{}}
 	d := newBatchingStatusDB(store)
 
-	status, msg, err := d.GetStatus(t.Context(), "missing")
+	status, err := d.GetStatus(t.Context(), "missing")
 	require.NoError(t, err)
 	assert.Equal(t, dbdriver.Unknown, status)
-	assert.Empty(t, msg)
 }
 
 func TestBatchingStatusDB_ListenersPassThrough(t *testing.T) {
@@ -119,6 +120,7 @@ func TestBatchingStatusDB_GetStatusesBypassesBatcher(t *testing.T) {
 
 func TestTransactionDBProvider_CachesPerTMS(t *testing.T) {
 	manager := &ttxmock.TTXStoreServiceManager{}
+	manager.StoreServiceByTMSIdReturns(&ttxdb.StoreService{}, nil)
 	provider := NewTransactionDBProvider(manager)
 
 	tms1 := token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"}
@@ -136,8 +138,37 @@ func TestTransactionDBProvider_CachesPerTMS(t *testing.T) {
 	assert.Equal(t, 2, manager.StoreServiceByTMSIdCallCount(), "store must be resolved once per TMS ID")
 }
 
+func TestTransactionDBProvider_NilStoreErrors(t *testing.T) {
+	manager := &ttxmock.TTXStoreServiceManager{}
+	manager.StoreServiceByTMSIdReturns(nil, nil)
+	provider := NewTransactionDBProvider(manager)
+
+	got, err := provider.TransactionDB(token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})
+	require.ErrorContains(t, err, "nil transaction store service")
+	assert.Nil(t, got, "error return must be untyped nil, not a typed-nil interface")
+
+	got, err = NewTransactionDBProvider(nil).TransactionDB(token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})
+	require.ErrorContains(t, err, "transaction store service manager cannot be nil")
+	assert.Nil(t, got)
+}
+
+func TestTransactionDBProvider_NoCommaKeyCollision(t *testing.T) {
+	manager := &ttxmock.TTXStoreServiceManager{}
+	manager.StoreServiceByTMSIdReturns(&ttxdb.StoreService{}, nil)
+	provider := NewTransactionDBProvider(manager)
+
+	db1, err := provider.TransactionDB(token.TMSID{Network: "a,b", Channel: "c", Namespace: "d"})
+	require.NoError(t, err)
+	db2, err := provider.TransactionDB(token.TMSID{Network: "a", Channel: "b,c", Namespace: "d"})
+	require.NoError(t, err)
+
+	assert.NotSame(t, db1, db2, "distinct TMSIDs with commas must not alias in the cache")
+	assert.Equal(t, 2, manager.StoreServiceByTMSIdCallCount())
+}
+
 func TestAuditDBProvider_CachesPerTMS(t *testing.T) {
 	manager := &auditmock.AuditStoreServiceManager{}
+	manager.StoreServiceByTMSIdReturns(&auditdb.StoreService{}, nil)
 	provider := NewAuditDBProvider(manager)
 
 	tms := token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"}
@@ -149,4 +180,32 @@ func TestAuditDBProvider_CachesPerTMS(t *testing.T) {
 
 	assert.Same(t, db1a, db1b, "same TMS ID must share one decorator (and one batcher)")
 	assert.Equal(t, 1, manager.StoreServiceByTMSIdCallCount())
+}
+
+func TestAuditDBProvider_NilStoreErrors(t *testing.T) {
+	manager := &auditmock.AuditStoreServiceManager{}
+	manager.StoreServiceByTMSIdReturns(nil, nil)
+	provider := NewAuditDBProvider(manager)
+
+	got, err := provider.AuditDB(token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})
+	require.ErrorContains(t, err, "nil audit store service")
+	assert.Nil(t, got, "error return must be untyped nil, not a typed-nil interface")
+
+	got, err = NewAuditDBProvider(nil).AuditDB(token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})
+	require.ErrorContains(t, err, "audit store service manager cannot be nil")
+	assert.Nil(t, got)
+}
+
+func TestAuditDBProvider_NoCommaKeyCollision(t *testing.T) {
+	manager := &auditmock.AuditStoreServiceManager{}
+	manager.StoreServiceByTMSIdReturns(&auditdb.StoreService{}, nil)
+	provider := NewAuditDBProvider(manager)
+
+	db1, err := provider.AuditDB(token.TMSID{Network: "a,b", Channel: "c", Namespace: "d"})
+	require.NoError(t, err)
+	db2, err := provider.AuditDB(token.TMSID{Network: "a", Channel: "b,c", Namespace: "d"})
+	require.NoError(t, err)
+
+	assert.NotSame(t, db1, db2, "distinct TMSIDs with commas must not alias in the cache")
+	assert.Equal(t, 2, manager.StoreServiceByTMSIdCallCount())
 }

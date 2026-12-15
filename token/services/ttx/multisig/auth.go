@@ -8,9 +8,11 @@ package multisig
 
 import (
 	"context"
+	"slices"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	token3 "github.com/LFDT-Panurus/panurus/token/token"
@@ -19,23 +21,28 @@ import (
 
 var logger = logging.MustGetLogger()
 
-// EscrowAuth implements the Authorization interface for this script
+// EscrowAuth implements driver.Authorization for multisig escrow identities.
 type EscrowAuth struct {
 	WalletService driver.WalletService
 }
 
+// NewEscrowAuth creates an EscrowAuth backed by walletService.
 func NewEscrowAuth(walletService driver.WalletService) *EscrowAuth {
 	return &EscrowAuth{WalletService: walletService}
 }
 
-// AmIAnAuditor returns false for script ownership
+// AmIAnAuditor always returns false for multisig escrow authorization.
 func (s *EscrowAuth) AmIAnAuditor() bool {
 	return false
 }
 
-// IsMine returns true if either the sender or the recipient is in one of the owner wallets.
-// It returns an empty wallet id.
+// IsMine returns true if any component identity (including bounded nested composites) of the
+// multisig token belongs to one of the node's owner wallets, and rejects malformed composites
+// (empty/duplicate components or exceeding MaxIdentityComponents) that cannot be spent.
 func (s *EscrowAuth) IsMine(ctx context.Context, tok *token3.Token) (string, []string, bool) {
+	if s == nil || s.WalletService == nil || tok == nil {
+		return "", nil, false
+	}
 	owner, err := identity.UnmarshalTypedIdentity(tok.Owner)
 	if err != nil {
 		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? No, failed unmarshalling [%s]", view.Identity(tok.Owner), tok.Type, tok.Quantity, err)
@@ -43,7 +50,13 @@ func (s *EscrowAuth) IsMine(ctx context.Context, tok *token3.Token) (string, []s
 		return "", nil, false
 	}
 	if owner.Type != multisig.Multisig {
-		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? No, owner type is [%s] instead of [%s]", view.Identity(tok.Owner), tok.Type, tok.Quantity, owner.Type, multisig.Multisig)
+		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? No, owner type is [%d] instead of [%d]", view.Identity(tok.Owner), tok.Type, tok.Quantity, owner.Type, multisig.Multisig)
+
+		return "", nil, false
+	}
+	ctx, err = idriver.EnterCompositeIdentity(ctx)
+	if err != nil {
+		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? No, %s", view.Identity(tok.Owner), tok.Type, tok.Quantity, err)
 
 		return "", nil, false
 	}
@@ -53,23 +66,52 @@ func (s *EscrowAuth) IsMine(ctx context.Context, tok *token3.Token) (string, []s
 
 		return "", nil, false
 	}
-	var ids []string
-	for i := range len(escrow.Identities) {
-		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s] as an escrow co-owner?", view.Identity(tok.Owner), tok.Type, tok.Quantity)
-		if wallet, err := s.WalletService.OwnerWallet(ctx, escrow.Identities[i]); err == nil {
-			logger.DebugfContext(ctx, "Is Mine [%s,%s,%s] as an escrow co-owner? Yes", view.Identity(tok.Owner), tok.Type, tok.Quantity)
-			ids = append(ids, escrowWallet(wallet))
-		}
+	if err := validateMultisigComponents(ctx, escrow.Identities); err != nil {
+		logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? No, %s", view.Identity(tok.Owner), tok.Type, tok.Quantity, err)
+
+		return "", nil, false
 	}
-	logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? %b", len(ids) != 0, view.Identity(tok.Owner), tok.Type, tok.Quantity)
+	var ids []string
+	for _, comp := range escrow.Identities {
+		s.collectOwnedWallets(ctx, comp, &ids)
+	}
+	logger.DebugfContext(ctx, "Is Mine [%s,%s,%s]? %t", view.Identity(tok.Owner), tok.Type, tok.Quantity, len(ids) != 0)
 
 	return "", ids, len(ids) != 0
 }
 
+func (s *EscrowAuth) collectOwnedWallets(ctx context.Context, id driver.Identity, ids *[]string) {
+	if wallet, err := s.WalletService.OwnerWallet(ctx, id); err == nil && wallet != nil {
+		ew := escrowWallet(wallet)
+		if !slices.Contains(*ids, ew) {
+			*ids = append(*ids, ew)
+		}
+
+		return
+	}
+	// Check for bounded nested multisig composite identities.
+	nested, ok, err := multisig.Unwrap(id)
+	if err != nil || !ok {
+		return
+	}
+	innerCtx, err := idriver.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return
+	}
+	if err := validateMultisigComponents(innerCtx, nested); err != nil {
+		return
+	}
+	for _, child := range nested {
+		s.collectOwnedWallets(innerCtx, child, ids)
+	}
+}
+
+// Issued always returns false; multisig escrow identities are not issuers.
 func (s *EscrowAuth) Issued(ctx context.Context, issuer driver.Identity, tok *token3.Token) bool {
 	return false
 }
 
+// OwnerType returns the identity type and inner bytes of a typed identity.
 func (s *EscrowAuth) OwnerType(raw []byte) (driver.IdentityType, []byte, error) {
 	owner, err := identity.UnmarshalTypedIdentity(raw)
 	if err != nil {

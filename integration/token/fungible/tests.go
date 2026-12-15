@@ -1797,6 +1797,97 @@ func TestMultiSig(network *integration.Infrastructure, sel *token3.ReplicaSelect
 	CheckCoOwnedBalance(network, manager, "", "USD", 0)
 }
 
+// TestForgedPayeeMetadataID is a regression test for GHSA-wh8g-22f8-6cqm.
+// A sender must not hide a token of the payee by naming it as the input in the request metadata
+// sent to the payee. The payee runs the stock AcceptCashView. The honest payment must succeed
+// and the forged one must be rejected, leaving the payee's token unspent.
+func TestForgedPayeeMetadataID(network *integration.Infrastructure, sel *token3.ReplicaSelector) {
+	auditor := sel.Get("auditor")
+	issuer := sel.Get("issuer")
+	alice := sel.Get("alice")
+	bob := sel.Get("bob")
+	RegisterAuditor(network, auditor)
+
+	// give some time to the nodes to get the public parameters
+	time.Sleep(10 * time.Second)
+
+	SetKVSEntry(network, issuer, "auditor", auditor.Id())
+	CheckPublicParams(network, issuer, auditor, alice, bob)
+
+	IssueCash(network, "", "USD", 110, alice, auditor, true, issuer)
+	IssueCash(network, "", "EUR", 10, bob, auditor, true, issuer)
+	CheckBalance(network, alice, "", "USD", 110)
+	CheckBalance(network, bob, "", "EUR", 10)
+	victim := ListUnspentTokens(network, bob, "", "EUR")
+	gomega.Expect(victim.Count()).To(gomega.Equal(1), "bob must own one EUR token")
+	victimID := victim.At(0).Id
+
+	// Control: the same attacker view, no forged ID.
+	gomega.Expect(forgedPaymentCash(network, alice, "USD", 5, bob, auditor, nil)).To(gomega.Succeed())
+	CheckBalance(network, alice, "", "USD", 105)
+	CheckBalance(network, bob, "", "USD", 5)
+	CheckBalance(network, bob, "", "EUR", 10)
+
+	// Attack: the metadata of the copy for bob names bob's EUR token as the spent input.
+	gomega.Expect(forgedPaymentCash(network, alice, "USD", 7, bob, auditor, &victimID)).To(gomega.MatchError(gomega.ContainSubstring("token ID mismatch")), "bob must reject the forged copy")
+	CheckBalance(network, alice, "", "USD", 105)
+	CheckBalance(network, bob, "", "USD", 5)
+	CheckBalance(network, bob, "", "EUR", 10)
+	left := ListUnspentTokens(network, bob, "", "EUR")
+	gomega.Expect(left.Count()).To(gomega.Equal(1), "bob's EUR token must stay unspent")
+	gomega.Expect(left.At(0).Id).To(gomega.Equal(victimID))
+	// Bob can still spend it.
+	TransferCash(network, bob, "", "EUR", 10, alice, auditor)
+	CheckBalance(network, bob, "", "EUR", 0)
+	CheckBalance(network, alice, "", "EUR", 10)
+}
+
+// TestForgedEscrowMetadataID is a regression test for GHSA-wh8g-22f8-6cqm.
+// A co-owner must not get the signature of the other co-owner on the spend of an escrow
+// it never approved, by naming the approved escrow as the input in the request metadata sent
+// to the other co-owner. The other co-owner runs the stock MultiSigAcceptSpendView.
+func TestForgedEscrowMetadataID(network *integration.Infrastructure, sel *token3.ReplicaSelector) {
+	auditor := sel.Get("auditor")
+	issuer := sel.Get("issuer")
+	alice := sel.Get("alice")
+	bob := sel.Get("bob")
+	charlie := sel.Get("charlie")
+	manager := sel.Get("manager")
+	RegisterAuditor(network, auditor)
+
+	// give some time to the nodes to get the public parameters
+	time.Sleep(10 * time.Second)
+
+	SetKVSEntry(network, issuer, "auditor", auditor.Id())
+	CheckPublicParams(network, issuer, auditor, alice, bob, charlie, manager)
+
+	IssueCash(network, "", "USD", 110, alice, auditor, true, issuer)
+	// three escrows co-owned by bob and charlie, told apart by their amount:
+	// 10 for the control, 20 approved by bob, 30 never approved by bob
+	MultiSigLockCash(network, alice, "", "USD", 10, []*token3.NodeReference{bob, charlie}, auditor)
+	MultiSigLockCash(network, alice, "", "USD", 20, []*token3.NodeReference{bob, charlie}, auditor)
+	MultiSigLockCash(network, alice, "", "USD", 30, []*token3.NodeReference{bob, charlie}, auditor)
+	CheckCoOwnedBalance(network, bob, "", "USD", 60)
+	CheckCoOwnedBalance(network, charlie, "", "USD", 60)
+
+	// Control: bob approves the spend of one escrow, and it is spent.
+	gomega.Expect(forgedEscrowSpendCash(network, charlie, "USD", 10, 0, manager, auditor, false)).To(gomega.Succeed())
+	CheckBalance(network, manager, "", "USD", 10)
+	CheckCoOwnedBalance(network, bob, "", "USD", 50)
+	CheckCoOwnedBalance(network, charlie, "", "USD", 50)
+
+	// Control: bob refuses a spend that shows the escrow it never approved.
+	gomega.Expect(forgedEscrowSpendCash(network, charlie, "USD", 20, 30, manager, auditor, false)).NotTo(gomega.Succeed(), "bob must refuse to spend an unapproved escrow")
+
+	// Attack: the metadata for bob names the approved escrow for both inputs.
+	gomega.Expect(forgedEscrowSpendCash(network, charlie, "USD", 20, 30, manager, auditor, true)).To(gomega.MatchError(gomega.ContainSubstring("token ID mismatch")), "bob must reject the forged copy")
+	CheckBalance(network, manager, "", "USD", 10)
+	CheckBalance(network, bob, "", "USD", 0)
+	CheckBalance(network, charlie, "", "USD", 0)
+	CheckCoOwnedBalance(network, bob, "", "USD", 50)
+	CheckCoOwnedBalance(network, charlie, "", "USD", 50)
+}
+
 // TestPolicyOR exercises a two-party OR policy ($0 OR $1): alice locks tokens under
 // the policy identity, then bob spends them alone without involving charlie.
 func TestPolicyOR(network *integration.Infrastructure, sel *token3.ReplicaSelector) {

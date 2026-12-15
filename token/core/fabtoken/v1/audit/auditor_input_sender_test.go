@@ -94,7 +94,11 @@ func TestTransferAuditValidate_InputSenderBinding(t *testing.T) {
 		{
 			name: "zero senders are rejected",
 			mutate: func(c *AuditContext, _ *mock.Deserializer) {
-				inputMD(c, 0).Senders = nil
+				// Clear senders on all inputs so TransferMetadata.Match treats it as an
+				// all-absent filtered form and validateTransferInputs enforces the audit rule.
+				for _, in := range c.TokenRequestMetadata.Actions[c.ActionIndex].TransferMetadata.Inputs {
+					in.Senders = nil
+				}
 			},
 			wantErr: "must have exactly one sender, found [0]",
 		},

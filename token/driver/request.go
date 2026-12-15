@@ -653,6 +653,9 @@ func (i *IssueMetadata) FromProtos(issueMetadata *request.IssueMetadata) error {
 func (i *IssueMetadata) Receivers() []Identity {
 	res := make([]Identity, 0, len(i.Outputs))
 	for _, output := range i.Outputs {
+		if output == nil {
+			continue
+		}
 		for _, receiver := range output.Receivers {
 			if receiver == nil {
 				res = append(res, nil)
@@ -681,6 +684,17 @@ func (i *IssueMetadata) Match(action IssueAction) error {
 	// Check that the number of outputs matches.
 	if len(i.Outputs) != action.NumOutputs() {
 		return fmt.Errorf("expected [%d] outputs but got [%d]", len(i.Outputs), action.NumOutputs())
+	}
+
+	// Check that the token IDs in the metadata, which no signature covers, match the action's inputs.
+	metaIDs := make([]*token.ID, len(i.Inputs))
+	for j, in := range i.Inputs {
+		if in != nil {
+			metaIDs[j] = in.TokenID
+		}
+	}
+	if err := matchInputTokenIDs(action.GetInputs(), metaIDs); err != nil {
+		return err
 	}
 
 	// Check that the extra signers match.
@@ -817,7 +831,7 @@ type TransferMetadata struct {
 // TokenIDAt returns the TokenID at the given index.
 // It returns nil if the index is out of bounds.
 func (t *TransferMetadata) TokenIDAt(index int) *token.ID {
-	if index < 0 || index >= len(t.Inputs) {
+	if index < 0 || index >= len(t.Inputs) || t.Inputs[index] == nil {
 		return nil
 	}
 
@@ -893,6 +907,9 @@ func (t *TransferMetadata) FromProtos(transferMetadata *request.TransferMetadata
 func (t *TransferMetadata) Receivers() []Identity {
 	res := make([]Identity, 0, len(t.Outputs))
 	for _, output := range t.Outputs {
+		if output == nil {
+			continue
+		}
 		for _, receiver := range output.Receivers {
 			if receiver == nil {
 				res = append(res, nil)
@@ -907,8 +924,11 @@ func (t *TransferMetadata) Receivers() []Identity {
 
 func (t *TransferMetadata) Senders() []Identity {
 	res := make([]Identity, 0, len(t.Inputs))
-	for _, output := range t.Inputs {
-		for _, sender := range output.Senders {
+	for _, input := range t.Inputs {
+		if input == nil {
+			continue
+		}
+		for _, sender := range input.Senders {
 			if sender == nil {
 				res = append(res, nil)
 			} else {
@@ -932,6 +952,38 @@ func (t *TransferMetadata) TokenIDs() []*token.ID {
 	return res
 }
 
+// matchInputTokenIDs checks that each token ID in the metadata equals the ID of the action's input
+// at the same position. The metadata is not signed, so its IDs must not be trusted on their own.
+// Filtered copies of the metadata carry no input IDs at all (all nil); mixing nil and non-nil
+// metadata IDs for action inputs that expose IDs is rejected so a peer cannot hide a single input.
+// A nil action ID (graph-hiding actions) leaves nothing to compare against.
+func matchInputTokenIDs(actionIDs, metaIDs []*token.ID) error {
+	hasPresent, hasMissing := false, false
+	missingIdx := -1
+	for j, metaID := range metaIDs {
+		if j >= len(actionIDs) || actionIDs[j] == nil {
+			continue
+		}
+		if metaID == nil {
+			hasMissing = true
+			if missingIdx < 0 {
+				missingIdx = j
+			}
+
+			continue
+		}
+		hasPresent = true
+		if !metaID.Equal(*actionIDs[j]) {
+			return fmt.Errorf("token ID mismatch at input [%d]: metadata has [%s] but action has [%s]", j, metaID, actionIDs[j])
+		}
+	}
+	if hasPresent && hasMissing {
+		return fmt.Errorf("missing token ID at input [%d]: metadata cannot omit IDs for only a subset of inputs", missingIdx)
+	}
+
+	return nil
+}
+
 // Match verifies that the given action matches this metadata.
 // It performs a deep check of inputs, outputs, extra signers, the issuer identity (if present), and
 // that owner signers are listed exactly when the action is same-owner signed.
@@ -949,6 +1001,32 @@ func (t *TransferMetadata) Match(action TransferAction) error {
 	// Check that the number of outputs matches.
 	if len(t.Outputs) != action.NumOutputs() {
 		return fmt.Errorf("expected [%d] outputs but got [%d]", len(t.Outputs), action.NumOutputs())
+	}
+
+	// Check that the token IDs in the metadata, which no signature covers, match the action's inputs.
+	metaIDs := make([]*token.ID, len(t.Inputs))
+	hasSenders, hasMissingSenders := false, false
+	missingSenderIdx := -1
+	for j, in := range t.Inputs {
+		if in != nil {
+			metaIDs[j] = in.TokenID
+		}
+		if t.IsInputAbsent(j) {
+			hasMissingSenders = true
+			if missingSenderIdx < 0 {
+				missingSenderIdx = j
+			}
+		} else {
+			hasSenders = true
+		}
+	}
+	if err := matchInputTokenIDs(action.GetInputs(), metaIDs); err != nil {
+		return err
+	}
+	// Filtered copies either carry senders for all inputs or for none. Mixing present and absent
+	// input senders lets a peer hide an additional input from Request.Inputs().
+	if hasSenders && hasMissingSenders {
+		return fmt.Errorf("missing input senders at input [%d]: metadata cannot omit senders for only a subset of inputs", missingSenderIdx)
 	}
 
 	// Check that the extra signers match.

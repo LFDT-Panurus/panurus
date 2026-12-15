@@ -9,8 +9,9 @@ SPDX-License-Identifier: Apache-2.0
 package ttx_test
 
 import (
-	"errors"
 	"testing"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"

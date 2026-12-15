@@ -57,9 +57,10 @@ func TestCheckTokenRequest(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			name:      "an empty request still has a hash, and it must match",
+			name:      "empty request and empty reference must be rejected",
 			trToSign:  nil,
 			reference: utils.Hashable(nil).Raw(),
+			wantErr:   true,
 		},
 	}
 

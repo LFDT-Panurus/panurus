@@ -17,12 +17,16 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
+// StreamExternalWalletMsgType identifies the kind of message exchanged over an external wallet stream.
 type StreamExternalWalletMsgType = int
 
 const (
 	_ StreamExternalWalletMsgType = iota
+	// SigRequest requests a signature from the external wallet client.
 	SigRequest
+	// SignResponse carries the signature produced by the external wallet client.
 	SignResponse
+	// Done signals that no further signature requests will be sent on the stream.
 	Done
 )
 
@@ -64,10 +68,12 @@ type StreamExternalWalletSignerServer struct {
 	stream view2.Stream
 }
 
+// NewStreamExternalWalletSignerServer creates a server that delegates signing over stream.
 func NewStreamExternalWalletSignerServer(stream view2.Stream) *StreamExternalWalletSignerServer {
 	return &StreamExternalWalletSignerServer{stream: stream}
 }
 
+// Sign sends a sign request for party and message over the stream and returns the signature.
 func (s *StreamExternalWalletSignerServer) Sign(party view.Identity, message []byte) ([]byte, error) {
 	logger.Debugf("send sign request for party [%s]", party)
 	msg, err := NewStreamExternalWalletMsg(SigRequest, &StreamExternalWalletSignRequest{
@@ -97,11 +103,12 @@ func (s *StreamExternalWalletSignerServer) Sign(party view.Identity, message []b
 	return response.Sigma, nil
 }
 
+// Done notifies the remote external wallet signer client that no further signatures are needed.
 func (s *StreamExternalWalletSignerServer) Done() error {
 	logger.Debug("send done...")
 	msg, err := NewStreamExternalWalletMsg(Done, nil)
 	if err != nil {
-		return errors.Wrapf(err, "failed to marshal sign request message")
+		return errors.Wrapf(err, "failed to marshal done message")
 	}
 	if err := s.stream.Send(msg); err != nil {
 		return err
@@ -110,6 +117,7 @@ func (s *StreamExternalWalletSignerServer) Done() error {
 	return nil
 }
 
+// SignerProvider resolves a token.Signer for a given party identity.
 type SignerProvider interface {
 	GetSigner(party view.Identity) (token.Signer, error)
 }
@@ -136,8 +144,8 @@ func NewStreamExternalWalletSignerClient(sp SignerProvider, stream view2.Stream,
 	return NewStreamExternalWalletSignerClientWithTimeout(sp, stream, 1*time.Hour)
 }
 
-// NewStreamExternalWalletSignerClientWithTimeout creates a signer client that gives up waiting
-// for the next signature request from the remote wallet after the passed timeout.
+// NewStreamExternalWalletSignerClientWithTimeout creates a signer client that bounds the total
+// duration of the signing session to the passed timeout.
 func NewStreamExternalWalletSignerClientWithTimeout(sp SignerProvider, stream view2.Stream, timeout time.Duration) *StreamExternalWalletSignerClient {
 	c := &StreamExternalWalletSignerClient{
 		sp:      sp,
@@ -152,6 +160,10 @@ func NewStreamExternalWalletSignerClientWithTimeout(sp SignerProvider, stream vi
 	return c
 }
 
+// maxExternalWalletSignRequests bounds how many signature requests a single
+// StreamExternalWalletSignerClient session will serve, preventing unbounded signing-oracle abuse.
+const maxExternalWalletSignRequests = 256
+
 func (s *StreamExternalWalletSignerClient) init() {
 	i := 0
 	for {
@@ -165,23 +177,31 @@ func (s *StreamExternalWalletSignerClient) init() {
 		}
 		switch msg.Type {
 		case SigRequest:
+			if i >= maxExternalWalletSignRequests {
+				s.err <- errors.Errorf("external wallet sign request limit [%d] exceeded", maxExternalWalletSignRequests)
+
+				return
+			}
 			req := &StreamExternalWalletSignRequest{}
 			if err := json.Unmarshal(msg.Raw, req); err != nil {
 				s.err <- errors.Wrapf(err, "failed to get unmarshal msg type SigRequest")
 
 				return
-			} else {
-				select {
-				case s.input <- req:
-				case <-s.done:
-					logger.Debugf("no responder left for signature request [%d], giving up", i)
+			}
+			select {
+			case s.input <- req:
+			case <-s.done:
+				logger.Debugf("no responder left for signature request [%d], giving up", i)
 
-					return
-				}
+				return
 			}
 		case Done:
 			logger.Debugf("no more signatures required")
 			close(s.input)
+
+			return
+		default:
+			s.err <- errors.Errorf("unexpected external wallet message type [%d]", msg.Type)
 
 			return
 		}
@@ -198,37 +218,65 @@ func (s *StreamExternalWalletSignerClient) init() {
 // On return it signals the receive goroutine to stop, so that goroutine never lingers waiting
 // to hand over a request that will no longer be served.
 func (s *StreamExternalWalletSignerClient) Respond() error {
-	defer s.stopConsuming()
+	closeStream := true
+	defer func() { s.stopConsuming(closeStream) }()
+
+	timer := time.NewTimer(s.timeout)
+	defer timer.Stop()
 
 	for {
 		select {
 		case req, done := <-s.input:
 			if !done {
+				// init() already received Done and exited; keep s.stream open so
+				// the caller can read the view's final Result().
+				closeStream = false
+
 				return nil
 			}
 			msg, err := s.sign(req)
 			if err != nil {
-				return errors.Wrapf(err, "failed to marshal sign request message")
+				return errors.Wrapf(err, "failed to sign external wallet request for party [%s]", req.Party)
 			}
 			if err := s.stream.Send(msg); err != nil {
 				return errors.Wrapf(err, "failed to send back signature, party [%s]", req.Party)
 			}
 			logger.Debugf("process signature request done")
 		case err := <-s.err:
+			closeStream = false
+
 			return err
-		case <-time.After(s.timeout):
+		case <-timer.C:
 			return errors.Errorf("Timeout waiting for stream input exceeded: %v", s.timeout)
 		}
 	}
 }
 
 // stopConsuming tells init that no further signature request will be consumed. It is safe to
-// call more than once.
-func (s *StreamExternalWalletSignerClient) stopConsuming() {
-	s.doneOnce.Do(func() { close(s.done) })
+// call more than once. When closeStream is true (abnormal exit while init may still be blocked
+// in Recv), it closes the underlying stream if it supports Close or CloseSend so init unblocks
+// instead of leaking the goroutine.
+func (s *StreamExternalWalletSignerClient) stopConsuming(closeStream bool) {
+	s.doneOnce.Do(func() {
+		close(s.done)
+		if !closeStream {
+			return
+		}
+		if closer, ok := s.stream.(interface{ Close() error }); ok {
+			_ = closer.Close()
+		} else if closer, ok := s.stream.(interface{ CloseSend() error }); ok {
+			_ = closer.CloseSend()
+		}
+	})
 }
 
 func (s *StreamExternalWalletSignerClient) sign(req *StreamExternalWalletSignRequest) (*StreamExternalWalletMsg, error) {
+	if req == nil || req.Party.IsNone() || len(req.Message) == 0 {
+		return nil, errors.New("invalid external wallet sign request: party or message is empty")
+	}
+	if s.sp == nil {
+		return nil, errors.New("signer provider is nil")
+	}
 	signer, err := s.sp.GetSigner(req.Party)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get signer for party [%s]", req.Party)

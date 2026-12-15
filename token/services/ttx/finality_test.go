@@ -8,6 +8,7 @@ package ttx_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,8 +94,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "transaction unknown",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 			},
 			expectError:   true,
 			errorContains: "transaction [tx_id] is unknown for [network,channel,namespace]",
@@ -103,24 +104,24 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "transaction confirmed in transaction db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Confirmed, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Confirmed, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 			},
 			expectError: false,
 		},
 		{
 			name: "transaction confirmed in audit db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Confirmed, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Confirmed, nil)
 			},
 			expectError: false,
 		},
 		{
 			name: "transaction deleted in transaction db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Deleted, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Deleted, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 			},
 			expectError:   true,
 			errorContains: "transaction [tx_id] is not valid",
@@ -129,8 +130,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "transaction deleted in audit db",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Unknown, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Deleted, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Unknown, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Deleted, nil)
 			},
 			expectError:   true,
 			errorContains: "transaction [tx_id] is not valid",
@@ -139,8 +140,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "wait for event confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan db.TransactionStatusEvent) {
 					go func() {
 						ch <- db.TransactionStatusEvent{
@@ -156,8 +157,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "wait for event invalid",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				c.transactionDB.AddStatusListenerStub = func(txID string, ch chan db.TransactionStatusEvent) {
 					go func() {
 						ch <- db.TransactionStatusEvent{
@@ -175,8 +176,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "timeout waiting for event",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				// No event sent
 			},
 			expectError:   true,
@@ -212,8 +213,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "poller fallback confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
 					"tx_id": ttxdb.Confirmed,
 				}, nil)
@@ -227,8 +228,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "poller fallback deleted",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
 					"tx_id": ttxdb.Deleted,
 				}, nil)
@@ -244,8 +245,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "poller fallback error then confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Pending, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Pending, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				c.transactionDB.GetStatusesReturnsOnCall(0, nil, errors.New("transient error"))
 				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
 					"tx_id": ttxdb.Confirmed,
@@ -260,9 +261,9 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "initial get status error then poller confirmed",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturnsOnCall(0, ttxdb.Pending, "", nil)                         // call check
-				c.transactionDB.GetStatusReturnsOnCall(1, ttxdb.Unknown, "", errors.New("initial error")) // dbFinality initial check
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturnsOnCall(0, ttxdb.Pending, nil)                         // call check
+				c.transactionDB.GetStatusReturnsOnCall(1, ttxdb.Unknown, errors.New("initial error")) // dbFinality initial check
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 				c.transactionDB.GetStatusesReturns(map[string]token.TxStatus{
 					"tx_id": ttxdb.Confirmed,
 				}, nil)
@@ -308,8 +309,8 @@ func TestFinalityView(t *testing.T) {
 		{
 			name: "custom polling timeout",
 			prepare: func(c *testFinalityViewContext) {
-				c.transactionDB.GetStatusReturns(ttxdb.Confirmed, "", nil)
-				c.auditDB.GetStatusReturns(ttxdb.Unknown, "", nil)
+				c.transactionDB.GetStatusReturns(ttxdb.Confirmed, nil)
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
 			},
 			opts: []ttx.TxOption{
 				ttx.WithPollingTimeout(500 * time.Millisecond),
@@ -326,6 +327,36 @@ func TestFinalityView(t *testing.T) {
 			expectError:   true,
 			errorContains: "polling timeout must be positive",
 			expectErr:     ttx.ErrInvalidInput,
+		},
+		{
+			name: "status lookup error is surfaced rather than ErrTransactionUnknown",
+			prepare: func(c *testFinalityViewContext) {
+				c.transactionDB.GetStatusReturns(ttxdb.Unknown, errors.New("db query failed"))
+				c.auditDB.GetStatusReturns(ttxdb.Unknown, nil)
+			},
+			expectError:   true,
+			errorContains: "db query failed",
+		},
+		{
+			name:          "txID containing NUL byte is rejected",
+			opts:          []ttx.TxOption{ttx.WithTxID("tx\x00bad")},
+			expectError:   true,
+			expectErr:     ttx.ErrInvalidInput,
+			errorContains: "NUL byte",
+		},
+		{
+			name:          "txID with invalid UTF-8 is rejected",
+			opts:          []ttx.TxOption{ttx.WithTxID(string([]byte{0xff, 0xfe}))},
+			expectError:   true,
+			expectErr:     ttx.ErrInvalidInput,
+			errorContains: "valid UTF-8",
+		},
+		{
+			name:          "oversized txID is rejected",
+			opts:          []ttx.TxOption{ttx.WithTxID(strings.Repeat("a", 513))},
+			expectError:   true,
+			expectErr:     ttx.ErrInvalidInput,
+			errorContains: "exceeds maximum",
 		},
 	}
 

@@ -35,6 +35,9 @@ type TxOptions struct {
 func CompileOpts(opts ...TxOption) (*TxOptions, error) {
 	txOptions := &TxOptions{}
 	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
 		if err := opt(txOptions); err != nil {
 			return nil, err
 		}
@@ -144,11 +147,17 @@ func WithTimeout(timeout time.Duration) TxOption {
 	}
 }
 
-// WithPollingTimeout sets the polling interval for finality checks
+// minPollingTimeout prevents callers from driving the shared per-DB finality poller in a tight loop.
+const minPollingTimeout = 50 * time.Millisecond
+
+// WithPollingTimeout sets the polling interval for finality checks.
 func WithPollingTimeout(timeout time.Duration) TxOption {
 	return func(o *TxOptions) error {
 		if timeout <= 0 {
 			return errors.Wrapf(ErrInvalidInput, "polling timeout must be positive")
+		}
+		if timeout < minPollingTimeout {
+			return errors.Wrapf(ErrInvalidInput, "polling timeout [%s] must be at least [%s]", timeout, minPollingTimeout)
 		}
 		o.PollingTimeout = timeout
 
@@ -198,6 +207,9 @@ func WithAnonymousTransaction(v bool) TxOption {
 func CompileServiceOptions(opts ...token.ServiceOption) (*token.ServiceOptions, error) {
 	txOptions := &token.ServiceOptions{}
 	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
 		if err := opt(txOptions); err != nil {
 			return nil, err
 		}
@@ -244,12 +256,19 @@ func WithRecipientWalletID(walletID string) token.ServiceOption {
 // getRecipientWalletID extracts the recipient wallet ID from service options.
 // Returns an empty string if the wallet ID is not set.
 func getRecipientWalletID(opts *token.ServiceOptions) string {
+	if opts == nil || opts.Params == nil {
+		return ""
+	}
 	wBoxed, ok := opts.Params[paramsKeyRecipientWalletID]
 	if !ok {
 		return ""
 	}
+	w, ok := wBoxed.(string)
+	if !ok {
+		return ""
+	}
 
-	return wBoxed.(string)
+	return w
 }
 
 // WalletSelector lets the responder to a RecipientRequest choose which wallet to use
@@ -282,6 +301,9 @@ func WithWalletSelector(selector WalletSelector) token.ServiceOption {
 // getWalletSelector extracts the WalletSelector from service options, if set.
 // Returns nil if the selector is not set or is not a WalletSelector.
 func getWalletSelector(opts *token.ServiceOptions) WalletSelector {
+	if opts == nil || opts.Params == nil {
+		return nil
+	}
 	sBoxed, ok := opts.Params[paramsKeyWalletSelector]
 	if !ok {
 		return nil
@@ -316,6 +338,9 @@ func WithExchangeWalletSelector(selector ExchangeWalletSelector) token.ServiceOp
 // getExchangeWalletSelector extracts the ExchangeWalletSelector from service options, if set.
 // Returns nil if the selector is not set or is not an ExchangeWalletSelector.
 func getExchangeWalletSelector(opts *token.ServiceOptions) ExchangeWalletSelector {
+	if opts == nil || opts.Params == nil {
+		return nil
+	}
 	sBoxed, ok := opts.Params[paramsKeyExchangeWalletSelector]
 	if !ok {
 		return nil

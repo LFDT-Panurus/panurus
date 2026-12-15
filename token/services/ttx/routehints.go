@@ -25,13 +25,20 @@ type routeHints struct {
 }
 
 // Bind implements token.Binder. It records node as the hint for each identity.
+// Empty node or identity entries are ignored so they cannot poison routing state.
 func (h *routeHints) Bind(_ context.Context, node token.Identity, identities ...token.Identity) error {
+	if node.IsNone() {
+		return nil
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.m == nil {
 		h.m = make(map[string]view.Identity, len(identities))
 	}
 	for _, id := range identities {
+		if id.IsNone() {
+			continue
+		}
 		prev, ok := h.m[id.UniqueID()]
 		switch {
 		case !ok:

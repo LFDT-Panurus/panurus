@@ -235,6 +235,33 @@ To run the `dlog-fabric-t1` test:
 make integration-tests-dlog-fabric-t1
 ```
 
+### Forged Metadata Input IDs (T19)
+
+`T19` is the regression test for GHSA-wh8g-22f8-6cqm. The input token IDs in the request
+metadata are not signed. A malicious sender or co-owner could use them to hide a payee's token
+or to get a co-owner's signature on the spend of an escrow it never approved.
+`make integration-tests-dlog-fabric-t19` and `make integration-tests-fabtoken-fabric-t19` run
+it. Each spec has its own network.
+
+The victim runs the stock responders (`AcceptCashView`, `MultiSigAcceptSpendView`). The
+attacker runs views from `integration/token/fungible/views/forgedmetadata.go`. They build an
+honest transaction, with honest actions, signatures, audit and ledger request. They change
+one field, the input token ID in the metadata of the copy sent to the victim.
+
+| Spec | Attacker view | Forged copy | Expected |
+|------|---------------|-------------|----------|
+| `TestForgedPayeeMetadataID` | `ForgedPayment` | The payment to bob names bob's own EUR token as the spent input. | Bob rejects it. His token stays unspent and spendable. |
+| `TestForgedEscrowMetadataID` | `ForgedEscrowSpend` | The spend of two escrows names the approved escrow for both inputs. | Bob refuses to sign. Both escrows stay unspent. |
+
+Each spec has honest controls that use the same view without the forgery. The payee control
+is paid. In the escrow spec, the single-escrow control is spent. The control that shows the
+unapproved escrow is refused, because bob's stock check sees the second input. Without the
+fix, the forged copy bypasses that check.
+
+`ForgedPayment` distributes the transaction itself, because the stock distribution cannot alter
+a copy. `ForgedEscrowSpend` runs the stock `CollectEndorsementsView` over a context that
+rewrites the signature request sent to the co-owner.
+
 ### Sharing One Network Across Specs
 
 Most suites build a whole network for every spec with `BeforeEach(ts.Setup)` /

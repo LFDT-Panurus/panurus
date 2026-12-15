@@ -4,160 +4,182 @@ Copyright IBM Corp. All Rights Reserved.
 SPDX-License-Identifier: Apache-2.0
 */
 
-// This file tests wallet.go which provides multisig wallet utilities.
-// Tests verify escrow detection logic and wallet retrieval functionality.
-package multisig_test
+package multisig
 
 import (
+	"context"
+	"encoding/json"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	identityMultisig "github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
+	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestWallet_Nil(t *testing.T) {
-	result := multisig.Wallet(nil, nil)
-	assert.Nil(t, result, "Wallet should return nil when passed nil wallet")
+	assert.Nil(t, Wallet(nil, nil))
 }
 
-func TestContainsEscrow_InvalidOwner(t *testing.T) {
-	tok := &token2.UnspentToken{
-		Owner:    []byte("invalid owner"),
-		Type:     "USD",
-		Quantity: "100",
-	}
+func TestContainsEscrow(t *testing.T) {
+	nonMultisig, err := identity.WrapWithType(identity.Type(1), []byte("single-owner"))
+	require.NoError(t, err)
 
-	// containsEscrow is not exported, but we can test it indirectly
-	// by checking that tokens with invalid owners are filtered out
-	// This is tested through the Wallet methods, but since those require
-	// full context setup, we'll document that containsEscrow handles this case
-	assert.NotNil(t, tok)
+	badMultisig, err := identity.WrapWithType(identityMultisig.Multisig, []byte("corrupt"))
+	require.NoError(t, err)
+
+	validMultisig, err := identityMultisig.WrapIdentities([]byte("alice"), []byte("bob"))
+	require.NoError(t, err)
+
+	assert.False(t, containsEscrow(&token2.UnspentToken{Owner: []byte("not-typed")}))
+	assert.False(t, containsEscrow(&token2.UnspentToken{Owner: nonMultisig}))
+	assert.False(t, containsEscrow(&token2.UnspentToken{Owner: badMultisig}))
+	assert.True(t, containsEscrow(&token2.UnspentToken{Owner: validMultisig}))
 }
 
-func TestContainsEscrow_NonMultisigOwner(t *testing.T) {
-	// Create a typed identity that is not multisig (using a numeric type)
-	typedID, err := identity.WrapWithType(identity.Type(1), []byte("some identity"))
+func TestSpendResponse_JSONRoundTripWithError(t *testing.T) {
+	orig := &SpendResponse{Err: "co-signer rejected spend"}
+	raw, err := json.Marshal(orig)
 	require.NoError(t, err)
 
-	tok := &token2.UnspentToken{
-		Id: token2.ID{
-			TxId:  "tx1",
-			Index: 0,
-		},
-		Owner:    typedID,
-		Type:     "USD",
-		Quantity: "100",
-	}
-
-	// The token has a valid typed identity but not multisig type
-	// containsEscrow should return false
-	assert.NotNil(t, tok)
-	assert.Equal(t, token2.Type("USD"), tok.Type)
+	var decoded SpendResponse
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+	assert.Equal(t, orig.Err, decoded.Err)
 }
 
-func TestContainsEscrow_InvalidMultisigDeserialization(t *testing.T) {
-	// Create a typed identity with multisig type but invalid content
-	typedID, err := identity.WrapWithType(identityMultisig.Multisig, []byte("invalid multisig data"))
-	require.NoError(t, err)
-
-	tok := &token2.UnspentToken{
-		Id: token2.ID{
-			TxId:  "tx1",
-			Index: 0,
-		},
-		Owner:    typedID,
-		Type:     "USD",
-		Quantity: "100",
-	}
-
-	// The token has multisig type but invalid deserialization
-	// containsEscrow should return false
-	assert.NotNil(t, tok)
-	// Just verify the token was created successfully
+func TestNewFinalityView_NilTxDoesNotPanic(t *testing.T) {
+	assert.NotPanics(t, func() {
+		v := NewFinalityView(nil)
+		assert.NotNil(t, v)
+	})
 }
 
-func TestContainsEscrow_ValidMultisigIdentity(t *testing.T) {
-	// Create a valid multisig identity
-	multiID, err := identityMultisig.WrapIdentities([]byte("identity1"), []byte("identity2"))
+func TestTransactionLock_RejectsNonMultisigRecipient(t *testing.T) {
+	tx := Wrap(&ttx.Transaction{})
+	singleOwner, err := identity.WrapWithType(identity.Type(1), []byte("alice"))
 	require.NoError(t, err)
 
-	tok := &token2.UnspentToken{
-		Id: token2.ID{
-			TxId:  "tx1",
-			Index: 0,
-		},
-		Owner:    multiID,
-		Type:     "USD",
-		Quantity: "100",
-	}
-
-	// The token has a valid multisig identity
-	// containsEscrow should return true
-	assert.NotNil(t, tok)
-
-	// Verify the identity can be unmarshaled
-	owner, err := identity.UnmarshalTypedIdentity(tok.Owner)
-	require.NoError(t, err)
-	assert.Equal(t, identityMultisig.Multisig, owner.Type)
-
-	// Verify we can deserialize the multisig identity
-	mi := &identityMultisig.MultiIdentity{}
-	err = mi.Deserialize(owner.Identity)
-	require.NoError(t, err)
-	assert.Len(t, mi.Identities, 2)
+	err = tx.Lock(t.Context(), nil, "USD", 10, singleOwner)
+	require.ErrorContains(t, err, "not a valid multisig identity")
 }
 
-func TestContainsEscrow_LoggingBehavior(t *testing.T) {
-	// Test that the function logs appropriately for different scenarios
+func TestTransactionSpend_RejectsNilToken(t *testing.T) {
+	tx := Wrap(&ttx.Transaction{})
+	err := tx.Spend(t.Context(), nil, nil, token.Identity("bob"))
+	require.ErrorContains(t, err, "unspent token is nil")
+}
 
-	// Case 1: Invalid owner - should log "failed unmarshalling"
-	tok1 := &token2.UnspentToken{
-		Id:       token2.ID{TxId: "tx1", Index: 0},
-		Owner:    []byte("invalid"),
-		Type:     "USD",
-		Quantity: "100",
+type fakeWalletService struct {
+	driver.WalletService
+	wallets map[string]driver.OwnerWallet
+}
+
+func (f *fakeWalletService) OwnerWallet(_ context.Context, id driver.WalletLookupID) (driver.OwnerWallet, error) {
+	b, ok := id.(driver.Identity)
+	if !ok {
+		return nil, errors.New("not found")
 	}
-	assert.NotNil(t, tok1)
+	w, exists := f.wallets[string(b)]
+	if !exists {
+		return nil, errors.New("not found")
+	}
 
-	// Case 2: Non-multisig type - should return false
-	typedID, err := identity.WrapWithType(identity.Type(1), []byte("identity"))
+	return w, nil
+}
+
+type fakeOwnerWallet struct {
+	driver.OwnerWallet
+	id string
+}
+
+func (f *fakeOwnerWallet) ID() string { return f.id }
+
+func TestEscrowAuth_IsMine_DeduplicatesAndEnforcesComponentLimit(t *testing.T) {
+	ws := &fakeWalletService{wallets: map[string]driver.OwnerWallet{
+		"alice-1": &fakeOwnerWallet{id: "w1"},
+		"alice-2": &fakeOwnerWallet{id: "w1"},
+		"alice-3": &fakeOwnerWallet{id: "w1"},
+	}}
+	auth := NewEscrowAuth(ws)
+
+	// Duplicate component identities are rejected as unspendable (matching DeserializeVerifier).
+	dupMI := &identityMultisig.MultiIdentity{
+		Identities: []driver.Identity{[]byte("alice-1"), []byte("alice-1")},
+	}
+	rawDup, err := dupMI.Serialize()
 	require.NoError(t, err)
-	tok2 := &token2.UnspentToken{
-		Id:       token2.ID{TxId: "tx2", Index: 0},
-		Owner:    typedID,
-		Type:     "USD",
-		Quantity: "100",
-	}
-	assert.NotNil(t, tok2)
-
-	// Case 3: Invalid multisig deserialization - should log "contains an escrow? No"
-	invalidMultisig, err := identity.WrapWithType(identityMultisig.Multisig, []byte("bad data"))
+	dupOwner, err := identity.WrapWithType(identityMultisig.Multisig, rawDup)
 	require.NoError(t, err)
-	tok3 := &token2.UnspentToken{
-		Id:       token2.ID{TxId: "tx3", Index: 0},
-		Owner:    invalidMultisig,
-		Type:     "USD",
-		Quantity: "100",
-	}
-	assert.NotNil(t, tok3)
+	_, ids, mine := auth.IsMine(t.Context(), &token2.Token{Owner: dupOwner, Type: "USD", Quantity: "10"})
+	assert.False(t, mine)
+	assert.Empty(t, ids)
 
-	// Case 4: Valid multisig - should log "contains an escrow? Yes"
-	validMultisig, err := identityMultisig.WrapIdentities([]byte("id1"), []byte("id2"))
+	// Distinct component identities belonging to the same wallet deduplicate wallet IDs.
+	mi := &identityMultisig.MultiIdentity{
+		Identities: []driver.Identity{[]byte("alice-1"), []byte("alice-2"), []byte("alice-3")},
+	}
+	rawMI, err := mi.Serialize()
 	require.NoError(t, err)
-	tok4 := &token2.UnspentToken{
-		Id:       token2.ID{TxId: "tx4", Index: 0},
-		Owner:    validMultisig,
-		Type:     "USD",
-		Quantity: "100",
-	}
-	assert.NotNil(t, tok4)
+	owner, err := identity.WrapWithType(identityMultisig.Multisig, rawMI)
+	require.NoError(t, err)
 
-	// Verify the UniqueID can be computed
-	uniqueID := view.Identity(tok4.Owner).UniqueID()
-	assert.NotEmpty(t, uniqueID)
+	_, ids, mine = auth.IsMine(t.Context(), &token2.Token{Owner: owner, Type: "USD", Quantity: "10"})
+	assert.True(t, mine)
+	assert.Equal(t, []string{"escroww1"}, ids)
+
+	// Exceeding MaxIdentityComponents must be rejected.
+	limitedCtx := idriver.WithIdentityNestingLimits(t.Context(), 2, 2)
+	_, ids, mine = auth.IsMine(limitedCtx, &token2.Token{Owner: owner, Type: "USD", Quantity: "10"})
+	assert.False(t, mine)
+	assert.Empty(t, ids)
+
+	// Nested multisig composite identity is recognized within nesting bounds.
+	innerMI := &identityMultisig.MultiIdentity{
+		Identities: []driver.Identity{[]byte("alice-1"), []byte("bob")},
+	}
+	rawInner, err := innerMI.Serialize()
+	require.NoError(t, err)
+	innerOwner, err := identity.WrapWithType(identityMultisig.Multisig, rawInner)
+	require.NoError(t, err)
+	outerMI := &identityMultisig.MultiIdentity{
+		Identities: []driver.Identity{innerOwner, []byte("carol")},
+	}
+	rawOuter, err := outerMI.Serialize()
+	require.NoError(t, err)
+	outerOwner, err := identity.WrapWithType(identityMultisig.Multisig, rawOuter)
+	require.NoError(t, err)
+
+	_, ids, mine = auth.IsMine(t.Context(), &token2.Token{Owner: outerOwner, Type: "USD", Quantity: "10"})
+	assert.True(t, mine)
+	assert.Equal(t, []string{"escroww1"}, ids)
+}
+
+func TestContainsEscrow_NilAndEmpty(t *testing.T) {
+	assert.False(t, containsEscrow(nil))
+
+	emptyMI, err := (&identityMultisig.MultiIdentity{}).Serialize()
+	require.NoError(t, err)
+	emptyOwner, err := identity.WrapWithType(identityMultisig.Multisig, emptyMI)
+	require.NoError(t, err)
+	assert.False(t, containsEscrow(&token2.UnspentToken{Owner: emptyOwner}))
+}
+
+func TestRequestSpendView_ZeroTimeoutUsesDefault(t *testing.T) {
+	mi := &identityMultisig.MultiIdentity{
+		Identities: []driver.Identity{[]byte("alice"), []byte("bob")},
+	}
+	rawMI, err := mi.Serialize()
+	require.NoError(t, err)
+	owner, err := identity.WrapWithType(identityMultisig.Multisig, rawMI)
+	require.NoError(t, err)
+
+	v := NewRequestSpendView(&token2.UnspentToken{Id: token2.ID{TxId: "tx1"}, Owner: owner}).WithTimeout(0)
+	require.NoError(t, v.err)
+	assert.Equal(t, defaultSpendRequestTimeout, v.timeout)
 }

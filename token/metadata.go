@@ -49,10 +49,16 @@ func (m *Metadata) SpentTokenID() []*token.ID {
 		if action.IssueMetadata != nil {
 			// Note: issue actions usually don't have inputs, but some drivers might use them (e.g., for token upgrades).
 			for _, input := range action.IssueMetadata.Inputs {
+				if input == nil {
+					continue
+				}
 				res = append(res, input.TokenID)
 			}
 		} else if action.TransferMetadata != nil {
 			for _, input := range action.TransferMetadata.Inputs {
+				if input == nil {
+					continue
+				}
 				res = append(res, input.TokenID)
 			}
 		}

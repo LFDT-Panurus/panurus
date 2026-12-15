@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0
 package boolpolicy
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -57,7 +58,7 @@ func ReceiveSpendRequest(context view.Context) (*SpendRequest, error) {
 	}
 	request, ok := requestBoxed.(*SpendRequest)
 	if !ok {
-		return nil, errors.Errorf("received spendRequest of wrong type [%T]", request)
+		return nil, errors.Errorf("received spendRequest of wrong type [%T]", requestBoxed)
 	}
 
 	return request, nil
@@ -83,13 +84,26 @@ func (f *ReceiveSpendRequestView) Call(context view.Context) (any, error) {
 	if tx.Token == nil {
 		return nil, errors.New("invalid policy spend request: token is nil")
 	}
+	if tx.Token.Id.TxId == "" {
+		return nil, errors.New("invalid policy spend request: token id is empty")
+	}
+	pi, ok, err := boolpolicy.Unwrap(tx.Token.Owner)
+	if err != nil {
+		return nil, errors.Wrap(err, "invalid policy spend request: failed to unwrap owner")
+	}
+	if !ok {
+		return nil, errors.New("invalid policy spend request: token owner is not a valid policy identity")
+	}
+	if _, err := validatePolicyIdentity(context.Context(), pi); err != nil {
+		return nil, errors.Wrap(err, "invalid policy spend request")
+	}
 
 	return tx, nil
 }
 
 // SpendResponse is the ACK returned by a co-owner after receiving a SpendRequest.
 type SpendResponse struct {
-	Err error
+	Err string `json:"Err,omitempty"`
 }
 
 // RequestSpendView sends a SpendRequest to all co-owners of a policy token and
@@ -107,7 +121,7 @@ type RequestSpendView struct {
 // NewRequestSpendView creates a RequestSpendView for the given policy token.
 func NewRequestSpendView(unspentToken *token.UnspentToken, opts ...token2.ServiceOption) *RequestSpendView {
 	if unspentToken == nil {
-		return &RequestSpendView{err: errors.Errorf("unspentToken is nil")}
+		return &RequestSpendView{err: errors.New("unspentToken is nil")}
 	}
 	serviceOptions, err := token2.CompileServiceOptions(opts...)
 	if err != nil {
@@ -118,11 +132,43 @@ func NewRequestSpendView(unspentToken *token.UnspentToken, opts ...token2.Servic
 		return &RequestSpendView{err: errors.Wrap(err, "failed to unwrap policy identity")}
 	}
 	if !ok {
-		return &RequestSpendView{err: errors.Errorf("token is not a policy identity")}
+		return &RequestSpendView{err: errors.New("token is not a policy identity")}
 	}
-	parties := make([]view.Identity, len(pi.Identities))
+	ast, err := validatePolicyIdentity(context.Background(), pi)
+	if err != nil {
+		return &RequestSpendView{err: err}
+	}
+	// If the caller passed ttx.WithPolicySigners(...), contact only that quorum subset
+	// and verify that it actually satisfies the policy expression.
+	endorseOpts, err := ttx.CompileCollectEndorsementsOpts(opts...)
+	if err != nil {
+		return &RequestSpendView{err: errors.Wrap(err, "failed to compile endorsement options")}
+	}
+	var allowed map[string]struct{}
+	if len(endorseOpts.PolicySigners) > 0 {
+		allowed = make(map[string]struct{}, len(endorseOpts.PolicySigners))
+		for _, id := range endorseOpts.PolicySigners {
+			allowed[id.UniqueID()] = struct{}{}
+		}
+	}
+	selected := make([]bool, len(pi.Identities))
+	parties := make([]view.Identity, 0, len(pi.Identities))
 	for i, b := range pi.Identities {
-		parties[i] = b
+		id := view.Identity(b)
+		if allowed != nil {
+			if _, ok := allowed[id.UniqueID()]; !ok {
+				continue
+			}
+			selected[i] = true
+		} else if !policyReferencesIndex(ast, i) {
+			continue
+		} else {
+			selected[i] = true
+		}
+		parties = append(parties, id)
+	}
+	if allowed != nil && !ast.Eval(selected) {
+		return &RequestSpendView{err: errors.Errorf("selected policy signers do not satisfy policy [%s]", pi.Policy)}
 	}
 
 	return &RequestSpendView{
@@ -134,72 +180,121 @@ func NewRequestSpendView(unspentToken *token.UnspentToken, opts ...token2.Servic
 }
 
 // WithTimeout sets the maximum time to wait for all co-owners to respond.
+// Non-positive durations are ignored and fall back to the default timeout.
 func (c *RequestSpendView) WithTimeout(timeout time.Duration) *RequestSpendView {
-	c.timeout = timeout
+	if timeout > 0 {
+		c.timeout = timeout
+	}
 
 	return c
 }
 
+type embeddedViewContext = view.Context
+
+type contextOverrideViewContext struct {
+	embeddedViewContext
+	ctx context.Context //nolint:containedctx // implements view.Context.Context() to propagate worker cancellation
+}
+
+func (c contextOverrideViewContext) Context() context.Context {
+	return c.ctx
+}
+
+func withViewContext(vctx view.Context, ctx context.Context) contextOverrideViewContext {
+	return contextOverrideViewContext{embeddedViewContext: vctx, ctx: ctx}
+}
+
 // Call implements view.View.
-func (c *RequestSpendView) Call(context view.Context) (any, error) {
+func (c *RequestSpendView) Call(vctx view.Context) (any, error) {
 	if c.err != nil {
 		return nil, c.err
 	}
 	request := &SpendRequest{Token: c.unspentToken}
-	tms, err := token2.GetManagementService(context, token2.WithTMSID(c.options.TMSID()))
+	tms, err := token2.GetManagementService(vctx, token2.WithTMSID(c.options.TMSID()))
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting TMS for [%s]", c.options.TMSID())
 	}
-	areMe, err := tms.SigService().AreMe(context.Context(), ttx.ToTokenIdentities(c.parties)...)
+	areMe, err := tms.SigService().AreMe(vctx.Context(), ttx.ToTokenIdentities(c.parties)...)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed checking which parties are me")
+		return nil, errors.Wrap(err, "failed checking which parties are me")
 	}
-	collector := utils.NewAnswersCollector[string, *SpendResponse](len(c.parties), c.timeout)
-	counter := 0
+	type remoteTarget struct {
+		party view.Identity
+		sess  view.Session
+	}
+	var targets []remoteTarget
+	seenParty := make(map[string]struct{}, len(c.parties))
+	seenSess := make(map[string]struct{}, len(c.parties))
 	for _, party := range c.parties {
-		if slices.Contains(areMe, party.UniqueID()) {
+		if party.IsNone() {
 			continue
 		}
-		go c.collectAnswers(context, party, request, collector)
-		counter++
+		uid := party.UniqueID()
+		if _, dup := seenParty[uid]; dup {
+			continue
+		}
+		seenParty[uid] = struct{}{}
+		if slices.Contains(areMe, uid) {
+			continue
+		}
+		backendSession, err := vctx.GetSession(c, party, vctx.Initiator())
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to create session with [%s]", party)
+		}
+		if sid := backendSession.Info().ID; sid != "" {
+			if _, dup := seenSess[sid]; dup {
+				continue
+			}
+			seenSess[sid] = struct{}{}
+		}
+		targets = append(targets, remoteTarget{party: party, sess: backendSession})
 	}
-	answers, err := collector.Collect(context.Context(), counter)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed waiting for policy answers")
+	if len(targets) == 0 {
+		return nil, nil
 	}
-	for _, a := range answers {
+
+	timeout := c.timeout
+	if timeout <= 0 {
+		timeout = defaultSpendRequestTimeout
+	}
+	workerCtx, cancel := context.WithTimeout(vctx.Context(), timeout)
+	defer cancel()
+
+	collector := utils.NewAnswersCollector[string, *SpendResponse](len(targets), timeout)
+	for _, tgt := range targets {
+		go c.collectAnswers(withViewContext(vctx, workerCtx), tgt.party, tgt.sess, request, timeout, collector)
+	}
+	for range targets {
+		answers, err := collector.Collect(workerCtx, 1)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed waiting for policy answers")
+		}
+		a := answers[0]
 		if a.Err != nil {
 			return nil, errors.Wrapf(a.Err, "failure from [%s]", a.Key)
 		}
-		if a.Value.Err != nil {
-			return nil, errors.Wrapf(a.Value.Err, "failure from [%s]", a.Key)
+		if a.Value != nil && a.Value.Err != "" {
+			return nil, errors.Errorf("failure from [%s]: %s", a.Key, a.Value.Err)
 		}
 	}
 
 	return nil, nil
 }
 
-func (c *RequestSpendView) collectAnswers(context view.Context, party view.Identity, request *SpendRequest, collector *utils.AnswersCollector[string, *SpendResponse]) {
-	defer logger.DebugfContext(context.Context(), "received response from [%v]", party)
-
-	backendSession, err := context.GetSession(c, party, context.Initiator())
-	if err != nil {
-		collector.Send(party.UniqueID(), nil, errors.Wrapf(err, "failed to create session with [%s]", party))
-
-		return
-	}
+func (c *RequestSpendView) collectAnswers(context view.Context, party view.Identity, backendSession view.Session, request *SpendRequest, timeout time.Duration, collector *utils.AnswersCollector[string, *SpendResponse]) {
 	s := session.NewTypedSession(context, backendSession)
-	if err = s.SendTyped(context.Context(), request, ttx.TypeSpendRequest); err != nil {
+	if err := s.SendTyped(context.Context(), request, ttx.TypeSpendRequest); err != nil {
 		collector.Send(party.UniqueID(), nil, errors.Wrapf(err, "failed to send request to [%s]", party))
 
 		return
 	}
 	response := &SpendResponse{}
-	if err := s.ReceiveTyped(ttx.TypeSpendResponse, response); err != nil {
+	if err := s.ReceiveTypedWithTimeout(ttx.TypeSpendResponse, response, timeout); err != nil {
 		collector.Send(party.UniqueID(), nil, errors.Wrapf(err, "failed to receive response from [%s]", party))
 
 		return
 	}
+	logger.DebugfContext(context.Context(), "received response from [%v]", party)
 	collector.Send(party.UniqueID(), response, nil)
 }
 
@@ -224,13 +319,13 @@ func NewReceiveSpendTxView(request *SpendRequest) *ReceiveSpendTxView {
 // returns the unsigned spend transaction so the caller can inspect it before
 // deciding whether to endorse.
 func ReceiveSpendTx(context view.Context, request *SpendRequest) (*Transaction, error) {
-	resultBoxed, err := context.RunView(NewReceiveSpendTxView(request))
+	resultBoxed, err := context.RunView(NewReceiveSpendTxView(request), view.WithSameContext())
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to receive spend transaction")
 	}
 	result, ok := resultBoxed.(*ttx.Transaction)
 	if !ok {
-		return nil, errors.Errorf("received result of wrong type [%T]", result)
+		return nil, errors.Errorf("received result of wrong type [%T]", resultBoxed)
 	}
 
 	return &Transaction{Transaction: result}, nil

@@ -12,10 +12,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
 )
 
@@ -34,9 +34,7 @@ type statusStore interface {
 // batchingStatusDB wraps a transaction/audit store service so that
 // single-tx GetStatus lookups issued by concurrent finality views are
 // coalesced into one batched GetStatuses query per batch window. It
-// implements dep.TransactionDB, for both stores. The status message is
-// not part of the batched query and is returned empty; the interface's only
-// consumer (the ttx finality view) discards it.
+// implements dep.TransactionDB, for both stores.
 type batchingStatusDB struct {
 	store   statusStore
 	batcher *statusBatcher
@@ -46,10 +44,10 @@ func newBatchingStatusDB(store statusStore) *batchingStatusDB {
 	return &batchingStatusDB{store: store, batcher: newStatusBatcher(store)}
 }
 
-func (b *batchingStatusDB) GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error) {
-	status, err := b.batcher.Get(ctx, txID)
-
-	return status, "", err
+// GetStatus returns the transaction status for txID, coalescing concurrent
+// lookups within the batch window into a single GetStatuses call.
+func (b *batchingStatusDB) GetStatus(ctx context.Context, txID string) (dbdriver.TxStatus, error) {
+	return b.batcher.Get(ctx, txID)
 }
 
 // GetStatuses is already a batch operation, so it goes straight to the store
@@ -74,43 +72,78 @@ func (b *batchingStatusDB) NotifyStatus(ctx context.Context, txID string, status
 	b.store.NotifyStatus(ctx, txID, status, message)
 }
 
+// TransactionDBProvider provides per-TMS batching TransactionDB instances
+// backed by a ttxdb.StoreServiceManager.
 type TransactionDBProvider struct {
 	dbs lazy.Provider[token.TMSID, *batchingStatusDB]
 }
 
+// NewTransactionDBProvider returns a TransactionDBProvider that caches one
+// batching decorator per TMS so concurrent finality views share a batcher.
 func NewTransactionDBProvider(storeServiceManager ttxdb.StoreServiceManager) *TransactionDBProvider {
-	// one decorator (hence one batcher) per TMS: all finality views for a
-	// TMS share the same batcher, which is what makes coalescing effective
-	return &TransactionDBProvider{dbs: lazy.NewProviderWithKeyMapper(services.Key, func(tmsID token.TMSID) (*batchingStatusDB, error) {
+	return &TransactionDBProvider{dbs: lazy.NewProvider(func(tmsID token.TMSID) (*batchingStatusDB, error) {
+		if storeServiceManager == nil {
+			return nil, errors.New("transaction store service manager cannot be nil")
+		}
 		store, err := storeServiceManager.StoreServiceByTMSId(tmsID)
 		if err != nil {
 			return nil, err
+		}
+		if store == nil {
+			return nil, errors.Errorf("nil transaction store service for tms [%s]", tmsID)
 		}
 
 		return newBatchingStatusDB(store), nil
 	})}
 }
 
+// TransactionDB returns the batching dep.TransactionDB for the given TMS ID.
 func (t *TransactionDBProvider) TransactionDB(tmsID token.TMSID) (dep.TransactionDB, error) {
-	return t.dbs.Get(tmsID)
+	if t == nil || t.dbs == nil {
+		return nil, errors.New("transaction db provider cannot be nil")
+	}
+	res, err := t.dbs.Get(tmsID)
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
 }
 
+// AuditDBProvider provides per-TMS batching TransactionDB instances backed by
+// an auditdb.StoreServiceManager.
 type AuditDBProvider struct {
 	dbs lazy.Provider[token.TMSID, *batchingStatusDB]
 }
 
+// NewAuditDBProvider returns an AuditDBProvider that caches one batching
+// decorator per TMS so concurrent finality views share a batcher.
 func NewAuditDBProvider(storeServiceManager auditdb.StoreServiceManager) *AuditDBProvider {
-	// see NewTransactionDBProvider for why decorators are cached per TMS
-	return &AuditDBProvider{dbs: lazy.NewProviderWithKeyMapper(services.Key, func(tmsID token.TMSID) (*batchingStatusDB, error) {
+	return &AuditDBProvider{dbs: lazy.NewProvider(func(tmsID token.TMSID) (*batchingStatusDB, error) {
+		if storeServiceManager == nil {
+			return nil, errors.New("audit store service manager cannot be nil")
+		}
 		store, err := storeServiceManager.StoreServiceByTMSId(tmsID)
 		if err != nil {
 			return nil, err
+		}
+		if store == nil {
+			return nil, errors.Errorf("nil audit store service for tms [%s]", tmsID)
 		}
 
 		return newBatchingStatusDB(store), nil
 	})}
 }
 
+// AuditDB returns the batching audit dep.TransactionDB for the given TMS ID.
 func (t *AuditDBProvider) AuditDB(tmsID token.TMSID) (dep.TransactionDB, error) {
-	return t.dbs.Get(tmsID)
+	if t == nil || t.dbs == nil {
+		return nil, errors.New("audit db provider cannot be nil")
+	}
+	res, err := t.dbs.Get(tmsID)
+	if err != nil {
+		return nil, err
+	}
+
+	return res, nil
 }

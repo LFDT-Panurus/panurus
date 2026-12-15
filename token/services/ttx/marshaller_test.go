@@ -17,6 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMarshalUnmarshalJSON(t *testing.T) {
@@ -261,7 +262,7 @@ func TestUnmarshal_ErrorCases(t *testing.T) {
 
 	// case: getNetwork returns error
 	{
-		ser := TransactionSer{Network: "net", Namespace: "ns"}
+		ser := TransactionSer{Network: "net", Namespace: "ns", Envelope: []byte("env")}
 		raw := m(ser)
 		p := &Payload{Transient: map[string][]byte{}, TokenRequest: token.NewRequest(nil, ""), Envelope: nil}
 		expErr := errors.New("no network")
@@ -295,5 +296,33 @@ func TestMarshal_ErrorCases(t *testing.T) {
 		if _, err := marshal(t.Context(), tx); !errors.Is(err, ErrNamespaceNotSet) {
 			t.Fatalf("expected ErrNamespaceNotSet, got %v", err)
 		}
+	}
+}
+
+func TestUnmarshalBoundsTheNonce(t *testing.T) {
+	getNetwork := func(string, string) (dep.Network, error) {
+		return nil, errors.New("reached the network lookup")
+	}
+	for _, tc := range []struct {
+		name    string
+		nonce   []byte
+		tooLong bool
+	}{
+		{"default size", make([]byte, NonceSize), false},
+		{"at the cap", make([]byte, maxNonceSize), false},
+		{"over the cap", make([]byte, maxNonceSize+1), true},
+		{"large", make([]byte, 1<<10), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := asn1.Marshal(TransactionSer{Nonce: tc.nonce, Network: "net", Namespace: "ns"})
+			require.NoError(t, err)
+			p := &Payload{Transient: map[string][]byte{}, TokenRequest: token.NewRequest(nil, "")}
+			err = unmarshal(getNetwork, p, raw)
+			if tc.tooLong {
+				require.ErrorContains(t, err, "nonce too long")
+			} else {
+				require.NoError(t, err)
+			}
+		})
 	}
 }

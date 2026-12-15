@@ -28,8 +28,11 @@ var (
 	resourceLimitsProviderType  = reflect.TypeFor[*utils.ResourceLimitsProvider]()
 )
 
-// GetResourceLimitsProvider retrieves the node's token.ResourceLimitsProvider from the given ServiceProvider.
+// GetResourceLimitsProvider retrieves the node's utils.ResourceLimitsProvider from the given ServiceProvider.
 func GetResourceLimitsProvider(sp token.ServiceProvider) (utils.ResourceLimitsProvider, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(resourceLimitsProviderType)
 	if err != nil {
 		return nil, err
@@ -54,7 +57,7 @@ type Network interface {
 	ComputeTxID(n *network.TxID) string
 }
 
-// NetworkProvider given access to instances of the Network interface.
+// NetworkProvider gives access to instances of the Network interface.
 //
 //go:generate counterfeiter -o mock/network_provider.go -fake-name NetworkProvider . NetworkProvider
 type NetworkProvider interface {
@@ -64,12 +67,19 @@ type NetworkProvider interface {
 
 // GetNetworkProvider retrieves the NetworkProvider from the given ServiceProvider.
 func GetNetworkProvider(sp token.ServiceProvider) (NetworkProvider, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(networkProviderType)
 	if err != nil {
 		return nil, err
 	}
+	p, ok := s.(NetworkProvider)
+	if !ok {
+		return nil, errors.Errorf("unexpected service type [%T] for network provider", s)
+	}
 
-	return s.(NetworkProvider), nil
+	return p, nil
 }
 
 // SignatureService defines the subset of function of the signature service needed by the ttx service.
@@ -113,13 +123,16 @@ type TokenManagementServiceProvider interface {
 
 // GetManagementService retrieves the TokenManagementServiceWithExtensions from the given ServiceProvider.
 func GetManagementService(sp token.ServiceProvider, opts ...token.ServiceOption) (TokenManagementServiceWithExtensions, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(tmsProviderType)
 	if err != nil {
 		return nil, err
 	}
 	tmsProvider, ok := s.(TokenManagementServiceProvider)
 	if !ok {
-		panic("implementation error, type must be TokenManagementServiceProvider")
+		return nil, errors.Errorf("unexpected service type [%T] for token management service provider", s)
 	}
 
 	return tmsProvider.TokenManagementService(opts...)
@@ -140,13 +153,16 @@ type NetworkIdentityProvider interface {
 
 // GetNetworkIdentityProvider retrieves the NetworkIdentityProvider from the given ServiceProvider.
 func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvider, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(networkIdentityProviderType)
 	if err != nil {
 		return nil, err
 	}
 	nip, ok := s.(NetworkIdentityProvider)
 	if !ok {
-		panic("implementation error, type must be NetworkIdentityProvider")
+		return nil, errors.Errorf("unexpected service type [%T] for network identity provider", s)
 	}
 
 	return nip, nil
@@ -159,7 +175,7 @@ func GetNetworkIdentityProvider(sp token.ServiceProvider) (NetworkIdentityProvid
 //
 //go:generate counterfeiter -o mock/transaction_db.go -fake-name TransactionDB . TransactionDB
 type TransactionDB interface {
-	GetStatus(ctx context.Context, txID string) (token.TxStatus, string, error)
+	GetStatus(ctx context.Context, txID string) (token.TxStatus, error)
 	GetStatuses(ctx context.Context, txIDs []string) (map[string]token.TxStatus, error)
 	AddStatusListener(txID string, ch chan db.TransactionStatusEvent)
 	DeleteStatusListener(txID string, ch chan db.TransactionStatusEvent)
@@ -167,7 +183,7 @@ type TransactionDB interface {
 	NotifyStatus(ctx context.Context, txID string, status token.TxStatus, message string)
 }
 
-// TransactionDBProvider is used to retrieves instances of TransactionDB
+// TransactionDBProvider is used to retrieve instances of TransactionDB.
 //
 //go:generate counterfeiter -o mock/transaction_db_provider.go -fake-name TransactionDBProvider . TransactionDBProvider
 type TransactionDBProvider interface {
@@ -175,21 +191,24 @@ type TransactionDBProvider interface {
 	TransactionDB(tmsID token.TMSID) (TransactionDB, error)
 }
 
-// GetTransactionDB returns the TransactionDB for the given tms ID
+// GetTransactionDB returns the TransactionDB for the given tms ID.
 func GetTransactionDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionDB, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(transactionDBProviderType)
 	if err != nil {
 		return nil, err
 	}
 	provider, ok := s.(TransactionDBProvider)
 	if !ok {
-		panic("implementation error, type must be TransactionDBProvider")
+		return nil, errors.Errorf("unexpected service type [%T] for transaction db provider", s)
 	}
 
 	return provider.TransactionDB(tmsID)
 }
 
-// AuditDBProvider is used to retrieve the audit store, as a TransactionDB
+// AuditDBProvider is used to retrieve the audit store, as a TransactionDB.
 //
 //go:generate counterfeiter -o mock/audit_db_provider.go -fake-name AuditDBProvider . AuditDBProvider
 type AuditDBProvider interface {
@@ -197,15 +216,18 @@ type AuditDBProvider interface {
 	AuditDB(tmsID token.TMSID) (TransactionDB, error)
 }
 
-// GetAuditDB returns the audit store for the given tms ID
+// GetAuditDB returns the audit store for the given tms ID.
 func GetAuditDB(sp token.ServiceProvider, tmsID token.TMSID) (TransactionDB, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(auditDBProviderType)
 	if err != nil {
 		return nil, err
 	}
 	provider, ok := s.(AuditDBProvider)
 	if !ok {
-		panic("implementation error, type must be AuditDBProvider")
+		return nil, errors.Errorf("unexpected service type [%T] for audit db provider", s)
 	}
 
 	return provider.AuditDB(tmsID)

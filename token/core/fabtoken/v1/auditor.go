@@ -84,6 +84,15 @@ func (s *AuditorService) AuditorCheck(ctx context.Context, request *driver.Token
 	}
 	s.Logger.DebugfContext(ctx, "[%s] check token request validity, number of transfer actions [%d]...", anchor, metadata.NumTransfers())
 
+	pp := s.PublicParametersManager.PublicParams()
+	auditor := audit.NewAuditor(s.Logger, s.tracer, s.Deserializer, pp, s.Limits)
+
+	// The metadata is unsigned: match it against the actions before its token IDs select tokens.
+	issueActions, transferActions, err := auditor.MatchActions(request, metadata, anchor)
+	if err != nil {
+		return err
+	}
+
 	// Extract all TokenIDs from both transfer and issue actions in metadata and check for duplicates
 	tokenIDs, err := common.ExtractTokenIDsAndCheckDuplicates(metadata, anchor)
 	if err != nil {
@@ -96,15 +105,15 @@ func (s *AuditorService) AuditorCheck(ctx context.Context, request *driver.Token
 		return err
 	}
 
-	pp := s.PublicParametersManager.PublicParams()
-	auditor := audit.NewAuditor(s.Logger, s.tracer, s.Deserializer, pp, s.Limits)
 	s.Logger.DebugfContext(ctx, "Start auditor check")
-	err = auditor.Check(
+	err = auditor.CheckWithActions(
 		ctx,
 		request,
 		metadata,
 		anchor,
 		auditTokens,
+		issueActions,
+		transferActions,
 	)
 	if err != nil {
 		return errors.WithMessagef(err, "failed to perform auditor check")

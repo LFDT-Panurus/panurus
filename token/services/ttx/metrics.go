@@ -65,6 +65,7 @@ var (
 	}
 )
 
+// Metrics holds the operational counters and histograms recorded by the ttx service.
 type Metrics struct {
 	EndorsedTransactions      metrics.Counter
 	AuditApprovedTransactions metrics.Counter
@@ -74,6 +75,7 @@ type Metrics struct {
 	OrderingDuration          metrics.Histogram
 }
 
+// NewMetrics constructs a Metrics instance backed by p.
 func NewMetrics(p metrics.Provider) *Metrics {
 	return &Metrics{
 		EndorsedTransactions:      p.NewCounter(endorsedTransactions),
@@ -85,11 +87,16 @@ func NewMetrics(p metrics.Provider) *Metrics {
 	}
 }
 
+// GetMetrics retrieves the Metrics instance registered in sp.
 func GetMetrics(sp token.ServiceProvider) *Metrics {
 	s, err := sp.GetService(spKey)
 	if err != nil {
 		panic(err)
 	}
+	m, ok := s.(*Metrics)
+	if !ok {
+		panic("unexpected metrics service type")
+	}
 
-	return s.(*Metrics)
+	return m
 }
