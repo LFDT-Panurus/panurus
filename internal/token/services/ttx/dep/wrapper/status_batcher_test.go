@@ -277,20 +277,16 @@ func TestStatusBatcher_BurstAgainstSQLiteDefaultLimits(t *testing.T) {
 	var honestErr error
 	var failed atomic.Int64
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		honestStatus, honestErr = b.Get(t.Context(), "tx-honest")
-	}()
+	})
 
 	for range 1050 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := b.Get(t.Context(), "tx-spam"); err != nil {
 				failed.Add(1)
 			}
-		}()
+		})
 	}
 
 	for i := range 1050 {

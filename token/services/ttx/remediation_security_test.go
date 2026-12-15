@@ -384,7 +384,7 @@ func (s *stubErrStatusDB) GetStatus(context.Context, string) (ttxdb.TxStatus, er
 }
 
 func TestCheckTransactionKnown_PropagatesSingleDBError(t *testing.T) {
-	okDB := &stubErrStatusDB{stubOrphanDB: stubOrphanDB{status: ttxdb.Pending}}
+	okDB := &stubErrStatusDB{status: ttxdb.Pending}
 	errDB := &stubErrStatusDB{err: errors.New("audit db unavailable")}
 
 	_, _, err := checkTransactionKnown(t.Context(), "tx-1", okDB, errDB)
