@@ -67,6 +67,19 @@ var BuildAttestationMessage = buildAttestationMessage
 // PeerNode exposes peerNode for external tests.
 var PeerNode = peerNode
 
+// RequestReplyAttestationScope returns the scope of a reply to a recipient request signed by signer for verifier.
+func RequestReplyAttestationScope(signer, verifier view.Identity) attestationScope {
+	return attestationScope{Tag: tagRequestReply, SignerNode: signer, VerifierNode: verifier}
+}
+
+// CompositeLocalAttestationScope returns the scope of the proof node signs for a composite slot it holds itself.
+func CompositeLocalAttestationScope(node view.Identity) attestationScope {
+	return attestationScope{Tag: tagCompositeLocal, SignerNode: node, VerifierNode: node}
+}
+
+// VerifySlotProofs exposes verifySlotProofs.
+var VerifySlotProofs = verifySlotProofs
+
 // AddRouteHint records node as the routing hint of ids in tx.
 func AddRouteHint(tx *Transaction, node view.Identity, ids ...view.Identity) {
 	tids := make([]token.Identity, len(ids))
