@@ -93,7 +93,7 @@ func (l *normalizedLedger) GetTransactionByID(ctx context.Context, txID string) 
 type TxInfo struct {
 	TxId        driver2.TxID
 	Namespace   driver2.Namespace
-	Status      driver.TxStatus
+	Status      driver.ValidationCode
 	Message     string
 	RequestHash []byte
 }

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/token"
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
@@ -89,7 +91,7 @@ func TestValidationRecordsLifecycle(t *testing.T) {
 	// a freshly appended record is pending
 	status, message, err := store.GetStatus(ctx, "lifecycle-1")
 	require.NoError(t, err)
-	assert.Equal(t, endorserdb.Pending, status)
+	assert.Equal(t, dbdriver.Pending, status)
 	assert.Empty(t, message)
 
 	// the records are queryable, with metadata and token request round-tripped
@@ -106,15 +108,15 @@ func TestValidationRecordsLifecycle(t *testing.T) {
 	assert.Equal(t, tr2, records[1].TokenRequest)
 
 	// SetStatus is reflected by GetStatus...
-	require.NoError(t, store.SetStatus(ctx, "lifecycle-1", endorserdb.Confirmed, "all good"))
+	require.NoError(t, store.SetStatus(ctx, "lifecycle-1", dbdriver.Confirmed, "all good"))
 	status, message, err = store.GetStatus(ctx, "lifecycle-1")
 	require.NoError(t, err)
-	assert.Equal(t, endorserdb.Confirmed, status)
+	assert.Equal(t, dbdriver.Confirmed, status)
 	assert.Equal(t, "all good", message)
 
 	// ...and by the Statuses filter of ValidationRecords
 	confirmed := readValidationRecords(t, store, endorserdb.QueryValidationRecordsParams{
-		Statuses: []endorserdb.TxStatus{endorserdb.Confirmed},
+		Statuses: []dbdriver.TxStatus{dbdriver.Confirmed},
 		Filter: func(record *endorserdb.ValidationRecord) bool {
 			return record.TxID == "lifecycle-1" || record.TxID == "lifecycle-2"
 		},
@@ -125,7 +127,7 @@ func TestValidationRecordsLifecycle(t *testing.T) {
 	// the sibling record is untouched
 	status, _, err = store.GetStatus(ctx, "lifecycle-2")
 	require.NoError(t, err)
-	assert.Equal(t, endorserdb.Pending, status)
+	assert.Equal(t, dbdriver.Pending, status)
 }
 
 // TestAlreadyProcessed checks that AlreadyProcessed reports false for a txID with no
@@ -149,7 +151,7 @@ func TestAlreadyProcessed(t *testing.T) {
 
 	// a terminal status (e.g. a tx that never committed) does not clear the record:
 	// it still counts as processed, matching the tx_id primary-key behaviour of the insert
-	require.NoError(t, store.SetStatus(ctx, "processed-1", endorserdb.Deleted, "gone"))
+	require.NoError(t, store.SetStatus(ctx, "processed-1", dbdriver.Deleted, "gone"))
 	processed, err = store.AlreadyProcessed(ctx, "processed-1")
 	require.NoError(t, err)
 	assert.True(t, processed)
@@ -272,7 +274,7 @@ func TestSetStatus_NotifyNotDroppedByCallerCanceledContext(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- store.SetStatus(ctx, txID, endorserdb.Confirmed, "all good")
+		done <- store.SetStatus(ctx, txID, dbdriver.Confirmed, "all good")
 	}()
 
 	// The write itself needs a live context, so cancel only once it has actually
@@ -283,7 +285,7 @@ func TestSetStatus_NotifyNotDroppedByCallerCanceledContext(t *testing.T) {
 	require.Eventually(t, func() bool {
 		status, _, err := store.GetStatus(t.Context(), txID)
 
-		return err == nil && status == endorserdb.Confirmed
+		return err == nil && status == dbdriver.Confirmed
 	}, 2*time.Second, 5*time.Millisecond, "status write did not land in time")
 	cancel()
 
@@ -313,7 +315,7 @@ func TestSetStatus_NotifyNotDroppedByCallerCanceledContext(t *testing.T) {
 	select {
 	case event := <-ch:
 		assert.Equal(t, txID, event.TxID)
-		assert.Equal(t, endorserdb.Confirmed, event.ValidationCode)
+		assert.Equal(t, dbdriver.Confirmed, event.ValidationCode)
 	default:
 		t.Fatal("notification was dropped despite the caller's context being canceled")
 	}

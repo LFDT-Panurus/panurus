@@ -17,11 +17,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/memory"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
+	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -82,10 +82,10 @@ func (a *ttxDBAdapter) GetTokenRequest(context.Context, string) ([]byte, error) 
 	return nil, errors.New("not used")
 }
 
-func (a *ttxDBAdapter) SetStatus(context.Context, string, storage.TxStatus, string) error {
+func (a *ttxDBAdapter) SetStatus(context.Context, string, ttx.TxStatus, string) error {
 	return nil
 }
-func (a *ttxDBAdapter) NotifyStatus(context.Context, string, storage.TxStatus, string) {}
+func (a *ttxDBAdapter) NotifyStatus(context.Context, string, ttx.TxStatus, string) {}
 
 // partyWS returns a wallet service that owns the passed parties' identities in wallet walletID.
 func partyWS(walletID string, owned []*fxParty, all []*fxParty) *drivermock.WalletService {

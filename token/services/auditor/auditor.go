@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package auditor
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"bytes"
 	"context"
 	"slices"
@@ -21,7 +23,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
@@ -42,22 +43,22 @@ var logger = logging.MustGetLogger()
 //go:generate counterfeiter -test -o fake_tst_test.go -fake-name TransactionStoreTransaction github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.TransactionStoreTransaction
 
 // TxStatus is the status of a transaction
-type TxStatus = auditdb.TxStatus
+type TxStatus = dbdriver.TxStatus
 
 const (
 	// Pending is the status of a transaction that has been submitted to the ledger
-	Pending = auditdb.Pending
+	Pending = dbdriver.Pending
 	// Confirmed is the status of a transaction that has been confirmed by the ledger
-	Confirmed = auditdb.Confirmed
+	Confirmed = dbdriver.Confirmed
 	// Deleted is the status of a transaction that has been deleted due to a failure to commit
-	Deleted = auditdb.Deleted
+	Deleted = dbdriver.Deleted
 	// Orphan is the status of a transaction that never reached the ledger
-	Orphan = auditdb.Orphan
+	Orphan = dbdriver.Orphan
 )
 
 const txIdLabel tracing.LabelName = "tx_id"
 
-var TxStatusMessage = auditdb.TxStatusMessage
+var TxStatusMessage = dbdriver.TxStatusMessage
 
 // Transaction models a generic token transaction
 type Transaction interface {
@@ -460,7 +461,7 @@ func (a *Service) dropAuditRecord(anchor token.RequestAnchor) {
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
-func (a *Service) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (a *Service) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	return a.auditDB.SetStatus(ctx, txID, status, message)
 }
 

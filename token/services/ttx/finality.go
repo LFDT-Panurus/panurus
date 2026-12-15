@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"context"
 	"strings"
 	"time"
@@ -16,7 +18,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"go.opentelemetry.io/otel/trace"
@@ -158,10 +159,10 @@ func validateFinalityCallInputs(txID string, timeout time.Duration) error {
 // monitoring a database on dual-role nodes or mistake a storage failure for ErrTransactionUnknown.
 func checkTransactionKnown(ctx context.Context, txID string, transactionDB, auditDB finalityDB) (knownInTTXDB, knownInAuditDB bool, err error) {
 	statusTTXDB, errTTXDB := transactionDB.GetStatus(ctx, txID)
-	knownInTTXDB = errTTXDB == nil && statusTTXDB != ttxdb.Unknown
+	knownInTTXDB = errTTXDB == nil && statusTTXDB != dbdriver.Unknown
 
 	statusAuditDB, errAuditDB := auditDB.GetStatus(ctx, txID)
-	knownInAuditDB = errAuditDB == nil && statusAuditDB != ttxdb.Unknown
+	knownInAuditDB = errAuditDB == nil && statusAuditDB != dbdriver.Unknown
 
 	if errTTXDB != nil || errAuditDB != nil {
 		return false, false, errors.Join(errTTXDB, errAuditDB)
@@ -254,10 +255,10 @@ func (f *finalityView) dbFinality(ctx context.Context, txID string, finalityDB f
 	logger.DebugfContext(ctx, "Get status")
 	status, err := finalityDB.GetStatus(ctx, txID)
 	if err == nil {
-		if status == ttxdb.Confirmed {
+		if status == dbdriver.Confirmed {
 			return nil
 		}
-		if status == ttxdb.Deleted || status == ttxdb.Orphan {
+		if status == dbdriver.Deleted || status == dbdriver.Orphan {
 			logger.ErrorfContext(ctx, "Terminal non-confirmed tx [%s] status [%s]", txID, TxStatusMessage[status])
 
 			return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[status])
@@ -275,9 +276,9 @@ func (f *finalityView) dbFinality(ctx context.Context, txID string, finalityDB f
 			trace.SpanFromContext(ctx).AddLink(trace.LinkFromContext(event.Ctx))
 			logger.DebugfContext(ctx, "Got an answer to finality of [%s]: [%s]", txID, event)
 			switch event.ValidationCode {
-			case ttxdb.Confirmed:
+			case dbdriver.Confirmed:
 				return nil
-			case ttxdb.Deleted, ttxdb.Orphan:
+			case dbdriver.Deleted, dbdriver.Orphan:
 				logger.ErrorfContext(ctx, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])
 
 				return errors.Wrapf(ErrFinalityInvalidTransaction, "transaction [%s] is not valid [%s]", txID, TxStatusMessage[event.ValidationCode])

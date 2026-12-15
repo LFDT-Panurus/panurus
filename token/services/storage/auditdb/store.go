@@ -116,25 +116,6 @@ func GetByTMSID(sp token.ServiceProvider, tmsID token.TMSID) (*StoreService, err
 	return c, nil
 }
 
-// TxStatus is the status of a transaction
-type TxStatus = dbdriver.TxStatus
-
-const (
-	// Unknown is the status of a transaction that is unknown
-	Unknown = dbdriver.Unknown
-	// Pending is the status of a transaction that has been submitted to the ledger
-	Pending = dbdriver.Pending
-	// Confirmed is the status of a transaction that has been confirmed by the ledger
-	Confirmed = dbdriver.Confirmed
-	// Deleted is the status of a transaction that has been deleted due to a failure to commit
-	Deleted = dbdriver.Deleted
-	// Orphan is the status of a transaction that never reached the ledger
-	Orphan = dbdriver.Orphan
-)
-
-// TxStatusMessage maps TxStatus to string
-var TxStatusMessage = dbdriver.TxStatusMessage
-
 // ActionType is the type of action performed by a transaction.
 type ActionType = dbdriver.ActionType
 
@@ -384,7 +365,7 @@ func (d *StoreService) SetStatusIfPending(ctx context.Context, txID string, stat
 		if err != nil {
 			return false, errors.Wrapf(err, "failed getting status [%s]", txID)
 		}
-		if cur != Pending {
+		if cur != dbdriver.Pending {
 			return false, nil
 		}
 		if err := d.db.SetStatus(ctx, txID, status, message); err != nil {
@@ -428,11 +409,11 @@ func (d *StoreService) NotifyStatus(ctx context.Context, txID string, status dbd
 
 // GetStatus return the status of the given transaction id.
 // It returns an error if no transaction with that id is found
-func (d *StoreService) GetStatus(ctx context.Context, txID string) (TxStatus, string, error) {
+func (d *StoreService) GetStatus(ctx context.Context, txID string) (dbdriver.TxStatus, string, error) {
 	logger.DebugfContext(ctx, "get status [%s]...", txID)
 	status, message, err := d.db.GetStatus(ctx, txID)
 	if err != nil {
-		return Unknown, "", errors.Wrapf(err, "failed getting status [%s]", txID)
+		return dbdriver.Unknown, "", errors.Wrapf(err, "failed getting status [%s]", txID)
 	}
 	logger.DebugfContext(ctx, "Got status [%s][%s]", txID, dbdriver.TxStatusMessage[status])
 
@@ -442,7 +423,7 @@ func (d *StoreService) GetStatus(ctx context.Context, txID string) (TxStatus, st
 // GetStatuses returns the status of the given transaction ids in a single
 // query. See driver.AuditTransactionStore.GetStatuses for details about
 // missing-key semantics.
-func (d *StoreService) GetStatuses(ctx context.Context, txIDs []string) (map[string]TxStatus, error) {
+func (d *StoreService) GetStatuses(ctx context.Context, txIDs []string) (map[string]dbdriver.TxStatus, error) {
 	return d.db.GetStatuses(ctx, txIDs)
 }
 

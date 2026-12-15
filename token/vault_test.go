@@ -425,7 +425,7 @@ func TestQueryEngine_UnspentTokensIteratorBy_Error(t *testing.T) {
 // TestQueryEngine_GetStatus verifies transaction status retrieval
 func TestQueryEngine_GetStatus(t *testing.T) {
 	mockQE := &mock.QueryEngine{}
-	expectedStatus := Confirmed
+	expectedStatus := driver.Confirmed
 	expectedMessage := "transaction confirmed"
 	mockQE.GetStatusReturns(expectedStatus, expectedMessage, nil)
 
@@ -441,13 +441,13 @@ func TestQueryEngine_GetStatus(t *testing.T) {
 func TestQueryEngine_GetStatus_Error(t *testing.T) {
 	mockQE := &mock.QueryEngine{}
 	expectedErr := errors.New("mock error")
-	mockQE.GetStatusReturns(Unknown, "", expectedErr)
+	mockQE.GetStatusReturns(driver.Unknown, "", expectedErr)
 
 	queryEngine := NewQueryEngine(noopLogger{}, mockQE, 3, time.Second)
 	status, message, err := queryEngine.GetStatus(t.Context(), "tx123")
 
 	require.Error(t, err)
-	assert.Equal(t, Unknown, status)
+	assert.Equal(t, driver.Unknown, status)
 	assert.Empty(t, message)
 	assert.Equal(t, expectedErr, err)
 }

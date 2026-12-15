@@ -5,7 +5,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 )
 
@@ -36,20 +35,20 @@ type FakeTransactionDB struct {
 		result1 driver.TransactionStoreTransaction
 		result2 error
 	}
-	NotifyStatusStub        func(context.Context, string, storage.TxStatus, string)
+	NotifyStatusStub        func(context.Context, string, driver.TxStatus, string)
 	notifyStatusMutex       sync.RWMutex
 	notifyStatusArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
-		arg3 storage.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}
-	SetStatusStub        func(context.Context, string, storage.TxStatus, string) error
+	SetStatusStub        func(context.Context, string, driver.TxStatus, string) error
 	setStatusMutex       sync.RWMutex
 	setStatusArgsForCall []struct {
 		arg1 context.Context
 		arg2 string
-		arg3 storage.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}
 	setStatusReturns struct {
@@ -183,12 +182,12 @@ func (fake *FakeTransactionDB) NewTransactionReturnsOnCall(i int, result1 driver
 	}{result1, result2}
 }
 
-func (fake *FakeTransactionDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 storage.TxStatus, arg4 string) {
+func (fake *FakeTransactionDB) NotifyStatus(arg1 context.Context, arg2 string, arg3 driver.TxStatus, arg4 string) {
 	fake.notifyStatusMutex.Lock()
 	fake.notifyStatusArgsForCall = append(fake.notifyStatusArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-		arg3 storage.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}{arg1, arg2, arg3, arg4})
 	stub := fake.NotifyStatusStub
@@ -205,26 +204,26 @@ func (fake *FakeTransactionDB) NotifyStatusCallCount() int {
 	return len(fake.notifyStatusArgsForCall)
 }
 
-func (fake *FakeTransactionDB) NotifyStatusCalls(stub func(context.Context, string, storage.TxStatus, string)) {
+func (fake *FakeTransactionDB) NotifyStatusCalls(stub func(context.Context, string, driver.TxStatus, string)) {
 	fake.notifyStatusMutex.Lock()
 	defer fake.notifyStatusMutex.Unlock()
 	fake.NotifyStatusStub = stub
 }
 
-func (fake *FakeTransactionDB) NotifyStatusArgsForCall(i int) (context.Context, string, storage.TxStatus, string) {
+func (fake *FakeTransactionDB) NotifyStatusArgsForCall(i int) (context.Context, string, driver.TxStatus, string) {
 	fake.notifyStatusMutex.RLock()
 	defer fake.notifyStatusMutex.RUnlock()
 	argsForCall := fake.notifyStatusArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
 }
 
-func (fake *FakeTransactionDB) SetStatus(arg1 context.Context, arg2 string, arg3 storage.TxStatus, arg4 string) error {
+func (fake *FakeTransactionDB) SetStatus(arg1 context.Context, arg2 string, arg3 driver.TxStatus, arg4 string) error {
 	fake.setStatusMutex.Lock()
 	ret, specificReturn := fake.setStatusReturnsOnCall[len(fake.setStatusArgsForCall)]
 	fake.setStatusArgsForCall = append(fake.setStatusArgsForCall, struct {
 		arg1 context.Context
 		arg2 string
-		arg3 storage.TxStatus
+		arg3 driver.TxStatus
 		arg4 string
 	}{arg1, arg2, arg3, arg4})
 	stub := fake.SetStatusStub
@@ -246,13 +245,13 @@ func (fake *FakeTransactionDB) SetStatusCallCount() int {
 	return len(fake.setStatusArgsForCall)
 }
 
-func (fake *FakeTransactionDB) SetStatusCalls(stub func(context.Context, string, storage.TxStatus, string) error) {
+func (fake *FakeTransactionDB) SetStatusCalls(stub func(context.Context, string, driver.TxStatus, string) error) {
 	fake.setStatusMutex.Lock()
 	defer fake.setStatusMutex.Unlock()
 	fake.SetStatusStub = stub
 }
 
-func (fake *FakeTransactionDB) SetStatusArgsForCall(i int) (context.Context, string, storage.TxStatus, string) {
+func (fake *FakeTransactionDB) SetStatusArgsForCall(i int) (context.Context, string, driver.TxStatus, string) {
 	fake.setStatusMutex.RLock()
 	defer fake.setStatusMutex.RUnlock()
 	argsForCall := fake.setStatusArgsForCall[i]

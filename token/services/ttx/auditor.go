@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"context"
 	"encoding/base64"
 	"time"
@@ -15,7 +17,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
@@ -106,7 +107,7 @@ func (a *Auditor) NewHoldingsFilter() *auditdb.HoldingsFilter {
 }
 
 // SetStatus sets the status of the audit records with the passed transaction id to the passed status
-func (a *Auditor) SetStatus(ctx context.Context, txID string, status storage.TxStatus, message string) error {
+func (a *Auditor) SetStatus(ctx context.Context, txID string, status dbdriver.TxStatus, message string) error {
 	return a.AuditStoreService.SetStatus(ctx, txID, status, message)
 }
 

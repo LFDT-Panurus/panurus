@@ -7,12 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"context"
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 )
 
 const (
@@ -175,7 +175,7 @@ func (p *statusPoller) sweep() {
 			continue
 		}
 		for txID, status := range statuses {
-			if status != ttxdb.Confirmed && status != ttxdb.Deleted && status != ttxdb.Orphan {
+			if status != dbdriver.Confirmed && status != dbdriver.Deleted && status != dbdriver.Orphan {
 				continue
 			}
 			p.db.NotifyStatus(ctx, txID, status, "")

@@ -97,11 +97,11 @@ func TestSetStatus_NotifiesValidationMessage(t *testing.T) {
 	store.AddStatusListener("tx-1", ch)
 	defer store.DeleteStatusListener("tx-1", ch)
 
-	require.NoError(t, store.SetStatus(t.Context(), "tx-1", Deleted, "invalid endorsement"))
+	require.NoError(t, store.SetStatus(t.Context(), "tx-1", dbdriver.Deleted, "invalid endorsement"))
 
 	ev := <-ch
 	assert.Equal(t, "tx-1", ev.TxID)
-	assert.Equal(t, Deleted, ev.ValidationCode)
+	assert.Equal(t, dbdriver.Deleted, ev.ValidationCode)
 	assert.Equal(t, "invalid endorsement", ev.ValidationMessage)
 }
 

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+
 	"github.com/LFDT-Panurus/panurus/integration/nwo/runner/nwo"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/model"
@@ -56,7 +58,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "USD",
 		Amount:       big.NewInt(110),
-		Status:       ttxdb.Confirmed,
+		Status:       dbdriver.Confirmed,
 	},
 	{
 		TxID:         "",
@@ -65,7 +67,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "USD",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -73,7 +75,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -81,7 +83,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -89,7 +91,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -97,7 +99,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "USD",
 		Amount:       big.NewInt(111),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -105,7 +107,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "USD",
 		Amount:       big.NewInt(9),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -113,7 +115,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "USD",
 		Amount:       big.NewInt(100),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Redeem,
@@ -121,7 +123,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "",
 		TokenType:    "USD",
 		Amount:       big.NewInt(11),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -129,7 +131,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "USD",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -137,7 +139,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "LIRA",
 		Amount:       big.NewInt(3),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -145,7 +147,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "LIRA",
 		Amount:       big.NewInt(3),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -153,7 +155,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "LIRA",
 		Amount:       big.NewInt(2),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -161,7 +163,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "LIRA",
 		Amount:       big.NewInt(1),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -169,7 +171,7 @@ var AuditedTransactions = []TransactionRecord{
 		RecipientEID: "charlie",
 		TokenType:    "LIRA",
 		Amount:       big.NewInt(3),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 }
 
 var AliceAcceptedTransactions = []TransactionRecord{
@@ -180,7 +182,7 @@ var AliceAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "USD",
 		Amount:       big.NewInt(110),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -188,7 +190,7 @@ var AliceAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "USD",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 }
 
 var AliceID1AcceptedTransactions = []TransactionRecord{
@@ -199,7 +201,7 @@ var AliceID1AcceptedTransactions = []TransactionRecord{
 		RecipientEID: "alice",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 }
 
 var BobAcceptedTransactions = []TransactionRecord{
@@ -210,7 +212,7 @@ var BobAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -218,7 +220,7 @@ var BobAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Issue,
@@ -226,7 +228,7 @@ var BobAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "EUR",
 		Amount:       big.NewInt(10),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -234,7 +236,7 @@ var BobAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "USD",
 		Amount:       big.NewInt(111),
-		Status:       ttxdb.Confirmed},
+		Status:       dbdriver.Confirmed},
 	{
 		TxID:         "",
 		ActionType:   ttxdb.Transfer,
@@ -242,7 +244,7 @@ var BobAcceptedTransactions = []TransactionRecord{
 		RecipientEID: "bob",
 		TokenType:    "USD",
 		Amount:       big.NewInt(100),
-		Status:       ttxdb.Confirmed,
+		Status:       dbdriver.Confirmed,
 		CheckNext:    true,
 	},
 	{
@@ -252,7 +254,7 @@ var BobAcceptedTransactions = []TransactionRecord{
 		RecipientEID:  "",
 		TokenType:     "USD",
 		Amount:        big.NewInt(11),
-		Status:        ttxdb.Confirmed,
+		Status:        dbdriver.Confirmed,
 		CheckPrevious: true,
 	},
 }
@@ -346,7 +348,7 @@ func TestAll(network *integration.Infrastructure, auditorId string, onRestart On
 	CheckAuditedTransactions(network, auditor, AuditedTransactions[:1], nil, nil)
 	CheckAuditedTransactions(network, auditor, AuditedTransactions[:1], &t0, &t1)
 	CheckAcceptedTransactions(network, alice, "", AliceAcceptedTransactions[:1], nil, nil, nil, ttxdb.Issue)
-	CheckAcceptedTransactions(network, alice, "", AliceAcceptedTransactions[:1], nil, nil, []ttxdb.TxStatus{ttxdb.Confirmed}, ttxdb.Issue)
+	CheckAcceptedTransactions(network, alice, "", AliceAcceptedTransactions[:1], nil, nil, []dbdriver.TxStatus{dbdriver.Confirmed}, ttxdb.Issue)
 	CheckAcceptedTransactions(network, alice, "", AliceAcceptedTransactions[:1], nil, nil, nil)
 	CheckAcceptedTransactions(network, alice, "", AliceAcceptedTransactions[:1], &t0, &t1, nil)
 	CheckIssuerBalance(network, issuer, "", "USD", 110, 0, 110)
@@ -460,7 +462,7 @@ func TestAll(network *integration.Infrastructure, auditorId string, onRestart On
 	CheckSpending(network, alice, "", "USD", auditor, 111)
 	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[3:4], &t8, &t9, nil)
 	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[3:4], &t8, &t9, nil, ttxdb.Transfer)
-	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[3:4], &t8, &t9, []ttxdb.TxStatus{ttxdb.Confirmed}, ttxdb.Transfer)
+	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[3:4], &t8, &t9, []dbdriver.TxStatus{dbdriver.Confirmed}, ttxdb.Transfer)
 	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[:4], &t0, &t9, nil)
 	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[:4], nil, nil, nil)
 	ut := ListUnspentTokens(network, alice, "", "USD")
@@ -477,7 +479,7 @@ func TestAll(network *integration.Infrastructure, auditorId string, onRestart On
 	t10 := time.Now()
 	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[:6], nil, nil, nil)
 	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[5:6], nil, nil, nil, ttxdb.Redeem)
-	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[5:6], nil, nil, []ttxdb.TxStatus{ttxdb.Confirmed}, ttxdb.Redeem)
+	CheckAcceptedTransactions(network, bob, "", BobAcceptedTransactions[5:6], nil, nil, []dbdriver.TxStatus{dbdriver.Confirmed}, ttxdb.Redeem)
 	CheckAuditedTransactions(network, auditor, AuditedTransactions[7:9], &t9, &t10)
 	CheckIssuerBalance(network, issuer, "", "USD", 120, 11, 109)
 
