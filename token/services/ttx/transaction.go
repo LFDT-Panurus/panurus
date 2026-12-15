@@ -186,8 +186,10 @@ func NewTransactionFromBytes(context view.Context, raw []byte) (*Transaction, er
 	if payload.ID != string(payload.TokenRequest.ID()) {
 		return nil, errors.Errorf("invalid transaction, transaction ids do not match [%s][%s]", payload.ID, payload.TokenRequest.ID())
 	}
-	if payload.Envelope != nil && payload.Envelope.TxID() != payload.ID {
-		return nil, errors.Errorf("invalid transaction, envelope tx id [%s] does not match transaction id [%s]", payload.Envelope.TxID(), payload.ID)
+	if payload.Envelope != nil {
+		if envTxID := payload.Envelope.TxID(); envTxID != "" && envTxID != payload.ID {
+			return nil, errors.Errorf("invalid transaction, envelope tx id [%s] does not match transaction id [%s]", envTxID, payload.ID)
+		}
 	}
 	if len(payload.TxID.Creator) != 0 && len(payload.TxID.Nonce) != 0 {
 		nws, err := networkProvider(payload.tmsID.Network, payload.tmsID.Channel)

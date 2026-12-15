@@ -40,8 +40,10 @@ func (s *AcceptView) Call(context view.Context) (any, error) {
 	if len(s.tx.FromRaw) == 0 {
 		return nil, errors.WithMessagef(ErrInvalidInput, "transaction raw bytes are empty")
 	}
-	if s.tx.Envelope != nil && s.tx.Envelope.TxID() != s.tx.ID() {
-		return nil, errors.WithMessagef(ErrInvalidInput, "envelope tx id [%s] does not match transaction id [%s]", s.tx.Envelope.TxID(), s.tx.ID())
+	if s.tx.Envelope != nil {
+		if envTxID := s.tx.Envelope.TxID(); envTxID != "" && envTxID != s.tx.ID() {
+			return nil, errors.WithMessagef(ErrInvalidInput, "envelope tx id [%s] does not match transaction id [%s]", envTxID, s.tx.ID())
+		}
 	}
 
 	// store transaction in the token transaction database

@@ -352,10 +352,6 @@ func releaseLocks(ctx context.Context, logger logging.Logger, sp selectorManager
 	}
 }
 
-func (t *Listener) checkTokenRequest(txID string, trToSign []byte, reference []byte) error {
-	return checkTokenRequest(t.logger, txID, trToSign, reference)
-}
-
 func checkTokenRequest(logger logging.Logger, txID string, trToSign []byte, reference []byte) error {
 	if len(trToSign) == 0 {
 		logger.Errorf("tx [%s], empty token request to sign", txID)

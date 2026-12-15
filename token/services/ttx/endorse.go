@@ -352,8 +352,10 @@ func validateEndorsedTransaction(expected, received *Transaction) error {
 	if err := checkEndorsedActionMetadata(expected.TokenRequest.Metadata, received.TokenRequest.Metadata); err != nil {
 		return errors.Wrap(err, "invalid endorsed transaction: action metadata changed")
 	}
-	if received.Envelope != nil && received.Envelope.TxID() != expected.ID() {
-		return errors.Errorf("invalid endorsed transaction: envelope tx id [%s] does not match expected [%s]", received.Envelope.TxID(), expected.ID())
+	if received.Envelope != nil {
+		if envTxID := received.Envelope.TxID(); envTxID != "" && envTxID != expected.ID() {
+			return errors.Errorf("invalid endorsed transaction: envelope tx id [%s] does not match expected [%s]", envTxID, expected.ID())
+		}
 	}
 
 	return nil
@@ -441,19 +443,24 @@ func checkEndorsedTransferMetadata(actionID uint32, ex, rc *driver.TransferMetad
 		return errors.Errorf("transfer action [%d] metadata input/output count changed", actionID)
 	}
 	for j := range ex.Inputs {
-		if isEmptyTransferInput(ex.Inputs[j]) || isEmptyTransferInput(rc.Inputs[j]) {
+		exIn, rcIn := ex.Inputs[j], rc.Inputs[j]
+		if exIn == nil || rcIn == nil {
 			continue
 		}
-		p1, err := ex.Inputs[j].ToProtos()
-		if err != nil {
-			return err
+		// filterTransfer strips TokenID unconditionally while keeping Senders when an output
+		// matches the recipient's EID, so compare TokenID and Senders independently.
+		if exIn.TokenID != nil && rcIn.TokenID != nil && !exIn.TokenID.Equal(*rcIn.TokenID) {
+			return errors.Errorf("transfer action [%d] input [%d] token ID changed", actionID, j)
 		}
-		p2, err := rc.Inputs[j].ToProtos()
-		if err != nil {
-			return err
-		}
-		if !proto.Equal(p1, p2) {
-			return errors.Errorf("transfer action [%d] input [%d] metadata changed", actionID, j)
+		if len(exIn.Senders) > 0 && len(rcIn.Senders) > 0 {
+			if len(exIn.Senders) != len(rcIn.Senders) {
+				return errors.Errorf("transfer action [%d] input [%d] senders count changed", actionID, j)
+			}
+			for k := range exIn.Senders {
+				if !equalAuditableIdentity(exIn.Senders[k], rcIn.Senders[k]) {
+					return errors.Errorf("transfer action [%d] input [%d] sender [%d] changed", actionID, j, k)
+				}
+			}
 		}
 	}
 	for j := range ex.Outputs {
@@ -484,8 +491,12 @@ func isEmptyIssueOutput(m *driver.IssueOutputMetadata) bool {
 	return m == nil || (len(m.OutputMetadata) == 0 && len(m.OutputAuditInfo) == 0 && len(m.Receivers) == 0)
 }
 
-func isEmptyTransferInput(m *driver.TransferInputMetadata) bool {
-	return m == nil || (m.TokenID == nil && len(m.Senders) == 0)
+func equalAuditableIdentity(a, b *driver.AuditableIdentity) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+
+	return a.Identity.Equal(b.Identity) && bytes.Equal(a.AuditInfo, b.AuditInfo)
 }
 
 func isEmptyTransferOutput(m *driver.TransferOutputMetadata) bool {

@@ -149,7 +149,3 @@ func (h *TTXRecoveryHandler) applyFinalityLogic(ctx context.Context, txID string
 
 	return nil
 }
-
-func (h *TTXRecoveryHandler) checkTokenRequest(txID string, trToSign []byte, reference []byte) error {
-	return checkTokenRequest(h.logger, txID, trToSign, reference)
-}

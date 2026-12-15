@@ -66,23 +66,16 @@ func TestCheckTokenRequest(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			listener := &Listener{logger: logging.MustGetLogger()}
-			err := listener.checkTokenRequest("tx-1", test.trToSign, test.reference)
-			// The recovery handler carries its own copy of the same guard, so the two must
-			// agree on every input: a transaction rejected on the listener path cannot be
-			// accepted on the recovery path.
-			handler := &TTXRecoveryHandler{logger: logging.MustGetLogger()}
-			recoveryErr := handler.checkTokenRequest("tx-1", test.trToSign, test.reference)
+			// Both Listener and TTXRecoveryHandler delegate to checkTokenRequest via handleValidStatus.
+			err := checkTokenRequest(logging.MustGetLogger(), "tx-1", test.trToSign, test.reference)
 
 			if test.wantErr {
 				require.Error(t, err)
 				require.ErrorContains(t, err, "token requests do not match")
-				require.Error(t, recoveryErr, "the recovery handler's copy of the guard disagrees")
 
 				return
 			}
 			require.NoError(t, err)
-			require.NoError(t, recoveryErr, "the recovery handler's copy of the guard disagrees")
 		})
 	}
 }

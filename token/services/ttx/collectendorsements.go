@@ -489,41 +489,20 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 		if err != nil {
 			return nil, err
 		}
-		// Marshal per-node filtered transaction payloads so remote signers do not receive
-		// unrelated parties' private metadata. Fall back to unfiltered bytes only when no
-		// enrollment ID can be resolved for a node's parties (e.g. drivers/tests without EIDs).
-		var meta *driver.TokenRequestMetadata
-		if c.tx.Payload != nil && c.tx.TokenRequest != nil {
-			meta = c.tx.TokenRequest.Metadata
-		}
-		auditInfos := requestAuditInfos(nesting, meta)
-		nodePayloads := make([][]byte, len(nodes))
-		var fullTxRaw []byte
-		for i, node := range nodes {
-			var eids []string
-			for _, p := range node.parties {
-				if eID, err := c.partyEnrollmentID(vctx.Context(), token.Identity(p), auditInfos); err == nil && len(eID) > 0 && !slices.Contains(eids, eID) {
-					eids = append(eids, eID)
-				}
-			}
-			if len(eids) > 0 && c.tx.TokenRequest.TokenService != nil {
-				nodePayloads[i], err = c.tx.Bytes(vctx.Context(), eids...)
-			} else {
-				if fullTxRaw == nil {
-					fullTxRaw, err = c.tx.Bytes(vctx.Context())
-				}
-				nodePayloads[i] = fullTxRaw
-			}
-			if err != nil {
-				return nil, err
-			}
+		// Remote signers (e.g. multisig/policy co-owners) must see the full input metadata
+		// (TokenID and Senders) of the transaction they are asked to authorize; EID filtering
+		// strips TokenID unconditionally and strips Senders whenever the signer is not an output
+		// receiver, which would prevent co-signers from verifying which inputs they are signing.
+		txRaw, err := c.tx.Bytes(vctx.Context())
+		if err != nil {
+			return nil, err
 		}
 		logger.DebugfContext(vctx.Context(), "request [%d] remote signatures from [%d] nodes concurrently", len(remoteSigners), len(nodes))
 		// fanOut abandons workers on the first error or its deadline; done stops them between requests
 		done, cancel := collectionContext(vctx.Context())
 		defer cancel()
 		nodeSigmas, err := fanOut(done, len(nodes), AnswerCollectionTimeout, func(workerCtx context.Context, i int) ([][]byte, error) {
-			return c.signRemoteNode(workerCtx, vctx, nodes[i], nodePayloads[i], requestRaw, verifierGetter)
+			return c.signRemoteNode(workerCtx, vctx, nodes[i], txRaw, requestRaw, verifierGetter)
 		})
 		if err != nil {
 			return nil, err
