@@ -5,40 +5,39 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality"
+	finalitya "github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/finality"
 )
 
 type ListenerManagerProvider struct {
-	NewManagerStub        func(string, string) (finality.ListenerManager, error)
-	newManagerMutex       sync.RWMutex
-	newManagerArgsForCall []struct {
+	ManagerStub        func(string) (finalitya.Manager, error)
+	managerMutex       sync.RWMutex
+	managerArgsForCall []struct {
 		arg1 string
-		arg2 string
 	}
-	newManagerReturns struct {
-		result1 finality.ListenerManager
+	managerReturns struct {
+		result1 finalitya.Manager
 		result2 error
 	}
-	newManagerReturnsOnCall map[int]struct {
-		result1 finality.ListenerManager
+	managerReturnsOnCall map[int]struct {
+		result1 finalitya.Manager
 		result2 error
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *ListenerManagerProvider) NewManager(arg1 string, arg2 string) (finality.ListenerManager, error) {
-	fake.newManagerMutex.Lock()
-	ret, specificReturn := fake.newManagerReturnsOnCall[len(fake.newManagerArgsForCall)]
-	fake.newManagerArgsForCall = append(fake.newManagerArgsForCall, struct {
+func (fake *ListenerManagerProvider) Manager(arg1 string) (finalitya.Manager, error) {
+	fake.managerMutex.Lock()
+	ret, specificReturn := fake.managerReturnsOnCall[len(fake.managerArgsForCall)]
+	fake.managerArgsForCall = append(fake.managerArgsForCall, struct {
 		arg1 string
-		arg2 string
-	}{arg1, arg2})
-	stub := fake.NewManagerStub
-	fakeReturns := fake.newManagerReturns
-	fake.recordInvocation("NewManager", []interface{}{arg1, arg2})
-	fake.newManagerMutex.Unlock()
+	}{arg1})
+	stub := fake.ManagerStub
+	fakeReturns := fake.managerReturns
+	fake.recordInvocation("Manager", []interface{}{arg1})
+	fake.managerMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -46,47 +45,47 @@ func (fake *ListenerManagerProvider) NewManager(arg1 string, arg2 string) (final
 	return fakeReturns.result1, fakeReturns.result2
 }
 
-func (fake *ListenerManagerProvider) NewManagerCallCount() int {
-	fake.newManagerMutex.RLock()
-	defer fake.newManagerMutex.RUnlock()
-	return len(fake.newManagerArgsForCall)
+func (fake *ListenerManagerProvider) ManagerCallCount() int {
+	fake.managerMutex.RLock()
+	defer fake.managerMutex.RUnlock()
+	return len(fake.managerArgsForCall)
 }
 
-func (fake *ListenerManagerProvider) NewManagerCalls(stub func(string, string) (finality.ListenerManager, error)) {
-	fake.newManagerMutex.Lock()
-	defer fake.newManagerMutex.Unlock()
-	fake.NewManagerStub = stub
+func (fake *ListenerManagerProvider) ManagerCalls(stub func(string) (finalitya.Manager, error)) {
+	fake.managerMutex.Lock()
+	defer fake.managerMutex.Unlock()
+	fake.ManagerStub = stub
 }
 
-func (fake *ListenerManagerProvider) NewManagerArgsForCall(i int) (string, string) {
-	fake.newManagerMutex.RLock()
-	defer fake.newManagerMutex.RUnlock()
-	argsForCall := fake.newManagerArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+func (fake *ListenerManagerProvider) ManagerArgsForCall(i int) string {
+	fake.managerMutex.RLock()
+	defer fake.managerMutex.RUnlock()
+	argsForCall := fake.managerArgsForCall[i]
+	return argsForCall.arg1
 }
 
-func (fake *ListenerManagerProvider) NewManagerReturns(result1 finality.ListenerManager, result2 error) {
-	fake.newManagerMutex.Lock()
-	defer fake.newManagerMutex.Unlock()
-	fake.NewManagerStub = nil
-	fake.newManagerReturns = struct {
-		result1 finality.ListenerManager
+func (fake *ListenerManagerProvider) ManagerReturns(result1 finalitya.Manager, result2 error) {
+	fake.managerMutex.Lock()
+	defer fake.managerMutex.Unlock()
+	fake.ManagerStub = nil
+	fake.managerReturns = struct {
+		result1 finalitya.Manager
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *ListenerManagerProvider) NewManagerReturnsOnCall(i int, result1 finality.ListenerManager, result2 error) {
-	fake.newManagerMutex.Lock()
-	defer fake.newManagerMutex.Unlock()
-	fake.NewManagerStub = nil
-	if fake.newManagerReturnsOnCall == nil {
-		fake.newManagerReturnsOnCall = make(map[int]struct {
-			result1 finality.ListenerManager
+func (fake *ListenerManagerProvider) ManagerReturnsOnCall(i int, result1 finalitya.Manager, result2 error) {
+	fake.managerMutex.Lock()
+	defer fake.managerMutex.Unlock()
+	fake.ManagerStub = nil
+	if fake.managerReturnsOnCall == nil {
+		fake.managerReturnsOnCall = make(map[int]struct {
+			result1 finalitya.Manager
 			result2 error
 		})
 	}
-	fake.newManagerReturnsOnCall[i] = struct {
-		result1 finality.ListenerManager
+	fake.managerReturnsOnCall[i] = struct {
+		result1 finalitya.Manager
 		result2 error
 	}{result1, result2}
 }

@@ -13,9 +13,9 @@ import (
 
 	fabpp "github.com/LFDT-Panurus/panurus/token/core/fabtoken/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 func newTestPP(t *testing.T) *PublicParams {

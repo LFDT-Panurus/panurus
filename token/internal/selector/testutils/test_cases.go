@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"slices"
+
 	depmock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -21,9 +23,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,7 +69,7 @@ type EnhancedManager interface {
 func TestSufficientTokensOneReplica(t *testing.T, replica EnhancedManager) {
 	// Create 2 tokens of value CHF1 each (total CHF2)
 	item := newToken(1)
-	unspentTokens := createDefaultTokens(collections.Repeat(item, 2)...)
+	unspentTokens := createDefaultTokens(repeatValue(item, 2)...)
 	err := storeTokens(replica, unspentTokens)
 	require.NoError(t, err)
 
@@ -85,20 +86,20 @@ func TestSufficientTokensBigDenominationsOneReplica(t *testing.T, replica Enhanc
 
 	// The replica asks for CHF1, ..., CHF1 for 100 times (total CHF100)
 	item := newToken(1)
-	errs := parallelSelect(t, []EnhancedManager{replica}, collections.Repeat(item, 100))
+	errs := parallelSelect(t, []EnhancedManager{replica}, repeatValue(item, 100))
 	assert.Empty(t, errs)
 }
 
 func TestSufficientTokensBigDenominationsManyReplicas(t *testing.T, replicas []EnhancedManager) {
 	// Create 2 tokens of value CHF150 each (total CHF300)
 	item := newToken(150)
-	unspentTokens := createDefaultTokens(collections.Repeat(item, 2)...)
+	unspentTokens := createDefaultTokens(repeatValue(item, 2)...)
 	err := storeTokens(replicas[0], unspentTokens)
 	require.NoError(t, err)
 
 	// Each replica asks for CHF100 (total CHF300)
 	item = newToken(1)
-	errs := parallelSelect(t, replicas, collections.Repeat(item, 100))
+	errs := parallelSelect(t, replicas, repeatValue(item, 100))
 	assert.Empty(t, errs)
 }
 
@@ -148,13 +149,13 @@ func TestHotTokenContentionNWithFilter(t *testing.T, replicas []EnhancedManager,
 
 	small := newToken(1)
 	big := newToken(totalDemand - 4)
-	unspentTokens := createDefaultTokens(append(collections.Repeat(small, 4), big)...)
+	unspentTokens := createDefaultTokens(append(repeatValue(small, 4), big)...)
 	err := storeTokens(replicas[0], unspentTokens)
 	require.NoError(t, err)
 
 	// 3 replicas x requestsPerReplica requests of CHF1 = totalDemand, exactly the total balance.
 	item := newToken(1)
-	errs := parallelSelectWithFilter(t, replicas, collections.Repeat(item, requestsPerReplica), filter)
+	errs := parallelSelectWithFilter(t, replicas, repeatValue(item, requestsPerReplica), filter)
 	assert.Empty(t, errs, "spurious insufficient-funds under lock contention (#2395)")
 }
 
@@ -174,14 +175,14 @@ func TestHotTokenContentionWideWindow(t *testing.T, replicas []EnhancedManager) 
 	require.Len(t, replicas, 3, "token mix below assumes exactly 3 replicas x 10 requests of CHF3 = CHF90 = total balance")
 
 	dust := newToken(1)
-	unspentTokens := createDefaultTokens(collections.Repeat(dust, 90)...)
+	unspentTokens := createDefaultTokens(repeatValue(dust, 90)...)
 	err := storeTokens(replicas[0], unspentTokens)
 	require.NoError(t, err)
 
 	// 3 replicas x 10 requests of CHF3 = CHF90, exactly the total balance; every request
 	// needs exactly 3 of the CHF1 tokens, so no change is ever minted.
 	item := newToken(3)
-	errs := parallelSelect(t, replicas, collections.Repeat(item, 10))
+	errs := parallelSelect(t, replicas, repeatValue(item, 10))
 	assert.Empty(t, errs, "spurious insufficient-funds under lock contention (#2395, wide window)")
 }
 
@@ -203,12 +204,12 @@ func TestHotTokenContentionWithSettlement(t *testing.T, replicas []EnhancedManag
 
 	small := newToken(1)
 	big := newToken(296)
-	unspentTokens := createDefaultTokens(append(collections.Repeat(small, 4), big)...)
+	unspentTokens := createDefaultTokens(append(repeatValue(small, 4), big)...)
 	err := storeTokens(replicas[0], unspentTokens)
 	require.NoError(t, err)
 
 	item := newToken(1)
-	quantities := collections.Repeat(item, 100)
+	quantities := repeatValue(item, 100)
 	errs := parallelSelectWithSettlement(t, replicas, quantities)
 
 	locks, err := lockDB.ListLocks(t.Context())
@@ -263,8 +264,8 @@ func TestStaticHotTokenContentionPareto(t *testing.T, replicas []EnhancedManager
 	hotValue := newToken(50)
 	coldValue := newToken(10000)
 
-	hotTokens := createDefaultTokens(collections.Repeat(hotValue, numHotTokens)...)
-	coldTokens := createTokensWithType(coldCurrency, collections.Repeat(coldValue, numColdTokens)...)
+	hotTokens := createDefaultTokens(repeatValue(hotValue, numHotTokens)...)
+	coldTokens := createTokensWithType(coldCurrency, repeatValue(coldValue, numColdTokens)...)
 	err := storeTokens(replicas[0], append(hotTokens, coldTokens...))
 	require.NoError(t, err)
 
@@ -275,7 +276,7 @@ func TestStaticHotTokenContentionPareto(t *testing.T, replicas []EnhancedManager
 
 	// Well below hotValue, so every hot token alone is individually sufficient.
 	item := newToken(1)
-	errs := parallelSelectNoSpend(t, replicas, collections.Repeat(item, requestsPerReplica))
+	errs := parallelSelectNoSpend(t, replicas, repeatValue(item, requestsPerReplica))
 
 	locks, err := lockDB.ListLocks(t.Context())
 	require.NoError(t, err)
@@ -288,20 +289,20 @@ func TestStaticHotTokenContentionPareto(t *testing.T, replicas []EnhancedManager
 func TestInsufficientTokensOneReplica(t *testing.T, replica EnhancedManager) {
 	// Create 2 tokens of value CHF1 each (total CHF2)
 	item := newToken(1)
-	unspentTokens := createDefaultTokens(collections.Repeat(item, 2)...)
+	unspentTokens := createDefaultTokens(repeatValue(item, 2)...)
 	err := storeTokens(replica, unspentTokens)
 	require.NoError(t, err)
 
 	// The replica asks for CHF1, CHF1 (total CHF3)
 	item = newToken(1)
-	errs := parallelSelect(t, []EnhancedManager{replica}, collections.Repeat(item, 3))
+	errs := parallelSelect(t, []EnhancedManager{replica}, repeatValue(item, 3))
 	assert.Len(t, errs, 1)
 }
 
 func TestSufficientTokensManyReplicas(t *testing.T, replicas []EnhancedManager) {
 	// Create 100 tokens of value CHF1 each (total CHF100)
 	item := newToken(1)
-	unspentTokens := createDefaultTokens(collections.Repeat(item, 100)...)
+	unspentTokens := createDefaultTokens(repeatValue(item, 100)...)
 	err := storeTokens(replicas[0], unspentTokens)
 	require.NoError(t, err)
 
@@ -313,13 +314,13 @@ func TestSufficientTokensManyReplicas(t *testing.T, replicas []EnhancedManager) 
 func TestInsufficientTokensManyReplicas(t *testing.T, replicas []EnhancedManager) {
 	// Create 100 tokens of value CHF2 each (total CHF200)
 	item := newToken(2)
-	unspentTokens := createDefaultTokens(collections.Repeat(item, 50)...)
+	unspentTokens := createDefaultTokens(repeatValue(item, 50)...)
 	err := storeTokens(replicas[0], unspentTokens)
 	require.NoError(t, err)
 
 	// Each replica asks for CHF3, and CHF3 (total CHF 240)
 	item = newToken(3)
-	errs := parallelSelect(t, replicas, collections.Repeat(item, 4))
+	errs := parallelSelect(t, replicas, repeatValue(item, 4))
 	assert.NotEmpty(t, errs)
 	sum, err := replicas[0].TokenSum()
 	require.NoError(t, err)
@@ -678,4 +679,8 @@ func createTokens(txs map[transaction.ID][]token.Quantity) []token.UnspentToken 
 
 func newToken(quantity int) token.Quantity {
 	return token.NewQuantityFromUInt64(uint64(quantity)) // #nosec G115
+}
+
+func repeatValue[T any](v T, n int) []T {
+	return slices.Repeat([]T{v}, n)
 }

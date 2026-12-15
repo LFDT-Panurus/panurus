@@ -30,13 +30,13 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar"
+	fscfinality "github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/finality"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
 	fabric2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
-	fscfinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	view "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -48,7 +48,8 @@ func NewDriver(
 	fnsProvider *fabric2.NetworkServiceProvider,
 	tokensManager *tokens.ServiceManager,
 	configs *config.Service,
-	viewManager *view.Manager,
+	viewManager view.Manager,
+	viewRegistry *view.Registry,
 	tmsProvider *token.ManagementServiceProvider,
 	tracerProvider trace.TracerProvider,
 	identityProvider view.IdentityProvider,
@@ -60,9 +61,8 @@ func NewDriver(
 	cleanupServiceManager cleanup.ServiceManager,
 	endorserStoreServiceManager endorserdb.StoreServiceManager,
 	queryServiceProvider queryservice.Provider,
-	finalityProvider *fscfinality.Provider,
+	finalityProvider fscfinality.ManagerProvider,
 	metricsProvider metrics.Provider,
-	grpcClientProvider queryservice.GRPCClientProvider,
 	ppValidator fsc.PublicParamsValidator,
 ) (driver.Driver, error) {
 	vkp := pp2.NewVersionKeeperProvider(ppFetcher)
@@ -108,14 +108,14 @@ func NewDriver(
 		EndorsementServiceProvider: endorsement.NewServiceProvider(
 			configs,
 			viewManager,
-			viewManager,
+			viewRegistry,
 			identityProvider,
 			kt,
 			vkp,
 			tmsProvider,
 			endorserStoreServiceManager,
 			fnsProvider,
-			grpcClientProvider,
+			queryServiceProvider,
 			ppValidator,
 		),
 		setupListenerProvider: lookup2.NewSetupListenerProvider(
@@ -123,7 +123,7 @@ func NewDriver(
 			tokensManager,
 			vkp,
 		),
-		supportedDrivers: []string{fabricx.DriverName},
+		supportedDrivers: []string{chaguar.DriverName},
 		metricsProvider:  metricsProvider,
 	}
 
@@ -138,7 +138,7 @@ type Driver struct {
 	fnsProvider                *fabric2.NetworkServiceProvider
 	tokensManager              *tokens.ServiceManager
 	configService              *config.Service
-	viewManager                *view.Manager
+	viewManager                view.Manager
 	tmsProvider                *token.ManagementServiceProvider
 	tracerProvider             trace.TracerProvider
 	identityProvider           view.IdentityProvider

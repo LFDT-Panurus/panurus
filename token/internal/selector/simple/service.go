@@ -17,8 +17,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/config"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 )
 
 var logger = logging.MustGetLogger()

@@ -33,7 +33,7 @@ func runSignersStdout(t *testing.T, db *skistest.DB) string {
 // so signers does not print its SKI as an orphan.
 func TestKeepListComponentNotReportedOrphanBySigners(t *testing.T) {
 	db := skistest.NewDB(t)
-	require.NoError(t, db.Identity.CreateSchema())
+	require.NoError(t, db.Identity.CreateSchema(t.Context()))
 	component := skistest.Leaf(t, "component")
 	require.NoError(t, db.Identity.StoreSignerInfo(context.Background(), component, nil))
 	db.StoreOwner("tx1", skistest.Multisig(t, component, skistest.Leaf(t, "other")))

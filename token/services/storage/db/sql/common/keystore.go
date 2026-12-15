@@ -17,10 +17,10 @@ import (
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
 	qcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 type keystoreTables struct {
@@ -68,8 +68,8 @@ func NewKeystoreStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci qco
 	), nil
 }
 
-func (db *KeystoreStore) CreateSchema() error {
-	return common.InitSchema(db.writeDB, db.GetSchema())
+func (db *KeystoreStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, db.writeDB, db.GetSchema())
 }
 
 func (db *KeystoreStore) Close() error {
@@ -102,7 +102,7 @@ func (db *KeystoreStore) Put(key string, state any) error {
 	ctx, cancel := db.timeout.Context(context.Background())
 	defer cancel()
 	_, err = db.writeDB.ExecContext(ctx, query, args...)
-	if err != nil && errors.HasCause(db.errorWrapper.WrapError(err), driver.UniqueKeyViolation) {
+	if err != nil && errors.Is(db.errorWrapper.WrapError(err), driver.ErrUniqueKeyViolation) {
 		// then check that raw is equal to what is stored
 		rawFromDB, getErr := db.GetRaw(key)
 		if getErr != nil {
@@ -167,7 +167,7 @@ func (db *KeystoreStore) GetRaw(key string) ([]byte, error) {
 		Format(db.ci)
 	ctx, cancel := db.timeout.Context(context.Background())
 	defer cancel()
-	raw, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
+	raw, err := sqlstore.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed retrieving key [%s]", key)
 	}
@@ -207,7 +207,7 @@ func (db *KeystoreStore) Count(ctx context.Context) (int, error) {
 
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	count, err := common.QueryUniqueContext[int](ctx, db.readDB, query, args...)
+	count, err := sqlstore.QueryUniqueContext[int](ctx, db.readDB, query, args...)
 	if err != nil {
 		return 0, errors.Wrap(err, "failed counting keys")
 	}

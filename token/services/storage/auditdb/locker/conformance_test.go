@@ -16,7 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/errs"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/memory"
 	lockerpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/postgres"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 )
@@ -73,8 +73,8 @@ func backends() []backend {
 // table. Each locker gets a unique table so cases cannot see each other's leases.
 func newPostgresLocker(t *testing.T, acquireDeadline time.Duration) locker.Locker {
 	t.Helper()
-	cfg := postgres.DefaultConfig(postgres.WithDBName("test-locker-conformance"))
-	terminate, _, err := postgres.StartPostgres(t.Context(), cfg, nil)
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-locker-conformance"))
+	terminate, _, err := postgrestest.StartPostgres(t.Context(), cfg, nil)
 	require.NoError(t, err)
 	t.Cleanup(terminate)
 	db, err := sql.Open("pgx", cfg.DataSource())

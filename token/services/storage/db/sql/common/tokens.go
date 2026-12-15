@@ -27,11 +27,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 type tokenTables struct {
@@ -146,8 +146,8 @@ func NewTokenStoreWithNotifierAndCleanup(
 	}, ci, notifier, cleanupLeaderFactory, timeout), nil
 }
 
-func (db *TokenStore) CreateSchema() error {
-	return common.InitSchema(db.writeDB, db.GetSchema())
+func (db *TokenStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, db.writeDB, db.GetSchema())
 }
 
 func (db *TokenStore) Notifier() (driver.TokenNotifier, error) {
@@ -206,7 +206,7 @@ func RunTx(ctx context.Context, db TxBeginner, fn func(tx *sql.Tx) error) error 
 	return tx.Commit()
 }
 
-func execInTx(ctx context.Context, wdb common.WriteDB, fn func(tx *sql.Tx) error) error {
+func execInTx(ctx context.Context, wdb sqlstore.WriteDB, fn func(tx *sql.Tx) error) error {
 	if ex, ok := wdb.(txExecutor); ok {
 		return ex.ExecTx(ctx, fn)
 	}
@@ -276,7 +276,7 @@ func (db *TokenStore) IsMine(ctx context.Context, txID string, index uint64) (bo
 
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	id, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
+	id, err := sqlstore.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 
 	logger.DebugfContext(ctx, "token [%s:%d] is mine [%s]", txID, index, id)
 
@@ -740,7 +740,7 @@ func (db *TokenStore) UnsupportedTokensIteratorBy(ctx context.Context, walletID 
 	}
 	logger.DebugfContext(ctx, "after filtering we have [%v]", includeFormats)
 	if len(includeFormats) == 0 {
-		return collections.NewEmptyIterator[*token.LedgerToken](), nil
+		return iterators.Empty[*token.LedgerToken](), nil
 	}
 
 	// now, select the tokens with the list of ledger tokens
@@ -1325,7 +1325,7 @@ func (db *TokenStore) HasTokenForIdentity(ctx context.Context, ownerIdentity []b
 
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	txID, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
+	txID, err := sqlstore.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "error querying token by identity")
 	}
@@ -1474,7 +1474,7 @@ func (db *TokenStore) TransactionExists(ctx context.Context, id string) (bool, e
 
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	txID, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
+	txID, err := sqlstore.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 
 	return len(txID) > 0, err
 }
@@ -1577,7 +1577,7 @@ func (db *TokenStore) PublicParams(ctx context.Context) ([]byte, error) {
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
 
-	return common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
+	return sqlstore.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 }
 
 // PublicParamsHashes returns the hashes of every public parameters version stored so far,
@@ -1600,7 +1600,7 @@ func (db *TokenStore) PublicParamsHashes(ctx context.Context) ([]tdriver.PPHash,
 	}
 	defer Close(rows)
 
-	it := common.NewIterator(rows, func(h *tdriver.PPHash) error { return rows.Scan(h) })
+	it := sqlstore.NewIterator(rows, func(h *tdriver.PPHash) error { return rows.Scan(h) })
 	hashes, err := iterators.ReadAllValues(it)
 	if err != nil {
 		return nil, err
@@ -1629,7 +1629,7 @@ func (db *TokenStore) PublicParamsByHash(ctx context.Context, rawHash tdriver.PP
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
 
-	raw, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
+	raw, err := sqlstore.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1684,7 +1684,7 @@ func (db *TokenStore) ExistsCertification(ctx context.Context, tokenID *token.ID
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
 
-	certification, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
+	certification, err := sqlstore.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		logger.Warnf("tried to check certification existence for token id %s, err %s", tokenID, err)
 
@@ -2022,7 +2022,7 @@ func (db *TokenStore) Close() error {
 }
 
 func (db *TokenStore) NewTokenDBTransaction() (driver.TokenStoreTransaction, error) {
-	tx, err := db.writeDB.Begin()
+	tx, err := db.writeDB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return nil, errors.Errorf("failed starting a db transaction")
 	}
@@ -2079,10 +2079,10 @@ func (db *TokenStore) unspendableTokenFormats(ctx context.Context, walletID stri
 	defer Close(rows)
 	// read the types from the query result and remove discard those in db.getSupportedTokenFormats()
 
-	supported := collections.NewSet(db.getSupportedTokenFormats()...)
+	supported := sets.New(db.getSupportedTokenFormats()...)
 	logger.DebugfContext(ctx, "supported token formats are [%v]", supported)
 
-	all := common.NewIterator(rows, func(f *token.Format) error { return rows.Scan(f) })
+	all := sqlstore.NewIterator(rows, func(f *token.Format) error { return rows.Scan(f) })
 	unsupported := iterators.Filter(all, func(f *token.Format) bool { return !supported.Contains(*f) })
 	formats, err := iterators.ReadAllValues(unsupported)
 	if err != nil {

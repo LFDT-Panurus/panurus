@@ -14,9 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/sdk/tms"
 	"github.com/LFDT-Panurus/panurus/token/sdk/vault"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"go.uber.org/dig"
 )
 
@@ -37,7 +37,7 @@ import (
 func RegisterTokenDriverDependencies(container *dig.Container) error {
 	for _, provider := range []any{
 		func(s *tms.ConfigServiceWrapper) cdriver.ConfigService { return s },
-		func(p *id.Provider) cdriver.IdentityProvider { return fscIdentityProvider{p} },
+		func(p *id.Service) cdriver.IdentityProvider { return fscIdentityProvider{p} },
 		func(p *network.Provider) cdriver.NetworkProvider { return p },
 		func(p *vault.Provider) cdriver.VaultProvider { return p },
 		func(p *endpoint.Service) cdriver.NetworkBinderService { return fscNetworkBinder{p} },
@@ -55,7 +55,7 @@ func RegisterTokenDriverDependencies(container *dig.Container) error {
 // is free at runtime; only slice headers are rebuilt.
 
 // fscIdentityProvider adapts FSC's identity provider to cdriver.IdentityProvider.
-type fscIdentityProvider struct{ p *id.Provider }
+type fscIdentityProvider struct{ p *id.Service }
 
 // DefaultIdentity implements cdriver.IdentityProvider.
 func (a fscIdentityProvider) DefaultIdentity() driver.Identity {

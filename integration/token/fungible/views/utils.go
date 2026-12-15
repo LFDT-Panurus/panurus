@@ -16,10 +16,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // AssertTokens checks that the tokens are or are not in the tokendb
@@ -73,7 +72,7 @@ func TxOpts(tmsId *token.TMSID, opts ...ttx.TxOption) []ttx.TxOption {
 	return txOpts
 }
 
-func GetKVS(sp services.Provider) *kvs.KVS {
+func GetKVS(sp view.ServiceProvider) *kvs.KVS {
 	kvss, err := sp.GetService(&kvs.KVS{})
 	if err != nil {
 		panic(err)

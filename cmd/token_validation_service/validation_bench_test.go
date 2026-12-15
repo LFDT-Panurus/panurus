@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/require"
 )
 

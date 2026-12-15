@@ -15,8 +15,8 @@ import (
 	driver2 "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
 )
 
@@ -211,7 +211,7 @@ func (s *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]storage.W
 	}
 	defer func() { _ = it.Close() }()
 
-	walletIDs := collections.NewSet[string]()
+	walletIDs := sets.New[string]()
 	for it.HasNext() {
 		var wID string
 		key, err := it.Next(&wID)

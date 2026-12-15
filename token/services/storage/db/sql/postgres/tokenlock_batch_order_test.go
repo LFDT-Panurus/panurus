@@ -18,8 +18,8 @@ import (
 
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 )
@@ -46,7 +46,7 @@ func TestTokenLockStore_LockBatch_OverlappingClaimsDoNotDeadlock(t *testing.T) {
 	)
 	for _, strategy := range []string{sqlcommon.LockStrategyInsert, sqlcommon.LockStrategyOnConflict, sqlcommon.LockStrategySkipLocked} {
 		t.Run(strategy, func(t *testing.T) {
-			cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("test-batch-order-" + strings.ToLower(strategy)))
+			cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-batch-order-" + strings.ToLower(strategy)))
 			startPostgres(t, cfg)
 
 			db, err := sql.Open("pgx", cfg.DataSource()+" options='-c deadlock_timeout=50ms'")
@@ -58,10 +58,10 @@ func TestTokenLockStore_LockBatch_OverlappingClaimsDoNotDeadlock(t *testing.T) {
 			require.NoError(t, err)
 			tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 			require.NoError(t, err)
-			require.NoError(t, tokenStore.CreateSchema())
+			require.NoError(t, tokenStore.CreateSchema(t.Context()))
 			lockStore, err := newTokenLockStoreWithStrategy(&common2.RWDB{ReadDB: db, WriteDB: db}, tables, strategy)
 			require.NoError(t, err)
-			require.NoError(t, lockStore.CreateSchema())
+			require.NoError(t, lockStore.CreateSchema(t.Context()))
 
 			_, err = db.ExecContext(t.Context(), fmt.Sprintf(`
 				INSERT INTO %s (tx_id, idx, amount, token_type, quantity, owner_raw, owner_type, owner_identity,

@@ -19,9 +19,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/vault"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,8 +64,8 @@ func TestDeployPublicParametersRaw_UsesVersionFromFetcher(t *testing.T) {
 	qsp := &mock.QueryServiceProvider{}
 	qs := &mock.QueryService{}
 	qsp.GetReturns(qs, nil)
-	// Return version 5 encoded via vault.MarshalVersion under key (committerpb.MetaNamespaceID, "ns")
-	qs.GetStateReturns(&cdriver.VaultValue{Version: vault.MarshalVersion(5)}, nil)
+	// Return version 5 encoded via chaguar.MarshalVersion under key (committerpb.MetaNamespaceID, "ns")
+	qs.GetStateReturns(&cdriver.VaultValue{Version: chaguar.MarshalVersion(5)}, nil)
 
 	realPPService := pp.NewPublicParametersService(nil, qsp)
 	ds := NewTMSDeployerService(realPPService, nil, sub)
@@ -125,7 +125,7 @@ func TestDeployPublicParametersRaw_SubmitError(t *testing.T) {
 	qsp := &mock.QueryServiceProvider{}
 	qs := &mock.QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStateReturns(&cdriver.VaultValue{Version: vault.MarshalVersion(3)}, nil)
+	qs.GetStateReturns(&cdriver.VaultValue{Version: chaguar.MarshalVersion(3)}, nil)
 
 	realPPService := pp.NewPublicParametersService(nil, qsp)
 	ds := NewTMSDeployerService(realPPService, nil, sub)
@@ -177,7 +177,7 @@ token:
       namespace: testns
 ` + ppYAML
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "core.yaml"), []byte(raw), 0o600))
-	provider, err := fscconfig.NewProvider(dir)
+	provider, err := fscconfig.NewService(dir)
 	require.NoError(t, err)
 	submitter := &recordingSubmitter{}
 

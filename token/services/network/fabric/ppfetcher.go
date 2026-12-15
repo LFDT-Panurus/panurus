@@ -10,10 +10,10 @@ import (
 	"context"
 
 	config3 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/chaincode"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	view "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 )
 
 // EndorserSelectionProvider resolves the endorser selection configured for a TMS.
@@ -27,11 +27,11 @@ type chaincodePublicParamsFetcher struct {
 // NewChaincodePublicParamsFetcher returns a fetcher that reads the public parameters from
 // the token chaincode. selectionProvider constrains which peers may serve the query, so
 // that a node configured for org affinity does not fall back to default discovery here.
-func NewChaincodePublicParamsFetcher(viewManager *view.Manager, selectionProvider EndorserSelectionProvider) *chaincodePublicParamsFetcher {
+func NewChaincodePublicParamsFetcher(viewManager view.Manager, selectionProvider EndorserSelectionProvider) *chaincodePublicParamsFetcher {
 	return &chaincodePublicParamsFetcher{viewManager: viewManager, selectionProvider: selectionProvider}
 }
 
-func (f *chaincodePublicParamsFetcher) Fetch(network driver2.Network, channel driver2.Channel, namespace driver2.Namespace) ([]byte, error) {
+func (f *chaincodePublicParamsFetcher) Fetch(network string, channel string, namespace sdriver.Namespace) ([]byte, error) {
 	qv := chaincode.NewQueryView(
 		namespace,
 		QueryPublicParamsFunction,

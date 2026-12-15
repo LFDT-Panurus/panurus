@@ -248,7 +248,7 @@ var groups = []group{
 		source:    "token/services/ttx/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/sdk/dig/sdk.go", call: "p.Container().Provide(ttx.NewMetrics)"},
+			{file: "token/sdk/dig/sdk.go", call: "c.Provide(ttx.NewMetrics)"},
 		},
 		build: func(p metrics.Provider) { ttx.NewMetrics(p) },
 	},
@@ -267,7 +267,7 @@ var groups = []group{
 		source:    "token/services/utils/json/session/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/sdk/dig/sdk.go", call: "p.Container().Provide(jsession.NewEnvelopeMetrics)"},
+			{file: "token/sdk/dig/sdk.go", call: "c.Provide(jsession.NewEnvelopeMetrics)"},
 		},
 		build: func(p metrics.Provider) { jsession.NewEnvelopeMetrics(p) },
 	},
@@ -341,7 +341,7 @@ var groups = []group{
 		source:    "token/services/storage/db/sql/dbpool/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/sdk/dig/sdk.go", call: "p.Container().Provide(dbpool.NewSampler)"},
+			{file: "token/sdk/dig/sdk.go", call: "c.Provide(dbpool.NewSampler)"},
 		},
 		build: func(p metrics.Provider) { dbpool.NewMetrics(p) },
 	},

@@ -9,11 +9,14 @@ package finality
 import (
 	"context"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"maps"
+	"slices"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	events2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/blockscan"
 )
@@ -52,7 +55,7 @@ type DeliveryScanQueryByID struct {
 }
 
 func (q *DeliveryScanQueryByID) QueryByID(ctx context.Context, lastBlock driver.BlockNum, evicted map[driver.TxID][]events2.ListenerEntry[TxInfo]) (<-chan []TxInfo, error) {
-	keys := collections.Keys(evicted)
+	keys := slices.Collect(maps.Keys(evicted))
 	ch := make(chan []TxInfo, len(keys))
 	go q.queryByID(ctx, keys, ch, lastBlock)
 
@@ -62,7 +65,7 @@ func (q *DeliveryScanQueryByID) QueryByID(ctx context.Context, lastBlock driver.
 func (q *DeliveryScanQueryByID) queryByID(ctx context.Context, keys []driver.TxID, ch chan []TxInfo, lastBlock uint64) {
 	defer close(ch)
 
-	keySet := collections.NewSet(keys...)
+	keySet := sets.New(keys...)
 
 	// for each txID, fetch the corresponding transaction.
 	// if the transaction is not found, start a delivery for it

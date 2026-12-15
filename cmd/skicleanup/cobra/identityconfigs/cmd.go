@@ -16,7 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/internal/atomicfile"
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/internal/configskis"
 	"github.com/LFDT-Panurus/panurus/cmd/skicleanup/cobra/signers"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/spf13/cobra"
 )
 

@@ -22,9 +22,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/cache"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 const (
@@ -602,7 +601,7 @@ func (f *cachedFetcher) UnspentTokensIteratorBy(ctx context.Context, walletID st
 	}
 	logger.DebugfContext(ctx, "No tokens found in cache for [%s]. Returning empty iterator.", tokenKey(walletID, currency))
 
-	return collections.NewEmptyIterator[*token2.UnspentTokenInWallet](), nil
+	return iterators.Empty[*token2.UnspentTokenInWallet](), nil
 }
 
 // HasEnoughSpendableTokens bypasses the cache and asks the DB directly (see

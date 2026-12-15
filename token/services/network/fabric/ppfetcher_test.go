@@ -13,9 +13,8 @@ import (
 
 	tokenconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	config3 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/chaincode"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -116,14 +115,21 @@ func (p *fakeSelectionProvider) EndorserSelectionFor(string, string, string) (co
 // "view does not embed *chaincode.InvokeCall" rather than silently passing. The
 // dependency is test-only — nothing in the production path relies on it — and the
 // alternative is not asserting that the selection reaches the invocation at all.
-func invokeCallOf(t *testing.T, v view.View) *chaincode.InvokeCall {
+func endorsersMSPIDsOf(t *testing.T, v view.View) []string {
 	t.Helper()
-	field := reflect.ValueOf(v).Elem().FieldByName("InvokeCall")
-	require.True(t, field.IsValid(), "view does not embed *chaincode.InvokeCall")
-	call, ok := field.Interface().(*chaincode.InvokeCall)
-	require.True(t, ok)
+	field := reflect.ValueOf(v).Elem().FieldByName("invokeCall")
+	require.True(t, field.IsValid(), "view does not hold invokeCall")
+	mspField := field.FieldByName("EndorsersMSPIDs")
+	require.True(t, mspField.IsValid(), "invokeCall has no EndorsersMSPIDs")
+	if mspField.IsNil() {
+		return nil
+	}
+	out := make([]string, mspField.Len())
+	for i := range mspField.Len() {
+		out[i] = mspField.Index(i).String()
+	}
 
-	return call
+	return out
 }
 
 // TestFetchAppliesEndorserSelection confirms the configured endorser selection reaches
@@ -163,8 +169,7 @@ func TestFetchAppliesEndorserSelection(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []byte("public-params"), pp)
 
-			call := invokeCallOf(t, vm.captured)
-			assert.Equal(t, tt.wantMSPIDs, call.EndorsersMSPIDs)
+			assert.Equal(t, tt.wantMSPIDs, endorsersMSPIDsOf(t, vm.captured))
 		})
 	}
 }

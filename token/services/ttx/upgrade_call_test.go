@@ -11,12 +11,12 @@ import (
 	"testing"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
+	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	endpointmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

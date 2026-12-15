@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +27,7 @@ import (
 // cleanup lock id is derived internally exactly as it is in production
 // (from the table prefix), not injected by the test. See #1798.
 func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T) {
-	cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("test-cleanup-leadership"))
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-cleanup-leadership"))
 	startPostgres(t, cfg)
 
 	db, err := sql.Open("pgx", cfg.DataSource())
@@ -42,7 +42,7 @@ func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T
 	// base token store schema must exist first.
 	tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, tokenStore.CreateSchema())
+	require.NoError(t, tokenStore.CreateSchema(t.Context()))
 
 	// Two independent TokenLockStore instances for the same TMS (same table
 	// prefix), simulating two replicas. They share the connection pool, but
@@ -53,7 +53,7 @@ func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T
 	require.NoError(t, err)
 	replicaB, err := NewTokenLockStore(rwdb, tables)
 	require.NoError(t, err)
-	require.NoError(t, replicaA.CreateSchema())
+	require.NoError(t, replicaA.CreateSchema(t.Context()))
 
 	// The cleanup lock id is bound into the leader factory at construction and is no longer a
 	// field, so the assertion that both replicas share it is the concurrent acquire below:
@@ -102,7 +102,7 @@ func TestTokenLockStore_AcquireCleanupLeadership_ConcurrentReplicas(t *testing.T
 // have caused every TMS on a node to compete for the same lock, so only one
 // TMS across the whole fleet would ever win cleanup on any tick. See #1798.
 func TestTokenLockStore_AcquireCleanupLeadership_DistinctTMS(t *testing.T) {
-	cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("test-cleanup-leadership-distinct-tms"))
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-cleanup-leadership-distinct-tms"))
 	startPostgres(t, cfg)
 
 	db, err := sql.Open("pgx", cfg.DataSource())
@@ -122,17 +122,17 @@ func TestTokenLockStore_AcquireCleanupLeadership_DistinctTMS(t *testing.T) {
 
 	tokenStoreA, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tablesA, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, tokenStoreA.CreateSchema())
+	require.NoError(t, tokenStoreA.CreateSchema(t.Context()))
 	tokenStoreB, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tablesB, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, tokenStoreB.CreateSchema())
+	require.NoError(t, tokenStoreB.CreateSchema(t.Context()))
 
 	tmsA, err := NewTokenLockStore(rwdb, tablesA)
 	require.NoError(t, err)
-	require.NoError(t, tmsA.CreateSchema())
+	require.NoError(t, tmsA.CreateSchema(t.Context()))
 	tmsB, err := NewTokenLockStore(rwdb, tablesB)
 	require.NoError(t, err)
-	require.NoError(t, tmsB.CreateSchema())
+	require.NoError(t, tmsB.CreateSchema(t.Context()))
 
 	require.NotEqual(t, tokenLockCleanupLockID(tablesA), tokenLockCleanupLockID(tablesB),
 		"distinct TMSes must derive distinct cleanup lock ids, or one TMS's cleanup would starve the other's")

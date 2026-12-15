@@ -23,9 +23,9 @@ import (
 	qcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 var (
@@ -234,7 +234,7 @@ func (p *Locker) Steps() []migrate.Step {
 
 // CreateSchema creates the lease table and its indexes if they do not already exist, without
 // recording a version. Use migrate.CreateSchema, as New does, to version the table.
-func (p *Locker) CreateSchema() error {
+func (p *Locker) CreateSchema(ctx context.Context) error {
 	for _, stmt := range append([]string{p.leaseTable()}, p.leaseIndexes()...) {
 		if _, err := p.db.Exec(stmt); err != nil {
 			return errors.Wrap(err, "failed to create auditor eid lease table")

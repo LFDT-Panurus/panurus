@@ -15,10 +15,10 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -121,9 +121,9 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 	var err error
 	f.es, err = endpoint.NewService(f.store)
 	require.NoError(t, err)
-	_, err = f.es.AddResolver("mallory", "", "", nil, nil, f.mallory)
+	_, err = f.es.AddResolver(endpoint.ResolverSpec{Name: "mallory", ID: f.mallory})
 	require.NoError(t, err)
-	_, err = f.es.AddResolver("honest", "", "", nil, nil, f.honest)
+	_, err = f.es.AddResolver(endpoint.ResolverSpec{Name: "honest", ID: f.honest})
 	require.NoError(t, err)
 
 	base := &fakeViewContext{t: t}
@@ -281,7 +281,7 @@ func TestAddPartyToDistributionList_HintedReceiverRoutesToNode(t *testing.T) {
 	_ = d.view.tx.hints.Bind(t.Context(), token.Identity(f.mallory), token.Identity("carol-recipient"))
 	d.eIDs["carol-recipient"] = "carol"
 
-	list, err := d.view.addPartyToDistributionList(d.ctx, view.Identity("carol-recipient"), collections.NewSet[string](), d.auditInfos, nil)
+	list, err := d.view.addPartyToDistributionList(d.ctx, view.Identity("carol-recipient"), sets.New[string](), d.auditInfos, nil)
 
 	require.NoError(t, err)
 	require.Len(t, list, 1)

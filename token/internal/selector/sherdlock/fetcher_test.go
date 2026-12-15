@@ -23,7 +23,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/cache"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -391,7 +391,7 @@ func TestRistrettoCache_Integration(t *testing.T) {
 			Quantity: "100",
 		},
 	}
-	it := iterators.Slice(tokens)
+	it := newTestPermutableIterator(tokens)
 	c.Add("key1", it)
 
 	// Wait for cache to process the addition (Ristretto is async)
@@ -414,6 +414,19 @@ func TestRistrettoCache_Integration(t *testing.T) {
 	assert.False(t, ok)
 }
 
+type testPermutableIterator[T any] struct {
+	iterators.Iterator[T]
+	items []T
+}
+
+func newTestPermutableIterator[T any](items []T) permutatableIterator[T] {
+	return &testPermutableIterator[T]{Iterator: iterators.Slice(items), items: items}
+}
+
+func (p *testPermutableIterator[T]) NewPermutation() iterators.Iterator[T] {
+	return iterators.Slice(p.items)
+}
+
 func TestRistrettoCache_SizeLimit(t *testing.T) {
 	// Test that cache respects size limit
 	smallSize := int64(5)
@@ -429,7 +442,7 @@ func TestRistrettoCache_SizeLimit(t *testing.T) {
 				Quantity: "100",
 			},
 		}
-		it := iterators.Slice(tokens)
+		it := newTestPermutableIterator(tokens)
 		c.Add(tokenKey("wallet", token2.Type(string([]rune{rune(i)}))), it)
 	}
 
@@ -445,7 +458,7 @@ func TestRistrettoCache_SizeLimit(t *testing.T) {
 			Quantity: "100",
 		},
 	}
-	it := iterators.Slice(tokens)
+	it := newTestPermutableIterator(tokens)
 	c.Add("test_key", it)
 
 	// Wait for cache to process the addition

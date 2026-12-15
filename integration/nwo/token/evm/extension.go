@@ -11,7 +11,7 @@ import (
 	"text/template"
 
 	topology2 "github.com/LFDT-Panurus/panurus/integration/nwo/token/topology"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // RenderExtension produces the token configuration for one node of an EVM-backed TMS.

@@ -12,7 +12,7 @@ import (
 	tokendriver "github.com/LFDT-Panurus/panurus/token/driver"
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	driver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // WrapIdentity wraps an identity store with the guard policy.

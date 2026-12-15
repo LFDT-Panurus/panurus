@@ -25,7 +25,7 @@ func loadLimits(t *testing.T, topology *Topology) utils.ResourceLimits {
 
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "core.yaml"), []byte("fsc:\n  id: test\n"), 0o600))
-	cp, err := fscconfig.NewProvider(dir)
+	cp, err := fscconfig.NewService(dir)
 	require.NoError(t, err)
 	require.NoError(t, cp.MergeConfig([]byte(ext)))
 

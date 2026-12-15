@@ -17,7 +17,7 @@ import (
 	inmemory2 "github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock/inmemory"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/testutils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,7 +63,7 @@ func TestBenchHarnessSimpleLockedSetGrows(t *testing.T) {
 	require.True(t, ok)
 
 	const rounds = 5
-	seen := collections.NewSet[token2.ID]()
+	seen := sets.New[token2.ID]()
 	for range rounds {
 		ids, _, err := s.selector.Select(t.Context(), s.filter, testutils.SelectQuantity, testutils.TokenType)
 		require.NoError(t, err)

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/cmd/token_validation_service/internal/fscbench"
-	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
+	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,7 +28,7 @@ func BenchmarkAPI(b *testing.B) {
 
 	require.NoError(b, err)
 
-	defer n.Stop()
+	defer func() { _ = n.Stop(b.Context()) }()
 
 	vm, err := viewregistry.GetManager(n)
 	require.NoError(b, err)

@@ -9,7 +9,7 @@ package pagination
 import (
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 )

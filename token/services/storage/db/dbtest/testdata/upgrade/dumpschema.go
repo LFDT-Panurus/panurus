@@ -22,7 +22,7 @@ import (
 	common "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 )
 
 func main() {

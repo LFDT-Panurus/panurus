@@ -8,6 +8,7 @@ package lookup
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -17,16 +18,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	finality2 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/finality"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/internal/endorsertx"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	vault2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/core/generic/vault"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/fabricutils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/vault"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"go.opentelemetry.io/otel/trace"
@@ -35,20 +31,20 @@ import (
 type newTxInfoMapper = func(network, channel string) events.EventInfoMapper[KeyInfo]
 
 type EventsListenerManager interface {
-	AddPermanentEventListener(key driver2.PKey, e events.ListenerEntry[KeyInfo]) error
-	AddEventListener(key driver2.PKey, e events.ListenerEntry[KeyInfo]) error
-	RemoveEventListener(key driver2.PKey, e events.ListenerEntry[KeyInfo]) error
+	AddPermanentEventListener(key sdriver.PKey, e events.ListenerEntry[KeyInfo]) error
+	AddEventListener(key sdriver.PKey, e events.ListenerEntry[KeyInfo]) error
+	RemoveEventListener(key sdriver.PKey, e events.ListenerEntry[KeyInfo]) error
 }
 
 type Listener interface {
 	// OnStatus is called when the key has been found
-	OnStatus(ctx context.Context, key driver2.PKey, value []byte)
+	OnStatus(ctx context.Context, key sdriver.PKey, value []byte)
 	// OnError is called when an error occurs during the search of the key
-	OnError(ctx context.Context, key driver2.PKey, err error)
+	OnError(ctx context.Context, key sdriver.PKey, err error)
 }
 
 type listenerEntry struct {
-	namespace driver2.Namespace
+	namespace sdriver.Namespace
 	listener  Listener
 
 	// ordered entries forward only values newer, in ledger order, than the last one forwarded.
@@ -59,7 +55,7 @@ type listenerEntry struct {
 	last    *ledgerPosition
 }
 
-func (e *listenerEntry) Namespace() driver2.Namespace {
+func (e *listenerEntry) Namespace() sdriver.Namespace {
 	return e.namespace
 }
 
@@ -90,8 +86,8 @@ func (e *listenerEntry) Equals(other events.ListenerEntry[KeyInfo]) bool {
 
 // ledgerPosition is the position in the ledger of the transaction that wrote a key.
 type ledgerPosition struct {
-	block driver2.BlockNum
-	tx    driver2.TxNum
+	block fdriver.BlockNum
+	tx    fdriver.TxNum
 }
 
 func (p ledgerPosition) before(o ledgerPosition) bool {
@@ -99,21 +95,21 @@ func (p ledgerPosition) before(o ledgerPosition) bool {
 }
 
 type KeyInfo struct {
-	Namespace driver2.Namespace
-	Key       driver2.PKey
+	Namespace sdriver.Namespace
+	Key       sdriver.PKey
 	Value     []byte
 	// position is nil when the value does not come from a block, as with a state query.
 	position *ledgerPosition
 }
 
-func (i KeyInfo) ID() driver2.PKey {
+func (i KeyInfo) ID() sdriver.PKey {
 	return i.Key
 }
 
 type deliveryBasedLLMProvider struct {
 	fnsp              *fabric.NetworkServiceProvider
 	tracerProvider    trace.TracerProvider
-	config            events.DeliveryListenerManagerConfig
+	config            events.ListenerManagerConfig
 	newMapper         newTxInfoMapper
 	ledgerInfoRetry   finality2.LedgerInfoRetry
 	selectionProvider config.EndorserSelectionProvider
@@ -138,7 +134,7 @@ func WithEndorserSelection(selectionProvider config.EndorserSelectionProvider) L
 	}
 }
 
-func NewDeliveryBasedLLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.DeliveryListenerManagerConfig, newMapper newTxInfoMapper, opts ...LLMProviderOption) *deliveryBasedLLMProvider {
+func NewDeliveryBasedLLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.ListenerManagerConfig, newMapper newTxInfoMapper, opts ...LLMProviderOption) *deliveryBasedLLMProvider {
 	p := &deliveryBasedLLMProvider{
 		fnsp:           fnsp,
 		tracerProvider: tracerProvider,
@@ -156,7 +152,7 @@ func newEndorserDeliveryBasedLLMProvider(
 	fnsp *fabric.NetworkServiceProvider,
 	tracerProvider trace.TracerProvider,
 	keyTranslator translator.KeyTranslator,
-	config events.DeliveryListenerManagerConfig,
+	config events.ListenerManagerConfig,
 	opts ...LLMProviderOption,
 ) *deliveryBasedLLMProvider {
 	prefix, err := keyTranslator.TransferActionMetadataKeyPrefix()
@@ -188,10 +184,12 @@ func (p *deliveryBasedLLMProvider) NewManager(network, channel string) (Listener
 	// The manager has no higher-level context to derive from today, so its
 	// lifetime is rooted at context.Background(), matching FSC's own
 	// channelprovider.go for the same situation.
-	flm, err := events.NewSequentialListenerManager[KeyInfo](
+	cfg := p.config
+	cfg.Sequential = true
+	flm, err := events.NewListenerManager[KeyInfo](
 		context.Background(),
 		logger,
-		p.config,
+		cfg,
 		&finality2.Delivery{
 			Delivery:             ch.Delivery(),
 			Ledger:               ch.Ledger(),
@@ -238,25 +236,25 @@ type endorserTxInfoMapper struct {
 	prefixes []string
 }
 
-func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver2.BlockNum, txNum driver2.TxNum) (map[driver2.Namespace]KeyInfo, error) {
+func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum fdriver.BlockNum, txNum fdriver.TxNum) (map[sdriver.Namespace]KeyInfo, error) {
 	md := block.GetMetadata()
 	if len(md) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
 		return nil, errors.Errorf("block metadata lacks transaction filter")
 	}
-	txFilter := committer.ValidationFlags(md[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	txFilter := fdriver.ValidationFlags(md[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
 	if txNum >= uint64(len(txFilter)) {
 		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
 	}
 	// Fabric keeps transactions it found invalid in the block, and any channel writer can
 	// order one. Only the writes of a VALID transaction are committed state. The check comes
 	// before any parsing: an invalid transaction need not parse, and a parse error fails the block.
-	if status, message := committer.MapValidationCode(int32(txFilter[txNum])); status != driver.Valid {
+	if status, message := fdriver.MapValidationCode(int32(txFilter[txNum])); driver.ValidationCode(status) != driver.Valid {
 		logger.DebugfContext(ctx, "TX at [%d:%d] is not valid [%s], skipping it", blockNum, txNum, message)
 
 		return nil, nil
 	}
 
-	_, payl, chdr, err := fabricutils.UnmarshalTx(tx)
+	_, payl, chdr, err := fabric.UnmarshalTx(tx)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshaling tx [%d:%d]", blockNum, txNum)
 	}
@@ -265,11 +263,7 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 		return nil, nil
 	}
-	results, err := endorsertx.Results(payl)
-	if err != nil {
-		return nil, errors.WithMessagef(err, "failed reading the results of tx [%s] at [%d:%d]", chdr.TxId, blockNum, txNum)
-	}
-	rwSet, err := vault.NewPopulator().Populate(results)
+	rwSet, err := fabric.EndorserTransactionReadWriteSet("", payl, chdr)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed extracting rwset")
 	}
@@ -289,13 +283,13 @@ func (m *endorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]KeyInfo, error) {
 	logger.Debugf("Map processed tx [%s] with results of status [%v] and length [%d]", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
-	status, message := committer.MapValidationCode(tx.ValidationCode())
-	if status != driver.Valid {
+	status, message := fdriver.MapValidationCode(tx.ValidationCode())
+	if driver.ValidationCode(status) != driver.Valid {
 		logger.Debugf("tx [%s] is not valid [%s], skipping its writes", tx.TxID(), message)
 
 		return []KeyInfo{}, nil
 	}
-	rwSet, err := vault.NewPopulator().Populate(tx.Results())
+	rwSet, err := tx.ReadWriteSet()
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +298,7 @@ func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) (
 		return nil, err
 	}
 
-	return collections.Values(infos), nil
+	return slices.Collect(maps.Values(infos)), nil
 }
 
 // mapTxInfo returns one KeyInfo for every write of the transaction whose key matches one of
@@ -316,8 +310,8 @@ func (m *endorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) (
 // alone: the events listener manager only uses the map key to range over the events,
 // dispatching each one by its ID (the state key), and keying by namespace would leave room
 // for a single key per namespace. The namespace itself is carried by KeyInfo.Namespace.
-func (m *endorserTxInfoMapper) mapTxInfo(rwSet vault2.ReadWriteSet, txID string) (map[driver2.Namespace]KeyInfo, error) {
-	txInfos := make(map[driver2.Namespace]KeyInfo)
+func (m *endorserTxInfoMapper) mapTxInfo(rwSet fdriver.ReadWriteSet, txID string) (map[sdriver.Namespace]KeyInfo, error) {
+	txInfos := make(map[sdriver.Namespace]KeyInfo)
 	logger.Debugf("TX [%s] has %d namespaces", txID, len(rwSet.Writes))
 	for ns, writes := range rwSet.Writes {
 		logger.Debugf("TX [%s:%s] has [%d] writes: %v", txID, ns, len(writes), logging.Keys(writes))

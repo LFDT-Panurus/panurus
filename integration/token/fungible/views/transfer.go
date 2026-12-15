@@ -16,11 +16,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	view4 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	view4 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 )
 
 // TransferAction defines a transfer action
@@ -114,7 +114,7 @@ func (t *TransferView) Call(context view.Context) (txID any, err error) {
 	// At this point, the sender is ready to prepare the token transaction.
 	// The sender creates an anonymous transaction (this means that the resulting Fabric transaction will be signed using idemix, for example),
 	// and specify the auditor that must be contacted to approve the operation.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	var tx *ttx.Transaction
 	txOpts := TxOpts(t.TMSID, ttx.WithAuditor(idProvider.Identity(t.Auditor)))
@@ -204,7 +204,8 @@ func (t *TransferView) Call(context view.Context) (txID any, err error) {
 	if senderWallet.Remote() {
 		// if the sender wallet is remote, then the signatures that the wallet must generate are prepared externally to this FSC node.
 		// Here, we assume that the view has been called using GRPC stream
-		stream := view4.GetStream(context)
+		stream, err := view4.GetStream(context)
+		assert.NoError(err, "failed getting stream")
 		endorserOpts = append(endorserOpts, ttx.WithExternalWalletSigner(t.Wallet, ttx.NewStreamExternalWalletSignerServer(stream)))
 	}
 
@@ -257,7 +258,7 @@ func (t *TransferWithSelectorView) Call(context view.Context) (any, error) {
 	// At this point, the sender is ready to prepare the token transaction.
 	// The sender creates an anonymous transaction (this means that the resulting Fabric transaction will be signed using idemix, for example),
 	// and specify the auditor that must be contacted to approve the operation.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewAnonymousTransaction(
 		context,
@@ -364,13 +365,13 @@ func (t *TransferWithSelectorView) selectTokens(context view.Context, selector t
 	if err != nil {
 		// If finally not enough tokens were available, the sender can check what was the cause of the error:
 		switch {
-		case errors.HasCause(err, token2.SelectorInsufficientFunds):
+		case errors.Is(err, token2.SelectorInsufficientFunds):
 			assert.NoError(err, "pineapple")
-		case errors.HasCause(err, token2.SelectorSufficientButLockedFunds):
+		case errors.Is(err, token2.SelectorSufficientButLockedFunds):
 			assert.NoError(err, "lemonade")
-		case errors.HasCause(err, token2.SelectorSufficientButNotCertifiedFunds):
+		case errors.Is(err, token2.SelectorSufficientButNotCertifiedFunds):
 			assert.NoError(err, "mandarin")
-		case errors.HasCause(err, token2.SelectorSufficientFundsButConcurrencyIssue):
+		case errors.Is(err, token2.SelectorSufficientFundsButConcurrencyIssue):
 			assert.NoError(err, "peach")
 		default:
 			assert.NoError(err, "system failure")
@@ -439,7 +440,7 @@ func (t *PrepareTransferView) Call(context view.Context) (any, error) {
 	// At this point, the sender is ready to prepare the token transaction.
 	// The sender creates an anonymous transaction (this means that the resulting Fabric transaction will be signed using idemix, for example),
 	// and specify the auditor that must be contacted to approve the operation.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewAnonymousTransaction(
 		context,
@@ -625,7 +626,7 @@ func (t *MaliciousTransferView) Call(context view.Context) (txID any, err error)
 	// At this point, the sender is ready to prepare the token transaction.
 	// The sender creates an anonymous transaction (this means that the resulting Fabric transaction will be signed using idemix, for example),
 	// and specify the auditor that must be contacted to approve the operation.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	var tx *ttx.Transaction
 	txOpts := TxOpts(t.TMSID, ttx.WithAuditor(idProvider.Identity(t.Auditor)))
@@ -679,7 +680,8 @@ func (t *MaliciousTransferView) Call(context view.Context) (txID any, err error)
 	if senderWallet.Remote() {
 		// if the sender wallet is remote, then the signatures that the wallet must generate are prepared externally to this FSC node.
 		// Here, we assume that the view has been called using GRPC stream
-		stream := view4.GetStream(context)
+		stream, err := view4.GetStream(context)
+		assert.NoError(err, "failed getting stream")
 		endorserOpts = append(endorserOpts, ttx.WithExternalWalletSigner(t.Wallet, ttx.NewStreamExternalWalletSignerServer(stream)))
 	}
 	_, err = context.RunView(ttx.NewCollectEndorsementsView(tx, endorserOpts...))

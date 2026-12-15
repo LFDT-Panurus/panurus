@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

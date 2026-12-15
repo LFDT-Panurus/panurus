@@ -16,8 +16,8 @@ import (
 	tokendriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +33,7 @@ import (
 // (no SKIP LOCKED) against the very same held row genuinely blocks, so the win below is a real
 // avoidance, not a no-op against a lock nothing was contending on.
 func TestTokenLockStore_LockBatch_SkipLocked_SkipsRowLockedByConcurrentTx(t *testing.T) {
-	cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("test-skiplocked-mechanism"))
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-skiplocked-mechanism"))
 	startPostgres(t, cfg)
 
 	db, err := sql.Open("pgx", cfg.DataSource())
@@ -46,11 +46,11 @@ func TestTokenLockStore_LockBatch_SkipLocked_SkipsRowLockedByConcurrentTx(t *tes
 
 	tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, tokenStore.CreateSchema())
+	require.NoError(t, tokenStore.CreateSchema(t.Context()))
 
 	lockStore, err := newTokenLockStoreWithStrategy(rwdb, tables, sqlcommon.LockStrategySkipLocked)
 	require.NoError(t, err)
-	require.NoError(t, lockStore.CreateSchema())
+	require.NoError(t, lockStore.CreateSchema(t.Context()))
 
 	const claimTxID = "claiming-tx"
 	ids := []*token.ID{

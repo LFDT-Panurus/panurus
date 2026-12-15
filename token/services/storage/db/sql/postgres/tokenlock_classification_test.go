@@ -14,8 +14,8 @@ import (
 	tokendriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 )
@@ -35,7 +35,7 @@ import (
 func TestTokenLockStore_LockBatch_ClassifiesUnwonCandidates(t *testing.T) {
 	for _, strategy := range []string{sqlcommon.LockStrategyOnConflict, sqlcommon.LockStrategySkipLocked} {
 		t.Run(strategy, func(t *testing.T) {
-			cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("test-lockbatch-classify-" + strategy))
+			cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-lockbatch-classify-" + strategy))
 			startPostgres(t, cfg)
 
 			db, err := sql.Open("pgx", cfg.DataSource())
@@ -48,11 +48,11 @@ func TestTokenLockStore_LockBatch_ClassifiesUnwonCandidates(t *testing.T) {
 
 			tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 			require.NoError(t, err)
-			require.NoError(t, tokenStore.CreateSchema())
+			require.NoError(t, tokenStore.CreateSchema(t.Context()))
 
 			lockStore, err := newTokenLockStoreWithStrategy(rwdb, tables, strategy)
 			require.NoError(t, err)
-			require.NoError(t, lockStore.CreateSchema())
+			require.NoError(t, lockStore.CreateSchema(t.Context()))
 
 			var (
 				free    = &token.ID{TxId: "issuing-tx", Index: 0}

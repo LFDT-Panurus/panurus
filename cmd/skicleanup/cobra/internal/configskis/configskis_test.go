@@ -21,9 +21,9 @@ import (
 	idemixconfig "github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/x509test"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 const certPath = "../../../../../token/services/identity/x509/testdata/msp/signcerts/auditor.org1.example.com-cert.pem"

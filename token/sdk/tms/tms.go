@@ -14,7 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	tokens2 "github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // PostInitializer performs post-initialization tasks for TMS instances.

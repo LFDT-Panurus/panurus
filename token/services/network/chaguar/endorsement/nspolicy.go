@@ -9,22 +9,21 @@ package endorsement
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/x509"
+	"encoding/pem"
 	"strings"
 	"time"
 
 	"github.com/Chaguar/common/api/applicationpb"
-	"github.com/Chaguar/common/api/committerpb"
 	"github.com/Chaguar/common/common/policies/inquire"
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	mspx509 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/msp/x509"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/msp"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 // ecdsaScheme is the only applicationpb.ThresholdRule.Scheme value currently supported for
@@ -43,13 +42,13 @@ type ChannelMSPManagerProvider interface {
 // subset that satisfies the real endorsement policy of the target namespace, fetched
 // from the Chaguar query service's GetNamespacePolicies RPC.
 type QueryServiceEndorserSelector struct {
-	grpcClientProvider queryservice.GRPCClientProvider
-	channelProvider    ChannelMSPManagerProvider
+	queryServiceProvider queryservice.Provider
+	channelProvider      ChannelMSPManagerProvider
 }
 
 // NewQueryServiceEndorserSelector returns a new QueryServiceEndorserSelector.
-func NewQueryServiceEndorserSelector(grpcClientProvider queryservice.GRPCClientProvider, channelProvider ChannelMSPManagerProvider) *QueryServiceEndorserSelector {
-	return &QueryServiceEndorserSelector{grpcClientProvider: grpcClientProvider, channelProvider: channelProvider}
+func NewQueryServiceEndorserSelector(queryServiceProvider queryservice.Provider, channelProvider ChannelMSPManagerProvider) *QueryServiceEndorserSelector {
+	return &QueryServiceEndorserSelector{queryServiceProvider: queryServiceProvider, channelProvider: channelProvider}
 }
 
 // SelectEndorsers returns the endorser(s), among configured, that satisfy the namespace's
@@ -88,15 +87,14 @@ func (s *QueryServiceEndorserSelector) SelectEndorsers(ctx context.Context, tmsI
 // namespacePolicy fetches, via the Chaguar query service's GetNamespacePolicies RPC, the
 // endorsement policy in effect for tmsID.Namespace.
 func (s *QueryServiceEndorserSelector) namespacePolicy(ctx context.Context, tmsID token2.TMSID) (*applicationpb.NamespacePolicy, error) {
-	cc, err := s.grpcClientProvider.QueryServiceClient(tmsID.Network, "")
+	qs, err := s.queryServiceProvider.Get(tmsID.Network, tmsID.Channel)
 	if err != nil {
-		return nil, errors.WithMessagef(err, "failed to get query service client for [%s]", tmsID.Network)
+		return nil, errors.WithMessagef(err, "failed to get query service for [%s:%s]", tmsID.Network, tmsID.Channel)
 	}
-	client := committerpb.NewQueryServiceClient(cc)
 
 	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	policies, err := client.GetNamespacePolicies(reqCtx, &emptypb.Empty{})
+	policies, err := qs.GetNamespacePolicies(reqCtx)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to fetch namespace policies for [%s]", tmsID.Network)
 	}
@@ -210,7 +208,7 @@ func endorserForThresholdRule(rule *applicationpb.ThresholdRule, configured []vi
 		return nil, errors.Errorf("threshold-rule endorsement policy uses unsupported scheme [%s]; only [%s] is supported for endorser selection", rule.GetScheme(), ecdsaScheme)
 	}
 
-	genericKey, err := mspx509.PemDecodeKey(rule.GetPublicKey())
+	genericKey, err := pemDecodePublicKey(rule.GetPublicKey())
 	if err != nil {
 		return nil, errors.WithMessage(err, "failed to parse threshold-rule public key")
 	}
@@ -252,7 +250,7 @@ func ecdsaPublicKeyOf(id view.Identity) (*ecdsa.PublicKey, bool) {
 		return nil, false
 	}
 
-	genericKey, err := mspx509.PemDecodeKey(si.GetIdBytes())
+	genericKey, err := pemDecodePublicKey(si.GetIdBytes())
 	if err != nil {
 		return nil, false
 	}
@@ -263,4 +261,24 @@ func ecdsaPublicKeyOf(id view.Identity) (*ecdsa.PublicKey, bool) {
 	}
 
 	return key, true
+}
+
+func pemDecodePublicKey(raw []byte) (any, error) {
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, errors.New("failed to decode PEM block")
+	}
+	switch block.Type {
+	case "CERTIFICATE":
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, err
+		}
+
+		return cert.PublicKey, nil
+	case "PUBLIC KEY":
+		return x509.ParsePKIXPublicKey(block.Bytes)
+	default:
+		return nil, errors.Errorf("unsupported PEM block type [%s]", block.Type)
+	}
 }

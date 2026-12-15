@@ -32,10 +32,10 @@ import (
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	comm "github.com/LFDT-Panurus/panurus/token/services/tokens/core/comm"
 	token3 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestAuditor tests the Auditor's Check method for various scenarios, including successful audits

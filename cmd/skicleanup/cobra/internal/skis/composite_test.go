@@ -24,7 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -370,7 +370,7 @@ func TestComposite_HTLCTrailingBytesAccepted(t *testing.T) {
 // presence-marker row (nil info, as identity.Provider writes) is an error, not skipped.
 func TestComposite_NymComponentRealStore(t *testing.T) {
 	db := skistest.NewDB(t)
-	require.NoError(t, db.Identity.CreateSchema())
+	require.NoError(t, db.Identity.CreateSchema(t.Context()))
 	require.NoError(t, db.Identity.StoreSignerInfo(context.Background(), token.Identity("mine"), nil))
 	ext := NewOwnedSKIExtractor(db.Identity)
 

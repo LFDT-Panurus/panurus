@@ -31,7 +31,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"golang.org/x/tools/go/packages"
 )
 

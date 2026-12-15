@@ -19,7 +19,7 @@ import (
 // TestConfigurations tests the Configurations function
 func TestConfigurations(t *testing.T) {
 	// create a new config service by loading the config file
-	cp, err := config.NewProvider("./testdata/token0")
+	cp, err := config.NewService("./testdata/token0")
 	require.NoError(t, err)
 
 	// instantiate Panurus config

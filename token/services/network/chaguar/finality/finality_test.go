@@ -15,9 +15,9 @@ import (
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +34,7 @@ func TestListenerEvent_Process_Valid(t *testing.T) {
 	mockListener := &Listener{}
 
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
-	mockQS.GetStateReturns(&cdriver.VaultValue{Raw: tokenRequestHash}, nil)
+	mockQS.GetStateReturns(&fdriver.VaultValue{Raw: tokenRequestHash}, nil)
 
 	event := &finality.ListenerEvent{
 		QueryService:  mockQS,
@@ -61,7 +61,7 @@ func TestListenerEvent_Process_Valid(t *testing.T) {
 	callCtx, callTxID, callStatus, callMsg, callHash := mockListener.OnStatusArgsForCall(0)
 	assert.Equal(t, ctx, callCtx)
 	assert.Equal(t, txID, callTxID)
-	assert.Equal(t, fdriver.Valid, callStatus)
+	assert.Equal(t, int(fdriver.Valid), callStatus)
 	assert.Empty(t, callMsg)
 	assert.Equal(t, tokenRequestHash, callHash)
 }
@@ -96,7 +96,7 @@ func TestListenerEvent_Process_Invalid(t *testing.T) {
 	callCtx, callTxID, callStatus, callMsg, callHash := mockListener.OnStatusArgsForCall(0)
 	assert.Equal(t, ctx, callCtx)
 	assert.Equal(t, txID, callTxID)
-	assert.Equal(t, fdriver.Invalid, callStatus)
+	assert.Equal(t, int(fdriver.Invalid), callStatus)
 	assert.Equal(t, statusMessage, callMsg)
 	assert.Nil(t, callHash)
 }
@@ -115,7 +115,7 @@ func TestListenerEvent_Process_Unknown_TxCheckSucceeds(t *testing.T) {
 	// TxCheck will query the transaction status
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
-	mockQS.GetStateReturns(&cdriver.VaultValue{Raw: tokenRequestHash}, nil)
+	mockQS.GetStateReturns(&fdriver.VaultValue{Raw: tokenRequestHash}, nil)
 
 	event := &finality.ListenerEvent{
 		QueryService:  mockQS,
@@ -169,7 +169,7 @@ func TestListenerEvent_Process_Unknown_TxCheckFails(t *testing.T) {
 	// TxCheck failed, so the event should still notify with Unknown status
 	assert.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, _, callStatus, _, callHash := mockListener.OnStatusArgsForCall(0)
-	assert.Equal(t, fdriver.Unknown, callStatus)
+	assert.Equal(t, int(fdriver.Unknown), callStatus)
 	assert.Nil(t, callHash)
 }
 
@@ -187,7 +187,7 @@ func TestListenerEvent_Process_Busy_TxCheckSucceeds(t *testing.T) {
 	// TxCheck will query the transaction status and find it committed
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
-	mockQS.GetStateReturns(&cdriver.VaultValue{Raw: tokenRequestHash}, nil)
+	mockQS.GetStateReturns(&fdriver.VaultValue{Raw: tokenRequestHash}, nil)
 
 	event := &finality.ListenerEvent{
 		QueryService:  mockQS,
@@ -220,13 +220,13 @@ func TestListenerEvent_Process_RetriesOnTransientError(t *testing.T) {
 
 	var attempts int
 	// Fail twice, succeed on third attempt
-	mockQS.GetStateStub = func(_ context.Context, _ string, _ string) (*cdriver.VaultValue, error) {
+	mockQS.GetStateStub = func(_ context.Context, _ string, _ string) (*fdriver.VaultValue, error) {
 		attempts++
 		if attempts < 3 {
 			return nil, errors.New("transient peer error")
 		}
 
-		return &cdriver.VaultValue{Raw: tokenRequestHash}, nil
+		return &fdriver.VaultValue{Raw: tokenRequestHash}, nil
 	}
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
 
@@ -372,7 +372,7 @@ func TestTxCheck_Process_Valid(t *testing.T) {
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockKT.CreateTokenRequestKeyReturns(key, nil)
-	mockQS.GetStateReturns(&cdriver.VaultValue{Raw: tokenRequestHash}, nil)
+	mockQS.GetStateReturns(&fdriver.VaultValue{Raw: tokenRequestHash}, nil)
 
 	txCheck := &finality.TxCheck{
 		QueryService:  mockQS,
@@ -396,7 +396,7 @@ func TestTxCheck_Process_Valid(t *testing.T) {
 	callCtx, callTxID, callStatus, callMsg, callHash := mockListener.OnStatusArgsForCall(0)
 	assert.Equal(t, ctx, callCtx)
 	assert.Equal(t, txID, callTxID)
-	assert.Equal(t, fdriver.Valid, callStatus)
+	assert.Equal(t, int(fdriver.Valid), callStatus)
 	assert.Empty(t, callMsg)
 	assert.Equal(t, tokenRequestHash, callHash)
 }
@@ -428,7 +428,7 @@ func TestTxCheck_Process_Invalid(t *testing.T) {
 
 	assert.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, _, callStatus, _, callHash := mockListener.OnStatusArgsForCall(0)
-	assert.Equal(t, fdriver.Invalid, callStatus)
+	assert.Equal(t, int(fdriver.Invalid), callStatus)
 	assert.Nil(t, callHash)
 }
 
@@ -565,7 +565,7 @@ func TestNSListenerManager_AddFinalityListener(t *testing.T) {
 		txID: int32(committerpb.Status_COMMITTED),
 	}, nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
-	mockQS.GetStatesReturns(map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{
+	mockQS.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		namespace: {"key": {Raw: []byte("hash")}},
 	}, nil)
 
@@ -594,7 +594,7 @@ func TestNSListenerManager_AddFinalityListener(t *testing.T) {
 	require.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, gotTxID, gotStatus, _, gotHash := mockListener.OnStatusArgsForCall(0)
 	assert.Equal(t, txID, gotTxID)
-	assert.Equal(t, fdriver.Valid, gotStatus)
+	assert.Equal(t, int(fdriver.Valid), gotStatus)
 	assert.Equal(t, []byte("hash"), gotHash)
 }
 
@@ -613,7 +613,7 @@ func TestNSListenerManager_EnqueueErrorRetriesNextSweep(t *testing.T) {
 		txID: int32(committerpb.Status_COMMITTED),
 	}, nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
-	mockQS.GetStatesReturns(map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{
+	mockQS.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		namespace: {"key": {Raw: []byte("hash")}},
 	}, nil)
 	mockQueue.EnqueueReturns(errors.New("queue full"))
@@ -648,7 +648,7 @@ func TestNSListenerManager_MultipleListenersSameTx(t *testing.T) {
 		txID: int32(committerpb.Status_COMMITTED),
 	}, nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
-	mockQS.GetStatesReturns(map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{
+	mockQS.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		namespace: {"key": {Raw: []byte("hash")}},
 	}, nil)
 
@@ -701,7 +701,7 @@ func TestNSListenerManager_FallbackSkipsFailingTx(t *testing.T) {
 		"txB": int32(committerpb.Status_COMMITTED),
 	}, nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
-	mockQS.GetStatesReturns(map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{
+	mockQS.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		namespace: {"key": {Raw: []byte("hash")}},
 	}, nil)
 
@@ -739,7 +739,7 @@ func TestNSListenerManagerProvider_NewManager(t *testing.T) {
 	mockLM := &ListenerManager{}
 	mockQS := &QueryService{}
 
-	mockLMP.NewManagerReturns(mockLM, nil)
+	mockLMP.ManagerReturns(mockLM, nil)
 	mockQSP.GetReturns(mockQS, nil)
 
 	mockQueue := &Queue{}
@@ -750,13 +750,12 @@ func TestNSListenerManagerProvider_NewManager(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, manager)
 
-	assert.Equal(t, 1, mockLMP.NewManagerCallCount())
-	callNetwork, callChannel := mockLMP.NewManagerArgsForCall(0)
+	assert.Equal(t, 1, mockLMP.ManagerCallCount())
+	callNetwork := mockLMP.ManagerArgsForCall(0)
 	assert.Equal(t, network, callNetwork)
-	assert.Equal(t, channel, callChannel)
 
 	assert.Equal(t, 1, mockQSP.GetCallCount())
-	callNetwork, callChannel = mockQSP.GetArgsForCall(0)
+	callNetwork, callChannel := mockQSP.GetArgsForCall(0)
 	assert.Equal(t, network, callNetwork)
 	assert.Equal(t, channel, callChannel)
 }
@@ -768,7 +767,7 @@ func TestNSListenerManagerProvider_NewManager_ListenerManagerError(t *testing.T)
 	mockQSP := &QueryServiceProvider{}
 	mockLMP := &ListenerManagerProvider{}
 
-	mockLMP.NewManagerReturns(nil, errors.New("listener manager creation failed"))
+	mockLMP.ManagerReturns(nil, errors.New("listener manager creation failed"))
 
 	mockQueue := &Queue{}
 	provider := finality.NewNotificationServiceBased(mockQSP, mockLMP, mockQueue, testPollerConfig{})
@@ -788,7 +787,7 @@ func TestNSListenerManagerProvider_NewManager_QueryServiceError(t *testing.T) {
 	mockLMP := &ListenerManagerProvider{}
 	mockLM := &ListenerManager{}
 
-	mockLMP.NewManagerReturns(mockLM, nil)
+	mockLMP.ManagerReturns(mockLM, nil)
 	mockQSP.GetReturns(nil, errors.New("query service retrieval failed"))
 
 	mockQueue := &Queue{}
@@ -818,7 +817,7 @@ func resolveThroughPoller(t *testing.T, mockListener *Listener) queue.Event {
 		txID: int32(committerpb.Status_COMMITTED),
 	}, nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
-	mockQS.GetStatesReturns(map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{
+	mockQS.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		namespace: {"key": {Raw: []byte("hash")}},
 	}, nil)
 
@@ -895,7 +894,7 @@ func TestChaguarFSCStatus_Committed(t *testing.T) {
 
 	mockQS.GetTransactionStatusReturns(int32(committerpb.Status_COMMITTED), nil)
 	mockKT.CreateTokenRequestKeyReturns("key", nil)
-	mockQS.GetStateReturns(&cdriver.VaultValue{Raw: []byte("hash")}, nil)
+	mockQS.GetStateReturns(&fdriver.VaultValue{Raw: []byte("hash")}, nil)
 
 	txCheck := &finality.TxCheck{
 		QueryService:  mockQS,
@@ -910,7 +909,7 @@ func TestChaguarFSCStatus_Committed(t *testing.T) {
 
 	assert.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, _, status, _, _ := mockListener.OnStatusArgsForCall(0)
-	assert.Equal(t, fdriver.Valid, status)
+	assert.Equal(t, int(fdriver.Valid), status)
 }
 
 func TestChaguarFSCStatus_NotValidated(t *testing.T) {
@@ -953,7 +952,7 @@ func TestChaguarFSCStatus_Invalid(t *testing.T) {
 
 	assert.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, _, status, _, _ := mockListener.OnStatusArgsForCall(0)
-	assert.Equal(t, fdriver.Invalid, status)
+	assert.Equal(t, int(fdriver.Invalid), status)
 }
 
 func TestChaguarFSCStatus_UnknownCode(t *testing.T) {
@@ -976,5 +975,5 @@ func TestChaguarFSCStatus_UnknownCode(t *testing.T) {
 
 	assert.Equal(t, 1, mockListener.OnStatusCallCount())
 	_, _, status, _, _ := mockListener.OnStatusArgsForCall(0)
-	assert.Equal(t, fdriver.Invalid, status)
+	assert.Equal(t, int(fdriver.Invalid), status)
 }

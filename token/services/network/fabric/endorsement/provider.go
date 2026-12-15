@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package endorsement
 
 import (
+	"context"
 	"time"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
@@ -17,13 +18,14 @@ import (
 	config2 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/session"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 const (
@@ -180,8 +182,8 @@ func (c *ChannelProvider) GetACLProvider(network, channel string) (fsc.ACLProvid
 		return nil, errors.WithMessagef(err, "failed to get channel [%s] for network [%s]", channel, network)
 	}
 
-	if fns.ConfigService().DriverName() == fabricx.DriverName {
-		return ch.ACLProvider(), nil
+	if fns.ConfigService().DriverName() == chaguar.DriverName {
+		return ch.ACLChecker(), nil
 	}
 
 	// fabric does not support yet ACL check
@@ -264,33 +266,20 @@ func (e *EndorserService) NewTransactionForNetwork(viewCtx view.Context, network
 	if viewCtx == nil {
 		return nil, errors.New("view context must be set")
 	}
-	o, err := fabric.CompileTransactionOptions(opts...)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed compiling transaction options")
-	}
 	fNetwork, err := e.fabricProvider.FabricNetworkService(network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "fabric network service [%s] not found", network)
 	}
-	creator := o.Creator
-	if len(creator) == 0 {
-		creator = fNetwork.IdentityProvider().DefaultIdentity()
-	}
-	fabricTx, err := fNetwork.TransactionManager().NewTransaction(
-		fabric.WithCreator(creator),
-		fabric.WithNonce(o.Nonce),
-		fabric.WithChannel(o.Channel),
-		fabric.WithContext(viewCtx.Context()),
-		fabric.WithTransactionType(fabric.EndorserTransaction),
-		fabric.WithRawRequest(o.RawRequest),
-		fabric.WithTxID(o.TxID),
-	)
+	txOpts := make([]fabric.TransactionOption, 0, len(opts)+1)
+	txOpts = append(txOpts, fabric.WithTransactionType(fdriver.EndorserTransaction))
+	txOpts = append(txOpts, opts...)
+	fabricTx, err := fNetwork.TransactionManager().NewTransaction(viewCtx.Context(), txOpts...)
 	if err != nil {
 		return nil, err
 	}
 	tx := &endorser.Transaction{
-		Provider:    viewCtx,
-		Transaction: fabricTx,
+		ServiceProvider: viewCtx,
+		Transaction:     fabricTx,
 	}
 	viewCtx.OnError(tx.Close)
 
@@ -325,7 +314,7 @@ func (e *EndorserService) EndorserID(tmsID token2.TMSID) (view.Identity, error) 
 		endorserID = fns.LocalMembership().DefaultIdentity()
 	} else {
 		var err error
-		endorserID, err = fns.LocalMembership().GetIdentityByID(endorserIDLabel)
+		endorserID, err = fns.LocalMembership().GetIdentityByID(context.Background(), endorserIDLabel)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "cannot find local endorser identity for [%s]", endorserIDLabel)
 		}

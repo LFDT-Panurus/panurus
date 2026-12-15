@@ -9,7 +9,7 @@ package dedup
 import (
 	"slices"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
 )
 
 // AndSort returns the elements of source with duplicates removed and the result
@@ -21,7 +21,7 @@ import (
 // concurrent acquisitions whose enrollment-ID sets intersect always take the
 // shared locks in the same order, so they cannot block each other in a cycle.
 func AndSort(source []string) []string {
-	slice := collections.NewSet(source...).ToSlice()
+	slice := sets.New(source...).ToSlice()
 	slices.Sort(slice)
 
 	return slice

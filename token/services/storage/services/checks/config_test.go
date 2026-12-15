@@ -31,7 +31,7 @@ func TestDefaultConfig(t *testing.T) {
 
 func loadConfig(t *testing.T, yaml string) *config2.Configuration {
 	t.Helper()
-	cp, err := (&config3.Provider{}).ProvideFromRaw([]byte(yaml))
+	cp, err := (&config3.Service{}).ProvideFromRaw([]byte(yaml))
 	require.NoError(t, err)
 
 	return config2.NewConfiguration(cp, "n1c1ns1", tdriver.TMSID{})

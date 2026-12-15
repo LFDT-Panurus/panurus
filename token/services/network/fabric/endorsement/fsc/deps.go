@@ -15,7 +15,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 //go:generate counterfeiter -o mock/fabric_envelope.go -fake-name Envelope . Envelope
@@ -89,7 +89,7 @@ type MSPManager interface {
 	// IsValid checks that the identity is valid (i.e., known to the network via MSP)
 	IsValid(identity view.Identity) error
 	// GetVerifier returns a verifier for the given identity, which can be used to verify signatures
-	GetVerifier(identity view.Identity) (driver.Verifier, error)
+	GetVerifier(identity view.Identity) (view.Verifier, error)
 	// GetMSPIdentifier returns the MSP ID that the given serialized identity belongs to.
 	GetMSPIdentifier(sid []byte) (string, error)
 }

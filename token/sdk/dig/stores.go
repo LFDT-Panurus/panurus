@@ -21,10 +21,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokenlockdb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 	"go.uber.org/dig"
 )
 

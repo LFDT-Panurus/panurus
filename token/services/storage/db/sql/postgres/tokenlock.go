@@ -14,11 +14,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 
 	"log/slog"
 
@@ -93,13 +92,13 @@ func (s *TokenLockStore) GetSchema() string {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *TokenLockStore) CreateSchema() error {
-	return common.InitSchema(s.writeDB, s.GetSchema())
+func (s *TokenLockStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, s.writeDB, s.GetSchema())
 }
 
 // NewTokenLockStore returns a new TokenLockStore for the given RWDB and table names,
 // using the default (insert) lock strategy.
-func NewTokenLockStore(dbs *common2.RWDB, tableNames common5.TableNames) (*TokenLockStore, error) {
+func NewTokenLockStore(dbs *sqlstore.RWDB, tableNames common5.TableNames) (*TokenLockStore, error) {
 	return newTokenLockStoreWithStrategy(dbs, tableNames, common5.LockStrategyInsert)
 }
 
@@ -107,7 +106,7 @@ func NewTokenLockStore(dbs *common2.RWDB, tableNames common5.TableNames) (*Token
 // lock-acquisition strategy (see common5.ConfigKeyLockStrategy). strategy is validated by
 // common5.LoadStorageConfig before it reaches here; an empty string is treated as the
 // default insert strategy.
-func newTokenLockStoreWithStrategy(dbs *common2.RWDB, tableNames common5.TableNames, strategy string) (*TokenLockStore, error) {
+func newTokenLockStoreWithStrategy(dbs *sqlstore.RWDB, tableNames common5.TableNames, strategy string) (*TokenLockStore, error) {
 	if strategy == "" {
 		strategy = common5.LockStrategyInsert
 	}
@@ -445,7 +444,7 @@ func (db *TokenLockStore) logStaleLocks(ctx context.Context, leaseExpiry time.Du
 		return err
 	}
 
-	it := common.NewIterator(rows, func(entry *lockEntry) error {
+	it := sqlstore.NewIterator(rows, func(entry *lockEntry) error {
 		entry.LeaseExpiry = leaseExpiry
 
 		return rows.Scan(&entry.ConsumerTxID, &entry.TokenID.TxId, &entry.TokenID.Index, &entry.Status, &entry.CreatedAt, &entry.Now)

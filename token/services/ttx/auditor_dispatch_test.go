@@ -18,8 +18,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
-	fscview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	fscview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

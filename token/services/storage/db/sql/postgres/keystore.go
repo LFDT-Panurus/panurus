@@ -7,16 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"context"
 	"database/sql"
 
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-// KeystoreStore wraps common.KeystoreStore to add advisory lock to schema creation
+// KeystoreStore wraps sqlstore.KeystoreStore to add advisory lock to schema creation
 type KeystoreStore struct {
 	*common3.KeystoreStore
 	writeDB *sql.DB
@@ -31,12 +31,12 @@ func (s *KeystoreStore) GetSchema() string {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *KeystoreStore) CreateSchema() error {
-	return common.InitSchema(s.writeDB, s.GetSchema())
+func (s *KeystoreStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, s.writeDB, s.GetSchema())
 }
 
 // NewKeystoreStore returns a new KeystoreStore for the given RWDB and table names.
-func NewKeystoreStore(dbs *common2.RWDB, tableNames common3.TableNames) (*KeystoreStore, error) {
+func NewKeystoreStore(dbs *sqlstore.RWDB, tableNames common3.TableNames) (*KeystoreStore, error) {
 	baseStore, err := common3.NewKeystoreStore(dbs.ReadDB, dbs.WriteDB, tableNames, NewConditionInterpreter(), &fscPostgres.ErrorMapper{}, common3.QueryTimeout(dbs.QueryTimeout))
 	if err != nil {
 		return nil, err

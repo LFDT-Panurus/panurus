@@ -24,7 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/observability"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -345,7 +345,7 @@ func TestLoadCircuitBreakerConfig_RealConfiguration(t *testing.T) {
 	err := os.WriteFile(filepath.Join(tempDir, "core.yaml"), []byte(yamlContent), 0600)
 	require.NoError(t, err)
 
-	fscProvider, err := fscconfig.NewProvider(tempDir)
+	fscProvider, err := fscconfig.NewService(tempDir)
 	require.NoError(t, err)
 
 	tmsID := driver.TMSID{Network: "test-net", Channel: "test-ch", Namespace: "test-ns"}

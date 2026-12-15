@@ -22,9 +22,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -563,7 +563,7 @@ func withIdentityNestingLimits(sp token.ServiceProvider, ctx context.Context) (c
 // extractDerivedSigners returns the transfer signers, not in known, that the request metadata
 // describes as owner signers and that this node can derive a signer for.
 func (s *EndorseView) extractDerivedSigners(ctx context.Context, known []token.Identity) ([]token.Identity, error) {
-	seen := collections.NewSet[string]()
+	seen := sets.New[string]()
 	for _, id := range known {
 		seen.Add(id.UniqueID())
 	}
@@ -614,7 +614,7 @@ func extractRequiredSigners(ctx context.Context, sigService dep.SignatureService
 // appendSignerGroup appends one group's signers, deduplicated within the group to match
 // requestSignatures' remoteSeen. Each composite occurrence is its own group; ctx bounds depth.
 func appendSignerGroup(ctx context.Context, res *[]token.Identity, signers []token.Identity) error {
-	seen := collections.NewSet[string]()
+	seen := sets.New[string]()
 	for _, signer := range signers {
 		components, composite, err := unwrapComposite(signer)
 		if err != nil {

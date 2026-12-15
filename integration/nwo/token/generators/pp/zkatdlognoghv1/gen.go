@@ -23,8 +23,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 const DefaultDriverVersion = setup.ProtocolV1
@@ -155,7 +155,7 @@ func addIssuers(pp *setup.PublicParams, tms *topology.TMS, wallets *topology.Wal
 	if len(wallets.Issuers) == 0 {
 		return errors.Errorf("no issuer wallets provided")
 	}
-	issuersSet := collections.NewSet(tms.Issuers...)
+	issuersSet := sets.New(tms.Issuers...)
 	for _, issuer := range wallets.Issuers {
 		id, err := walletIdentity(issuer, keyStore)
 		if err != nil {

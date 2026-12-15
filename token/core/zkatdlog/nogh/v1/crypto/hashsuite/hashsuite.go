@@ -13,7 +13,7 @@ package hashsuite
 import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	pp "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/protos-go/v1/pp"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Canonical maps HASH_ID_SHA2_256 to the unspecified value. Both select SHA2-256,

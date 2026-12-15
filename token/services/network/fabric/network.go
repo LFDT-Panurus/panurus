@@ -37,11 +37,12 @@ import (
 	ttxfinality "github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -72,7 +73,7 @@ func (n *lm) DefaultIdentity() view.Identity {
 }
 
 func (n *lm) AnonymousIdentity() (view.Identity, error) {
-	return n.lm.AnonymousIdentity()
+	return n.lm.AnonymousIdentity(context.Background())
 }
 
 // ledger provides access to the Fabric ledger via the FSC fabric layer.
@@ -174,7 +175,7 @@ func (l *ledger) GetStates(ctx context.Context, namespace string, keys ...string
 	logger.DebugfContext(ctx, "querying chaincode [%s] for the states of ids [%v]", namespace, keys)
 	res, err := config3.RestrictedQuery(
 		l.ch.Chaincode(namespace).Query(lookup.QueryStates, arg), selection,
-		(*fabric.ChaincodeQuery).Query,
+		func(q *fabric.ChaincodeQuery) ([]byte, error) { return q.Query(ctx) },
 		"query states in ["+l.network+":"+l.ch.Name()+":"+namespace+"]",
 		"failed to query for states of ids ["+strings.Join(keys, " ")+"]")
 	if err != nil {
@@ -383,7 +384,7 @@ func (n *Network) SetupPublicParams(context view.Context, tmsID token2.TMSID, pu
 // ComputeTxID calculates the Fabric transaction ID based on creator and nonce.
 func (n *Network) ComputeTxID(id *driver.TxID) string {
 	logger.Debugf("compute tx id for [%s]", id.String())
-	temp := &fabric.TxID{
+	temp := &fdriver.TxIDComponents{
 		Nonce:   id.Nonce,
 		Creator: id.Creator,
 	}

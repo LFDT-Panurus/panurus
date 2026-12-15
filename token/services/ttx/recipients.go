@@ -16,11 +16,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	view3 "github.com/LFDT-Panurus/panurus/token/services/utils/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	fscid "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 type RecipientData = token.RecipientData
@@ -395,7 +395,10 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 	}
 
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", recipientData.Identity, peer)
-	es := endpoint.GetService(context)
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
 	if len(resp.Signature) != 0 {
 		err = es.BindProven(context.Context(), peer, view.Identity(recipientData.Identity))
 	} else {
@@ -641,7 +644,10 @@ func (s *RespondRequestRecipientIdentityView) Call(context view.Context) (any, e
 	}
 
 	// Bind before send
-	resolver := endpoint.GetService(context)
+	resolver, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
 	logger.DebugfContext(context.Context(), "bind me [%s] to [%s]", context.Me(), recipientIdentity)
 	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(recipientIdentity)); err != nil {
 		return nil, errors.Wrapf(err, "failed to bind me to recipient identity")
@@ -742,7 +748,10 @@ func (s *RespondRequestRecipientIdentityView) handleMultisig(
 // so its slot is verified rather than overwritten; other nodes must resolve in the endpoint
 // service before binding so an unverified/unknown node cannot poison the store.
 func bindCompositeNodes(context view.Context, nodes []view.Identity, recipients []token.Identity, selfRecipient token.Identity) error {
-	resolver := endpoint.GetService(context)
+	resolver, err := endpoint.GetService(context)
+	if err != nil {
+		return errors.Wrap(err, "failed getting endpoint service")
+	}
 	me := context.Me()
 	for i, node := range nodes {
 		if node.IsNone() {
@@ -1084,7 +1093,10 @@ func (f *ExchangeRecipientIdentitiesView) exchangeRemotely(context view.Context,
 	}
 
 	logger.DebugfContext(context.Context(), "bind [%s] to peer [%s]", resp.RecipientData.Identity, peer)
-	resolver := endpoint.GetService(context)
+	resolver, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
 	if err = resolver.BindProven(context.Context(), peer, view.Identity(resp.RecipientData.Identity)); err != nil {
 		return nil, err
 	}
@@ -1212,7 +1224,10 @@ func (s *RespondExchangeRecipientIdentitiesView) Call(context view.Context) (any
 	}
 
 	// Bind locally before sending. The identity is our own wallet's, so no proof is needed.
-	resolver := endpoint.GetService(context)
+	resolver, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
 	if err = resolver.Bind(context.Context(), context.Me(), view.Identity(recipientData.Identity)); err != nil {
 		return nil, errors.WithMessagef(err, "failed binding recipient data, wallet [%s]", w.ID())
 	}
@@ -1317,7 +1332,10 @@ func buildAttestationMessage(scope attestationScope, tmsID token.TMSID, walletID
 // single binding hop to a resolver. The fallback is safe: party comes from
 // local state (the view's own target), not from the wire.
 func peerNode(context view.Context, session interface{ Info() view.SessionInfo }, party view.Identity) (view.Identity, error) {
-	es := endpoint.GetService(context)
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
 	if pkid := session.Info().RemotePKID; len(pkid) != 0 {
 		node, err := es.GetIdentity("", pkid)
 		if err != nil {
@@ -1331,7 +1349,7 @@ func peerNode(context view.Context, session interface{ Info() view.SessionInfo }
 		return nil, errors.WithMessagef(err, "failed resolving node identity of [%s]", party)
 	}
 
-	return r.GetId(), nil
+	return r.GetID(), nil
 }
 
 func signRecipientAttestation(ctx context.Context, w *token.OwnerWallet, message []byte, identity token.Identity, freshPath bool) ([]byte, error) {

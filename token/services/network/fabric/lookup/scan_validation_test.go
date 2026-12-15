@@ -11,9 +11,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/stretchr/testify/require"
 )
@@ -38,7 +38,7 @@ func (c *countingInspector) InspectRWSet(context.Context, []byte, ...driver.Name
 func TestScanTxSkipsInvalidTransactions(t *testing.T) {
 	t.Run("VALID is inspected", func(t *testing.T) {
 		v := &countingInspector{}
-		remainingByNS := map[driver.Namespace]collections.Set[driver.PKey]{"ns": collections.NewSet[driver.PKey]("k")}
+		remainingByNS := map[driver.Namespace]sets.Set[driver.PKey]{"ns": sets.New[driver.PKey]("k")}
 		done, err := scanTx(t.Context(), v, fakeScannedTx{peer.TxValidationCode_VALID}, remainingByNS, make(chan []KeyInfo, 1))
 		require.NoError(t, err)
 		require.False(t, done)
@@ -52,7 +52,7 @@ func TestScanTxSkipsInvalidTransactions(t *testing.T) {
 		t.Run(peer.TxValidationCode(code).String(), func(t *testing.T) {
 			v := &countingInspector{}
 			ch := make(chan []KeyInfo, 1)
-			remainingByNS := map[driver.Namespace]collections.Set[driver.PKey]{"ns": collections.NewSet[driver.PKey]("k")}
+			remainingByNS := map[driver.Namespace]sets.Set[driver.PKey]{"ns": sets.New[driver.PKey]("k")}
 			done, err := scanTx(t.Context(), v, fakeScannedTx{peer.TxValidationCode(code)}, remainingByNS, ch)
 			require.NoError(t, err)
 			require.False(t, done, "keep scanning")

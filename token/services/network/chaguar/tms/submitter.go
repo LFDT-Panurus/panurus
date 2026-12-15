@@ -7,18 +7,17 @@ SPDX-License-Identifier: Apache-2.0
 package tms
 
 import (
+	"crypto/rand"
 	"time"
 
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/Chaguar/common/api/msppb"
 	"github.com/Chaguar/common/protoutil"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/fabricutils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/transaction"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
+	"google.golang.org/protobuf/proto"
 )
 
 // Submitter models a transaction submitter.
@@ -87,8 +86,8 @@ func (s *submitter) Submit(network, channel string, tx *applicationpb.Tx) error 
 
 	logger.Debugf("Submitting with identity [%s,%s]", identity.MspId, view.Identity(identity.GetCertificate()))
 
-	nonce, err := transaction.GetRandomNonce()
-	if err != nil {
+	nonce := make([]byte, 24)
+	if _, err := rand.Read(nonce); err != nil {
 		return errors.Wrapf(err, "failed getting random nonce")
 	}
 
@@ -126,7 +125,7 @@ func (s *submitter) Submit(network, channel string, tx *applicationpb.Tx) error 
 	channelHeader := protoutil.MakeChannelHeader(cb.HeaderType_MESSAGE, 0, channel, 0)
 	channelHeader.TxId = txID
 	payloadHeader := protoutil.MakePayloadHeader(channelHeader, signatureHeader)
-	env, err := fabricutils.CreateEnvelope(signer, payloadHeader, txRaw)
+	env, err := fabric.CreateEnvelope(signer, payloadHeader, txRaw)
 	if err != nil {
 		return errors.Wrapf(err, "failed creating envelope")
 	}

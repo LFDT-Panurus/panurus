@@ -13,14 +13,14 @@ import (
 	"testing"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
+	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	endpointmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -285,7 +285,7 @@ func TestRespondRequestRecipientIdentityView_SignsTagRequestReplyScope(t *testin
 func TestPeerNode(t *testing.T) {
 	es, err := endpoint.NewService(&endpointmock.BindingStore{})
 	require.NoError(t, err)
-	_, err = es.AddResolver("peer-pkid", "", "", nil, nil, []byte("peer-node-id"))
+	_, err = es.AddResolver(endpoint.ResolverSpec{Name: "peer-pkid", ID: []byte("peer-node-id")})
 	require.NoError(t, err)
 
 	ctx := &mock2.Context{}

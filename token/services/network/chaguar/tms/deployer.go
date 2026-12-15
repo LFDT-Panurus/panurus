@@ -18,16 +18,16 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 var logger = logging.MustGetLogger()
 
 // ppFetcher models an interface for fetching the namespace version.
 type ppFetcher interface {
-	FetchNamespaceVersion(network cdriver.Network, channel cdriver.Channel, namespace cdriver.Namespace) (uint64, error)
+	FetchNamespaceVersion(network string, channel string, namespace sdriver.Namespace) (uint64, error)
 }
 
 // DeployerService models a service for deploying TMSs.
@@ -179,7 +179,7 @@ func (s *deployerService) deployPublicParametersRaw(tmsID token.TMSID, ppRaw []b
 
 // createPublicParametersTx builds a Chaguar transaction that writes the raw
 // public parameters and their SHA256 hash to the ledger using the setup keys.
-func (s *deployerService) createPublicParametersTx(ppRaw []byte, namespaceID cdriver.Namespace, nsVersion uint64) (*applicationpb.Tx, error) {
+func (s *deployerService) createPublicParametersTx(ppRaw []byte, namespaceID sdriver.Namespace, nsVersion uint64) (*applicationpb.Tx, error) {
 	key, err := s.keyTranslator.CreateSetupKey()
 	if err != nil {
 		return nil, err
@@ -203,7 +203,7 @@ func (s *deployerService) createPublicParametersTx(ppRaw []byte, namespaceID cdr
 }
 
 // GetTMSDeployerService returns the DeployerService instance from the service provider.
-func GetTMSDeployerService(sp services.Provider) (DeployerService, error) {
+func GetTMSDeployerService(sp view.ServiceProvider) (DeployerService, error) {
 	s, err := sp.GetService(reflect.TypeFor[*DeployerService]())
 	if err != nil {
 		return nil, err

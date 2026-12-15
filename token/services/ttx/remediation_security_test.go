@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
@@ -23,13 +24,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	endpointmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -283,7 +283,7 @@ func TestAddPartyToDistributionList_DoesNotMergeUnprovenHintEID(t *testing.T) {
 	})
 	es, err := endpoint.NewService(bindings)
 	require.NoError(t, err)
-	_, err = es.AddResolver("remote-node", "", "", nil, nil, longTerm)
+	_, err = es.AddResolver(endpoint.ResolverSpec{Name: "remote-node", ID: longTerm})
 	require.NoError(t, err)
 	c.ctx.getService = func(v any) (any, error) {
 		rt, ok := v.(reflect.Type)
@@ -293,8 +293,8 @@ func TestAddPartyToDistributionList_DoesNotMergeUnprovenHintEID(t *testing.T) {
 		switch rt.String() {
 		case "*endpoint.Service":
 			return es, nil
-		case "*id.Provider":
-			return &id.Provider{}, nil
+		case "*id.Service":
+			return &id.Service{}, nil
 		default:
 			return nil, errors.Errorf("unexpected service request [%s]", rt.String())
 		}
@@ -308,7 +308,7 @@ func TestAddPartyToDistributionList_DoesNotMergeUnprovenHintEID(t *testing.T) {
 	list := []distributionListEntry{
 		{IsMe: false, LongTerm: longTerm, ID: view.Identity("mallory-eph"), EIDs: []string{"mallory-eid"}},
 	}
-	list, err = c.view.addPartyToDistributionList(c.ctx, view.Identity("victim-eph"), collections.NewSet[string](), c.auditInfos, list)
+	list, err = c.view.addPartyToDistributionList(c.ctx, view.Identity("victim-eph"), sets.New[string](), c.auditInfos, list)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, []string{"mallory-eid"}, list[0].EIDs, "unproven hint must not merge victim EID into Mallory's entry")

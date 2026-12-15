@@ -24,10 +24,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/multiplexed"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
-	fsccommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 var (
@@ -62,7 +61,7 @@ func NewStoreServiceManager(cp db.ConfigService, drivers multiplexed.Driver, rep
 			if err != nil {
 				return nil, err
 			}
-			persistenceName, err := fsccommon.GetPersistenceName(cfg, "auditdb.persistence")
+			persistenceName, err := cdriver.GetPersistenceName(cfg, "auditdb.persistence")
 			if err != nil {
 				return nil, err
 			}

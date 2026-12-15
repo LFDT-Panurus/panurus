@@ -23,7 +23,7 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 var logger = logging.MustGetLogger()

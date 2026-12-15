@@ -22,9 +22,8 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/multiplexed"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -88,7 +87,7 @@ func TestNewStoreServiceManager_FailsOnInvalidLockerConfig(t *testing.T) {
 			if p, ok := rawVal.(*string); ok {
 				*p = "stub"
 			}
-			if p, ok := rawVal.(*cdriver.PersistenceType); ok {
+			if p, ok := rawVal.(*fscdriver.PersistenceType); ok {
 				*p = "stub"
 			}
 		}

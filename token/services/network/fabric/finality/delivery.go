@@ -12,8 +12,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 )
 
 const (
@@ -57,13 +57,13 @@ var (
 // blockFromScanner is the subset of fabric.Delivery used by Delivery: the block
 // scan, parameterized by the block to start from.
 type blockFromScanner interface {
-	ScanBlockFrom(ctx context.Context, block uint64, callback fabric.BlockCallback) error
+	ScanBlockFrom(ctx context.Context, block uint64, callback fdriver.BlockCallback) error
 }
 
 // ledgerHeightProvider is the subset of fabric.Ledger used by Delivery: the
 // current ledger height, which is where a fresh block scan resumes.
 type ledgerHeightProvider interface {
-	GetLedgerInfo(ctx context.Context) (*fabric.LedgerInfo, error)
+	GetLedgerInfo(ctx context.Context) (*fdriver.LedgerInfo, error)
 }
 
 // LedgerInfoRetry is the retry budget for the ledger-height read that decides
@@ -118,7 +118,7 @@ type Delivery struct {
 //     governs the scan, so a context error alone does not say which of the two
 //     ended. Pair it with ErrLedgerHeightUnavailable to tell a cancelled height
 //     read from a cancelled scan.
-func (d *Delivery) ScanBlock(background context.Context, callback fabric.BlockCallback) error {
+func (d *Delivery) ScanBlock(background context.Context, callback fdriver.BlockCallback) error {
 	startingBlock := uint64(0)
 	if d.Ledger != nil {
 		height, err := d.ledgerHeight(background)

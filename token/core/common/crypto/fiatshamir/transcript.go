@@ -14,7 +14,7 @@ import (
 	mathlib "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/hashsuite"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // SystemDomain is the domain separator that seeds every root transcript created

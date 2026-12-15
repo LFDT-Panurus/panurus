@@ -17,7 +17,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/google/pprof/profile"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 const (

@@ -16,10 +16,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 )
 
 var logger = logging.MustGetLogger()
@@ -75,9 +75,9 @@ func (v *FastExchangeInitiatorView) Call(context view.Context) (any, error) {
 
 	// Initiator's Leg
 	var preImage []byte
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
-	_, err = view2.RunCall(context, func(context view.Context) (any, error) {
+	_, err = view.RunCall(context, func(context view.Context) (any, error) {
 		tx, err := htlc.NewAnonymousTransaction(
 			context,
 			ttx.WithAuditor(idProvider.Identity("auditor")),
@@ -113,7 +113,7 @@ func (v *FastExchangeInitiatorView) Call(context view.Context) (any, error) {
 	// Responder's Leg (here the initiator plays the role of responder)
 	session, err := context.GetSession(context.Initiator(), v.Recipient)
 	assert.NoError(err, "failed to get the session")
-	_, err = view2.AsResponder(context, session,
+	_, err = view.AsResponderCall(context, session,
 		func(context view.Context) (any, error) {
 			tx, err := htlc.ReceiveTransaction(context)
 			assert.NoError(err, "failed to receive tokens")
@@ -205,9 +205,9 @@ func (v *FastExchangeResponderView) Call(ctx view.Context) (any, error) {
 	}
 
 	// Initiate Responder's Leg
-	idProvider, err := id.GetProvider(ctx)
+	idProvider, err := id.GetService(ctx)
 	assert.NoError(err, "failed getting id provider")
-	_, err = view2.AsInitiatorCall(ctx, v, func(ctx view.Context) (any, error) {
+	_, err = view.AsInitiatorCall(ctx, v, func(ctx view.Context) (any, error) {
 		tx, err := htlc.NewAnonymousTransaction(
 			ctx,
 			ttx.WithAuditor(idProvider.Identity("auditor")),
@@ -246,7 +246,11 @@ func (v *FastExchangeResponderView) Call(ctx view.Context) (any, error) {
 	// Indeed, the initiator can terminate.
 	// To avoid that the initiator termination cancel this operation (due to the termination of the communication channel),
 	// we initiate the ClaimView with the background context
-	_, err = view2.InitiateWithContext(context.Background(), ctx, &ClaimView{
+	m, err := view2.GetManager(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, err = m.InitiateView(context.Background(), &ClaimView{
 		&Claim{
 			TMSID:       terms.TMSID1,
 			Wallet:      "",

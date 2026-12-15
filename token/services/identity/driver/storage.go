@@ -11,8 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
 )
 
 // Keystore provides a minimal key/value style interface used by the identity
@@ -122,16 +121,19 @@ type IdentityDescriptor struct {
 
 type (
 	// Operation defines the type of database operation (Insert, Update, etc.).
-	Operation = driver2.Operation
+	Operation int
 	// ColumnKey defines the name of a database column.
-	ColumnKey = driver2.ColumnKey
+	ColumnKey = string
 )
 
 const (
+	_ Operation = iota
 	// Insert indicates a record was added to the table.
-	Insert = driver2.Insert
+	Insert
 	// Update indicates an existing record was modified.
-	Update = driver2.Update
+	Update
+	// Delete indicates an existing record was deleted.
+	Delete
 )
 
 // IdentityConfigurationRecord contains the primary key fields of an identity configuration.

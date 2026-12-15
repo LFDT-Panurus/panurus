@@ -7,12 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
@@ -28,11 +29,11 @@ import (
 // instead.
 type fakeDbProvider struct {
 	calls int
-	dbs   *common.RWDB
+	dbs   *sqlstore.RWDB
 	err   error
 }
 
-func (f *fakeDbProvider) Get(fscPostgres.Opts) (*common.RWDB, error) {
+func (f *fakeDbProvider) Get(_ context.Context, _ fscPostgres.Opts) (*sqlstore.RWDB, error) {
 	f.calls++
 	if f.err != nil {
 		return nil, f.err
@@ -52,18 +53,18 @@ func newTestDB(t *testing.T) *sql.DB {
 
 func TestObservedDbProviderRegistersOnGet(t *testing.T) {
 	readDB := newTestDB(t)
-	inner := &fakeDbProvider{dbs: &common.RWDB{ReadDB: readDB, WriteDB: readDB}}
+	inner := &fakeDbProvider{dbs: &sqlstore.RWDB{ReadDB: readDB, WriteDB: readDB}}
 	sampler := dbpool.NewSampler(nil, nil)
 	p := &observedDbProvider{inner: inner, sampler: sampler}
 
-	dbs, err := p.Get(fscPostgres.Opts{DataSource: "host=db-1 dbname=tokens"})
+	dbs, err := p.Get(t.Context(), fscPostgres.Opts{DataSource: "host=db-1 dbname=tokens"})
 	require.NoError(t, err)
 	assert.Same(t, readDB, dbs.ReadDB)
 	assert.Equal(t, 1, inner.calls)
 
 	// Registering again (e.g. a second store on the same data source) must
 	// not fail or duplicate the series; Sampler.Register itself dedupes.
-	_, err = p.Get(fscPostgres.Opts{DataSource: "host=db-1 dbname=tokens"})
+	_, err = p.Get(t.Context(), fscPostgres.Opts{DataSource: "host=db-1 dbname=tokens"})
 	require.NoError(t, err)
 	assert.Equal(t, 2, inner.calls, "the decorator must call through on every Get, including a would-be cache hit downstream")
 }
@@ -77,7 +78,7 @@ func TestObservedDbProviderRegistersOnGet(t *testing.T) {
 // calls Get and reaches Sampler.Register on a nil *Sampler.
 func TestNewDriverNilSamplerDoesNotPanic(t *testing.T) {
 	readDB := newTestDB(t)
-	inner := &fakeDbProvider{dbs: &common.RWDB{ReadDB: readDB, WriteDB: readDB}}
+	inner := &fakeDbProvider{dbs: &sqlstore.RWDB{ReadDB: readDB, WriteDB: readDB}}
 
 	assert.NotPanics(t, func() {
 		d := newDriver(nil, inner, nil)
@@ -90,7 +91,7 @@ func TestObservedDbProviderInnerErrorRegistersNothing(t *testing.T) {
 	sampler := dbpool.NewSampler(nil, nil)
 	p := &observedDbProvider{inner: inner, sampler: sampler}
 
-	_, err := p.Get(fscPostgres.Opts{DataSource: "host=db-1 dbname=tokens"})
+	_, err := p.Get(t.Context(), fscPostgres.Opts{DataSource: "host=db-1 dbname=tokens"})
 	require.Error(t, err)
 	assert.Equal(t, 1, inner.calls)
 }

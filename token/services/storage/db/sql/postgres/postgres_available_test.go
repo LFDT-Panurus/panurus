@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -26,10 +26,10 @@ const requirePostgresEnv = "PANURUS_REQUIRE_POSTGRES"
 // startPostgres starts an ephemeral Postgres for cfg and registers its teardown. When the
 // container cannot be started it skips the test with the underlying reason, unless
 // requirePostgresEnv is set, in which case it fails.
-func startPostgres(t *testing.T, cfg *fscpostgres.ContainerConfig) {
+func startPostgres(t *testing.T, cfg *postgrestest.ContainerConfig) {
 	t.Helper()
 
-	terminate, _, err := fscpostgres.StartPostgres(t.Context(), cfg, nil)
+	terminate, _, err := postgrestest.StartPostgres(t.Context(), cfg, nil)
 	if err != nil {
 		if _, required := os.LookupEnv(requirePostgresEnv); required {
 			require.NoError(t, err,

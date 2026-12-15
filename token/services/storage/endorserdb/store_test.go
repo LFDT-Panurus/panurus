@@ -21,7 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
-	sqlite2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	sqlite2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -55,12 +55,12 @@ func actionsTokenRequest(t *testing.T, raw string) []byte {
 func newStoreServiceManager(t *testing.T) endorserdb.StoreServiceManager {
 	t.Helper()
 	// create a new config service by loading the config file
-	cp, err := config.NewProvider("./testdata/sqlite")
+	cp, err := config.NewService("./testdata/sqlite")
 	require.NoError(t, err)
 
 	return endorserdb.NewStoreServiceManager(
 		tms.NewConfigServiceWrapper(config2.NewService(cp)),
-		multiplexed.NewDriver(cp, sqlite.NewNamedDriver(cp, sqlite2.NewDbProvider())),
+		multiplexed.NewDriver(cp, sqlite.NewNamedDriver(cp, sqlite2.NewDBProvider())),
 	)
 }
 

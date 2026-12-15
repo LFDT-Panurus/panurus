@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/internal/mock"
+	epmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -23,10 +24,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	epmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,11 +68,11 @@ func newRemoteNodeHarness(t *testing.T, node view.Identity, nodeOf ...func(view.
 	es, err := endpoint.NewService(bs)
 	require.NoError(t, err)
 	for i, n := range []view.Identity{node, view.Identity("another_node_identity")} {
-		_, err = es.AddResolver(fmt.Sprintf("node%d", i), "", "", map[string]string{"P2P": fmt.Sprintf("localhost:%d", i+1)}, nil, n)
+		_, err = es.AddResolver(endpoint.ResolverSpec{Name: fmt.Sprintf("node%d", i), Addresses: map[string]string{"P2P": fmt.Sprintf("localhost:%d", i+1)}, ID: n})
 		require.NoError(t, err)
 	}
 	// a resolver without an identity: Resolve returns an empty identity and no error
-	_, err = es.AddResolver(ghostNode, "", "", map[string]string{"P2P": "localhost:3"}, nil, nil)
+	_, err = es.AddResolver(endpoint.ResolverSpec{Name: ghostNode, Addresses: map[string]string{"P2P": "localhost:3"}})
 	require.NoError(t, err)
 	base := h.testCtx.ctx.GetServiceStub
 	h.testCtx.ctx.GetServiceStub = func(v any) (any, error) {

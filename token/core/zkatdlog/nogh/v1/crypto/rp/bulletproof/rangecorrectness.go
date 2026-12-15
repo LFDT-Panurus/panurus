@@ -11,7 +11,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/crypto/fiatshamir"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // outputLabel is the label under which RangeCorrectness absorbs the output index into the clone of

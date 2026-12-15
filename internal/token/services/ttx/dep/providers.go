@@ -14,9 +14,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 var (
@@ -141,7 +140,7 @@ func GetManagementService(sp token.ServiceProvider, opts ...token.ServiceOption)
 // NetworkIdentitySigner is an alias for the FSC's Signer interface
 //
 //go:generate counterfeiter -o mock/nis.go -fake-name NetworkIdentitySigner . NetworkIdentitySigner
-type NetworkIdentitySigner = cdriver.Signer
+type NetworkIdentitySigner = view.Signer
 
 // NetworkIdentityProvider defines the subset of function of the network identity provider needed by the ttx service.
 //

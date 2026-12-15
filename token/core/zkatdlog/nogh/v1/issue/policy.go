@@ -8,7 +8,7 @@ package issue
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // ErrOpenPolicyIssueWithInputs is returned when an issue action carries inputs under an open issuer policy

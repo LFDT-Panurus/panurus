@@ -15,7 +15,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +23,7 @@ import (
 
 // heightLedgerResult is one scripted GetLedgerInfo outcome.
 type heightLedgerResult struct {
-	info *fabric.LedgerInfo
+	info *fdriver.LedgerInfo
 	err  error
 }
 
@@ -39,7 +39,7 @@ type fakeHeightLedger struct {
 	onCall func(n int)
 }
 
-func (l *fakeHeightLedger) GetLedgerInfo(ctx context.Context) (*fabric.LedgerInfo, error) {
+func (l *fakeHeightLedger) GetLedgerInfo(ctx context.Context) (*fdriver.LedgerInfo, error) {
 	n := int(l.calls.Add(1))
 	r := l.results[min(n, len(l.results))-1]
 	if l.onCall != nil {
@@ -55,11 +55,11 @@ func (l *fakeHeightLedger) GetLedgerInfo(ctx context.Context) (*fabric.LedgerInf
 type recordingBlockDelivery struct {
 	called        bool
 	startingBlock uint64
-	callback      fabric.BlockCallback
+	callback      fdriver.BlockCallback
 	err           error
 }
 
-func (d *recordingBlockDelivery) ScanBlockFrom(_ context.Context, block uint64, callback fabric.BlockCallback) error {
+func (d *recordingBlockDelivery) ScanBlockFrom(_ context.Context, block uint64, callback fdriver.BlockCallback) error {
 	d.called = true
 	d.startingBlock = block
 	d.callback = callback
@@ -82,7 +82,7 @@ func newTestDelivery(l *fakeHeightLedger, d *recordingBlockDelivery) *finality.D
 // resumes at the height reported by the ledger, with the caller's callback
 // passed through untouched.
 func TestScanBlock_StartsFromCurrentLedgerHeight(t *testing.T) {
-	ledger := &fakeHeightLedger{results: []heightLedgerResult{{info: &fabric.LedgerInfo{Height: 42}}}}
+	ledger := &fakeHeightLedger{results: []heightLedgerResult{{info: &fdriver.LedgerInfo{Height: 42}}}}
 	delivery := &recordingBlockDelivery{}
 
 	callbackInvoked := false
@@ -128,7 +128,7 @@ func TestScanBlock_PropagatesLedgerInfoErrorInsteadOfRescanningFromGenesis(t *te
 func TestScanBlock_RetriesTransientLedgerInfoFailure(t *testing.T) {
 	ledger := &fakeHeightLedger{results: []heightLedgerResult{
 		{err: errors.New("peer connection reset")},
-		{info: &fabric.LedgerInfo{Height: 7}},
+		{info: &fdriver.LedgerInfo{Height: 7}},
 	}}
 	delivery := &recordingBlockDelivery{}
 
@@ -258,7 +258,7 @@ func TestScanBlock_EveryObservedFailureIsClassified(t *testing.T) {
 // the failure still classifies as "no scan started" so the caller does not have
 // to special-case it.
 func TestScanBlock_ContextCancelledBeforeFirstAttempt(t *testing.T) {
-	ledger := &fakeHeightLedger{results: []heightLedgerResult{{info: &fabric.LedgerInfo{Height: 9}}}}
+	ledger := &fakeHeightLedger{results: []heightLedgerResult{{info: &fdriver.LedgerInfo{Height: 9}}}}
 	delivery := &recordingBlockDelivery{}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -314,7 +314,7 @@ func TestScanBlock_NilLedgerScansFromGenesis(t *testing.T) {
 // unchanged once the starting block has been resolved.
 func TestScanBlock_PropagatesScanError(t *testing.T) {
 	scanErr := errors.New("delivery stream broken")
-	ledger := &fakeHeightLedger{results: []heightLedgerResult{{info: &fabric.LedgerInfo{Height: 3}}}}
+	ledger := &fakeHeightLedger{results: []heightLedgerResult{{info: &fdriver.LedgerInfo{Height: 3}}}}
 	delivery := &recordingBlockDelivery{err: scanErr}
 
 	err := newTestDelivery(ledger, delivery).ScanBlock(context.Background(), nil)

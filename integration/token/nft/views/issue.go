@@ -11,9 +11,9 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx/uniqueness"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // IssueHouse contains the input information to issue a token
@@ -37,7 +37,7 @@ func (p *IssueHouseView) Call(context view.Context) (any, error) {
 	// to ask for the identity to use to assign ownership of the freshly created token.
 	// Notice that, this step would not be required if the issuer knew already which
 	// identity the recipient wants to use.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	recipient, err := nfttx.RequestRecipientIdentity(context, idProvider.Identity(p.Recipient))
 	assert.NoError(err, "failed getting recipient identity")

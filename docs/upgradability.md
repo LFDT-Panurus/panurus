@@ -1016,6 +1016,29 @@ See FSC's
 See FSC's
 [v0.30 to v0.31 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.31.0/docs/upgrade/v0.30-to-v0.31.md).
 
+### FSC v0.31 to v0.32
+
+- **Chaguar platform name and driver.** A v0.32 node writes `chaguar` on the wire and in stores,
+  and still reads `fabricx` from v0.31 peers and older stores. Reach v0.32 from v0.31, not from
+  v0.30. Set `driver: chaguar` in `core.yaml` only once the node runs v0.32 for good (`driver:
+  fabricx` stays supported with a deprecation warning).
+- **Fabric driver name.** `driver: fabric` selects the Fabric driver (`driver: generic` stays
+  supported with a deprecation warning). Set `driver: fabric` only once the node runs v0.32 for
+  good.
+- **Endorse-tx contract step 3.** On an existing SQL endorse-tx store, step 3 stays pending while
+  v0.31 replicas run. Once no replica runs v0.31, run `node migrate --contract` with v0.32 (with
+  `--forget-opener <fsc.id>` for retired v0.31 replicas) before upgrading to FSC v1.0.0.
+- **Renamed loggers, metrics, and tracers.** Update `logging.spec` entries, dashboards, and alerts
+  for the moved view, Fabric, and Chaguar packages (for example `fsc.platform.fabricx` →
+  `fsc.platform.chaguar`, `fabricx_notification` / `fabricx_query` → `chaguar_notification` /
+  `chaguar_query`, and the removed `fsc_fabric_core_generic_committer_notify_status` histogram).
+- **Exit code of `node peers --check`.** Exits `14` instead of `11` on incompatible peers.
+- **Shutdown.** A second SIGTERM/SIGINT, or `fsc.shutdown.teardownTimeout: 0`, skips the remaining
+  drain and teardown waits.
+
+See FSC's
+[v0.31 to v0.32 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.32.0/docs/upgrade/v0.31-to-v0.32.md).
+
 ---
 
 ## Summary of Upgradability Responsibilities

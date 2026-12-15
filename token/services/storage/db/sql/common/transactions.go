@@ -26,11 +26,11 @@ import (
 	_select "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/select"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/google/uuid"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 // maxAmountBits is the maximum bit length supported by NUMERIC(78, 0).
@@ -201,8 +201,8 @@ func NewTransactionStoreWithNotifierAndRecovery(
 	}, ci, pi, notifier, recoveryLeaderFactory, timeout), nil
 }
 
-func (db *TransactionStore) CreateSchema() error {
-	return common.InitSchema(db.writeDB, db.GetSchema())
+func (db *TransactionStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, db.writeDB, db.GetSchema())
 }
 
 func (db *TransactionStore) GetTokenRequest(ctx context.Context, txID string) ([]byte, error) {
@@ -801,7 +801,7 @@ func (db *TransactionStore) StoreName() string { return db.table.Transactions }
 func (db *TransactionStore) Steps() []migrate.Step { return db.transactionSchema().steps() }
 
 func (db *TransactionStore) NewTransactionStoreTransaction() (dbdriver.TransactionStoreTransaction, error) {
-	txn, err := db.writeDB.Begin()
+	txn, err := db.writeDB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return nil, err
 	}

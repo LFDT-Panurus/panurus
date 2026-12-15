@@ -7,7 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package fabric
 
 import (
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"context"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 )
 
@@ -20,15 +22,15 @@ func NewRWSWrapper(r *fabric.RWSet) *RWSWrapper {
 }
 
 func (rwset *RWSWrapper) SetState(namespace string, key string, value []byte) error {
-	return rwset.r.SetState(namespace, key, value)
+	return rwset.r.SetState(context.Background(), namespace, key, value)
 }
 
 func (rwset *RWSWrapper) GetState(namespace string, key string) ([]byte, error) {
-	return rwset.r.GetState(namespace, key)
+	return rwset.r.GetState(context.Background(), namespace, key)
 }
 
 func (rwset *RWSWrapper) DeleteState(namespace string, key string) error {
-	return rwset.r.DeleteState(namespace, key)
+	return rwset.r.DeleteState(context.Background(), namespace, key)
 }
 
 func (rwset *RWSWrapper) Bytes() ([]byte, error) {

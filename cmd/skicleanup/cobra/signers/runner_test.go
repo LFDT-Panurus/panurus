@@ -32,7 +32,7 @@ func newTestStores(t *testing.T) *Stores {
 	stores, err := NewStores(cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, stores.Close()) })
-	require.NoError(t, stores.Token.CreateSchema())
+	require.NoError(t, stores.Token.CreateSchema(t.Context()))
 
 	return stores
 }

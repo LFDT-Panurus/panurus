@@ -16,10 +16,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type AuditView struct {
@@ -193,7 +193,7 @@ func checkRedeemIssuers(ctx context2.Context, kvsInstance *kvs.KVS, txID string,
 		issuerKey := utils.Hashable(redeem.Issuer).String()
 		fmt.Printf("Redeem: [%s:%d] type [%s] quantity [%s] approved by issuer [%s]\n", txID, redeem.Index, redeem.Type, redeem.Quantity, issuerKey)
 
-		k := kvs.CreateCompositeKeyOrPanic("authorizedRedeemIssuers", []string{issuerKey})
+		k := kvs.MustCreateCompositeKey("authorizedRedeemIssuers", []string{issuerKey})
 		if !kvsInstance.Exists(ctx, k) {
 			return errors.Errorf("redeem [%s:%d] approved by issuer [%s] which is not on the authorized issuers list", txID, redeem.Index, issuerKey)
 		}
@@ -208,7 +208,7 @@ func checkNotRevoked(ctx context2.Context, kvsInstance *kvs.KVS, rIDs []string, 
 	for _, rID := range rIDs {
 		rh := utils.Hashable(rID).String()
 		assert.NotNil(rID, "found an %s with empty RH", kind)
-		k := kvs.CreateCompositeKeyOrPanic("revocationList", []string{rh})
+		k := kvs.MustCreateCompositeKey("revocationList", []string{rh})
 		if kvsInstance.Exists(ctx, k) {
 			return errors.Errorf("%s Identity is in revoked state", rh)
 		}
@@ -232,7 +232,7 @@ func (a *AuthorizeRedeemIssuerView) Call(context view.Context) (any, error) {
 	issuerKey := utils.Hashable(a.Issuer).String()
 	logger.Infof("authorize redeem issuer [%s]", issuerKey)
 	kvsInstance := GetKVS(context)
-	k := kvs.CreateCompositeKeyOrPanic("authorizedRedeemIssuers", []string{issuerKey})
+	k := kvs.MustCreateCompositeKey("authorizedRedeemIssuers", []string{issuerKey})
 	assert.NoError(kvsInstance.Put(context.Context(), k, issuerKey), "failed to put authorized redeem issuer")
 
 	return nil, nil

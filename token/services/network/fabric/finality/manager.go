@@ -12,7 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -25,7 +25,7 @@ type ListenerManagerProvider interface {
 type ListenerManager = driver.FinalityListenerManager
 
 func NewListenerManagerProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, keyTranslator translator.KeyTranslator, lmConfig config.ListenerManagerConfig) ListenerManagerProvider {
-	return newEndorserDeliveryBasedFLMProvider(fnsp, tracerProvider, keyTranslator, events.DeliveryListenerManagerConfig{
+	return newEndorserDeliveryBasedFLMProvider(fnsp, tracerProvider, keyTranslator, events.ListenerManagerConfig{
 		MapperParallelism:       lmConfig.DeliveryMapperParallelism(),
 		BlockProcessParallelism: lmConfig.DeliveryBlockProcessParallelism(),
 		ListenerTimeout:         lmConfig.DeliveryListenerTimeout(),

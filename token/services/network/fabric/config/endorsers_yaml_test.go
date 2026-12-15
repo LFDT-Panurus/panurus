@@ -43,7 +43,7 @@ token:
 ` + endorsementYAML
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "core.yaml"), []byte(raw), 0o600))
 
-	provider, err := fscconfig.NewProvider(dir)
+	provider, err := fscconfig.NewService(dir)
 	require.NoError(t, err)
 	configuration, err := tokenconfig.NewService(provider).ConfigurationFor("testnet", "testchannel", "testns")
 	require.NoError(t, err)

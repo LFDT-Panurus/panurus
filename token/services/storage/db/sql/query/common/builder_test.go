@@ -12,7 +12,6 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
-	fscCommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 )
 
 // TestWriteTuplesRejectsRaggedRows is a regression test for #2044: the row
@@ -50,7 +49,7 @@ func TestWriteValueTuplesRejectsRaggedRows(t *testing.T) { //nolint:paralleltest
 func TestWriteTuples(t *testing.T) { //nolint:paralleltest
 	RegisterTestingT(t)
 
-	query, params := common.NewBuilderWithOffset(fscCommon.CopyPtr(1)).
+	query, params := common.NewBuilderWithOffset(new(1)).
 		WriteTuples([]common.Tuple{{1, "a"}, {2, "b"}}).
 		Build()
 	Expect(query).To(Equal("($1, $2), ($3, $4)"))

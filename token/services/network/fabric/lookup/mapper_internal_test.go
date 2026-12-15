@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
-	vault2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/core/generic/vault"
+	vault2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

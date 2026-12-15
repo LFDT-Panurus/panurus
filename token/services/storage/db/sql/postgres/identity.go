@@ -7,19 +7,19 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"context"
 	"database/sql"
 
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 )
 
-// IdentityStore wraps common.IdentityStore to add advisory lock to schema creation
+// IdentityStore wraps sqlstore.IdentityStore to add advisory lock to schema creation
 type IdentityStore struct {
 	*sqlcommon.IdentityStore
 	writeDB  *sql.DB
@@ -46,12 +46,12 @@ func (s *IdentityStore) Steps() []migrate.Step {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *IdentityStore) CreateSchema() error {
-	return common.InitSchema(s.writeDB, s.GetSchema())
+func (s *IdentityStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, s.writeDB, s.GetSchema())
 }
 
 // NewIdentityStore creates a new IdentityStore with advisory lock support
-func NewIdentityStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityStore, error) {
+func NewIdentityStore(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityStore, error) {
 	notifier, err := NewIdentityNotifier(dbs, tableNames, dataSource)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ type IdentityNotifier struct {
 }
 
 // NewIdentityNotifier returns a new IdentityNotifier for the given RWDB and table names.
-func NewIdentityNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityNotifier, error) {
+func NewIdentityNotifier(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*IdentityNotifier, error) {
 	return &IdentityNotifier{
 		Notifier: NewNotifier(
 			dbs.WriteDB,

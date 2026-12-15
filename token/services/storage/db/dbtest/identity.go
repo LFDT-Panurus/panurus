@@ -21,8 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -547,7 +546,7 @@ func TIdentityNotifier(t *testing.T, db driver.IdentityStore) {
 
 	requireSizeOrSkip(t, result, 1)
 	values := result.Values()
-	require.Equal(t, driver2.Insert, values[0].Op)
+	require.Equal(t, idriver.Insert, values[0].Op)
 	require.Equal(t, idriver.IdentityConfigurationRecord{
 		ID:   expected.ID,
 		Type: expected.Type,

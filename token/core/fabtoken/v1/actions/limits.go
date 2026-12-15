@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package actions
 
-import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+import "github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 // Resource limits enforced while deserializing and validating an untrusted fabtoken action.
 //

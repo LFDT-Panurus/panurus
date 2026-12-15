@@ -13,9 +13,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // Actions holds a list of transfer actions to collect from parties.
@@ -84,7 +84,10 @@ func (c *collectActionsView) collectLocal(context view.Context, actionTransfer *
 	party := actionTransfer.From
 	logger.DebugfContext(context.Context(), "collect local from [%s]", party)
 
-	es := endpoint.GetService(context)
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return errors.Wrap(err, "failed getting endpoint service")
+	}
 	longTermIdentity, _, _, err := es.Resolve(context.Context(), party)
 	if err != nil {
 		return errors.Wrapf(err, "cannot resolve long term network identity for [%s]", party)
@@ -154,7 +157,12 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 		return errors.Wrap(err, "counterparty response did not fulfill requested transfer action")
 	}
 
-	return c.appendResponse(context.Context(), endpoint.GetService(context), party, txPayload)
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return errors.Wrap(err, "failed getting endpoint service")
+	}
+
+	return c.appendResponse(context.Context(), es, party, txPayload)
 }
 
 // verifyCollectedActionTransfer verifies that incoming appends exactly one new transfer action

@@ -18,8 +18,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,7 +47,7 @@ func (noopLocker) AssertLocksHeld(context.Context, string) error         { retur
 func newSqliteAuditStore(t *testing.T) *auditdb.StoreService {
 	t.Helper()
 	dsn := url.URL{Scheme: "file", Path: path.Join(t.TempDir(), "db.sqlite"), RawQuery: "_pragma=busy_timeout(20000)"}
-	d := sqlite.NewDriver(multiplexed.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
+	d := sqlite.NewDriver(storagetest.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
 		DataSource:   dsn.String(),
 		TablePrefix:  "tsdk",
 		MaxOpenConns: 10,

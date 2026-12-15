@@ -12,7 +12,7 @@ import (
 	"github.com/IBM/idemix/bccsp/types"
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/json"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // AuditInfo wraps crypto.AuditInfo with the IdemixSignature (creator identity) for an IdemixNym identity.

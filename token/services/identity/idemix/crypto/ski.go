@@ -9,9 +9,9 @@ package crypto
 import (
 	"crypto/sha256"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	"google.golang.org/protobuf/proto"
 )
 
 // SKIFromIdentity extracts the Subject Key Identifier (SKI) from an Idemix identity.

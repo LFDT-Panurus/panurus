@@ -13,9 +13,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	tokenconfig "github.com/LFDT-Panurus/panurus/token/services/config"
 	fabricnetwork "github.com/LFDT-Panurus/panurus/token/services/network/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // EndorserSelectionCheck asks a node to confirm the endorser selection it resolved from
@@ -103,7 +104,7 @@ func sortedEqual(a, b []string) bool {
 }
 
 // mspIDsOf returns the distinct MSP IDs of the given peers, sorted.
-func mspIDsOf(peers []fabric.DiscoveredPeer) []string {
+func mspIDsOf(peers []fdriver.DiscoveredPeer) []string {
 	mspIDs := make([]string, 0, len(peers))
 	for _, peer := range peers {
 		if !slices.Contains(mspIDs, peer.MSPID) {

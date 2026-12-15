@@ -11,15 +11,15 @@ import (
 	"testing"
 
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 func openBenchTransactionStore(b *testing.B) (*sqlcommon.TransactionStore, func()) {
 	b.Helper()
 
-	cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("bench-transactions"))
-	terminate, _, err := fscpostgres.StartPostgres(b.Context(), cfg, nil)
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("bench-transactions"))
+	terminate, _, err := postgrestest.StartPostgres(b.Context(), cfg, nil)
 	if err != nil {
 		b.Skipf("postgres not available: %v", err)
 	}
@@ -41,7 +41,7 @@ func openBenchTransactionStore(b *testing.B) (*sqlcommon.TransactionStore, func(
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := store.CreateSchema(); err != nil {
+	if err := store.CreateSchema(b.Context()); err != nil {
 		b.Fatal(err)
 	}
 

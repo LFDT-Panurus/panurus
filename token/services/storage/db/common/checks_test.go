@@ -16,8 +16,8 @@ import (
 	ndriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -192,7 +192,7 @@ func TestCheckSpendability_AggregatesUnverifiableRecipients(t *testing.T) {
 	require.NoError(t, err)
 
 	sigService := token.NewSignatureService(stubDeserializer{}, nil)
-	supported := collections.NewSet[token2.Format]("fmt")
+	supported := sets.New[token2.Format]("fmt")
 	tok := &token2.LedgerToken{
 		ID:     token2.ID{TxId: "tx-multi", Index: 0},
 		Format: "fmt",

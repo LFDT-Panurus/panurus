@@ -9,7 +9,7 @@ package metrics
 import (
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils"
+	fscmetrics "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics"
 	"github.com/hyperledger/fabric-lib-go/common/metrics"
 )
 
@@ -52,7 +52,7 @@ func NewMetrics(p metrics.Provider) *Metrics {
 		RequestDuration: p.NewHistogram(metrics.HistogramOpts{
 			Name:       "duration",
 			Help:       "Duration of transfer requests executed",
-			Buckets:    utils.ExponentialBucketTimeRange(0, 50*time.Second, 15),
+			Buckets:    fscmetrics.ExponentialBucketTimeRange(0, 50*time.Second, 15),
 			LabelNames: []string{OperationLabel, SuccessLabel},
 		}),
 	}

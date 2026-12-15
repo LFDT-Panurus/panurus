@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

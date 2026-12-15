@@ -20,12 +20,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/sig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // Attacker-only views for GHSA-wh8g-22f8-6cqm.
@@ -87,7 +87,7 @@ func (p *ForgedPaymentView) Call(context view.Context) (any, error) {
 	recipient, err := ttx.RequestRecipientIdentity(context, p.Recipient, ServiceOpts(p.TMSID)...)
 	assert.NoError(err, "failed getting recipient")
 
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewAnonymousTransaction(context, TxOpts(p.TMSID, ttx.WithAuditor(idProvider.Identity(p.Auditor)))...)
 	assert.NoError(err, "failed creating transaction")
@@ -118,7 +118,9 @@ func (p *ForgedPaymentView) Call(context view.Context) (any, error) {
 	assert.NoError(ts.ReceiveTypedWithTimeout(ttx.TypeSignature, &ack, time.Minute), "recipient did not accept the transaction")
 
 	// verify and record the ack, over the ackMessage digest of the copy the recipient got, as the stock distribution does
-	longTerm, _, _, err := endpoint.GetService(context).Resolve(context.Context(), p.Recipient)
+	es, err := endpoint.GetService(context)
+	assert.NoError(err, "failed getting endpoint service")
+	longTerm, _, _, err := es.Resolve(context.Context(), p.Recipient)
 	assert.NoError(err, "failed resolving the recipient")
 	sigService, err := sig.GetService(context)
 	assert.NoError(err, "failed getting sig service")
@@ -186,7 +188,7 @@ func (s *ForgedEscrowSpendView) Call(context view.Context) (any, error) {
 	_, err = context.RunView(multisig.NewRequestSpendView(approved, serviceOpts...))
 	assert.NoError(err, "failed to request spend")
 
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewAnonymousTransaction(context, TxOpts(s.TMSID, ttx.WithAuditor(idProvider.Identity(s.Auditor)))...)
 	assert.NoError(err, "failed to create a multisig transaction")

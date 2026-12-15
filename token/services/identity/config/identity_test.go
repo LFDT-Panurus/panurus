@@ -21,7 +21,7 @@ import (
 )
 
 func TestInvalidConf(t *testing.T) {
-	cp, err := config3.NewProvider("./testdata/invalid")
+	cp, err := config3.NewService("./testdata/invalid")
 	require.NoError(t, err)
 	tms := config2.NewConfiguration(cp, "n1c1ns1", driver.TMSID{})
 	_, err = config.NewIdentityConfig(tms)
@@ -29,7 +29,7 @@ func TestInvalidConf(t *testing.T) {
 }
 
 func TestCacheSizeIdentityConfig(t *testing.T) {
-	cp, err := config3.NewProvider("./testdata/token0")
+	cp, err := config3.NewService("./testdata/token0")
 	require.NoError(t, err)
 	tms := config2.NewConfiguration(cp, "n1c1ns1", driver.TMSID{})
 	identityConfig, err := config.NewIdentityConfig(tms)
@@ -39,7 +39,7 @@ func TestCacheSizeIdentityConfig(t *testing.T) {
 }
 
 func TestTranslatePath(t *testing.T) {
-	cp, err := config3.NewProvider("./testdata/token0")
+	cp, err := config3.NewService("./testdata/token0")
 	require.NoError(t, err)
 	tms := config2.NewConfiguration(cp, "n1c1ns1", driver.TMSID{})
 	identityConfig, err := config.NewIdentityConfig(tms)
@@ -48,7 +48,7 @@ func TestTranslatePath(t *testing.T) {
 }
 
 func TestIdentitiesForRole(t *testing.T) {
-	cp, err := config3.NewProvider("./testdata/token0")
+	cp, err := config3.NewService("./testdata/token0")
 	require.NoError(t, err)
 	tms := config2.NewConfiguration(cp, "n1c1ns1", driver.TMSID{})
 	identityConfig, err := config.NewIdentityConfig(tms)

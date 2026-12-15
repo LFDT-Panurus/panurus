@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
 )
 
 type QueryServiceProvider struct {

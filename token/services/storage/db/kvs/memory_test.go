@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/memory"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
+	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,7 +36,7 @@ func TestInMemoryClose(t *testing.T) {
 // returned to the caller rather than only logged: Backend.Close() is the only place a caller
 // can observe it.
 func TestInMemoryCloseSurfacesStoreError(t *testing.T) {
-	store := utils.MustGet(mem.NewDriver().NewKVS(""))
+	store := utils.MustGet(mem.NewDriver().NewKVS(t.Context(), driver.StoreSpec{}))
 	k, err := kvs.New(store, "", kvs.DefaultCacheSize)
 	require.NoError(t, err)
 

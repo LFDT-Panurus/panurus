@@ -26,8 +26,8 @@ import (
 	tokenmock "github.com/LFDT-Panurus/panurus/token/services/storage/tokendb/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	ttxmock "github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,7 +72,7 @@ func startTMS(t *testing.T, pps core.PublicParametersStorage, ledger []byte, fet
 // where the ledger cannot be read.
 func TestPoisonedStorageIsRepairedByTheLedger(t *testing.T) {
 	ctx := t.Context()
-	cfg := multiplexed.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
+	cfg := storagetest.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
 		DataSource:   (&url.URL{Scheme: "file", Path: path.Join(t.TempDir(), "db.sqlite"), RawQuery: "_pragma=busy_timeout(20000)"}).String(),
 		TablePrefix:  "pps",
 		MaxOpenConns: 10,

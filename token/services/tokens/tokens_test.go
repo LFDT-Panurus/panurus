@@ -475,22 +475,24 @@ func TestAppendValid_PublishesOnlyOnPostCommit(t *testing.T) {
 
 	postCommit(ctx)
 	require.Equal(t, 2, c.pub.PublishCallCount())
-	assert.Equal(t, tokens.AddToken, c.pub.PublishArgsForCall(0).Topic())
+	_, e0 := c.pub.PublishArgsForCall(0)
+	assert.Equal(t, tokens.AddToken, e0.Topic())
 	assert.Equal(t, tokens.TokenMessage{
 		TMSID:     c.tmsID,
 		WalletID:  "wallet1",
 		TokenType: "TOK",
 		TxID:      "tx1",
 		Index:     0,
-	}, c.pub.PublishArgsForCall(0).Message())
-	assert.Equal(t, tokens.DeleteToken, c.pub.PublishArgsForCall(1).Topic())
+	}, e0.Message())
+	_, e1 := c.pub.PublishArgsForCall(1)
+	assert.Equal(t, tokens.DeleteToken, e1.Topic())
 	assert.Equal(t, tokens.TokenMessage{
 		TMSID:     c.tmsID,
 		WalletID:  "wallet2",
 		TokenType: "TOK",
 		TxID:      "tx0",
 		Index:     1,
-	}, c.pub.PublishArgsForCall(1).Message())
+	}, e1.Message())
 }
 
 // TestAppendValid_NeverPublishingPostCommit checks that every path that applies nothing

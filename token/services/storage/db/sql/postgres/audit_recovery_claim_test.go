@@ -25,7 +25,7 @@ func newAuditStore(t *testing.T, pgConnStr, name string) *AuditTransactionStore 
 	require.NoError(t, err)
 	store, ok := storeInterface.(*AuditTransactionStore)
 	require.True(t, ok)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	return store
 }
@@ -266,7 +266,7 @@ func TestAuditAndOwnerClaimsAreIndependent(t *testing.T) {
 	require.NoError(t, err)
 	ownerStore, ok := ownerInterface.(*TransactionStore)
 	require.True(t, ok)
-	require.NoError(t, ownerStore.CreateSchema())
+	require.NoError(t, ownerStore.CreateSchema(t.Context()))
 
 	require.NotEqual(t, auditStore.claims.tables.Requests, ownerStore.claims.tables.Requests,
 		"audit and owner stores must not share a requests table")

@@ -32,7 +32,7 @@ func newLimitedWalletStore(t *testing.T, limits common2.Limits) *WalletStore {
 	}, NewConditionInterpreter(), 0)
 	require.NoError(t, err)
 	store.ApplyLimits(limits)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	return store
 }
@@ -45,7 +45,7 @@ func newLimitedKeystore(t *testing.T, limits common2.Limits) *KeystoreStore {
 	}, NewConditionInterpreter(), &errorMapperForTest{}, 0)
 	require.NoError(t, err)
 	store.ApplyLimits(limits)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	return store
 }
@@ -129,7 +129,7 @@ func TestTokenIDInputCap(t *testing.T) {
 	store, err := common2.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
 	store.ApplyLimits(common2.Limits{MaxQueryIDs: limit})
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	ids := make([]*token2.ID, 0, limit+1)
 	for i := 0; i <= limit; i++ {

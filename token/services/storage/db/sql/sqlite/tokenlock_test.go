@@ -12,7 +12,7 @@ import (
 	"time"
 
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"

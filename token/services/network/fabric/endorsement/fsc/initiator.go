@@ -12,10 +12,11 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // TransientApprovalMetadataKey is the transient map key used to carry optional application-level
@@ -90,8 +91,8 @@ func (r *RequestApprovalView) Call(ctx view.Context) (any, error) {
 		return nil, errors.WithMessagef(err, "failed to create endorser transaction")
 	}
 
-	tx.SetProposal(r.TMSID.Namespace, ChaincodeVersion, InvokeFunction)
-	if err := tx.EndorseProposal(); err != nil {
+	tx.SetProposal(fdriver.ProposalSpec{Chaincode: r.TMSID.Namespace, Version: ChaincodeVersion, Function: InvokeFunction})
+	if err := tx.EndorseProposal(ctx.Context()); err != nil {
 		return nil, errors.WithMessagef(err, "failed to endorse proposal")
 	}
 

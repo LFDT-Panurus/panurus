@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 type LocalMembership struct {

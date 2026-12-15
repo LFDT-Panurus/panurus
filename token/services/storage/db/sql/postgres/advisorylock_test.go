@@ -237,7 +237,7 @@ func TestRecoveryIntegration(t *testing.T) {
 	require.True(t, ok, "Store should be *TransactionStore")
 
 	// Create schema
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Test advisory lock acquisition through the store
@@ -287,7 +287,7 @@ func TestAuditRecoveryIntegration(t *testing.T) {
 	store, ok := storeInterface.(*AuditTransactionStore)
 	require.True(t, ok, "Store should be *AuditTransactionStore")
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	leadership, acquired, err := store.AcquireRecoveryLeadership(ctx)

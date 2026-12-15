@@ -16,11 +16,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // IdentityProvider models an identity provider.
@@ -55,7 +55,7 @@ func NewServiceProvider(
 	tokenManagementSystemProvider *token2.ManagementServiceProvider,
 	storeServiceManager endorserdb.StoreServiceManager,
 	fabricProvider *fabric.NetworkServiceProvider,
-	grpcClientProvider queryservice.GRPCClientProvider,
+	queryServiceProvider queryservice.Provider,
 	ppValidator fsc.PublicParamsValidator,
 ) *ServiceProvider {
 	l := &loader{
@@ -68,7 +68,7 @@ func NewServiceProvider(
 		tokenManagementSystemProvider: tokenManagementSystemProvider,
 		storeServiceManager:           storeServiceManager,
 		fabricProvider:                fabricProvider,
-		grpcClientProvider:            grpcClientProvider,
+		queryServiceProvider:          queryServiceProvider,
 		ppValidator:                   ppValidator,
 	}
 
@@ -85,7 +85,7 @@ type loader struct {
 	storeServiceManager           endorserdb.StoreServiceManager
 	tokenManagementSystemProvider *token2.ManagementServiceProvider
 	fabricProvider                *fabric.NetworkServiceProvider
-	grpcClientProvider            queryservice.GRPCClientProvider
+	queryServiceProvider          queryservice.Provider
 	ppValidator                   fsc.PublicParamsValidator
 }
 
@@ -132,7 +132,7 @@ func (l *loader) load(tmsID token2.TMSID) (endorsement.Service, error) {
 		l.tokenManagementSystemProvider,
 		endorsement.NewStorageProvider(l.storeServiceManager),
 		endorsement.NewChannelProvider(l.fabricProvider),
-		NewQueryServiceEndorserSelector(l.grpcClientProvider, endorsement.NewChannelProvider(l.fabricProvider)),
+		NewQueryServiceEndorserSelector(l.queryServiceProvider, endorsement.NewChannelProvider(l.fabricProvider)),
 		l.ppValidator,
 	)
 }

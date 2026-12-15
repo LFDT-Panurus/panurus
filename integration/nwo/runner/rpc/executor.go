@@ -17,7 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/logging"
 	runner3 "github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/runner"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/user"
-	digutils "github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/dig"
+	digutils "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/operations"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
@@ -52,7 +52,7 @@ func NewSuiteExecutor(config UserProviderConfig) (*SuiteExecutor, error) {
 		s.C.Provide(func() *operations.Options {
 			return &operations.Options{Metrics: operations.MetricsOptions{Provider: config.Monitoring.MetricsProviderType}}
 		}),
-		s.C.Provide(operations.NewOperationsLogger),
+		s.C.Provide(operations.NewLogger),
 		s.C.Provide(func(logger logging.Logger) *web2.Server {
 			return web2.NewServer(web2.Options{ListenAddress: config.Monitoring.MetricsEndpoint})
 		}),

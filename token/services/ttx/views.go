@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 //go:generate counterfeiter -o ../../../internal/token/services/ttx/dep/mock/context.go -fake-name Context . Context

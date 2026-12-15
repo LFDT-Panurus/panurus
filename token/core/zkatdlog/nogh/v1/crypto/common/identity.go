@@ -8,7 +8,7 @@ package common
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // SigningIdentity defines the interface for a signing identity.

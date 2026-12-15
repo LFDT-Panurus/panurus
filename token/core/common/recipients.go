@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // AuditableRecipients expands an output owner into the receivers to record in

@@ -8,7 +8,7 @@ package multisig
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // NewFinalityView returns a finality view for the wrapped multisig transaction.

@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // SetEndorseViewReceiveBudget overrides the signature-collection budget of v.
@@ -36,7 +36,7 @@ func DistributionLongTerms(c *CollectEndorsementsView, ctx view.Context, parties
 	var entries []distributionListEntry
 	var err error
 	for _, p := range parties {
-		entries, err = c.addPartyToDistributionList(ctx, p, collections.NewSet[string](), nil, entries)
+		entries, err = c.addPartyToDistributionList(ctx, p, sets.New[string](), nil, entries)
 		if err != nil {
 			return nil, err
 		}

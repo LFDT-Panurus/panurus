@@ -22,7 +22,7 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlite2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/require"
 )
 

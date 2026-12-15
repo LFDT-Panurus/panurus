@@ -9,8 +9,8 @@ package sqlite
 import (
 	"context"
 
-	common3 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	common3 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common4 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"

@@ -8,9 +8,10 @@ SPDX-License-Identifier: Apache-2.0
 package endorsertx
 
 import (
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/protoutil"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
+	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
+	"google.golang.org/protobuf/proto"
 )
 
 // Results returns the rwset results of an endorser transaction. It reads only what
@@ -23,8 +24,8 @@ func Results(payl *common.Payload) ([]byte, error) {
 	if payl == nil {
 		return nil, errors.New("payload is nil")
 	}
-	tx, err := protoutil.UnmarshalTransaction(payl.Data)
-	if err != nil {
+	tx := &peer.Transaction{}
+	if err := proto.Unmarshal(payl.Data, tx); err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshalling the transaction")
 	}
 	if len(tx.Actions) != 1 {
@@ -33,22 +34,22 @@ func Results(payl *common.Payload) ([]byte, error) {
 	if tx.Actions[0] == nil {
 		return nil, errors.New("transaction action is nil")
 	}
-	ccPayload, err := protoutil.UnmarshalChaincodeActionPayload(tx.Actions[0].Payload)
-	if err != nil {
+	ccPayload := &peer.ChaincodeActionPayload{}
+	if err := proto.Unmarshal(tx.Actions[0].Payload, ccPayload); err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshalling the chaincode action payload")
 	}
 	if ccPayload.Action == nil {
 		return nil, errors.New("chaincode action payload has no action")
 	}
-	prp, err := protoutil.UnmarshalProposalResponsePayload(ccPayload.Action.ProposalResponsePayload)
-	if err != nil {
+	prp := &peer.ProposalResponsePayload{}
+	if err := proto.Unmarshal(ccPayload.Action.ProposalResponsePayload, prp); err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshalling the proposal response payload")
 	}
 	if prp.Extension == nil {
 		return nil, errors.New("proposal response payload has no extension")
 	}
-	action, err := protoutil.UnmarshalChaincodeAction(prp.Extension)
-	if err != nil {
+	action := &peer.ChaincodeAction{}
+	if err := proto.Unmarshal(prp.Extension, action); err != nil {
 		return nil, errors.Wrapf(err, "failed unmarshalling the chaincode action")
 	}
 

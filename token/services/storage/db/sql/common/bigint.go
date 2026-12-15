@@ -9,7 +9,7 @@ package common
 import (
 	"math/big"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // BigInt is a custom wrapper around math/big.Int that implements

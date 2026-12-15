@@ -26,10 +26,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	_ "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/memory"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	viewid "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	viewid "github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
+	_ "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -134,7 +134,7 @@ func TestIdentityWithEidRhNymPolicy(t *testing.T) {
 func testIdentityWithEidRhNymPolicy(t *testing.T, configPath string, curveID math.CurveID) {
 	t.Helper()
 	// prepare
-	registry := view.NewServiceProvider()
+	registry := viewsdk.NewServiceRegistry()
 	kvs, err := kvs2.NewInMemory()
 	require.NoError(t, err)
 	require.NoError(t, registry.RegisterService(kvs))
@@ -245,7 +245,7 @@ func TestIdentityStandard(t *testing.T) {
 
 func testIdentityStandard(t *testing.T, configPath string, curveID math.CurveID) {
 	t.Helper()
-	registry := view.NewServiceProvider()
+	registry := viewsdk.NewServiceRegistry()
 
 	kvs, err := kvs2.NewInMemory()
 	require.NoError(t, err)
@@ -334,7 +334,7 @@ func TestAuditWithEidRhNymPolicy(t *testing.T) {
 
 func testAuditWithEidRhNymPolicy(t *testing.T, configPath string, curveID math.CurveID) {
 	t.Helper()
-	registry := view.NewServiceProvider()
+	registry := viewsdk.NewServiceRegistry()
 
 	kvs, err := kvs2.NewInMemory()
 	require.NoError(t, err)
@@ -402,7 +402,7 @@ func TestKeyManager_DeserializeSigner(t *testing.T) {
 func testKeyManager_DeserializeSigner(t *testing.T, configPath string, curveID math.CurveID) {
 	t.Helper()
 	// prepare
-	registry := view.NewServiceProvider()
+	registry := viewsdk.NewServiceRegistry()
 	kvs, err := kvs2.NewInMemory()
 	require.NoError(t, err)
 	require.NoError(t, registry.RegisterService(kvs))
@@ -463,7 +463,7 @@ func testKeyManager_DeserializeSigner(t *testing.T, configPath string, curveID m
 
 func TestIdentityFromFabricCA(t *testing.T) {
 	// TODO: regenerate these keys with the gurvy curve
-	registry := view.NewServiceProvider()
+	registry := viewsdk.NewServiceRegistry()
 
 	kvs, err := kvs2.NewInMemory()
 	require.NoError(t, err)
@@ -544,7 +544,7 @@ func TestIdentityFromFabricCA(t *testing.T) {
 
 func TestIdentityFromFabricCAWithEidRhNymPolicy(t *testing.T) {
 	// TODO: regenerate these keys with the gurvy curve
-	registry := view.NewServiceProvider()
+	registry := viewsdk.NewServiceRegistry()
 
 	kvs, err := kvs2.NewInMemory()
 	require.NoError(t, err)

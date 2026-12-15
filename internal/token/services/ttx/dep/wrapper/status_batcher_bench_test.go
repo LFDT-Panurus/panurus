@@ -54,7 +54,7 @@ func openBenchTransactionsStore(b *testing.B) *sqlcommon.TransactionStore {
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := store.CreateSchema(); err != nil {
+	if err := store.CreateSchema(b.Context()); err != nil {
 		b.Fatal(err)
 	}
 

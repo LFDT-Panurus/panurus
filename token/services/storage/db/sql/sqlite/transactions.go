@@ -8,7 +8,7 @@ package sqlite
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )

@@ -14,14 +14,14 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	driver3 "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 type (
-	Namespace = driver.Namespace
+	Namespace = sdriver.Namespace
 	TokenData = []byte
 	Data      = []byte
 )
@@ -109,12 +109,12 @@ func NewExecutor(network string, channel string, qsProvider queryservice.Provide
 // It generates output keys for each ID and performs a batch state query.
 // A token ID with no corresponding state on the ledger yields a nil entry at
 // that position, matching Fabric's GetState semantics (missing key, not an error).
-func (e *Executor) QueryTokens(ctx context.Context, namespace driver.Namespace, ids []*token.ID) ([]TokenData, error) {
+func (e *Executor) QueryTokens(ctx context.Context, namespace sdriver.Namespace, ids []*token.ID) ([]TokenData, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
 
-	keys := make([]driver.PKey, 0, len(ids))
+	keys := make([]sdriver.PKey, 0, len(ids))
 	keyIndex := make([]int, 0, len(ids))
 	for i, id := range ids {
 		if id == nil {
@@ -136,14 +136,14 @@ func (e *Executor) QueryTokens(ctx context.Context, namespace driver.Namespace, 
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(ctx, map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(ctx, map[sdriver.Namespace][]sdriver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting states [%s:%s] for keys [%v]", e.network, e.channel, keys)
 	}
 
-	// map[driver.Namespace]map[driver.PKey]driver.VaultValue
+	// map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 	ns := res[namespace]
 	for i, key := range keys {
 		tokens[keyIndex[i]] = ns[key].Raw
@@ -155,7 +155,7 @@ func (e *Executor) QueryTokens(ctx context.Context, namespace driver.Namespace, 
 // QuerySpentTokens checks if the specified token IDs have been spent by
 // verifying their existence in the ledger. For non-graph hiding drivers,
 // a token is considered spent if its key is missing (empty raw value).
-func (e *Executor) QuerySpentTokens(ctx context.Context, namespace driver.Namespace, ids []*token.ID, meta []string) ([]bool, error) {
+func (e *Executor) QuerySpentTokens(ctx context.Context, namespace sdriver.Namespace, ids []*token.ID, meta []string) ([]bool, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -168,7 +168,7 @@ func (e *Executor) QuerySpentTokens(ctx context.Context, namespace driver.Namesp
 	// (e.g. tokens.Service.deleteTokens, htlc.OwnerWallet.deleteTokens) index
 	// the result by token position, so a shorter slice would panic. A nil id
 	// carries no ledger key and is reported as not spent.
-	keys := make([]driver.PKey, 0, len(ids))
+	keys := make([]sdriver.PKey, 0, len(ids))
 	keyIndex := make([]int, 0, len(ids))
 	for i, id := range ids {
 		if id == nil {
@@ -191,14 +191,14 @@ func (e *Executor) QuerySpentTokens(ctx context.Context, namespace driver.Namesp
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(ctx, map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(ctx, map[sdriver.Namespace][]sdriver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting states [%s:%s]", e.network, e.channel)
 	}
 
-	// map[driver.Namespace]map[driver.PKey]driver.VaultValue
+	// map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 	ns := res[namespace]
 	for j, key := range keys {
 		value := ns[key]
@@ -212,7 +212,7 @@ func (e *Executor) QuerySpentTokens(ctx context.Context, namespace driver.Namesp
 // namespace. It triggers a batch query to the query service.
 // A key with no corresponding state on the ledger yields a nil entry at that
 // position, matching Fabric's GetState semantics (missing key, not an error).
-func (e *Executor) QueryStates(ctx context.Context, namespace driver.Namespace, keys []string) ([]Data, error) {
+func (e *Executor) QueryStates(ctx context.Context, namespace sdriver.Namespace, keys []string) ([]Data, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
@@ -221,14 +221,14 @@ func (e *Executor) QueryStates(ctx context.Context, namespace driver.Namespace, 
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
-	res, err := qs.GetStates(ctx, map[driver.Namespace][]driver.PKey{
+	res, err := qs.GetStates(ctx, map[sdriver.Namespace][]sdriver.PKey{
 		namespace: keys,
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting states [%s:%s] for keys [%v]", e.network, e.channel, keys)
 	}
 
-	// map[driver.Namespace]map[driver.PKey]driver.VaultValue
+	// map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 	ns := res[namespace]
 	tokens := make([]Data, len(keys))
 	for i, key := range keys {
@@ -240,7 +240,7 @@ func (e *Executor) QueryStates(ctx context.Context, namespace driver.Namespace, 
 
 // QueryState retrieves the raw value for the provided key from the specified namespace.
 // It triggers a batch query to the query service.
-func (e *Executor) QueryState(ctx context.Context, namespace driver.Namespace, key string) (Data, error) {
+func (e *Executor) QueryState(ctx context.Context, namespace sdriver.Namespace, key string) (Data, error) {
 	data, err := e.QueryStates(ctx, namespace, []string{key})
 	if err != nil {
 		return nil, err

@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package sqlite
 
 import (
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )

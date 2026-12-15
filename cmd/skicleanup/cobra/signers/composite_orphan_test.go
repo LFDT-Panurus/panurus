@@ -105,7 +105,7 @@ func TestRun_CompositeSignerWithoutTokenIsOrphaned(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			stores := newTestStores(t)
-			require.NoError(t, stores.Identity.CreateSchema())
+			require.NoError(t, stores.Identity.CreateSchema(t.Context()))
 			owner := tc.owner(t)
 			require.NoError(t, stores.Identity.StoreSignerInfo(context.Background(), owner, nil))
 			ti, err := identity.UnmarshalTypedIdentity(owner)
@@ -138,7 +138,7 @@ func TestProcessEntry_FallbackReportsTokenLookupError(t *testing.T) {
 // If the keep-list cannot be built, Run fails before it prints any orphan.
 func TestRun_KeepListFailureFailsClosed(t *testing.T) {
 	stores := newTestStores(t)
-	require.NoError(t, stores.Identity.CreateSchema())
+	require.NoError(t, stores.Identity.CreateSchema(t.Context()))
 	require.NoError(t, stores.Identity.StoreSignerInfo(context.Background(), skistest.Leaf(t, "orphan"), nil))
 	skistest.StoreToken(t, stores.Token, "tx1", "htlc", []byte("garbage"), true, nil)
 

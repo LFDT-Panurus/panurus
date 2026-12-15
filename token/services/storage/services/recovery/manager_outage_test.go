@@ -19,12 +19,11 @@ import (
 	recovery2 "github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fscx_ledger "github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/ledger"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	fsc_finality "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/finality"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
-	fscx_ledger "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/ledger"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -107,13 +106,13 @@ func (c *fakeChannel) Committer() fdriver.Committer { return nil }
 // newTTXHandler builds the real stack below the Manager:
 // finality.TTXRecoveryHandler -> chaguar ledger -> FSC fabric.Ledger -> FSC
 // fabricx ledger, which takes its committer client from newClient.
-func newTTXHandler(newClient func(skip string) (committerpb.SidecarServiceClient, string, error)) recovery2.Handler {
+func newTTXHandler(newClient func(skip *grpc.ClientConn) (committerpb.SidecarServiceClient, *grpc.ClientConn, error)) recovery2.Handler {
 	return newTTXHandlerWithQueryService(newClient, nil)
 }
 
 // newTTXHandlerWithQueryService is newTTXHandler with the given query service
-// behind the FSC fabricx ledger.
-func newTTXHandlerWithQueryService(newClient func(skip string) (committerpb.SidecarServiceClient, string, error), qs queryservice.QueryService) recovery2.Handler {
+// behind the FSC chaguar ledger.
+func newTTXHandlerWithQueryService(newClient func(skip *grpc.ClientConn) (committerpb.SidecarServiceClient, *grpc.ClientConn, error), qs queryservice.QueryService) recovery2.Handler {
 	fsxLedger := fscx_ledger.NewWithClientFactory(newClient, qs)
 	ch := fabric.NewChannel(nil, nil, &fakeChannel{l: fsxLedger})
 	chLedger := chaguar.NewLedger(ch, "net", nil, nil)
@@ -125,15 +124,15 @@ func newTTXHandlerWithQueryService(newClient func(skip string) (committerpb.Side
 }
 
 // sidecarFactory returns a client factory that always hands out s.
-func sidecarFactory(s *fakeSidecar) func(string) (committerpb.SidecarServiceClient, string, error) {
-	return func(string) (committerpb.SidecarServiceClient, string, error) { return s, "committer:7001", nil }
+func sidecarFactory(s *fakeSidecar) func(*grpc.ClientConn) (committerpb.SidecarServiceClient, *grpc.ClientConn, error) {
+	return func(*grpc.ClientConn) (committerpb.SidecarServiceClient, *grpc.ClientConn, error) { return s, nil, nil }
 }
 
-// fsxLedgerErr returns the error the real FSC fabricx ledger returns when the
+// fsxLedgerErr returns the error the real FSC chaguar ledger returns when the
 // committer answers GetTxByID with rpcErr.
 func fsxLedgerErr(t *testing.T, txID string, rpcErr error) error {
 	t.Helper()
-	_, err := fscx_ledger.New(&fakeSidecar{err: rpcErr}, nil).GetTransactionByID(context.Background(), txID)
+	_, err := fscx_ledger.NewWithClientFactory(sidecarFactory(&fakeSidecar{err: rpcErr}), nil).GetTransactionByID(context.Background(), txID)
 	require.Error(t, err)
 
 	return err
@@ -156,7 +155,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 	t.Run("unavailable must not promote", func(t *testing.T) {
 		h := &Handler{}
 		ledgerErr := fsxLedgerErr(t, "txUnavail", status.Error(codes.Unavailable, "connection refused"))
-		require.False(t, errors.HasCause(ledgerErr, fsc_finality.TxNotFound), "Unavailable reported as TxNotFound: %v", ledgerErr)
+		require.False(t, errors.Is(ledgerErr, fdriver.ErrTxNotFound), "Unavailable reported as TxNotFound: %v", ledgerErr)
 		h.RecoverReturns(ledgerErr)
 		db := runOneSweep(t, "txUnavail", h)
 		require.GreaterOrEqual(t, h.RecoverCallCount(), 1)
@@ -166,7 +165,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 	t.Run("genuine not found promotes", func(t *testing.T) {
 		h := &Handler{}
 		ledgerErr := fsxLedgerErr(t, "txGone", status.Error(codes.NotFound, "not found in index"))
-		require.True(t, errors.HasCause(ledgerErr, fsc_finality.TxNotFound), "NotFound not reported as TxNotFound: %v", ledgerErr)
+		require.True(t, errors.Is(ledgerErr, fdriver.ErrTxNotFound), "NotFound not reported as TxNotFound: %v", ledgerErr)
 		h.RecoverReturns(errors.Join(storage.ErrTxNotFound, ledgerErr))
 		db := runOneSweep(t, "txGone", h)
 		require.Equal(t, 1, db.SetStatusCallCount())
@@ -206,10 +205,10 @@ func TestManager_ChaguarCommitterUnavailableEndToEnd(t *testing.T) {
 
 	t.Run("no committer reachable", func(t *testing.T) {
 		picks := 0
-		handler := newTTXHandler(func(string) (committerpb.SidecarServiceClient, string, error) {
+		handler := newTTXHandler(func(*grpc.ClientConn) (committerpb.SidecarServiceClient, *grpc.ClientConn, error) {
 			picks++
 
-			return nil, "", errors.New("expected at least one endpoint")
+			return nil, nil, errors.New("expected at least one endpoint")
 		})
 
 		assertNotOrphan(t, runOneSweep(t, "txNoCommitter", handler))

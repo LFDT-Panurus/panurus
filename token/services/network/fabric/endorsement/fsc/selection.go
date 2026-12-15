@@ -9,8 +9,8 @@ package fsc
 import (
 	"math/rand"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // SelectEndorsersForMSPSets picks a random policy-satisfying set of MSP IDs out of

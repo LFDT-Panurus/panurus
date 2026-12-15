@@ -17,9 +17,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/topology"
 	endorsementfsc "github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/hyperledger-labs/fabric-smart-client/integration"
-	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fabricx"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/chaguar"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	"github.com/hyperledger-labs/fabric-smart-client/node"
+	node "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	. "github.com/onsi/ginkgo/v2"
 )
 
@@ -203,7 +203,7 @@ func (s *testSuite) TearDown() {
 func newTestSuite(commType fsc.P2PCommunicationType, mask int, factor int, tokenSelector string, names ...string) (*testSuite, *token2.ReplicaSelector) {
 	opts, selector := token2.NewReplicationOptions(factor, names...)
 	tmsOpts := common.Opts{
-		Backend:  fabricx.PlatformName, // select Chaguar platform for NWO
+		Backend:  chaguar.PlatformName, // select Chaguar platform for NWO
 		CommType: commType,
 		DefaultTMSOpts: common.TMSOpts{
 			TokenSDKDriver: zkatdlognoghv1.DriverIdentifier,
@@ -237,7 +237,7 @@ func newTestSuite(commType fsc.P2PCommunicationType, mask int, factor int, token
 		if integration.WithRaceDetection {
 			i.EnableRaceDetector()
 		}
-		i.RegisterPlatformFactory(fabricx.NewPlatformFactory())
+		i.RegisterPlatformFactory(chaguar.NewPlatformFactory())
 		tokenPlatformFactory := token.NewPlatformFactory(i)
 		i.RegisterPlatformFactory(tokenPlatformFactory)
 		i.Generate()

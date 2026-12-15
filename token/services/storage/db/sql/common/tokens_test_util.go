@@ -14,7 +14,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	fscerrors "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	fscerrors "github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/onsi/gomega"
 )
 

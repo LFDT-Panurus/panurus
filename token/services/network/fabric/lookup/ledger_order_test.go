@@ -14,8 +14,9 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
-	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/stretchr/testify/require"
@@ -29,7 +30,7 @@ type gatedMapper struct {
 	release chan struct{}
 }
 
-func (g *gatedMapper) MapTxData(ctx context.Context, tx []byte, md *common.BlockMetadata, blockNum fscdriver.BlockNum, txNum fscdriver.TxNum) (map[fscdriver.Namespace]KeyInfo, error) {
+func (g *gatedMapper) MapTxData(ctx context.Context, tx []byte, md *common.BlockMetadata, blockNum fdriver.BlockNum, txNum fdriver.TxNum) (map[sdriver.Namespace]KeyInfo, error) {
 	if blockNum == g.gated {
 		<-g.release
 	}
@@ -44,7 +45,7 @@ type releasingRecorder struct {
 	release chan struct{}
 }
 
-func (r *releasingRecorder) OnStatus(ctx context.Context, key fscdriver.PKey, value []byte) {
+func (r *releasingRecorder) OnStatus(ctx context.Context, key sdriver.PKey, value []byte) {
 	r.valueRecorder.OnStatus(ctx, key, value)
 	r.once.Do(func() { close(r.release) })
 }
@@ -70,10 +71,10 @@ func TestPermanentListenerFollowsLedgerOrder(t *testing.T) {
 			block(6, [][]byte{unendorsedEnvelope(t, "txB", "tns", setupKey, []byte("B"))}, peer.TxValidationCode_VALID),
 		},
 	}
-	lm, err := events.NewSequentialListenerManager[KeyInfo](
+	lm, err := events.NewListenerManager[KeyInfo](
 		t.Context(),
 		logging.MustGetLogger(),
-		events.DeliveryListenerManagerConfig{MapperParallelism: 1, BlockProcessParallelism: 2},
+		events.ListenerManagerConfig{MapperParallelism: 1, BlockProcessParallelism: 2},
 		delivery,
 		&DeliveryScanQueryByID{},
 		noop.NewTracerProvider().Tracer("test"),

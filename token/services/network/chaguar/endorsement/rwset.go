@@ -7,18 +7,21 @@ SPDX-License-Identifier: Apache-2.0
 package endorsement
 
 import (
+	"context"
+
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/vault"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 // rwSet interface, used to read from, and write to, a rwset.
 type rwSet interface {
-	SetState(namespace driver.Namespace, key driver.PKey, value []byte) error
-	GetState(namespace driver.Namespace, key driver.PKey, opts ...driver.GetStateOpt) ([]byte, error)
-	DeleteState(namespace driver.Namespace, key driver.PKey) error
-	AddReadAt(ns driver.Namespace, key driver.PKey, version driver.RawVersion) error
+	SetState(ctx context.Context, namespace sdriver.Namespace, key sdriver.PKey, value []byte) error
+	GetState(ctx context.Context, namespace sdriver.Namespace, key sdriver.PKey, opts ...fdriver.GetStateOpt) ([]byte, error)
+	DeleteState(ctx context.Context, namespace sdriver.Namespace, key sdriver.PKey) error
+	AddReadAt(ctx context.Context, ns sdriver.Namespace, key sdriver.PKey, version fdriver.RawVersion) error
 }
 
 // RWSetWrapper wraps a rwset and a namespace.
@@ -38,25 +41,25 @@ func NewRWSetWrapper(RWSet rwSet, namespace translator.Namespace, txID translato
 // SetState writes the given key-value pair to the wrapped read-write set
 // using the configured namespace.
 func (w *RWSetWrapper) SetState(key translator.Key, value translator.Value) error {
-	return w.RWSet.SetState(w.Namespace, key, value)
+	return w.RWSet.SetState(context.Background(), w.Namespace, key, value)
 }
 
 // GetState reads the value for the given key from the wrapped read-write set
 // using the configured namespace.
 func (w *RWSetWrapper) GetState(key translator.Key) (translator.Value, error) {
-	return w.RWSet.GetState(w.Namespace, key)
+	return w.RWSet.GetState(context.Background(), w.Namespace, key)
 }
 
 // DeleteState marks the given key for deletion in the wrapped read-write set
 // using the configured namespace.
 func (w *RWSetWrapper) DeleteState(key translator.Key) error {
-	return w.RWSet.DeleteState(w.Namespace, key)
+	return w.RWSet.DeleteState(context.Background(), w.Namespace, key)
 }
 
 // StateMustNotExist adds a read dependency to the read-write set asserting
 // that the given key does not exist in the configured namespace (version is nil).
 func (w *RWSetWrapper) StateMustNotExist(key translator.Key) error {
-	return w.RWSet.AddReadAt(w.Namespace, key, nil)
+	return w.RWSet.AddReadAt(context.Background(), w.Namespace, key, nil)
 }
 
 // StateMustExist adds a read dependency to the read-write set asserting
@@ -65,9 +68,9 @@ func (w *RWSetWrapper) StateMustNotExist(key translator.Key) error {
 func (w *RWSetWrapper) StateMustExist(key translator.Key, version translator.KeyVersion) error {
 	switch version {
 	case translator.VersionZero:
-		return w.RWSet.AddReadAt(w.Namespace, key, vault.MarshalVersion(0))
+		return w.RWSet.AddReadAt(context.Background(), w.Namespace, key, chaguar.MarshalVersion(0))
 	case translator.Latest:
-		return w.RWSet.AddReadAt(w.Namespace, key, vault.MarshalVersion(w.ppVersion))
+		return w.RWSet.AddReadAt(context.Background(), w.Namespace, key, chaguar.MarshalVersion(w.ppVersion))
 	default:
 		return errors.Errorf("invalid version [%d]", version)
 	}

@@ -12,8 +12,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +28,7 @@ const (
 // outputKey returns the output key for the given token ID, computed the same
 // way the Executor does internally, so tests can assert on the keys passed
 // to the query service without duplicating key-encoding logic.
-func outputKey(t *testing.T, txID string, index uint64) driver.PKey {
+func outputKey(t *testing.T, txID string, index uint64) sdriver.PKey {
 	t.Helper()
 	k, err := (&keys.Translator{}).CreateOutputKey(txID, index)
 	require.NoError(t, err)
@@ -49,7 +50,7 @@ func TestQueryTokens_AllPresent(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {
 			k1: {Raw: []byte("token1")},
 			k2: {Raw: []byte("token2")},
@@ -72,7 +73,7 @@ func TestQueryTokens_SomeMissing_NoError(t *testing.T) {
 	qsp.GetReturns(qs, nil)
 	// tx2's key is absent entirely from the result map; tx3's key is present
 	// but with an empty Raw value. Both must be treated as "missing", not errors.
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {
 			k1: {Raw: []byte("token1")},
 			k3: {Raw: nil},
@@ -91,7 +92,7 @@ func TestQueryTokens_AllMissing_NoError(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {},
 	}, nil)
 
@@ -118,7 +119,7 @@ func TestQueryTokens_NilIDSkipped(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {k1: {Raw: []byte("token1")}},
 	}, nil)
 
@@ -162,7 +163,7 @@ func TestQueryStates_AllPresent(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {
 			"k1": {Raw: []byte("v1")},
 			"k2": {Raw: []byte("v2")},
@@ -179,7 +180,7 @@ func TestQueryStates_SomeMissing_NoError(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {
 			"k1": {Raw: []byte("v1")},
 			"k3": {Raw: nil}, // present but empty
@@ -196,7 +197,7 @@ func TestQueryStates_AllMissing_NoError(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {},
 	}, nil)
 
@@ -246,7 +247,7 @@ func TestQueryState_KeyPresent(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {"k1": {Raw: []byte("v1")}},
 	}, nil)
 
@@ -264,7 +265,7 @@ func TestQueryState_KeyMissing_NoError(t *testing.T) {
 	qsp := &QueryServiceProvider{}
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {},
 	}, nil)
 
@@ -293,7 +294,7 @@ func TestQuerySpentTokens_MixedPresence(t *testing.T) {
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx1 is present (unspent) -> false; tx2 is missing (spent) -> true.
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {k1: {Raw: []byte("token1")}},
 	}, nil)
 
@@ -318,7 +319,7 @@ func TestQuerySpentTokens_MissingKeyFromResponseMap(t *testing.T) {
 	qsp.GetReturns(qs, nil)
 	// tx2's key is entirely absent from the response map; the response map
 	// itself is also smaller than the number of requested keys.
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {
 			k1: {Raw: []byte("token1")},
 			k3: {Raw: nil},
@@ -357,7 +358,7 @@ func TestQuerySpentTokens_NilIDPreservesAlignment(t *testing.T) {
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx1 is present (unspent) -> false; tx2 is missing (spent) -> true.
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {k1: {Raw: []byte("token1")}},
 	}, nil)
 
@@ -369,7 +370,7 @@ func TestQuerySpentTokens_NilIDPreservesAlignment(t *testing.T) {
 
 	// Only the non-nil ids are queried on the ledger; the nil id is not.
 	_, queried := qs.GetStatesArgsForCall(0)
-	require.Equal(t, map[driver.Namespace][]driver.PKey{testNamespace: {k1, k2}}, queried)
+	require.Equal(t, map[sdriver.Namespace][]sdriver.PKey{testNamespace: {k1, k2}}, queried)
 }
 
 // TestQuerySpentTokens_AllNilIDs is a regression guard: before the fix, an
@@ -402,7 +403,7 @@ func TestQuerySpentTokens_InteriorNilPreservesAlignment(t *testing.T) {
 	qs := &QueryService{}
 	qsp.GetReturns(qs, nil)
 	// tx1 missing (spent) -> true; tx2 present (unspent) -> false.
-	qs.GetStatesReturns(map[driver.Namespace]map[driver.PKey]driver.VaultValue{
+	qs.GetStatesReturns(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{
 		testNamespace: {k2: {Raw: []byte("token2")}},
 	}, nil)
 
@@ -414,7 +415,7 @@ func TestQuerySpentTokens_InteriorNilPreservesAlignment(t *testing.T) {
 
 	// The nil id is not queried; only tx1 and tx2 are.
 	_, queried := qs.GetStatesArgsForCall(0)
-	require.Equal(t, map[driver.Namespace][]driver.PKey{testNamespace: {k1, k2}}, queried)
+	require.Equal(t, map[sdriver.Namespace][]sdriver.PKey{testNamespace: {k1, k2}}, queried)
 }
 
 func TestQuerySpentTokens_ProviderError(t *testing.T) {

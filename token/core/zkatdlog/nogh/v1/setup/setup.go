@@ -29,9 +29,9 @@ import (
 	pp2 "github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/protos"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/slices"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -916,7 +916,7 @@ func (p *PublicParams) validateRangeProofParams() error {
 		return nil
 	}
 	bitLength := p.RangeProofParams.BitLength
-	supportedPrecisions := collections.NewSet(SupportedPrecisions...)
+	supportedPrecisions := sets.New(SupportedPrecisions...)
 	if !supportedPrecisions.Contains(bitLength) {
 		return errors.Errorf("invalid bit length [%d], should be one of [%v]", bitLength, supportedPrecisions.ToSlice())
 	}
@@ -937,7 +937,7 @@ func (p *PublicParams) validateCSPRangeProofParams() error {
 		return nil
 	}
 	bitLength := p.CSPRangeProofParams.BitLength
-	supportedPrecisions := collections.NewSet(SupportedPrecisions...)
+	supportedPrecisions := sets.New(SupportedPrecisions...)
 	if !supportedPrecisions.Contains(bitLength) {
 		return errors.Errorf("invalid bit length [%d], should be one of [%v]", bitLength, supportedPrecisions.ToSlice())
 	}

@@ -19,9 +19,9 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 // DefaultMaxValidationFailureRecords caps retained rejected rows, which are keyed by
@@ -126,15 +126,15 @@ func (db *EndorserStore) StoreName() string { return db.table }
 func (db *EndorserStore) Steps() []migrate.Step { return db.endorserSchema().steps() }
 
 // CreateSchema creates the database schema for the endorser store
-func (db *EndorserStore) CreateSchema() error {
-	_, err := db.writeDB.Exec(db.GetSchema())
+func (db *EndorserStore) CreateSchema(ctx context.Context) error {
+	_, err := db.writeDB.ExecContext(ctx, db.GetSchema())
 
 	return err
 }
 
 // NewEndorserStoreTransaction creates a new transaction for endorser operations
 func (db *EndorserStore) NewEndorserStoreTransaction() (dbdriver.EndorserStoreTransaction, error) {
-	tx, err := db.writeDB.Begin()
+	tx, err := db.writeDB.BeginTx(context.Background(), nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to begin transaction")
 	}

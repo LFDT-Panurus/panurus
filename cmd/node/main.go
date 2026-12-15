@@ -18,7 +18,10 @@ import (
 )
 
 func main() {
-	n := fscnode.NewFromConfPath("")
+	n, err := fscnode.New("")
+	if err != nil {
+		panic(err)
+	}
 	if err := n.InstallSDK(party.NewFrom(chaguardlog.NewSDK(n))); err != nil {
 		panic(err)
 	}

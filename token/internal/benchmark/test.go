@@ -9,12 +9,14 @@ package benchmark
 import (
 	"context"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"runtime"
+	"runtime/pprof"
 	"testing"
 	"time"
 
 	math "github.com/IBM/mathlib"
-	fscprofile "github.com/hyperledger-labs/fabric-smart-client/node/cli/profile"
 	"github.com/stretchr/testify/require"
 )
 
@@ -63,13 +65,23 @@ func NewTest[T any](testCases []TestCase) *Test[T] {
 // environment value of type T and repeatedly invokes work on randomly chosen
 // environments. If profiling is enabled, a profile is started and stopped
 // around the benchmark. The function calls b.Helper() internally.
+func startCPUProfile(tb testing.TB) func() {
+	tb.Helper()
+	require.NoError(tb, os.MkdirAll("./profile", 0o750))
+	f, err := os.Create(filepath.Join("./profile", "cpu.pprof"))
+	require.NoError(tb, err)
+	require.NoError(tb, pprof.StartCPUProfile(f))
+
+	return func() {
+		pprof.StopCPUProfile()
+		_ = f.Close()
+	}
+}
+
 func (test *Test[T]) GoBenchmark(b *testing.B, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	b.Helper()
 	if ProfileEnabled() {
-		p, err := fscprofile.New(fscprofile.WithAll(), fscprofile.WithPath("./profile"))
-		require.NoError(b, err)
-		require.NoError(b, p.Start())
-		defer p.Stop()
+		defer startCPUProfile(b)()
 	}
 
 	for _, tc := range test.TestCases {
@@ -105,10 +117,7 @@ func (test *Test[T]) GoBenchmark(b *testing.B, newEnv func(*Case) (T, error), wo
 func (test *Test[T]) GoBenchmarkParallel(b *testing.B, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	b.Helper()
 	if ProfileEnabled() {
-		p, err := fscprofile.New(fscprofile.WithAll(), fscprofile.WithPath("./profile"))
-		require.NoError(b, err)
-		require.NoError(b, p.Start())
-		defer p.Stop()
+		defer startCPUProfile(b)()
 	}
 
 	for _, tc := range test.TestCases {
@@ -143,10 +152,7 @@ func (test *Test[T]) GoBenchmarkParallel(b *testing.B, newEnv func(*Case) (T, er
 func (test *Test[T]) RunBenchmark(t *testing.T, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	t.Helper()
 	if ProfileEnabled() {
-		p, err := fscprofile.New(fscprofile.WithAll(), fscprofile.WithPath("./profile"))
-		require.NoError(t, err)
-		require.NoError(t, p.Start())
-		defer p.Stop()
+		defer startCPUProfile(t)()
 	}
 
 	for _, tc := range test.TestCases {

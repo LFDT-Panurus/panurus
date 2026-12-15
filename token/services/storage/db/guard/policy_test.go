@@ -9,7 +9,7 @@ package guard
 import (
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // stubConfig is a minimal driver.Config for exercising LoadPolicy.

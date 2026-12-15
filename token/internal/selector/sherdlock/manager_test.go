@@ -23,11 +23,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	postgres2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	postgres2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -219,48 +219,53 @@ func createManagerWithLockerStoreAndStrategy(t *testing.T, pgConnStr string, bac
 	return testutils.NewEnhancedManager(t, manager, tokenDB.(dbtest.TestTokenDB)), lockDB, nil
 }
 
-// mockConfigWithLockStrategy builds a mock.ConfigProvider equivalent to
-// multiplexed.MockTypeConfig(postgres2.Persistence, config), additionally answering
+type lockStrategyConfig struct {
+	config       postgres2.Config
+	lockStrategy string
+}
+
+func (c lockStrategyConfig) IsSet(key string) bool {
+	return key == common5.ConfigKeyLockStrategy && c.lockStrategy != ""
+}
+
+func (c lockStrategyConfig) UnmarshalKey(key string, val any) error {
+	switch {
+	case strings.Contains(key, "type"):
+		typPtr, ok := val.(*fscdriver.PersistenceType)
+		if !ok {
+			return errors.New("unexpected target type for persistence type key")
+		}
+		*typPtr = postgres2.Persistence
+	case strings.Contains(key, "opts"):
+		optsPtr, ok := val.(*postgres2.Config)
+		if !ok {
+			return errors.New("unexpected target type for opts key")
+		}
+		*optsPtr = c.config
+	case key == common5.ConfigKeyLockStrategy:
+		strPtr, ok := val.(*string)
+		if !ok {
+			return errors.New("unexpected target type for lock strategy key")
+		}
+		*strPtr = c.lockStrategy
+	}
+
+	return nil
+}
+
+// mockConfigWithLockStrategy builds a driver.Config equivalent to
+// storagetest.MockTypeConfig(postgres2.Persistence, config), additionally answering
 // common5.ConfigKeyLockStrategy with lockStrategy so tests can select the Postgres
 // lock-acquisition strategy without a real config source. An empty lockStrategy leaves the
 // key unset, so common5.LoadStorageConfig falls back to common5.LockStrategyInsert.
-func mockConfigWithLockStrategy(config postgres2.Config, lockStrategy string) *mock.ConfigProvider {
-	cp := &mock.ConfigProvider{}
-	cp.IsSetCalls(func(key string) bool {
-		return key == common5.ConfigKeyLockStrategy && lockStrategy != ""
-	})
-	cp.UnmarshalKeyCalls(func(key string, val any) error {
-		switch {
-		case strings.Contains(key, "type"):
-			typPtr, ok := val.(*fscdriver.PersistenceType)
-			if !ok {
-				return errors.New("unexpected target type for persistence type key")
-			}
-			*typPtr = postgres2.Persistence
-		case strings.Contains(key, "opts"):
-			optsPtr, ok := val.(*postgres2.Config)
-			if !ok {
-				return errors.New("unexpected target type for opts key")
-			}
-			*optsPtr = config
-		case key == common5.ConfigKeyLockStrategy:
-			strPtr, ok := val.(*string)
-			if !ok {
-				return errors.New("unexpected target type for lock strategy key")
-			}
-			*strPtr = lockStrategy
-		}
-
-		return nil
-	})
-
-	return cp
+func mockConfigWithLockStrategy(config postgres2.Config, lockStrategy string) fscdriver.Config {
+	return lockStrategyConfig{config: config, lockStrategy: lockStrategy}
 }
 
 func startContainer(t *testing.T) (func(), string) {
 	t.Helper()
-	cfg := postgres2.DefaultConfig(postgres2.WithDBName(t.Name()))
-	terminate, _, err := postgres2.StartPostgres(t.Context(), cfg, nil)
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName(t.Name()))
+	terminate, _, err := postgrestest.StartPostgres(t.Context(), cfg, nil)
 	require.NoError(t, err)
 
 	return terminate, cfg.DataSource()
@@ -268,7 +273,9 @@ func startContainer(t *testing.T) (func(), string) {
 
 type dbProvider struct{}
 
-func (p *dbProvider) Get(opts postgres2.Opts) (*common.RWDB, error) { return postgres2.Open(opts) }
+func (p *dbProvider) Get(ctx context.Context, opts postgres2.Opts) (*sqlstore.RWDB, error) {
+	return postgres2.Open(ctx, opts)
+}
 
 // Unit Tests for Manager
 

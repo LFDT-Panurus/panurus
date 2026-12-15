@@ -16,8 +16,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	vault "github.com/hashicorp/vault/api"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
 )
 
@@ -465,7 +465,7 @@ func (v *KVS) list(ctx context.Context, path string) ([]string, error) {
 // The lookahead HasNext performs is memoized, so that calling HasNext repeatedly before Next
 // neither repeats the read nor drops the key it already advanced to.
 type vaultIterator struct {
-	ri     collections.Iterator[*string]
+	ri     iterators.Iterator[*string]
 	client *KVS
 	//nolint:containedctx // kvs.Iterator has no context parameter, so the caller's context has
 	// to be carried to the reads HasNext performs on its behalf
@@ -481,7 +481,7 @@ type vaultIterator struct {
 }
 
 func (v *KVS) newIterator(ctx context.Context, keys []*string) *vaultIterator {
-	return &vaultIterator{ri: collections.NewSliceIterator(keys), client: v, ctx: ctx}
+	return &vaultIterator{ri: iterators.Slice(keys), client: v, ctx: ctx}
 }
 
 func (i *vaultIterator) HasNext() bool {

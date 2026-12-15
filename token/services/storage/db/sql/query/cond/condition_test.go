@@ -16,7 +16,6 @@ import (
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	cond2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 )
 
 type testCase struct {
@@ -218,7 +217,7 @@ func TestConditions(t *testing.T) { //nolint:paralleltest
 		t.Run(tc.name, func(t *testing.T) { //nolint:paralleltest
 			RegisterTestingT(t)
 
-			query, params := common3.NewBuilderWithOffset(common2.CopyPtr(0)).
+			query, params := common3.NewBuilderWithOffset(new(0)).
 				WriteConditionSerializable(tc.condition, localPostgres.NewConditionInterpreter()).
 				Build()
 

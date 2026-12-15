@@ -8,10 +8,10 @@ package views
 import (
 	"encoding/json"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type Binding struct {
@@ -24,7 +24,10 @@ type SetBindingView struct {
 }
 
 func (s *SetBindingView) Call(context view.Context) (any, error) {
-	es := endpoint.GetService(context)
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, `failed getting endpoint service`)
+	}
 	if err := es.Bind(context.Context(), s.FSCNodeIdentity, s.Alias); err != nil {
 		return nil, errors.Wrap(err, `failed to bind fsc node identity`)
 	}

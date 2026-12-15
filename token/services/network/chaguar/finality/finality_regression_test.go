@@ -13,26 +13,26 @@ import (
 
 	"github.com/Chaguar/common/api/committerpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type stubQS struct {
 	QueryService
-	getStateVal  *cdriver.VaultValue
+	getStateVal  *fdriver.VaultValue
 	getStateErr  error
 	getStatesErr error
 	txStatus     int32
 	statuses     map[string]int32
-	states       map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue
+	states       map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 }
 
-func (s *stubQS) GetState(_ context.Context, _ cdriver.Namespace, _ cdriver.PKey) (*cdriver.VaultValue, error) {
+func (s *stubQS) GetState(_ context.Context, _ sdriver.Namespace, _ sdriver.PKey) (*fdriver.VaultValue, error) {
 	return s.getStateVal, s.getStateErr
 }
-func (s *stubQS) GetStates(_ context.Context, _ map[cdriver.Namespace][]cdriver.PKey) (map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue, error) {
+func (s *stubQS) GetStates(_ context.Context, _ map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error) {
 	if s.getStatesErr != nil {
 		return nil, s.getStatesErr
 	}
@@ -121,7 +121,7 @@ func TestNSListenerManager_ValidTxWithoutTokenRequestHashResolves(t *testing.T) 
 			"tx-setup": int32(committerpb.Status_COMMITTED),
 		},
 		// GetStates succeeds and omits "tr:tx-setup" (e.g. SetupPublicParams tx)
-		states: map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{},
+		states: map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{},
 	}
 	mgr := NewNSListenerManager(nil, inlineQueue{}, qs, stubKT{}, stubCfg{})
 	defer mgr.stop()
@@ -141,7 +141,7 @@ func TestNSListenerManager_RetriesOnTransientGetStatesError(t *testing.T) {
 			"tx1": int32(committerpb.Status_COMMITTED),
 		},
 		getStatesErr: assert.AnError,
-		states:       map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue{},
+		states:       map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{},
 	}
 	mgr := NewNSListenerManager(nil, inlineQueue{}, qs, stubKT{}, stubCfg{})
 	defer mgr.stop()
@@ -155,7 +155,7 @@ func TestNSListenerManager_RetriesOnTransientGetStatesError(t *testing.T) {
 
 	// Second sweep: GetStates succeeds with hash -> notifies Valid with the actual hash
 	qs.getStatesErr = nil
-	qs.states["ns1"] = map[cdriver.PKey]cdriver.VaultValue{
+	qs.states["ns1"] = map[sdriver.PKey]fdriver.VaultValue{
 		"tr:tx1": {Raw: []byte("real-hash")},
 	}
 	mgr.pollOnce(context.Background())

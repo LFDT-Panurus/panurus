@@ -26,10 +26,10 @@ import (
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 // runtimeExtractor returns the extractor that NewServiceManager uses.
@@ -120,7 +120,7 @@ func TestManager_MultisigTokenLeavesComponentKey(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	ks, err := sqlcommon.NewKeystoreStore(db, db, sqlcommon.TableNames{KeyStore: "KEYSTORE"}, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(t, err)
-	require.NoError(t, ks.CreateSchema())
+	require.NoError(t, ks.CreateSchema(t.Context()))
 	require.NoError(t, ks.Put(compSKIs[0], "component-secret"))
 	keystore := &recordingKeystore{KeystoreStore: ks}
 
@@ -158,7 +158,7 @@ func TestManager_UnknownOwnerTypeDoesNotDeleteKey(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	ks, err := sqlcommon.NewKeystoreStore(db, db, sqlcommon.TableNames{KeyStore: "KEYSTORE"}, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(t, err)
-	require.NoError(t, ks.CreateSchema())
+	require.NoError(t, ks.CreateSchema(t.Context()))
 	require.NoError(t, ks.Put(fallbackSKI, "must-survive"))
 	keystore := &recordingKeystore{KeystoreStore: ks}
 

@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 	evmclient "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"

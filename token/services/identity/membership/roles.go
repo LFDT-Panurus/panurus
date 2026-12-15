@@ -14,7 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	role2 "github.com/LFDT-Panurus/panurus/token/services/identity/role"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 var toString = map[driver.IdentityRoleType]string{

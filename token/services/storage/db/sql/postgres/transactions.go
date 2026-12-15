@@ -12,11 +12,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 
 	tokensdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
@@ -25,7 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 )
 
-// AuditTransactionStore wraps common.TransactionStore to add advisory lock to schema creation
+// AuditTransactionStore wraps sqlstore.TransactionStore to add advisory lock to schema creation
 type AuditTransactionStore struct {
 	*sqlcommon.TransactionStore
 	writeDB *sql.DB
@@ -75,8 +74,8 @@ func (s *AuditTransactionStore) GetSchema() string {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *AuditTransactionStore) CreateSchema() error {
-	return common.InitSchema(s.writeDB, s.GetSchema())
+func (s *AuditTransactionStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, s.writeDB, s.GetSchema())
 }
 
 // AcquireLeadership overrides the base no-op to take a real PostgreSQL advisory
@@ -127,7 +126,7 @@ type recoveryClaimStore struct {
 	timeout sqlcommon.QueryTimeout
 }
 
-func newRecoveryClaimStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) *recoveryClaimStore {
+func newRecoveryClaimStore(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames) *recoveryClaimStore {
 	return &recoveryClaimStore{
 		writeDB: dbs.WriteDB,
 		tables:  tableNames,
@@ -186,8 +185,8 @@ func (s *TransactionStore) GetSchema() string {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *TransactionStore) CreateSchema() error {
-	return common.InitSchema(s.writeDB, s.GetSchema())
+func (s *TransactionStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, s.writeDB, s.GetSchema())
 }
 
 // AcquireLeadership overrides the base no-op to take a real PostgreSQL advisory
@@ -200,7 +199,7 @@ func (s *TransactionStore) AcquireLeadership(ctx context.Context, lockID int64) 
 }
 
 // NewTransactionStoreWithNotifier creates a new TransactionStore with the provided notifier and recovery support.
-func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TransactionNotifier) (*TransactionStore, error) {
+func NewTransactionStoreWithNotifier(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames, notifier *TransactionNotifier) (*TransactionStore, error) {
 	// Derive the recovery lock id from the fully qualified requests table name, which already
 	// carries the network, channel and namespace that tell one TMS from another. Deriving it from
 	// the table prefix would not be enough: several TMSes normally share one persistence
@@ -232,7 +231,7 @@ func NewTransactionStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.Tab
 }
 
 // NewAuditTransactionStore creates a new AuditTransactionStore.
-func NewAuditTransactionStore(dbs *scommon.RWDB, tableNames sqlcommon.TableNames) (*AuditTransactionStore, error) {
+func NewAuditTransactionStore(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames) (*AuditTransactionStore, error) {
 	// Wire the same PostgreSQL advisory-lock leadership the owner store gets from
 	// NewTransactionStoreWithNotifier, rather than going through
 	// sqlcommon.NewAuditTransactionStore, which leaves recoveryLeaderFactory nil.
@@ -333,7 +332,7 @@ func (db *recoveryClaimStore) claimPending(ctx context.Context, params tokensdri
 	defer sqlcommon.Close(rows)
 
 	// Parse results
-	results := common.NewIterator(rows, func(r *tokensdriver.RecoveryClaim) error {
+	results := sqlstore.NewIterator(rows, func(r *tokensdriver.RecoveryClaim) error {
 		return rows.Scan(&r.TxID, &r.StoredAt)
 	})
 
@@ -445,7 +444,7 @@ type TransactionNotifier struct {
 }
 
 // NewTransactionNotifier returns a new TransactionNotifier for the given RWDB and table names.
-func NewTransactionNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*TransactionNotifier, error) {
+func NewTransactionNotifier(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*TransactionNotifier, error) {
 	return &TransactionNotifier{
 		Notifier: NewNotifier(
 			dbs.WriteDB,

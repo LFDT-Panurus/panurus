@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 // Schemas returns the schema steps of the lease table, for the default table name. It builds the

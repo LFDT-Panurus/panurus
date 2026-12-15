@@ -9,7 +9,7 @@ package statedelta
 import (
 	"bytes"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Size bounds Validate enforces on a StateDelta. They exist so that a delta received from an

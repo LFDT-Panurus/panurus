@@ -14,9 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // IssueCash contains the input information to issue a token
@@ -89,7 +89,7 @@ func (p *IssueCashView) Call(context view.Context) (any, error) {
 	// The issuer creates a new token transaction and specifies the auditor that must be contacted to approve the operation.
 	var tx *ttx.Transaction
 	var auditorID view.Identity
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	if len(p.Auditor) == 0 {
 		auditorID = idProvider.DefaultIdentity()

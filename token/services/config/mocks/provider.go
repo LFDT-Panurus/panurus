@@ -53,17 +53,17 @@ type Provider struct {
 	mergeConfigReturnsOnCall map[int]struct {
 		result1 error
 	}
-	ProvideFromRawStub        func([]byte) (*configa.Provider, error)
+	ProvideFromRawStub        func([]byte) (*configa.Service, error)
 	provideFromRawMutex       sync.RWMutex
 	provideFromRawArgsForCall []struct {
 		arg1 []byte
 	}
 	provideFromRawReturns struct {
-		result1 *configa.Provider
+		result1 *configa.Service
 		result2 error
 	}
 	provideFromRawReturnsOnCall map[int]struct {
-		result1 *configa.Provider
+		result1 *configa.Service
 		result2 error
 	}
 	TranslatePathStub        func(string) string
@@ -342,7 +342,7 @@ func (fake *Provider) MergeConfigReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
-func (fake *Provider) ProvideFromRaw(arg1 []byte) (*configa.Provider, error) {
+func (fake *Provider) ProvideFromRaw(arg1 []byte) (*configa.Service, error) {
 	var arg1Copy []byte
 	if arg1 != nil {
 		arg1Copy = make([]byte, len(arg1))
@@ -372,7 +372,7 @@ func (fake *Provider) ProvideFromRawCallCount() int {
 	return len(fake.provideFromRawArgsForCall)
 }
 
-func (fake *Provider) ProvideFromRawCalls(stub func([]byte) (*configa.Provider, error)) {
+func (fake *Provider) ProvideFromRawCalls(stub func([]byte) (*configa.Service, error)) {
 	fake.provideFromRawMutex.Lock()
 	defer fake.provideFromRawMutex.Unlock()
 	fake.ProvideFromRawStub = stub
@@ -385,28 +385,28 @@ func (fake *Provider) ProvideFromRawArgsForCall(i int) []byte {
 	return argsForCall.arg1
 }
 
-func (fake *Provider) ProvideFromRawReturns(result1 *configa.Provider, result2 error) {
+func (fake *Provider) ProvideFromRawReturns(result1 *configa.Service, result2 error) {
 	fake.provideFromRawMutex.Lock()
 	defer fake.provideFromRawMutex.Unlock()
 	fake.ProvideFromRawStub = nil
 	fake.provideFromRawReturns = struct {
-		result1 *configa.Provider
+		result1 *configa.Service
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *Provider) ProvideFromRawReturnsOnCall(i int, result1 *configa.Provider, result2 error) {
+func (fake *Provider) ProvideFromRawReturnsOnCall(i int, result1 *configa.Service, result2 error) {
 	fake.provideFromRawMutex.Lock()
 	defer fake.provideFromRawMutex.Unlock()
 	fake.ProvideFromRawStub = nil
 	if fake.provideFromRawReturnsOnCall == nil {
 		fake.provideFromRawReturnsOnCall = make(map[int]struct {
-			result1 *configa.Provider
+			result1 *configa.Service
 			result2 error
 		})
 	}
 	fake.provideFromRawReturnsOnCall[i] = struct {
-		result1 *configa.Provider
+		result1 *configa.Service
 		result2 error
 	}{result1, result2}
 }

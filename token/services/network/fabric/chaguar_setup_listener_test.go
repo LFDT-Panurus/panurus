@@ -16,7 +16,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric"
-	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/require"
 )
 
@@ -56,16 +57,16 @@ func TestCommittedSetupListenerOnChaguarState(t *testing.T) {
 
 	for _, tc := range []struct {
 		name      string
-		committed map[fdriver.PKey]fdriver.VaultValue
+		committed map[sdriver.PKey]fdriver.VaultValue
 		value     []byte
 		forwarded bool
 	}{
-		{name: "genuine value", committed: map[fdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}, hashKey: {Raw: digest[:]}}, value: genuine, forwarded: true},
-		{name: "forged value", committed: map[fdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}, hashKey: {Raw: digest[:]}}, value: []byte("forged")},
-		{name: "no committed hash", committed: map[fdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}}, value: genuine},
+		{name: "genuine value", committed: map[sdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}, hashKey: {Raw: digest[:]}}, value: genuine, forwarded: true},
+		{name: "forged value", committed: map[sdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}, hashKey: {Raw: digest[:]}}, value: []byte("forged")},
+		{name: "no committed hash", committed: map[sdriver.PKey]fdriver.VaultValue{setupKey: {Raw: genuine}}, value: genuine},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			qs := &chaguarQueryService{states: map[fdriver.Namespace]map[fdriver.PKey]fdriver.VaultValue{ns: tc.committed}}
+			qs := &chaguarQueryService{states: map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{ns: tc.committed}}
 			qsp := &chaguarQueryServiceProvider{service: qs}
 
 			inner := &recorder{}

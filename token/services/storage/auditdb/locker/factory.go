@@ -15,8 +15,8 @@ import (
 	lockerpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/postgres"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 // WriteDBProvider is an optional interface that SQL-backed AuditTransactionStore

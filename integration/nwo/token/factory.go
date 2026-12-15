@@ -12,8 +12,8 @@ import (
 	tfabric "github.com/LFDT-Panurus/panurus/integration/nwo/token/fabric"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/fabric/cc"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/api"
+	fscchaguar "github.com/hyperledger-labs/fabric-smart-client/integration/nwo/chaguar"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fabricx"
 	"github.com/onsi/gomega"
 )
 
@@ -38,7 +38,7 @@ func (p *platformFactory) New(ctx api.Context, t api.Topology, builder api.Build
 
 	tp := NewPlatform(ctx, t, builder)
 	tp.AddNetworkHandler(fabric.TopologyName, tfabric.NewNetworkHandler(tp, builder, cc.NewDefaultGenericBackend(tp)))
-	tp.AddNetworkHandler(fabricx.PlatformName, tfabric.NewNetworkHandler(tp, builder, chaguarBackend))
+	tp.AddNetworkHandler(fscchaguar.PlatformName, tfabric.NewNetworkHandler(tp, builder, chaguarBackend))
 	tp.AddNetworkHandler(tevm.TopologyName, tevm.NewNetworkHandler(tp, builder))
 
 	// The gateway backend reuses the EVM handler; NodeKind makes startNode boot the gateway, not Besu.

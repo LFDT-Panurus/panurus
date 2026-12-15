@@ -14,33 +14,34 @@ import (
 	tokensdk "github.com/LFDT-Panurus/panurus/token/sdk/dig"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/support/libp2p"
-	dig2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	"go.uber.org/dig"
 )
 
 type SDK struct {
-	dig2.SDK
+	driver.SDK
 }
 
-func NewSDK(registry services.Registry) *SDK {
-	return &SDK{SDK: libp2p.NewFrom(tokensdk.NewSDK(registry))}
+func NewSDK(registry driver.Registry) *SDK {
+	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(tokensdk.NewSDK(registry), libp2p.Module{}), module{})}
 }
 
-func NewFrom(sdk dig2.SDK) *SDK {
-	return &SDK{SDK: libp2p.NewFrom(sdk)}
+func NewFrom(s driver.SDK) *SDK {
+	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(s, libp2p.Module{}), module{})}
 }
 
-func (p *SDK) Install() error {
-	err := errors.Join(
-		sdk.RegisterTokenDriverDependencies(p.Container()),
-		p.Container().Provide(fabric.NewGenericDriver, dig.Group("network-drivers")),
-		p.Container().Provide(dlog.NewTokenDriver, dig.Group("token-drivers")),
-		p.Container().Provide(dlog.NewValidatorDriver, dig.Group("validator-drivers")),
+type module struct{}
+
+func (module) Install(c *dig.Container, _ driver.ConfigService) error {
+	return provideFDlog(c)
+}
+
+func provideFDlog(c *dig.Container) error {
+	return errors.Join(
+		sdk.RegisterTokenDriverDependencies(c),
+		c.Provide(fabric.NewGenericDriver, dig.Group("network-drivers")),
+		c.Provide(dlog.NewTokenDriver, dig.Group("token-drivers")),
+		c.Provide(dlog.NewValidatorDriver, dig.Group("validator-drivers")),
 	)
-	if err != nil {
-		return err
-	}
-
-	return p.SDK.Install()
 }

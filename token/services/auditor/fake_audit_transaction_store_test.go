@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	drivera "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	drivera "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 type AuditTransactionStore struct {

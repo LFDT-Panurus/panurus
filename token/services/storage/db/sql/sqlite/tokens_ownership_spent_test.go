@@ -192,7 +192,7 @@ func TestDeleteTokensRetriesOnSQLiteBusy(t *testing.T) {
 	retryWrite := retryDBWithDelay(writer, 10, 5*time.Millisecond)
 	store, err := common2.NewTokenStoreWithNotifier(writer, retryWrite, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	require.NoError(t, store.StoreToken(ctx, driver2.TokenRecord{
 		TxID:           "tx-busy",

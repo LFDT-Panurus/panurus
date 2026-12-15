@@ -15,7 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
 	"github.com/stretchr/testify/assert"
@@ -58,8 +58,8 @@ func mockNewRequestApprovalView(t *testing.T, overrideTMSID *token.TMSID) *MockN
 	fabricTx.EnvelopeReturns(env, nil)
 
 	es.NewTransactionReturns(&endorser.Transaction{
-		Provider:    ctx,
-		Transaction: fabric.NewTransaction(nil, fabricTx),
+		ServiceProvider: ctx,
+		Transaction:     fabric.NewTransaction(nil, fabricTx),
 	}, nil)
 	tmsp := &mock.TokenManagementSystemProvider{}
 	tms, validator := tokenapi.NewMockedManagementServiceWithValidation(t, tmsID)
@@ -116,11 +116,11 @@ func TestRequestApprovalView(t *testing.T) {
 			},
 			verify: func(m *MockNewRequestApprovalView, res any) {
 				assert.Equal(t, 1, m.fabricTx.SetProposalCallCount())
-				namespace, version, functionName, args := m.fabricTx.SetProposalArgsForCall(0)
-				assert.Equal(t, m.tmsID.Namespace, namespace)
-				assert.Equal(t, fsc.ChaincodeVersion, version)
-				assert.Equal(t, fsc.InvokeFunction, functionName)
-				assert.Empty(t, args)
+				spec := m.fabricTx.SetProposalArgsForCall(0)
+				assert.Equal(t, m.tmsID.Namespace, spec.Chaincode)
+				assert.Equal(t, fsc.ChaincodeVersion, spec.Version)
+				assert.Equal(t, fsc.InvokeFunction, spec.Function)
+				assert.Empty(t, spec.Params)
 
 				assert.Len(t, m.transientMap, 2)
 				assert.Equal(t, m.tmsIDRaw, m.transientMap[fsc.TransientTMSIDKey])

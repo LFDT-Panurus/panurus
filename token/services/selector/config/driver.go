@@ -12,7 +12,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/selector/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 const (

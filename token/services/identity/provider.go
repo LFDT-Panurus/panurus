@@ -17,8 +17,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 var (
@@ -271,7 +271,7 @@ func (p *Provider) RegisterIdentityDescriptor(ctx context.Context, identityDescr
 func (p *Provider) areMe(ctx context.Context, identities ...driver.Identity) ([]string, error) {
 	p.Logger.DebugfContext(ctx, "is me [%s]?", identities)
 
-	result := collections.NewSet[string]()
+	result := sets.New[string]()
 	notFound := make([]driver.Identity, 0)
 
 	// ephemeral signers never reach storage, so memory is the only place they can be found

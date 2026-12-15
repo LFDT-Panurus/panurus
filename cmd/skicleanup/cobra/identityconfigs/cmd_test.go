@@ -25,10 +25,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 const certPath = "../../../../token/services/identity/x509/testdata/msp/signcerts/auditor.org1.example.com-cert.pem"
@@ -76,7 +76,7 @@ func idemixRaw(t *testing.T, signer *idemixconfig.IdemixSignerConfig) []byte {
 func newDB(t *testing.T, rows ...storage.IdentityConfiguration) *skistest.DB {
 	t.Helper()
 	db := skistest.NewDB(t)
-	require.NoError(t, db.Identity.CreateSchema())
+	require.NoError(t, db.Identity.CreateSchema(t.Context()))
 	for _, r := range rows {
 		require.NoError(t, db.Identity.AddConfiguration(t.Context(), r))
 	}
@@ -357,7 +357,7 @@ func TestCmd_TableNameOverride(t *testing.T) {
 	require.Contains(t, tables.IdentityConfigurations, "custom_cfgs")
 	store, err := sqlcommon.NewNoCacheIdentityStore(db, db, tables, sqlite.NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, 0)
 	require.NoError(t, err)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 	require.NoError(t, store.AddConfiguration(t.Context(), storage.IdentityConfiguration{ID: "alice", Type: "owner", URL: "/a"}))
 
 	stdout, _, err := execCmd(t, "--config", configPath)

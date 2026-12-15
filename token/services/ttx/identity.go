@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // This file bridges the two Identity types this service sits between: the token

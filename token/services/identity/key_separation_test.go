@@ -20,9 +20,18 @@ package identity_test
 // that is left open.
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	stdx509 "crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -30,21 +39,77 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/signature/signaturetest"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id/kms/driver/file"
+	kmsdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id/kms/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/sig"
 	"github.com/stretchr/testify/require"
 )
 
-// fscConfig is the minimal id.Config the FSC SDK's own file KMS driver needs: fsc.identity.cert/key.file.
+func newECDSAKeyPair(t *testing.T) ([]byte, []byte) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &stdx509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "test-node"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     stdx509.KeyUsageDigitalSignature,
+	}
+	der, err := stdx509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyDER, err := stdx509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+
+	return certPEM, keyPEM
+}
+
+// fscConfig is the minimal kmsdriver.Config the file KMS driver needs: fsc.identity.cert/key.file.
 type fscConfig struct{ paths map[string]string }
 
 func (c fscConfig) GetPath(k string) string      { return c.paths[k] }
 func (fscConfig) GetStringSlice(string) []string { return nil }
 func (fscConfig) TranslatePath(p string) string  { return p }
 
-// fscNodeIdentity loads an id.Provider exactly as the FSC SDK does, and returns its default
+type testFileKMSDriver struct{}
+
+func (testFileKMSDriver) Load(_ context.Context, c kmsdriver.Config) (*kmsdriver.Identity, error) {
+	certPEM, err := os.ReadFile(c.GetPath("fsc.identity.cert.file"))
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(c.GetPath("fsc.identity.key.file"))
+	if err != nil {
+		return nil, err
+	}
+	signer, err := sig.NewSigner(keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		return nil, stdx509.CertificateInvalidError{}
+	}
+	cert, err := stdx509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	verifier, err := sig.NewVerifier(cert.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return &kmsdriver.Identity{
+		ID:       view.Identity(certPEM),
+		Signer:   signer,
+		Verifier: verifier,
+	}, nil
+}
+
+// fscNodeIdentity loads an id.Service exactly as the FSC SDK does, and returns its default
 // identity: the one whose signature the remote view API accepts as a command.
 func fscNodeIdentity(t *testing.T, certPEM, keyPEM []byte) (driver.Identity, string, string) {
 	t.Helper()
@@ -55,13 +120,12 @@ func fscNodeIdentity(t *testing.T, certPEM, keyPEM []byte) (driver.Identity, str
 	require.NoError(t, os.WriteFile(certFile, certPEM, 0o600))
 	require.NoError(t, os.WriteFile(keyFile, keyPEM, 0o600))
 
-	des, err := sig.NewDeserializer()
-	require.NoError(t, err)
+	des := sig.NewMultiplexDeserializer()
 	sigService := sig.NewService(des, nil, nil)
-	idp, err := id.NewProvider(fscConfig{paths: map[string]string{
+	idp, err := id.NewService(fscConfig{paths: map[string]string{
 		"fsc.identity.cert.file": certFile,
 		"fsc.identity.key.file":  keyFile,
-	}}, sigService, nil, &file.Driver{})
+	}}, sigService, nil, testFileKMSDriver{})
 	require.NoError(t, err)
 
 	return driver.Identity(idp.DefaultIdentity()), certFile, keyFile
@@ -88,11 +152,11 @@ func newX509KeyManager(t *testing.T, certPEM, keyPEM []byte) *x509.KeyManager {
 // backed by real KVS storage and a real x509 wallet (with its own distinct keypair) resolves its
 // own wallet identity but neither claims nor resolves a signer for the FSC node's default identity.
 func TestIdentityProviderDoesNotResolveTheFSCNodeIdentity(t *testing.T) {
-	nodeCertPEM, nodeKeyPEM := signaturetest.NewKeyPair(t, signaturetest.ECDSA)
+	nodeCertPEM, nodeKeyPEM := newECDSAKeyPair(t)
 	nodeIdentity, _, _ := fscNodeIdentity(t, nodeCertPEM, nodeKeyPEM)
 
 	// A normally configured token x509 wallet has its own keypair, distinct from the FSC node key.
-	walletCertPEM, walletKeyPEM := signaturetest.NewKeyPair(t, signaturetest.ECDSA)
+	walletCertPEM, walletKeyPEM := newECDSAKeyPair(t)
 	km := newX509KeyManager(t, walletCertPEM, walletKeyPEM)
 	walletID, err := km.Identity(t.Context(), nil)
 	require.NoError(t, err)
@@ -129,7 +193,7 @@ func TestIdentityProviderDoesNotResolveTheFSCNodeIdentity(t *testing.T) {
 // flagged as unverified. This requires a deliberate operator misconfiguration; it is not the default
 // (see the previous test).
 func TestX509WalletCanBeMisconfiguredToShareTheFSCNodeKey(t *testing.T) {
-	certPEM, keyPEM := signaturetest.NewKeyPair(t, signaturetest.ECDSA)
+	certPEM, keyPEM := newECDSAKeyPair(t)
 	nodeIdentity, _, _ := fscNodeIdentity(t, certPEM, keyPEM)
 
 	km := newX509KeyManager(t, certPEM, keyPEM)

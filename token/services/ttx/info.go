@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // tokenTransactionDB is the subset of the transaction store that TransactionInfoProvider reads.

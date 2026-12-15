@@ -10,8 +10,8 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 )
 
 // QueryTimeout bounds how long one statement of a store may run; zero adds no deadline. It is
