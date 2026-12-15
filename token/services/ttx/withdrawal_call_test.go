@@ -90,6 +90,8 @@ type withdrawalCallTestInput struct {
 	UpgradeService   *driver_mock.TokensUpgradeService
 	CancelledContext bool
 	TMSProviderErr   error
+	// KnownNodes are registered as resolvers in the endpoint service, in addition to issuer_node.
+	KnownNodes []view.Identity
 }
 
 // newWithdrawalCallTestContext wires a *mock2.Context/*mock2.Session pair so
@@ -111,6 +113,10 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	// The issuer node the session reaches; peerNode resolves it from RemotePKID.
 	_, err = endpointSvc.AddResolver("issuer", "", "", nil, nil, []byte("issuer_node"))
 	require.NoError(t, err)
+	for _, node := range input.KnownNodes {
+		_, err = endpointSvc.AddResolver(string(node), "", "", nil, nil, node)
+		require.NoError(t, err)
+	}
 
 	mockVaultProvider := &token_mock.VaultProvider{}
 	mockVaultProvider.VaultReturns(&driver_mock.Vault{}, nil)
