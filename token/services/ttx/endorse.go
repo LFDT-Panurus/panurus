@@ -87,20 +87,17 @@ func (s *EndorseView) Call(context view.Context) (any, error) {
 		return nil, errors.Wrapf(err, "failed acknowledging transaction")
 	}
 
-	// cache the received (endorsed) token request into the tokens db
+	// cache s.tx.TokenRequest into the tokens db (not receivedTx.TokenRequest, which is
+	// EID-filtered by distributeTxToParties and has input TokenIDs stripped by filterTransfer).
 	sp, err := GetStorageProvider(context)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to storage provider")
 	}
-	reqToCache := receivedTx.TokenRequest
-	if reqToCache == nil {
-		reqToCache = s.tx.TokenRequest
-	}
-	if err := sp.CacheRequest(context.Context(), s.tx.TMSID(), reqToCache); err != nil {
-		logger.Warnf("failed to cache token request [%s], this might cause delay, investigate when possible: [%s]", reqToCache.Anchor, err)
+	if err := sp.CacheRequest(context.Context(), s.tx.TMSID(), s.tx.TokenRequest); err != nil {
+		logger.Warnf("failed to cache token request [%s], this might cause delay, investigate when possible: [%s]", s.tx.TokenRequest.Anchor, err)
 	}
 
-	return receivedTx, nil
+	return s.tx, nil
 }
 
 // handleSignatureRequests processes the signature requests for the transaction this view has been constructed with.
