@@ -114,13 +114,13 @@ func (r *Responder) Call(context view.Context) (any, error) {
 	caller := ts.Info().Caller
 	if caller.IsNone() {
 		resp := &EndorseResponse{Err: errors.Wrap(ErrUnauthorized, "empty caller identity").Error()}
-		_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+		_ = ts.SendTyped(context.Context(), resp, typeEndorseResponse)
 
 		return nil, resp.Error()
 	}
 	if r.knownCaller != nil && !r.knownCaller(caller) {
 		resp := &EndorseResponse{Err: errors.Wrapf(ErrUnauthorized, "identity [%s]", caller).Error()}
-		_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+		_ = ts.SendTyped(context.Context(), resp, typeEndorseResponse)
 
 		return nil, resp.Error()
 	}
@@ -130,7 +130,7 @@ func (r *Responder) Call(context view.Context) (any, error) {
 			defer func() { <-r.sem }()
 		default:
 			resp := &EndorseResponse{Err: "endorser busy: too many concurrent endorsement requests"}
-			_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+			_ = ts.SendTyped(context.Context(), resp, typeEndorseResponse)
 
 			return nil, resp.Error()
 		}
@@ -145,18 +145,18 @@ func (r *Responder) Call(context view.Context) (any, error) {
 			Err: errors.Errorf("endorse request: wire payload too large (%d bytes exceeds %d)",
 				len(raw), maxWireRequestBytes).Error(),
 		}
-		_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+		_ = ts.SendTyped(context.Context(), resp, typeEndorseResponse)
 
 		return nil, resp.Error()
 	}
 
 	var req EndorseRequest
-	if err := session2.UnwrapBody(raw, TypeEndorseRequest, &req); err != nil {
+	if err := session2.UnwrapBody(raw, typeEndorseRequest, &req); err != nil {
 		return nil, errors.Wrap(err, "failed to receive endorse request")
 	}
 
 	resp := r.Handle(context.Context(), caller, &req)
-	if err := ts.SendTyped(context.Context(), resp, TypeEndorseResponse); err != nil {
+	if err := ts.SendTyped(context.Context(), resp, typeEndorseResponse); err != nil {
 		return nil, errors.Wrap(err, "failed to send endorse response")
 	}
 	if err := resp.Error(); err != nil {

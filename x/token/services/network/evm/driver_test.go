@@ -79,9 +79,9 @@ func (f fakeResolver) ConfigurationFor(tmsID token2.TMSID) (*config.Configuratio
 }
 
 func TestDriverNewRouting(t *testing.T) {
-	d := &Driver{resolver: fakeResolver{evm: map[string]bool{"evm-net|": true}}}
+	d := &evmDriver{resolver: fakeResolver{evm: map[string]bool{"evm-net|": true}}}
 
-	// An EVM-configured network yields a Network.
+	// An EVM-configured network yields a network.
 	n, err := d.New("evm-net", "")
 	require.NoError(t, err)
 	require.NotNil(t, n)
@@ -239,7 +239,7 @@ func testServiceFactory(t *testing.T, config *Config) *endorsement.ServiceFactor
 // answered, or worse, would be answered through the wrong network's chain client and EIP-712 domain.
 func TestRegisterEndorserRefusesASecondNetwork(t *testing.T) {
 	registry := &fakeViewRegistry{}
-	d := &Driver{viewRegistry: registry, identities: fakeIdentityProvider{}}
+	d := &evmDriver{viewRegistry: registry, identities: fakeIdentityProvider{}}
 	config := endorserConfig(t)
 	factory := testServiceFactory(t, config)
 	signer := testEndorserSigner(t, config)
@@ -254,11 +254,11 @@ func TestRegisterEndorserRefusesASecondNetwork(t *testing.T) {
 	assert.Equal(t, "network-a:", d.registeredFor, "the first network's registration must stand")
 }
 
-// TestRegisterEndorserIsIdempotentForTheSameNetwork checks Driver.New being called twice for the same
+// TestRegisterEndorserIsIdempotentForTheSameNetwork checks evmDriver.New being called twice for the same
 // network (a network rebuilt over a node's life) does not trip the second-network refusal.
 func TestRegisterEndorserIsIdempotentForTheSameNetwork(t *testing.T) {
 	registry := &fakeViewRegistry{}
-	d := &Driver{viewRegistry: registry, identities: fakeIdentityProvider{}}
+	d := &evmDriver{viewRegistry: registry, identities: fakeIdentityProvider{}}
 	config := endorserConfig(t)
 	factory := testServiceFactory(t, config)
 	signer := testEndorserSigner(t, config)
@@ -274,7 +274,7 @@ func TestRegisterEndorserIsIdempotentForTheSameNetwork(t *testing.T) {
 // that never wanted to endorse in the first place.
 func TestRegisterEndorserSkipsANonEndorsingNetwork(t *testing.T) {
 	registry := &fakeViewRegistry{}
-	d := &Driver{viewRegistry: registry, identities: fakeIdentityProvider{}}
+	d := &evmDriver{viewRegistry: registry, identities: fakeIdentityProvider{}}
 	endorsing := endorserConfig(t)
 	factory := testServiceFactory(t, endorsing)
 	require.NoError(t, d.registerEndorser("network-a:", factory, testEndorserSigner(t, endorsing)))
@@ -289,7 +289,7 @@ func TestRegisterEndorserSkipsANonEndorsingNetwork(t *testing.T) {
 // TestLoadEndorserSignerReturnsAnErrorForABrokenKey is the regression test for the finding that a node
 // explicitly configured as an endorser, but whose signing key cannot be loaded, used to register
 // nothing and only log the failure: nothing told the caller registration never happened, so
-// installEndorsement and Driver.New both reported success regardless. A broken endorser answers no
+// installEndorsement and evmDriver.New both reported success regardless. A broken endorser answers no
 // requests, which looks identical to ordinary network trouble from the outside and was otherwise
 // discoverable only once a quorum it was needed for timed out.
 //
@@ -297,7 +297,7 @@ func TestRegisterEndorserSkipsANonEndorsingNetwork(t *testing.T) {
 // come from loadEndorserSigner, before anything is registered.
 func TestLoadEndorserSignerReturnsAnErrorForABrokenKey(t *testing.T) {
 	config := endorserConfig(t)
-	config.Endorser.Keystore = "" // unusable: LoadKey rejects an empty path
+	config.Endorser.Keystore = "" // unusable: loadKey rejects an empty path
 
 	signer, err := loadEndorserSigner(config)
 	require.Error(t, err)
@@ -315,7 +315,7 @@ func TestNewDriver(t *testing.T) {
 		tracenoop.NewTracerProvider(), nil, nil,
 	)
 
-	impl, ok := d.(*Driver)
+	impl, ok := d.(*evmDriver)
 	require.True(t, ok)
 	assert.NotNil(t, impl.resolver)
 	assert.NotNil(t, impl.membership)
@@ -339,7 +339,7 @@ func (fakeConfigProvider) ProvideFromRaw([]byte) (*fscconfig.Provider, error) { 
 
 func TestResolveTMS(t *testing.T) {
 	t.Run("no provider configured is an error", func(t *testing.T) {
-		d := &Driver{}
+		d := &evmDriver{}
 		_, err := d.resolveTMS(testTMSID())
 		require.Error(t, err)
 	})
@@ -396,7 +396,7 @@ func TestApplyPublicParams(t *testing.T) {
 
 	t.Run("all updates succeed and there is no tokens manager", func(t *testing.T) {
 		fakeTMSP := &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}
-		d := &Driver{tmsProvider: token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil)}
+		d := &evmDriver{tmsProvider: token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil)}
 
 		err := d.applyPublicParams(t.Context(), []token2.TMSID{tmsA, tmsB}, []byte("pp"), 1)
 		require.NoError(t, err)
@@ -406,7 +406,7 @@ func TestApplyPublicParams(t *testing.T) {
 		fakeTMSP := &fakeTokenManagerServiceProvider{updateErr: map[string]error{
 			"a": errors.New("boom"),
 		}}
-		d := &Driver{tmsProvider: token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil)}
+		d := &evmDriver{tmsProvider: token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil)}
 
 		err := d.applyPublicParams(t.Context(), []token2.TMSID{tmsA, tmsB}, []byte("pp"), 1)
 		require.Error(t, err)
@@ -420,7 +420,7 @@ func TestApplyPublicParams(t *testing.T) {
 		tokensManager := tokens.NewServiceManager(
 			fakeTMSProviderForTokens{}, storeManager, fakeNetworkProviderForTokens{}, noopPublisher{},
 		)
-		d := &Driver{
+		d := &evmDriver{
 			tmsProvider:   token2.NewManagementServiceProvider(nil, fakeTMSP, nil, nil, nil, nil),
 			tokensManager: tokensManager,
 		}
@@ -506,12 +506,12 @@ func TestConfigNetworkResolver(t *testing.T) {
 // TestWatchPublicParamsWithoutTMSProvider checks the early return: a node with no way to reload a
 // TMS's parameters must not try to build a watcher at all.
 func TestWatchPublicParamsWithoutTMSProvider(t *testing.T) {
-	d := &Driver{watchers: map[string]*pp.Watcher{}}
+	d := &evmDriver{watchers: map[string]*pp.Watcher{}}
 	c := validConfig()
 	c.applyDefaults()
 	require.NoError(t, c.Validate())
 
-	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: c}}, &mock.EVMClient{})
+	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: c}}, &mock.EVMClient{})
 
 	assert.Empty(t, d.watchers, "no watcher may be started without a tms provider")
 }
@@ -534,7 +534,7 @@ func TestWatchPublicParamsReadsAtLatestNotFinality(t *testing.T) {
 	c.Endorsement.Allowlist = []string{c.Endorsement.Endorsers[0].FSCIdentity}
 	require.NoError(t, c.Validate())
 
-	d := &Driver{
+	d := &evmDriver{
 		watchers:    map[string]*pp.Watcher{},
 		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
@@ -550,7 +550,7 @@ func TestWatchPublicParamsReadsAtLatestNotFinality(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: c}}, evmClient)
+	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: c}}, evmClient)
 	t.Cleanup(func() {
 		for _, w := range d.watchers {
 			w.Stop()
@@ -590,7 +590,7 @@ func TestWatchPublicParamsEndorsingConfigWinsOnSharedContract(t *testing.T) {
 	slow.Finality.Timeout = 2 * time.Hour
 	require.NoError(t, slow.Validate())
 
-	d := &Driver{
+	d := &evmDriver{
 		watchers:    map[string]*pp.Watcher{},
 		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
@@ -606,7 +606,7 @@ func TestWatchPublicParamsEndorsingConfigWinsOnSharedContract(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []NamespaceConfig{
+	d.watchPublicParams("evm-net", "", []namespaceConfig{
 		{Namespace: "endorsing", Config: endorsing},
 		{Namespace: "slow", Config: slow},
 	}, evmClient)
@@ -640,7 +640,7 @@ func TestWatchPublicParamsShortestEndorsingIntervalWins(t *testing.T) {
 		return c
 	}
 
-	d := &Driver{
+	d := &evmDriver{
 		watchers:    map[string]*pp.Watcher{},
 		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
@@ -656,7 +656,7 @@ func TestWatchPublicParamsShortestEndorsingIntervalWins(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []NamespaceConfig{
+	d.watchPublicParams("evm-net", "", []namespaceConfig{
 		{Namespace: "fast", Config: newEndorsing(5 * time.Millisecond)},
 		{Namespace: "slow", Config: newEndorsing(time.Hour)},
 	}, evmClient)
@@ -686,7 +686,7 @@ func TestWatchPublicParamsReadsAtConfiguredTagWhenNotEndorsing(t *testing.T) {
 	require.NoError(t, c.Validate())
 	require.False(t, c.Endorser.Enabled, "this test is about a node that is not configured as an endorser")
 
-	d := &Driver{
+	d := &evmDriver{
 		watchers:    map[string]*pp.Watcher{},
 		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
@@ -702,7 +702,7 @@ func TestWatchPublicParamsReadsAtConfiguredTagWhenNotEndorsing(t *testing.T) {
 		return nil, nil
 	}
 
-	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: c}}, evmClient)
+	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: c}}, evmClient)
 	t.Cleanup(func() {
 		for _, w := range d.watchers {
 			w.Stop()
@@ -727,7 +727,7 @@ func TestWatchPublicParamsReadsAtConfiguredTagWhenNotEndorsing(t *testing.T) {
 // TestWatchPublicParamsSkipsABadTokenState checks a namespace whose TokenStateAddress cannot be
 // parsed is logged and skipped rather than starting a watcher on a garbage address or panicking.
 func TestWatchPublicParamsSkipsABadTokenState(t *testing.T) {
-	d := &Driver{
+	d := &evmDriver{
 		watchers:    map[string]*pp.Watcher{},
 		tmsProvider: token2.NewManagementServiceProvider(nil, &fakeTokenManagerServiceProvider{updateErr: map[string]error{}}, nil, nil, nil, nil),
 	}
@@ -735,12 +735,12 @@ func TestWatchPublicParamsSkipsABadTokenState(t *testing.T) {
 	bad.applyDefaults()
 	bad.Contracts.TokenState = "not-an-address"
 
-	d.watchPublicParams("evm-net", "", []NamespaceConfig{{Namespace: "token", Config: bad}}, &mock.EVMClient{})
+	d.watchPublicParams("evm-net", "", []namespaceConfig{{Namespace: "token", Config: bad}}, &mock.EVMClient{})
 
 	assert.Empty(t, d.watchers, "a namespace with an unparsable token state must not start a watcher")
 }
 
-// capturingRegistry keeps the responder Driver.New registers, so a test can send it requests.
+// capturingRegistry keeps the responder evmDriver.New registers, so a test can send it requests.
 type capturingRegistry struct{ responder view.View }
 
 func (c *capturingRegistry) RegisterResponder(r view.View, _ any) error {
@@ -762,7 +762,7 @@ func twoTMSEndorser(t *testing.T, cfgA, cfgB *Config) (*endorsement.Responder, e
 		require.NoError(t, c.Validate())
 	}
 	reg := &capturingRegistry{}
-	d := &Driver{
+	d := &evmDriver{
 		resolver: &crossTMSResolver{
 			network: "evm-net",
 			order:   []token2.TMSID{tmsA, tmsB},

@@ -169,7 +169,7 @@ func (i *Initiator) requestFrom(
 	mu.Unlock()
 
 	ts := session2.NewTypedSession(viewCtx, s)
-	if err := ts.SendTyped(viewCtx.Context(), i.request, TypeEndorseRequest); err != nil {
+	if err := ts.SendTyped(viewCtx.Context(), i.request, typeEndorseRequest); err != nil {
 		return nil, errors.Wrapf(err, "failed to send request to endorser [%s]", party)
 	}
 	raw, err := ts.ReceiveRawWithTimeout(responseTimeout)
@@ -181,7 +181,7 @@ func (i *Initiator) requestFrom(
 			party, len(raw), maxWireResponseBytes)
 	}
 	var resp EndorseResponse
-	if err := session2.UnwrapBody(raw, TypeEndorseResponse, &resp); err != nil {
+	if err := session2.UnwrapBody(raw, typeEndorseResponse, &resp); err != nil {
 		return nil, errors.Wrapf(err, "failed to receive response from endorser [%s]", party)
 	}
 

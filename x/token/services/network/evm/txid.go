@@ -16,8 +16,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 )
 
-// NonceLength is the size of a generated token-request nonce, matching the 24 bytes FSC generates.
-const NonceLength = 24
+// nonceLength is the size of a generated token-request nonce, matching the 24 bytes FSC generates.
+const nonceLength = 24
 
 // computeAnchor derives the token-request anchor from a nonce and a creator identity:
 // SHA-256(len(nonce) ‖ nonce ‖ creator), hex encoded.
@@ -44,7 +44,7 @@ func computeAnchor(nonce, creator []byte) string {
 
 // generateNonce returns a fresh cryptographically random nonce.
 func generateNonce() ([]byte, error) {
-	nonce := make([]byte, NonceLength)
+	nonce := make([]byte, nonceLength)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, errors.Wrap(err, "failed to generate a token-request nonce")
 	}

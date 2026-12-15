@@ -178,15 +178,15 @@ linters:
         - github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto.KeyStore
         - github.com/LFDT-Panurus/panurus/token/services/certifier/interactive.Backend
         - github.com/LFDT-Panurus/panurus/token/services/auditor.CheckService
-        # EndorsementService is injected directly or built by a factory function stored on
-        # *Network (SetEndorsementFactory/-ByID), so the field and the factory's own return type
+        # endorsementService is injected directly or built by a factory function stored on
+        # *network (SetEndorsementFactory/-ByID), so the field and the factory's own return type
         # are the interface, not endorsement.Service: same single-site swappable abstraction
         # shape as the entries above.
-        - github.com/LFDT-Panurus/panurus/x/token/services/network/evm.EndorsementService
+        - github.com/LFDT-Panurus/panurus/x/token/services/network/evm.endorsementService
         - github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1.element
         # abi.Value is a tiny closed value model (wordValue/bytesValue/arrayValue/tupleValue, all
         # unexported) that lets the ABI head/tail encoder compose nested static and dynamic values
-        # uniformly; the exported constructors (Bytes32, Uint64, Tuple, ...) hand back the shared
+        # uniformly; the constructors (Bool, Bytes, bytes32, tuple, ...) hand back the shared
         # interface rather than one of those unexported types on purpose, same shape as the SQL
         # query builder DSL above.
         - github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi.Value

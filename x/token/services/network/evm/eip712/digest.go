@@ -19,7 +19,7 @@ import (
 // identically from the typed delta before verifying the signatures.
 func Digest(domain Domain, d *statedelta.StateDelta) [32]byte {
 	sep := domain.Separator()
-	hs := HashStruct(d)
+	hs := hashStruct(d)
 
 	buf := make([]byte, 0, 2+2*wordLen)
 	buf = append(buf, 0x19, 0x01)

@@ -29,7 +29,7 @@ const (
 )
 
 // contractReader performs the driver's read-only calls against a TMS's TokenState clone. It is the
-// shared plumbing behind the query methods on Network: resolve a token id, call, decode.
+// shared plumbing behind the query methods on network: resolve a token id, call, decode.
 type contractReader struct {
 	client     client.EVMClient
 	tokenState client.Address
