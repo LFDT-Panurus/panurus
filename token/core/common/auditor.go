@@ -84,6 +84,50 @@ func NewAuditor[P driver.PublicParameters, IA driver.IssueAction, TA driver.Tran
 	}
 }
 
+// MatchActions deserializes the request's actions and matches each against its metadata.
+// Run it before anything is read from the metadata, which no signature covers: it rejects
+// token IDs that differ from the action inputs before they select tokens in the vault.
+// Callers can pass the returned actions to CheckWithActions to avoid deserializing them twice.
+func (a *Auditor[P, IA, TA, DS]) MatchActions(
+	tokenRequest *driver.TokenRequest,
+	tokenRequestMetadata *driver.TokenRequestMetadata,
+	txID driver.TokenRequestAnchor,
+) ([]IA, []TA, error) {
+	if err := ValidateStructure(tokenRequest, tokenRequestMetadata, txID); err != nil {
+		return nil, nil, errors.Wrapf(err, "structural validation failed for [%s]", txID)
+	}
+	issueActions, transferActions, err := a.ActionDeserializer.DeserializeActions(tokenRequest)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "failed to deserialize actions [%s]", txID)
+	}
+
+	issueIndex, transferIndex := 0, 0
+	for i, action := range tokenRequest.Actions {
+		switch action.Type {
+		case request.ActionType_ACTION_TYPE_ISSUE:
+			if issueIndex >= len(issueActions) {
+				return nil, nil, errors.Errorf("missing deserialized issue action at index [%d] for tx [%s]", i, txID)
+			}
+			if err := tokenRequestMetadata.Actions[i].IssueMetadata.Match(issueActions[issueIndex]); err != nil {
+				return nil, nil, errors.Wrapf(err, "issue action [%d] does not match its metadata [%s]", i, txID)
+			}
+			issueIndex++
+		case request.ActionType_ACTION_TYPE_TRANSFER:
+			if transferIndex >= len(transferActions) {
+				return nil, nil, errors.Errorf("missing deserialized transfer action at index [%d] for tx [%s]", i, txID)
+			}
+			if err := tokenRequestMetadata.Actions[i].TransferMetadata.Match(transferActions[transferIndex]); err != nil {
+				return nil, nil, errors.Wrapf(err, "transfer action [%d] does not match its metadata [%s]", i, txID)
+			}
+			transferIndex++
+		default:
+			return nil, nil, errors.Errorf("unknown action type [%s] at index [%d] for tx [%s]", action.Type, i, txID)
+		}
+	}
+
+	return issueActions, transferActions, nil
+}
+
 // Check validates TokenRequest against TokenRequestMetadata.
 // It ensures complete 1:1 correspondence between actions and metadata, then validates each action.
 func (a *Auditor[P, IA, TA, DS]) Check(
@@ -114,13 +158,40 @@ func (a *Auditor[P, IA, TA, DS]) Check(
 		return errors.Wrapf(err, "failed to deserialize actions [%s]", txID)
 	}
 
-	// Process each action in order, matching with its metadata
-	// validateStructure() has already confirmed metadata types are correct
+	return a.CheckWithActions(ctx, tokenRequest, tokenRequestMetadata, txID, auditTokens, issueActions, transferActions)
+}
+
+// CheckWithActions validates TokenRequest against TokenRequestMetadata using actions already
+// deserialized and matched by MatchActions, avoiding duplicate structural validation and deserialization.
+func (a *Auditor[P, IA, TA, DS]) CheckWithActions(
+	ctx context.Context,
+	tokenRequest *driver.TokenRequest,
+	tokenRequestMetadata *driver.TokenRequestMetadata,
+	txID driver.TokenRequestAnchor,
+	auditTokens map[string]*token.Token,
+	issueActions []IA,
+	transferActions []TA,
+) error {
+	if tokenRequest == nil {
+		return errors.Errorf("tokenRequest cannot be nil for tx [%s]", txID)
+	}
+	if tokenRequestMetadata == nil {
+		return errors.Errorf("tokenRequestMetadata cannot be nil for tx [%s]", txID)
+	}
+	if auditTokens == nil {
+		return errors.Errorf("auditTokens cannot be nil for tx [%s]", txID)
+	}
+
+	// Process each action in order, matching with its metadata.
+	// ValidateStructure() (called by MatchActions or Check) has already confirmed metadata types are correct.
 	issueIndex := 0
 	transferIndex := 0
 	for i, action := range tokenRequest.Actions {
 		switch action.Type {
 		case request.ActionType_ACTION_TYPE_ISSUE:
+			if issueIndex >= len(issueActions) {
+				return errors.Errorf("missing deserialized issue action at index [%d] for tx [%s]", i, txID)
+			}
 			if err := a.CheckIssue(
 				ctx,
 				txID,
@@ -135,6 +206,9 @@ func (a *Auditor[P, IA, TA, DS]) Check(
 			issueIndex++
 
 		case request.ActionType_ACTION_TYPE_TRANSFER:
+			if transferIndex >= len(transferActions) {
+				return errors.Errorf("missing deserialized transfer action at index [%d] for tx [%s]", i, txID)
+			}
 			if err := a.CheckTransfer(
 				ctx,
 				txID,

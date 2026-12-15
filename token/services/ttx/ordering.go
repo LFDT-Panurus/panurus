@@ -48,13 +48,12 @@ func (o *orderingView) Call(context view.Context) (any, error) {
 		return nil, err
 	}
 
-	// cache the token request into the tokens db
-	t, err := tokens.GetService(context, options.Transaction.TMSID())
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get tokens db for [%s]", options.Transaction.TMSID())
-	}
-	if !options.NoCachingRequest {
-		if err := t.CacheRequest(context.Context(), options.Transaction.TokenRequest); err != nil {
+	// cache the token request into the tokens db (best-effort after broadcast has already succeeded)
+	if !options.NoCachingRequest && options.Transaction.TokenRequest != nil {
+		t, err := tokens.GetService(context, options.Transaction.TMSID())
+		if err != nil {
+			logger.WarnfContext(context.Context(), "failed to get tokens db for [%s], skipping request cache: [%s]", options.Transaction.TMSID(), err)
+		} else if err := t.CacheRequest(context.Context(), options.Transaction.TokenRequest); err != nil {
 			logger.WarnfContext(context.Context(), "failed to cache token request [%s], this might cause delay, investigate when possible: [%s]", options.Transaction.TokenRequest.Anchor, err)
 		}
 	}
@@ -74,6 +73,9 @@ func (o *orderingView) Call(context view.Context) (any, error) {
 func (o *orderingView) broadcast(context view.Context, transaction *Transaction) error {
 	if transaction == nil {
 		return errors.Errorf("transaction is nil")
+	}
+	if transaction.Payload == nil || transaction.Envelope == nil {
+		return errors.Errorf("transaction envelope is nil")
 	}
 	nw := network.GetInstance(context, transaction.Network(), transaction.Channel())
 	if nw == nil {
@@ -120,7 +122,7 @@ func (o *orderingAndFinalityView) Call(ctx view.Context) (any, error) {
 	}
 
 	timeout := o.timeout
-	if timeout == 0 {
+	if timeout <= 0 {
 		timeout = defaultFinalityTimeout(ctx, o.tx.TMSID(), finalityTimeout)
 	}
 

@@ -183,11 +183,15 @@ func RequestMultisigIdentity(context view.Context, ids []view.Identity, opts ...
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed compiling service options")
 	}
+	rd := getRecipientData(options)
+	if rd != nil && len(ids) > 1 {
+		return nil, errors.Wrapf(ErrInvalidInput, "WithRecipientData cannot be used with multiple multisig participants")
+	}
 	recipients := make([]Recipient, len(ids))
 	for i, id := range ids {
 		recipients[i] = Recipient{
 			Identity:      id,
-			RecipientData: getRecipientData(options),
+			RecipientData: rd,
 		}
 	}
 	pseudonymBoxed, err := view3.RunViewWithTimeout(
@@ -213,11 +217,15 @@ func RequestPolicyIdentity(context view.Context, policy string, ids []view.Ident
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed compiling service options")
 	}
+	rd := getRecipientData(options)
+	if rd != nil && len(ids) > 1 {
+		return nil, errors.Wrapf(ErrInvalidInput, "WithRecipientData cannot be used with multiple policy participants")
+	}
 	recipients := make([]Recipient, len(ids))
 	for i, id := range ids {
 		recipients[i] = Recipient{
 			Identity:      id,
-			RecipientData: getRecipientData(options),
+			RecipientData: rd,
 		}
 	}
 	pseudonymBoxed, err := view3.RunViewWithTimeout(
@@ -256,6 +264,10 @@ func (f *RequestRecipientIdentityView) resolveRecipientIdentity(context view.Con
 	}
 
 	if isRemoteRecipient := recipient.RecipientData != nil; isRemoteRecipient {
+		if err := w.RegisterRecipient(context.Context(), recipient.RecipientData); err != nil {
+			return nil, true, errors.Wrapf(err, "failed to register local recipient data")
+		}
+
 		return recipient.RecipientData.Identity, true, nil
 	}
 	identity, err := w.GetRecipientIdentity(context.Context())
@@ -266,23 +278,32 @@ func (f *RequestRecipientIdentityView) resolveRecipientIdentity(context view.Con
 	return identity, true, nil
 }
 
+// Call resolves recipient identities for f.Recipients and, when composite, aggregates and distributes them.
 func (f *RequestRecipientIdentityView) Call(context view.Context) (any, error) {
+	if len(f.Recipients) == 0 {
+		return nil, errors.New("at least one recipient is required")
+	}
+	if f.Policy != "" {
+		if _, err := boolpolicy.Parse(f.Policy); err != nil {
+			return nil, errors.Wrapf(err, "invalid policy expression [%s]", f.Policy)
+		}
+	}
 	results := make([]token.Identity, len(f.Recipients))
 	local := make([]bool, len(f.Recipients))
 	tms, err := token.GetManagementService(context, token.WithTMSID(f.TMSID))
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting token management service [%s]", f.TMSID)
 	}
-	multiSig := len(f.Recipients) > 1
+	composite := len(f.Recipients) > 1 || f.Policy != ""
 	for i, recipient := range f.Recipients {
-		identity, isLocal, err := f.resolveRecipientIdentity(context, tms, recipient, multiSig)
+		identity, isLocal, err := f.resolveRecipientIdentity(context, tms, recipient, composite)
 		if err != nil {
 			return nil, err
 		}
 		results[i] = identity
 		local[i] = isLocal
 	}
-	if !multiSig {
+	if !composite {
 		return results[0], nil
 	}
 
@@ -423,8 +444,16 @@ func (f *RequestRecipientIdentityView) aggregateAndDistribute(context view.Conte
 		Nodes:         f.Recipients.Identities(),
 		Recipients:    recipients,
 	}
+	sigService := tms.SigService()
 	for i, recipient := range f.Recipients {
 		if local[i] {
+			if signer, err := sigService.GetSigner(context.Context(), recipients[i]); err == nil && signer != nil {
+				// the row makes IsMe true; GetSigner on the composite does not resolve, see docs/upgradability.md
+				if err := sigService.RegisterSigner(context.Context(), multisigIdentity, signer, nil); err != nil {
+					return nil, errors.Wrapf(err, "failed registering local multisig signer")
+				}
+			}
+
 			continue
 		}
 		session, err := session2.NewTypedSessionForCaller(context, context.Initiator(), recipient.Identity)
@@ -473,8 +502,16 @@ func (f *RequestRecipientIdentityView) aggregateAndDistributePolicy(context view
 		Recipients:    recipients,
 		Policy:        f.Policy,
 	}
+	sigService := tms.SigService()
 	for i, recipient := range f.Recipients {
 		if local[i] {
+			if signer, err := sigService.GetSigner(context.Context(), recipients[i]); err == nil && signer != nil {
+				// the row makes IsMe true; GetSigner on the composite does not resolve, see docs/upgradability.md
+				if err := sigService.RegisterSigner(context.Context(), policyIdentity, signer, nil); err != nil {
+					return nil, errors.Wrapf(err, "failed registering local policy signer")
+				}
+			}
+
 			continue
 		}
 		s, err := session2.NewTypedSessionForCaller(context, context.Initiator(), recipient.Identity)
@@ -553,6 +590,8 @@ func resolveRecipientData(context view.Context, w *token.OwnerWallet, wallet str
 	return recipientData, recipientData.Identity, false, nil
 }
 
+// Call responds to a RecipientRequest and, if composite, registers the distributed composite identity.
+//
 //nolint:gocognit // view handshake that both derives a wallet identity and decides which response to sign and send back; splitting the decision from the response risks sending a response that does not match what was decided.
 func (s *RespondRequestRecipientIdentityView) Call(context view.Context) (any, error) {
 	session := session2.NewTypedSessionFromContext(context)
@@ -695,7 +734,43 @@ func (s *RespondRequestRecipientIdentityView) handleMultisig(
 		return err
 	}
 
-	return bindMultisigNodes(context, multisigRecipientData)
+	return bindCompositeNodes(context, multisigRecipientData.Nodes, multisigRecipientData.Recipients, recipientIdentity)
+}
+
+// bindCompositeNodes updates the endpoint resolver for composite identity participants.
+// The responder's own identity is already bound to context.Me() before sending the reply,
+// so its slot is verified rather than overwritten; other nodes must resolve in the endpoint
+// service before binding so an unverified/unknown node cannot poison the store.
+func bindCompositeNodes(context view.Context, nodes []view.Identity, recipients []token.Identity, selfRecipient token.Identity) error {
+	resolver := endpoint.GetService(context)
+	me := context.Me()
+	for i, node := range nodes {
+		if node.IsNone() {
+			return errors.Errorf("composite node at index [%d] is empty", i)
+		}
+		if recipients[i].Equal(selfRecipient) {
+			if !me.IsNone() && !node.Equal(me) {
+				resolved, _, _, err := resolver.Resolve(context.Context(), node)
+				if err != nil || resolved.IsNone() || !resolved.Equal(me) {
+					return errors.Errorf("composite node [%s] for responder identity does not match local node [%s]", node, me)
+				}
+			}
+
+			continue
+		}
+		resolved, _, _, err := resolver.Resolve(context.Context(), node)
+		if err != nil || resolved.IsNone() {
+			return errors.Errorf("composite node [%s] at index [%d] is not a known endpoint", node, i)
+		}
+		if !me.IsNone() && resolved.Equal(me) {
+			return errors.Errorf("composite node [%s] for foreign recipient at index [%d] resolves to local node", node, i)
+		}
+		if err := resolver.Bind(context.Context(), resolved, view.Identity(recipients[i])); err != nil {
+			return errors.Wrapf(err, "failed to bind node identity to recipient identity")
+		}
+	}
+
+	return nil
 }
 
 // registerMultisigAuditInfos registers the audit info for every component identity of the
@@ -716,19 +791,6 @@ func registerMultisigAuditInfos(context view.Context, wm *token.WalletManager, m
 		})
 		if err != nil {
 			return errors.Wrapf(err, "failed to register recipient identity")
-		}
-	}
-
-	return nil
-}
-
-// bindMultisigNodes updates the endpoint resolver, binding every multisig node to its
-// corresponding recipient identity.
-func bindMultisigNodes(context view.Context, multisigRecipientData *MultisigRecipientData) error {
-	resolver := endpoint.GetService(context)
-	for i, node := range multisigRecipientData.Nodes {
-		if err := resolver.Bind(context.Context(), node, view.Identity(multisigRecipientData.Recipients[i])); err != nil {
-			return errors.Wrapf(err, "failed to bind node identity to recipient identity")
 		}
 	}
 
@@ -815,14 +877,7 @@ func (s *RespondRequestRecipientIdentityView) handlePolicy(
 	}
 
 	// bind endpoint resolver for all participants
-	resolver := endpoint.GetService(context)
-	for i, node := range prd.Nodes {
-		if err := resolver.Bind(context.Context(), node, view.Identity(prd.Recipients[i])); err != nil {
-			return errors.Wrapf(err, "failed to bind node to recipient identity")
-		}
-	}
-
-	return nil
+	return bindCompositeNodes(context, prd.Nodes, prd.Recipients, recipientIdentity)
 }
 
 func validatePolicyRecipientData(data *PolicyRecipientData, expectedPolicy string, recipientIdentity token.Identity) (*boolpolicy.PolicyIdentity, [][]byte, error) {
@@ -842,9 +897,12 @@ func validatePolicyRecipientData(data *PolicyRecipientData, expectedPolicy strin
 	if pi.Policy != expectedPolicy {
 		return nil, nil, errors.Errorf("invalid policy recipient data: embedded policy mismatch [%s]!=[%s]", pi.Policy, expectedPolicy)
 	}
-	_, auditInfos, err := boolpolicy.UnwrapAuditInfo(data.RecipientData.AuditInfo)
+	ok, auditInfos, err := boolpolicy.UnwrapAuditInfo(data.RecipientData.AuditInfo)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "failed to unwrap policy audit info")
+	}
+	if !ok {
+		return nil, nil, errors.New("invalid policy recipient data: expected policy audit info")
 	}
 	identities := make([]token.Identity, len(pi.Identities))
 	for i, raw := range pi.Identities {
@@ -879,7 +937,18 @@ func validateCompositeRecipientData(
 		)
 	}
 	foundRecipient := false
+	seenIdentities := make(map[string]struct{}, len(identities))
 	for i, identity := range identities {
+		if identity.IsNone() {
+			return errors.Errorf("empty component identity at index [%d]", i)
+		}
+		if nodes[i].IsNone() {
+			return errors.Errorf("empty node identity at index [%d]", i)
+		}
+		if _, dup := seenIdentities[identity.UniqueID()]; dup {
+			return errors.Errorf("duplicate component identity at index [%d]", i)
+		}
+		seenIdentities[identity.UniqueID()] = struct{}{}
 		if !identity.Equal(recipients[i]) {
 			return errors.Errorf("component/recipient mismatch at index [%d]", i)
 		}
@@ -908,11 +977,11 @@ func ExchangeRecipientIdentities(context view.Context, walletID string, recipien
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "failed compiling service options")
 	}
-	ids, err := context.RunView(&ExchangeRecipientIdentitiesView{
+	ids, err := view3.RunViewWithTimeout(context, &ExchangeRecipientIdentitiesView{
 		TMSID:  options.TMSID(),
 		Wallet: walletID,
 		Other:  recipient,
-	})
+	}, options.Duration)
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "failed running view")
 	}
@@ -1308,10 +1377,17 @@ func verifyRecipientAttestation(ctx context.Context, tms *token.ManagementServic
 }
 
 func getRecipientData(opts *token.ServiceOptions) *RecipientData {
-	rdBoxed, ok := opts.Params["RecipientData"]
+	if opts == nil || opts.Params == nil {
+		return nil
+	}
+	rdBoxed, ok := opts.Params[paramsKeyRecipientData]
+	if !ok {
+		return nil
+	}
+	rd, ok := rdBoxed.(*RecipientData)
 	if !ok {
 		return nil
 	}
 
-	return rdBoxed.(*RecipientData)
+	return rd
 }

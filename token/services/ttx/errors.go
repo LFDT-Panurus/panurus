@@ -14,7 +14,7 @@ var (
 	// ErrTimeout signals that a timeout happened
 	ErrTimeout = errors.New("timeout reached")
 	// ErrFailedCompilingOptions signals a failure when compiling the options
-	ErrFailedCompilingOptions = errors.New("failed to compiling options")
+	ErrFailedCompilingOptions = errors.New("failed to compile options")
 	// ErrInvalidInput signals that the input is invalid
 	ErrInvalidInput = errors.New("invalid input")
 	// ErrHandlingSignatureRequests signals that an error occurred while handling the signature requests

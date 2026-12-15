@@ -15,8 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"log/slog"
-
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
@@ -67,6 +65,8 @@ func (sr *SignatureRequest) Bytes() ([]byte, error) {
 	return json.Marshal(sr)
 }
 
+// CollectEndorsementsView collects signatures, auditing, and approval endorsements for a transaction
+// and distributes the endorsed transaction to all involved parties.
 type CollectEndorsementsView struct {
 	tx   *Transaction
 	Opts *EndorsementsOpts
@@ -103,6 +103,15 @@ func NewCollectEndorsementsView(tx *Transaction, opts ...token.ServiceOption) *C
 // Depending on the token driver implementation, the recipient's signature might or might not be needed to make
 // the token transaction valid.
 func (c *CollectEndorsementsView) Call(context view.Context) (any, error) {
+	if c.tx == nil || c.tx.Payload == nil || c.tx.TokenRequest == nil {
+		return nil, errors.WithMessagef(ErrInvalidInput, "transaction is nil or uninitialized")
+	}
+	if c.tx.Opts == nil {
+		c.tx.Opts = &TxOptions{}
+	}
+	if c.Opts == nil {
+		c.Opts = &EndorsementsOpts{}
+	}
 	metrics := GetMetrics(context)
 	start := time.Now()
 
@@ -147,8 +156,18 @@ func (c *CollectEndorsementsView) Call(context view.Context) (any, error) {
 			return nil, errors.WithMessagef(err, "failed requesting approval")
 		}
 	}
-	// Distribute Env to all parties
-	distributionList := append(IssueDistributionList(c.tx.TokenRequest), TransferDistributionList(c.tx.TokenRequest)...)
+	// Distribute Env to all parties: apply PolicySigners filtering only to senders/issuers
+	// (e.g. non-signing OR-branch co-owners of a spent input), never to output receivers.
+	nesting, err := withIdentityNestingLimits(context, context.Context())
+	if err != nil {
+		return nil, err
+	}
+	senders, receivers := splitDistributionParties(c.tx.TokenRequest)
+	unwrappedSenders, err := c.unwrapDistributionIDs(nesting, senders, true)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed expanding distribution senders")
+	}
+	distributionList := append(unwrappedSenders, receivers...)
 	logger.DebugfContext(context.Context(), "distribute tx to [%d] involved parties", len(distributionList))
 	if err := c.distributeTxToParties(context, distributionList, nil); err != nil {
 		logger.ErrorfContext(context.Context(), "failed distributing tx: %s", err)
@@ -209,14 +228,6 @@ func (c *CollectEndorsementsView) requestTopLevelSignatures(context view.Context
 	return c.requestSignatures(nesting, signers, verifierGetter, context, externalWallets)
 }
 
-// requestSignatures collects signatures from the specified signers for the token request.
-// It handles multiple signature scenarios:
-// - Multi-signature identities: recursively collects signatures from all component signers
-// - Policy identities: collects signatures from policy components (respecting WithPolicySigners if set)
-// - Local signers: generates signatures using locally available signing keys
-// - External wallet signers: delegates signing to external wallet providers
-// - Remote signers: requests signatures from remote parties via network sessions (one goroutine per party)
-// Returns a map of signer identity unique IDs to their signatures.
 // tryMultiSigSignature handles the case where signerIdentity is a multi-sig identity: it
 // recursively collects signatures from every component signer and joins them. handled is false
 // (with a nil sigma and error) when signerIdentity isn't a multi-sig identity.
@@ -305,7 +316,13 @@ func (c *CollectEndorsementsView) tryPolicySignature(
 // the local BCCSP (e.g. in an external KMS). handled is false when no such wallet+signer exists;
 // the caller should then fall through to the local-signer path, since ExternalWalletSigner
 // registration is an explicit opt-in, not a strict requirement.
-func (c *CollectEndorsementsView) tryExternalWalletSignature(context view.Context, signerIdentity view.Identity, requestRaw []byte, externalWallets map[string]ExternalWalletSigner) (sigma []byte, handled bool, err error) {
+func (c *CollectEndorsementsView) tryExternalWalletSignature(
+	context view.Context,
+	signerIdentity view.Identity,
+	requestRaw []byte,
+	verifierGetter verifierGetterFunc,
+	externalWallets map[string]ExternalWalletSigner,
+) (sigma []byte, handled bool, err error) {
 	w, err := c.tx.TokenService().WalletManager().OwnerWallet(context.Context(), signerIdentity)
 	if err != nil {
 		// no local wallet for this identity is not an error here, just "not handled by this path"
@@ -318,7 +335,7 @@ func (c *CollectEndorsementsView) tryExternalWalletSignature(context view.Contex
 
 	logger.DebugfContext(context.Context(), "found wallet for party [%s], request external signature", signerIdentity)
 	externalWallets[w.ID()] = ews
-	sigma, err = c.signExternal(context.Context(), signerIdentity, ews, requestRaw)
+	sigma, err = c.signExternal(context.Context(), signerIdentity, ews, requestRaw, verifierGetter)
 	if err != nil {
 		return nil, true, errors.WithMessagef(err, "failed signing external for party [%s]", signerIdentity)
 	}
@@ -365,7 +382,7 @@ func (c *CollectEndorsementsView) tryNonRemoteSignature(
 	if sigma, handled, err := c.tryPolicySignature(nesting, signerIdentity, verifierGetter, context, externalWallets); handled || err != nil {
 		return sigma, handled, err
 	}
-	if sigma, handled, err := c.tryExternalWalletSignature(context, signerIdentity, requestRaw, externalWallets); handled || err != nil {
+	if sigma, handled, err := c.tryExternalWalletSignature(context, signerIdentity, requestRaw, verifierGetter, externalWallets); handled || err != nil {
 		return sigma, handled, err
 	}
 	if sigma, handled, err := c.tryLocalSignature(context, signerIdentity, requestRaw); handled || err != nil {
@@ -422,6 +439,7 @@ func deriveOwnerSigner(ctx context.Context, sigService *token.SignatureService, 
 	return signer, nil
 }
 
+// requestSignatures collects signatures from the specified signers for the token request.
 // It handles multiple signature scenarios:
 // - Multi-signature identities: recursively collects signatures from all component signers
 // - Policy identities: collects signatures from policy components (respecting WithPolicySigners if set)
@@ -431,13 +449,9 @@ func deriveOwnerSigner(ctx context.Context, sigService *token.SignatureService, 
 // Returns a map of signer identity unique IDs to their signatures.
 //
 //nolint:gocognit // collects signatures from remote and local signers over the same request bytes; splitting risks a signer being asked to sign something other than what every other signer saw.
-func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, signers []view.Identity, verifierGetter verifierGetterFunc, context view.Context, externalWallets map[string]ExternalWalletSigner) (map[string][]byte, error) {
-	logger.DebugfContext(context.Context(), "Request %d signatures", len(signers))
+func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, signers []view.Identity, verifierGetter verifierGetterFunc, vctx view.Context, externalWallets map[string]ExternalWalletSigner) (map[string][]byte, error) {
+	logger.DebugfContext(vctx.Context(), "Request %d signatures", len(signers))
 	requestRaw, err := c.tx.TokenRequest.MarshalToSign()
-	if err != nil {
-		return nil, err
-	}
-	txRaw, err := c.tx.Bytes(context.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -446,7 +460,7 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 	var remoteSigners []view.Identity
 	remoteSeen := collections.NewSet[string]()
 	for i, signerIdentity := range signers {
-		sigma, handled, err := c.tryNonRemoteSignature(nesting, i, signerIdentity, verifierGetter, context, externalWallets, requestRaw)
+		sigma, handled, err := c.tryNonRemoteSignature(nesting, i, signerIdentity, verifierGetter, vctx, externalWallets, requestRaw)
 		if err != nil {
 			return nil, err
 		}
@@ -458,7 +472,7 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 
 		// Case: the signature must be generated by a remote party.
 		// The same signer can back multiple actions; ask each party once.
-		logger.DebugfContext(context.Context(), "no signer or wallet found for party [%s], request remote signature", signerIdentity)
+		logger.DebugfContext(vctx.Context(), "no signer or wallet found for party [%s], request remote signature", signerIdentity)
 		if !remoteSeen.Contains(signerIdentity.UniqueID()) {
 			remoteSeen.Add(signerIdentity.UniqueID())
 			remoteSigners = append(remoteSigners, signerIdentity)
@@ -471,16 +485,24 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 	// node, reaches only that session. Workers share no state: the sigmas map is
 	// populated here from the collected answers.
 	if len(remoteSigners) > 0 {
-		nodes, err := c.openNodeSessions(context, c.groupByNode(context, remoteSigners))
+		nodes, err := c.openNodeSessions(vctx, c.groupByNode(vctx, remoteSigners))
 		if err != nil {
 			return nil, err
 		}
-		logger.DebugfContext(context.Context(), "request [%d] remote signatures from [%d] nodes concurrently", len(remoteSigners), len(nodes))
+		// Remote signers (e.g. multisig/policy co-owners) must see the full input metadata
+		// (TokenID and Senders) of the transaction they are asked to authorize; EID filtering
+		// strips TokenID unconditionally and strips Senders whenever the signer is not an output
+		// receiver, which would prevent co-signers from verifying which inputs they are signing.
+		txRaw, err := c.tx.Bytes(vctx.Context())
+		if err != nil {
+			return nil, err
+		}
+		logger.DebugfContext(vctx.Context(), "request [%d] remote signatures from [%d] nodes concurrently", len(remoteSigners), len(nodes))
 		// fanOut abandons workers on the first error or its deadline; done stops them between requests
-		done, cancel := collectionContext(context.Context())
+		done, cancel := collectionContext(vctx.Context())
 		defer cancel()
-		nodeSigmas, err := fanOut(done, len(nodes), AnswerCollectionTimeout, func(i int) ([][]byte, error) {
-			return c.signRemoteNode(done, context, nodes[i], txRaw, requestRaw, verifierGetter)
+		nodeSigmas, err := fanOut(done, len(nodes), AnswerCollectionTimeout, func(workerCtx context.Context, i int) ([][]byte, error) {
+			return c.signRemoteNode(workerCtx, vctx, nodes[i], txRaw, requestRaw, verifierGetter)
 		})
 		if err != nil {
 			return nil, err
@@ -490,13 +512,13 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 				sigmas[party.UniqueID()] = nodeSigmas[i][j]
 				// the signature verified: the node holds the key, so its route can be kept
 				// the binding is only a routing cache: a failure must not abort valid signatures
-				if err := c.bindProven(context, party); err != nil {
+				if err := c.bindProven(vctx, party); err != nil {
 					logger.Warnf("failed to keep the route of [%s]: [%s]", party, err)
 				}
 			}
 		}
 	}
-	logger.DebugfContext(context.Context(), "Done signing")
+	logger.DebugfContext(vctx.Context(), "Done signing")
 
 	return sigmas, nil
 }
@@ -518,11 +540,20 @@ func (c *CollectEndorsementsView) signLocal(ctx context.Context, party view.Iden
 // signExternal generates a signature using an external wallet signer for the given party.
 // This is used when the wallet exists locally but the signing key is managed externally
 // (e.g., hardware security module, remote signing service).
-func (c *CollectEndorsementsView) signExternal(ctx context.Context, party view.Identity, signer ExternalWalletSigner, requestRaw []byte) ([]byte, error) {
+func (c *CollectEndorsementsView) signExternal(ctx context.Context, party view.Identity, signer ExternalWalletSigner, requestRaw []byte, verifierGetter verifierGetterFunc) ([]byte, error) {
 	logger.DebugfContext(ctx, "signing [request=%s][tx_id=%s][nonce=%s]", utils.Hashable(requestRaw), c.tx.ID(), logging.Base64(c.tx.TxID.Nonce))
 	sigma, err := signer.Sign(party, requestRaw)
 	if err != nil {
 		return nil, err
+	}
+	if verifierGetter != nil {
+		verifier, err := verifierGetter(ctx, token.Identity(party))
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed getting verifier for external wallet party [%s]", party)
+		}
+		if err := verifier.Verify(requestRaw, sigma); err != nil {
+			return nil, errors.Wrapf(err, "failed verifying external wallet signature for party [%s]", party)
+		}
 	}
 	logger.DebugfContext(ctx, "signature generated (external, me) [%s,%s,%s]", utils.Hashable(requestRaw), utils.Hashable(sigma), party)
 
@@ -569,18 +600,27 @@ func (c *CollectEndorsementsView) groupByNode(context view.Context, parties []vi
 	return groups
 }
 
+// routeWithProof returns the identity to resolve and to open a session to for party,
+// along with whether the route came from the trusted endpoint store (true) or only from
+// an unproven counterparty routing hint (false).
+func (c *CollectEndorsementsView) routeWithProof(context view.Context, party view.Identity) (view.Identity, bool) {
+	if longTerm, _, _, err := endpoint.GetService(context).Resolve(context.Context(), party); err == nil && !longTerm.IsNone() {
+		return party, true
+	}
+	if node, ok := c.tx.hints.get(party); ok {
+		return node, false
+	}
+
+	return party, true
+}
+
 // route returns the identity to resolve and to open a session to for party: party itself when the
 // endpoint store resolves it, otherwise the node of its routing hint, if any.
 // The store wins over a hint, which only a counterparty of this transaction supplied.
 func (c *CollectEndorsementsView) route(context view.Context, party view.Identity) view.Identity {
-	if longTerm, _, _, err := endpoint.GetService(context).Resolve(context.Context(), party); err == nil && !longTerm.IsNone() {
-		return party
-	}
-	if node, ok := c.tx.hints.get(party); ok {
-		return node
-	}
+	target, _ := c.routeWithProof(context, party)
 
-	return party
+	return target
 }
 
 // bindProven binds party to the node of its routing hint in the endpoint store.
@@ -645,7 +685,7 @@ func (c *CollectEndorsementsView) signRemoteNode(
 		if err := done.Err(); err != nil {
 			return nil, errors.Wrapf(err, "signature collection ended before asking party [%s]", party)
 		}
-		sigma, err := c.signRemote(context, node.session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
+		sigma, err := c.signRemote(withViewContext(context, done), node.session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed signing remote for party [%s]", party)
 		}
@@ -703,7 +743,11 @@ func (c *CollectEndorsementsView) requestApproval(context view.Context) (*networ
 
 	logger.DebugfContext(context.Context(), "call chaincode for endorsement [nonce=%s]", logging.Base64(c.tx.TxID.Nonce))
 
-	env, err := network.GetInstance(context, c.tx.Network(), c.tx.Channel()).RequestApproval(
+	nw := network.GetInstance(context, c.tx.Network(), c.tx.Channel())
+	if nw == nil {
+		return nil, errors.Errorf("network [%s:%s] not found", c.tx.Network(), c.tx.Channel())
+	}
+	env, err := nw.RequestApproval(
 		context,
 		c.tx.TokenRequest.TokenService,
 		requestRaw,
@@ -726,7 +770,7 @@ func (c *CollectEndorsementsView) requestApproval(context view.Context) (*networ
 func (c *CollectEndorsementsView) requestAudit(context view.Context) ([]view.Identity, error) {
 	auditors := c.tx.TokenService().PublicParametersManager().PublicParameters().Auditors()
 	logger.DebugfContext(context.Context(), "# auditors in public parameters [%d]", len(auditors))
-	if len(c.tx.TokenService().PublicParametersManager().PublicParameters().Auditors()) == 0 {
+	if len(auditors) == 0 {
 		return nil, nil
 	}
 
@@ -741,9 +785,11 @@ func (c *CollectEndorsementsView) requestAudit(context view.Context) ([]view.Ide
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed requesting auditing from [%s]", c.tx.Opts.Auditor.String())
 		}
-		c.sessionsMu.Lock()
-		c.sessions[c.tx.Opts.Auditor.String()] = sessionBoxed.(view.Session)
-		c.sessionsMu.Unlock()
+		if auditSession, ok := sessionBoxed.(view.Session); ok && auditSession != nil {
+			c.sessionsMu.Lock()
+			c.sessions[c.tx.Opts.Auditor.UniqueID()] = auditSession
+			c.sessionsMu.Unlock()
+		}
 
 		return []view.Identity{c.tx.Opts.Auditor}, nil
 	} else {
@@ -774,40 +820,41 @@ func (c *CollectEndorsementsView) cleanupSessions(ctx context.Context) {
 // stores transaction records locally, and collects acknowledgment signatures from each party.
 //
 //nolint:gocognit // distributes the finalized transaction to auditors and parties with different delivery rules per recipient kind; a split risks a recipient silently falling through the wrong path.
-func (c *CollectEndorsementsView) distributeTxToParties(context view.Context, distributionList []view.Identity, auditors []view.Identity) error {
-	logger.DebugfContext(context.Context(), "Start distribute to parties")
+func (c *CollectEndorsementsView) distributeTxToParties(vctx view.Context, distributionList []view.Identity, auditors []view.Identity) error {
+	logger.DebugfContext(vctx.Context(), "Start distribute to parties")
 	if c.Opts.SkipDistributeEnv {
-		logger.DebugfContext(context.Context(), "Skip distribute envelopes")
+		logger.DebugfContext(vctx.Context(), "Skip distribute envelopes")
 
 		return nil
 	}
 
-	if logger.IsEnabledFor(slog.LevelDebug) {
-		if err := c.tx.IsValid(context.Context()); err != nil {
-			return errors.Wrap(err, "failed verifying transaction content before distributing it")
-		}
+	if err := c.tx.IsValid(vctx.Context()); err != nil {
+		return errors.Wrap(err, "failed verifying transaction content before distributing it")
 	}
 
 	// Distribute the transaction to all parties in the distribution list.
 	// Filter the metadata by Enrollment ID.
 	// The auditor will receive the full set of metadata
-	finalDistributionList, err := c.prepareDistributionList(context, auditors, distributionList)
+	finalDistributionList, err := c.prepareDistributionList(vctx, auditors, distributionList)
 	if err != nil {
 		return errors.Wrap(err, "failed preparing distribution list")
 	}
 
-	owner := NewOwner(context, c.tx.TokenService())
+	owner := NewOwner(vctx, c.tx.TokenService())
 
 	// Store transaction in the token transaction database
-	logger.DebugfContext(context.Context(), "Store transaction records")
-	if err := StoreTransactionRecords(context, c.tx); err != nil {
+	logger.DebugfContext(vctx.Context(), "Store transaction records")
+	if err := StoreTransactionRecords(vctx, c.tx); err != nil {
 		return errors.Wrapf(err, "failed adding transaction %s to the token transaction database", c.tx.ID())
 	}
 
 	// Marshal the payload for each remote party on this goroutine.
-	remote, payloads, err := c.marshalPayloads(context.Context(), finalDistributionList)
+	remote, payloads, err := c.marshalPayloads(vctx.Context(), finalDistributionList)
 	if err != nil {
 		return err
+	}
+	if len(remote) > 0 && owner == nil {
+		return errors.New("owner service not available to record transaction endorsement acks")
 	}
 
 	// TODO:
@@ -816,14 +863,17 @@ func (c *CollectEndorsementsView) distributeTxToParties(context view.Context, di
 	// Remote parties are independent, fan out the round-trips so total latency
 	// tracks the slowest party. Workers only do network I/O and verification;
 	// the acks are recorded on this goroutine from the collected answers.
-	sigmas, err := fanOut(context.Context(), len(remote), AnswerCollectionTimeout, func(i int) ([]byte, error) {
+	sigmas, err := fanOut(vctx.Context(), len(remote), AnswerCollectionTimeout, func(workerCtx context.Context, i int) ([]byte, error) {
+		if err := workerCtx.Err(); err != nil {
+			return nil, err
+		}
 		entry := &remote[i]
-		logger.DebugfContext(context.Context(), "Distribute to %v", entry.EIDs)
-		sigma, err := c.distributeTxToParty(context, entry, payloads[i])
+		logger.DebugfContext(workerCtx, "Distribute to %v", entry.EIDs)
+		sigma, err := c.distributeTxToParty(withViewContext(vctx, workerCtx), entry, payloads[i])
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed distribute evn of tx [%s] to party [%v:%s]", c.tx.ID(), entry.EIDs, entry.ID)
 		}
-		logger.DebugfContext(context.Context(), "Done distributing to %v", entry.EIDs)
+		logger.DebugfContext(workerCtx, "Done distributing to %v", entry.EIDs)
 
 		return sigma, nil
 	})
@@ -831,7 +881,7 @@ func (c *CollectEndorsementsView) distributeTxToParties(context view.Context, di
 		return err
 	}
 	for i := range remote {
-		if err := owner.appendTransactionEndorseAck(context.Context(), c.tx, remote[i].LongTerm, sigmas[i]); err != nil {
+		if err := owner.appendTransactionEndorseAck(vctx.Context(), c.tx, remote[i].LongTerm, sigmas[i]); err != nil {
 			return errors.Wrapf(err, "failed appending transaction endorsement ack to transaction %s", c.tx.ID())
 		}
 	}
@@ -913,13 +963,13 @@ func (c *CollectEndorsementsView) distributeTxToParty(
 	logger.DebugfContext(context.Context(), "Verify signature")
 	sigService, err := sig.GetService(context)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting sig service for [%s]", c.tx.Opts.Auditor)
+		return nil, errors.Wrapf(err, "failed getting sig service for [%s]", entry.ID)
 	}
 	verifier, err := sigService.GetVerifier(entry.LongTerm)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting verifier for identity [%s]", entry.ID)
 	}
-	if err := verifier.Verify(txRaw, sigma); err != nil {
+	if err := verifier.Verify(ackMessage(c.tx.TMSID(), c.tx.ID(), txRaw), sigma); err != nil {
 		return nil, errors.Wrapf(err, "failed verifying ack signature from [%s]", entry.ID)
 	}
 
@@ -936,9 +986,11 @@ func (c *CollectEndorsementsView) distributeTxToParty(
 // - Removes duplicates based on long-term identity
 // - Marks which parties are local (isMe) and which are auditors
 // Returns a deduplicated list of distribution entries with all necessary metadata.
-// unwrapDistributionIDs expands any multi-sig or policy identities in distributionList into
-// their component identities, dropping none (redeem) identities.
-func unwrapDistributionIDs(distributionList []view.Identity) ([]view.Identity, error) {
+// unwrapDistributionIDs recursively expands any multi-sig or policy identities in
+// distributionList into their component identities, dropping none (redeem) identities
+// and enforcing the composite-identity nesting and component bounds in nesting.
+// When filterPolicySigners is true, policy identities are filtered by c.Opts.PolicySigners.
+func (c *CollectEndorsementsView) unwrapDistributionIDs(nesting context.Context, distributionList []view.Identity, filterPolicySigners bool) ([]view.Identity, error) {
 	allIds := make([]view.Identity, 0, len(distributionList))
 	for _, id := range distributionList {
 		if id.IsNone() {
@@ -950,7 +1002,15 @@ func unwrapDistributionIDs(distributionList []view.Identity) ([]view.Identity, e
 			return nil, errors.Wrapf(err, "failed unwrapping multi-sig identity [%s]", id)
 		}
 		if ok {
-			allIds = append(allIds, ToViewIdentities(multiSigners)...)
+			inner, err := enterCompositeSigner(nesting, token.Identity(id), len(multiSigners))
+			if err != nil {
+				return nil, err
+			}
+			expanded, err := c.unwrapDistributionIDs(inner, ToViewIdentities(multiSigners), filterPolicySigners)
+			if err != nil {
+				return nil, err
+			}
+			allIds = append(allIds, expanded...)
 
 			continue
 		}
@@ -960,9 +1020,24 @@ func unwrapDistributionIDs(distributionList []view.Identity) ([]view.Identity, e
 			return nil, errors.Wrapf(err, "failed unwrapping policy identity [%s]", id)
 		}
 		if ok {
-			for _, b := range pi.Identities {
-				allIds = append(allIds, view.Identity(b))
+			inner, err := enterCompositeSigner(nesting, token.Identity(id), len(pi.Identities))
+			if err != nil {
+				return nil, err
 			}
+			componentIDs := make([]token.Identity, len(pi.Identities))
+			for i, b := range pi.Identities {
+				componentIDs[i] = token.Identity(b)
+			}
+			if filterPolicySigners && c != nil && c.Opts != nil && len(c.Opts.PolicySigners) > 0 {
+				if filtered := c.policyCollectIDs(componentIDs); len(filtered) > 0 {
+					componentIDs = filtered
+				}
+			}
+			expanded, err := c.unwrapDistributionIDs(inner, ToViewIdentities(componentIDs), filterPolicySigners)
+			if err != nil {
+				return nil, err
+			}
+			allIds = append(allIds, expanded...)
 
 			continue
 		}
@@ -1023,8 +1098,9 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 
 	// target is what the session and the long-term identity are resolved from
 	target := party
+	proven := true
 	if !isMe {
-		target = c.route(context, party)
+		target, proven = c.routeWithProof(context, party)
 	}
 	longTermIdentity, err := resolveLongTermIdentity(context, target, isMe)
 	if err != nil {
@@ -1039,7 +1115,10 @@ func (c *CollectEndorsementsView) addPartyToDistributionList(
 		}
 		// The same remote node can host owners with different enrollment IDs:
 		// it must receive the metadata of all of them.
-		if isMe || entry.IsMe || entry.Auditor {
+		// Never merge a new enrollment ID into a remote node's entry based solely on
+		// an unproven counterparty routing hint, or a malicious counterparty could claim
+		// a victim's ephemeral pseudonym and receive the victim's private metadata.
+		if isMe || entry.IsMe || entry.Auditor || !proven {
 			logger.DebugfContext(context.Context(), "skip adding [%s] to distribution list, already added", party)
 
 			return distributionListCompressed, nil
@@ -1167,8 +1246,9 @@ func requestAuditInfos(ctx context.Context, meta *driver.TokenRequestMetadata) m
 }
 
 // indexAuditInfo adds the audit info of party to index.
-// For a multisig or policy identity, it adds each member with its own audit info.
-// It skips the members if the audit info does not decode or has another member count.
+// For a multisig or policy identity, it recursively adds each member with its own audit info
+// within the composite-identity nesting and component bounds.
+// It skips the members if the audit info does not decode, exceeds bounds, or has another member count.
 func indexAuditInfo(ctx context.Context, index map[string][][]byte, party *driver.AuditableIdentity) {
 	if party == nil || party.Identity.IsNone() || len(party.AuditInfo) == 0 {
 		return
@@ -1176,6 +1256,12 @@ func indexAuditInfo(ctx context.Context, index map[string][][]byte, party *drive
 	members, unwrapAuditInfo := unwrapCompositeAuditInfo(party.Identity)
 	if members == nil {
 		appendAuditInfo(index, party.Identity, party.AuditInfo)
+
+		return
+	}
+	inner, err := enterCompositeSigner(ctx, party.Identity, len(members))
+	if err != nil {
+		logger.DebugfContext(ctx, "skip audit info of composite identity [%s]: %v", party.Identity, err)
 
 		return
 	}
@@ -1189,7 +1275,10 @@ func indexAuditInfo(ctx context.Context, index map[string][][]byte, party *drive
 		if member.IsNone() || len(memberAuditInfos[i]) == 0 {
 			continue
 		}
-		appendAuditInfo(index, member, memberAuditInfos[i])
+		indexAuditInfo(inner, index, &driver.AuditableIdentity{
+			Identity:  member,
+			AuditInfo: memberAuditInfos[i],
+		})
 	}
 }
 
@@ -1244,8 +1333,13 @@ func addAuditorToDistributionList(context view.Context, party view.Identity, min
 func (c *CollectEndorsementsView) prepareDistributionList(context view.Context, auditors []view.Identity, distributionList []view.Identity) ([]distributionListEntry, error) {
 	// Compress distributionList by removing duplicates
 
-	// check if there are multisig identities, if yes, unwrap them
-	unwrapped, err := unwrapDistributionIDs(distributionList)
+	nesting, err := withIdentityNestingLimits(context, context.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	// check if there are multisig/policy identities, if yes, unwrap them recursively
+	unwrapped, err := c.unwrapDistributionIDs(nesting, distributionList, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1254,7 +1348,7 @@ func (c *CollectEndorsementsView) prepareDistributionList(context view.Context, 
 
 	sigService, err := sig.GetService(context)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting sig service for [%s]", c.tx.Opts.Auditor)
+		return nil, errors.Wrap(err, "failed getting sig service")
 	}
 	mine := collections.NewSet(sigService.AreMe(context.Context(), allIds...)...)
 	remainingIds := make([]view.Identity, 0, len(allIds)-mine.Length())
@@ -1274,10 +1368,34 @@ func (c *CollectEndorsementsView) prepareDistributionList(context view.Context, 
 	if c.tx.Payload != nil && c.tx.TokenRequest != nil {
 		meta = c.tx.TokenRequest.Metadata
 	}
-	auditInfos := requestAuditInfos(context.Context(), meta)
+	auditInfos := requestAuditInfos(nesting, meta)
+
+	// Process proven/local parties before unproven routing-hint-only parties so that a node
+	// with a verified signer is always added with its own EID first, preventing an unproven
+	// hint for a victim pseudonym from creating a new entry with the victim's EID.
+	provenParties := make([]view.Identity, 0, len(distributionList))
+	hintOnlyParties := make([]view.Identity, 0)
+	for _, party := range distributionList {
+		if mine.Contains(party.UniqueID()) {
+			provenParties = append(provenParties, party)
+
+			continue
+		}
+		if _, proven := c.routeWithProof(context, party); proven {
+			provenParties = append(provenParties, party)
+		} else {
+			hintOnlyParties = append(hintOnlyParties, party)
+		}
+	}
 
 	var distributionListCompressed []distributionListEntry
-	for _, party := range distributionList {
+	for _, party := range provenParties {
+		distributionListCompressed, err = c.addPartyToDistributionList(context, party, mine, auditInfos, distributionListCompressed)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, party := range hintOnlyParties {
 		distributionListCompressed, err = c.addPartyToDistributionList(context, party, mine, auditInfos, distributionListCompressed)
 		if err != nil {
 			return nil, err
@@ -1324,6 +1442,24 @@ const AnswerCollectionTimeout = 2 * time.Minute
 // zero would select DefaultAnswersCollectorTimeout instead of disabling the timer.
 const noPerAnswerTimeout = time.Duration(math.MaxInt64)
 
+type embeddedViewContext = view.Context
+
+// contextOverrideViewContext wraps a view.Context to substitute Context() with a
+// narrower cancellation context (e.g. a fanOut workerCtx) so session reads unblock
+// immediately on fan-out cancellation or timeout.
+type contextOverrideViewContext struct {
+	embeddedViewContext
+	ctx context.Context //nolint:containedctx // implements view.Context.Context() to propagate fan-out cancellation
+}
+
+func (c contextOverrideViewContext) Context() context.Context {
+	return c.ctx
+}
+
+func withViewContext(vctx view.Context, ctx context.Context) contextOverrideViewContext {
+	return contextOverrideViewContext{embeddedViewContext: vctx, ctx: ctx}
+}
+
 // fanOut runs work(i) for each i in [0, n) on its own goroutine and returns the
 // results in index order. It returns on the first error without waiting for the
 // remaining workers; those drain into the collector's buffered channel and exit.
@@ -1332,14 +1468,14 @@ const noPerAnswerTimeout = time.Duration(math.MaxInt64)
 // collector is given no timer of its own, so the context deadline is the single
 // source of truth. The collector arms a fresh timer on each Collect call, which
 // on its own would let a phase with n workers run for n times the timeout.
-func fanOut[T any](ctx context.Context, n int, timeout time.Duration, work func(i int) (T, error)) ([]T, error) {
+func fanOut[T any](ctx context.Context, n int, timeout time.Duration, work func(ctx context.Context, i int) (T, error)) ([]T, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	collector := utils.NewAnswersCollector[int, T](n, noPerAnswerTimeout)
 	for i := range n {
 		go func() {
-			value, err := work(i)
+			value, err := work(ctx, i)
 			collector.Send(i, value, err)
 		}()
 	}
@@ -1368,6 +1504,21 @@ func mergeSigmas(maps ...map[string][]byte) map[string][]byte {
 	}
 
 	return merged
+}
+
+// splitDistributionParties separates senders/issuers from output receivers so PolicySigners
+// filtering can be applied only to spent inputs without dropping output co-owners.
+func splitDistributionParties(r *token.Request) (senders, receivers []view.Identity) {
+	for _, issue := range r.Issues() {
+		senders = append(senders, view.Identity(issue.Issuer))
+		receivers = append(receivers, ToViewIdentities(issue.Receivers)...)
+	}
+	for _, transfer := range r.Transfers() {
+		senders = append(senders, ToViewIdentities(transfer.Senders)...)
+		receivers = append(receivers, ToViewIdentities(transfer.Receivers)...)
+	}
+
+	return senders, receivers
 }
 
 // IssueDistributionList extracts all parties involved in issue operations from the token request.

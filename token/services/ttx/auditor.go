@@ -52,6 +52,10 @@ func NewAuditorFromTMSID(sp token.ServiceProvider, tmsID token.TMSID) (*Auditor,
 // NewAuditor returns a new Auditor for the given wallet.
 // This constructor uses NewAuditorFromTMSID with the wallet's TMSID.
 func NewAuditor(sp token.ServiceProvider, w *token.AuditorWallet) (*Auditor, error) {
+	if w == nil {
+		return nil, errors.New("auditor wallet is nil")
+	}
+
 	return NewAuditorFromTMSID(sp, w.TMS().ID())
 }
 
@@ -186,6 +190,15 @@ func (a *AuditingViewInitiator) Call(context view.Context) (any, error) {
 		return nil, errors.WithMessagef(err, "failed starting auditing session")
 	}
 
+	// Close the session on any error path so it (and any local responder goroutine)
+	// is not leaked when CollectEndorsementsView never receives it.
+	succeeded := false
+	defer func() {
+		if !succeeded && session != nil {
+			session.Close()
+		}
+	}()
+
 	// Receive signature
 	logger.DebugfContext(context.Context(), "Receiving signature for [%s]", a.tx.ID())
 
@@ -206,6 +219,7 @@ func (a *AuditingViewInitiator) Call(context view.Context) (any, error) {
 	a.tx.TokenRequest.AddAuditorSignature(auditorIdentity, signature)
 
 	logger.Debugf("auditor signature verified")
+	succeeded = true
 
 	return session, nil
 }
@@ -222,10 +236,14 @@ func (a *AuditingViewInitiator) startRemote(context view.Context) (view.Session,
 	// Send transaction
 	txRaw, err := a.tx.Bytes(context.Context())
 	if err != nil {
+		session.Close()
+
 		return nil, err
 	}
 	err = session2.NewTypedSession(context, session).SendTyped(context.Context(), &TransactionPayload{Raw: txRaw}, TypeTransaction)
 	if err != nil {
+		session.Close()
+
 		return nil, errors.Wrap(err, "failed sending transaction")
 	}
 
@@ -265,16 +283,22 @@ func (a *AuditingViewInitiator) startLocal(context view.Context) (view.Session, 
 	// Send transaction
 	txRaw, err := a.tx.Bytes(context.Context())
 	if err != nil {
+		left.Close()
+
 		return nil, err
 	}
 	err = session2.NewTypedSession(context, left).SendTyped(context.Context(), &TransactionPayload{Raw: txRaw}, TypeTransaction)
 	if err != nil {
+		left.Close()
+
 		return nil, errors.Wrap(err, "failed sending transaction")
 	}
 
 	// execute the auditor responder using the fake communication session
 	responderView, err := localAuditorView(view2.GetRegistry(context), a.tx.TMSID())
 	if err != nil {
+		left.Close()
+
 		return nil, errors.Wrapf(err, "failed to get auditor view")
 	}
 	// Run the view in a new goroutine
@@ -311,7 +335,7 @@ func (a *AuditingViewInitiator) verifyAuditorSignature(context view.Context, sig
 		}
 		logger.DebugfContext(context.Context(), "Verify auditor signature")
 		if err := v.Verify(signed, signature); err != nil {
-			logger.ErrorfContext(context.Context(), "failed verifying auditor signature [%s][%s][%s]", auditorID, utils.Hashable(signed), a.tx.TokenRequest.Anchor)
+			logger.DebugfContext(context.Context(), "auditor candidate [%s] did not match signature [%s][%s]: %v", auditorID, utils.Hashable(signed), a.tx.TokenRequest.Anchor, err)
 		} else {
 			logger.DebugfContext(context.Context(), "auditor signature verified [%s][%s][%s]", auditorID, base64.StdEncoding.EncodeToString(signature), utils.Hashable(signed))
 
@@ -342,9 +366,23 @@ func NewAuditApproveView(w *token.AuditorWallet, tx *Transaction) *AuditApproveV
 // 4. Caching the token request for faster future lookups
 // 5. Recording metrics for the approval process
 func (a *AuditApproveView) Call(context view.Context) (any, error) {
+	if a.w == nil || a.w.TMS() == nil {
+		return nil, errors.Wrapf(ErrInvalidInput, "auditor wallet or TMS is nil")
+	}
+	if a.tx == nil || a.tx.Payload == nil || a.tx.TokenRequest == nil {
+		return nil, errors.Wrapf(ErrInvalidInput, "transaction is nil or uninitialized")
+	}
+	if !a.w.TMS().ID().Equal(a.tx.TMSID()) {
+		return nil, errors.Wrapf(ErrInvalidInput, "auditor wallet TMS [%s] does not match transaction TMS [%s]", a.w.TMS().ID(), a.tx.TMSID())
+	}
+	auditorSvc := auditor.Get(context, a.w)
+	if auditorSvc == nil {
+		return nil, errors.Errorf("auditor service not available for TMS [%s]", a.w.TMS().ID())
+	}
+
 	start := time.Now()
 	// Append audit records
-	if err := auditor.Get(context, a.w).Append(context.Context(), a.tx); err != nil {
+	if err := auditorSvc.Append(context.Context(), a.tx); err != nil {
 		return nil, errors.Wrapf(err, "failed appending audit records for transaction %s", a.tx.ID())
 	}
 
@@ -352,12 +390,11 @@ func (a *AuditApproveView) Call(context view.Context) (any, error) {
 		return nil, err
 	}
 
-	// cache the token request into the tokens db
+	// cache the token request into the tokens db (best-effort after signing and sending back)
 	t, err := tokens.GetService(context, a.tx.TMSID())
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to get tokens db for [%s]", a.tx.TMSID())
-	}
-	if err := t.CacheRequest(context.Context(), a.tx.TokenRequest); err != nil {
+		logger.Warnf("failed to get tokens db for [%s], skipping request cache: [%s]", a.tx.TMSID(), err)
+	} else if err := t.CacheRequest(context.Context(), a.tx.TokenRequest); err != nil {
 		logger.Warnf("failed to cache token request [%s], this might cause delay, investigate when possible: [%s]", a.tx.TokenRequest.Anchor, err)
 	}
 
@@ -398,7 +435,7 @@ func (a *AuditApproveView) signAndSendBack(context view.Context) error {
 		return errors.Wrapf(err, "failed sign audit message for tx [%s]", a.tx.ID())
 	}
 
-	logger.DebugfContext(context.Context(), "auditor sending sigma back", utils.Hashable(sigma))
+	logger.DebugfContext(context.Context(), "auditor sending sigma back [%s]", utils.Hashable(sigma))
 	if err := session2.NewTypedSessionFromContext(context).SendTyped(context.Context(), &SignaturePayload{Signature: sigma}, TypeSignature); err != nil {
 		return errors.WithMessagef(err, "failed sending back auditor signature")
 	}

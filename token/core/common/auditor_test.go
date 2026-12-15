@@ -870,3 +870,153 @@ func TestValidateTransferActionTokenTypes(t *testing.T) {
 		assert.Contains(t, err.Error(), "auditTokens cannot be empty")
 	})
 }
+
+type stubActionDeserializer struct {
+	issues    []driver.IssueAction
+	transfers []driver.TransferAction
+	err       error
+	calls     int
+}
+
+func (s *stubActionDeserializer) DeserializeActions(*driver.TokenRequest) ([]driver.IssueAction, []driver.TransferAction, error) {
+	s.calls++
+
+	return s.issues, s.transfers, s.err
+}
+
+func TestAuditor_MatchActions_And_CheckWithActions(t *testing.T) {
+	realID := &token.ID{TxId: "tx-real", Index: 0}
+	forgedID := &token.ID{TxId: "tx-forged", Index: 1}
+	issuerID := driver.Identity("issuer")
+
+	newIssueAction := func(inputID *token.ID) *mock.IssueAction {
+		ia := &mock.IssueAction{}
+		ia.NumInputsReturns(1)
+		ia.GetInputsReturns([]*token.ID{inputID})
+		ia.NumOutputsReturns(1)
+		ia.GetIssuerReturns(issuerID)
+
+		return ia
+	}
+	newTransferAction := func(inputID *token.ID) *mock.TransferAction {
+		ta := &mock.TransferAction{}
+		ta.NumInputsReturns(1)
+		ta.GetInputsReturns([]*token.ID{inputID})
+		ta.NumOutputsReturns(1)
+
+		return ta
+	}
+
+	t.Run("matching issue and transfer actions deserialize once and pass CheckWithActions", func(t *testing.T) {
+		des := &stubActionDeserializer{
+			issues:    []driver.IssueAction{newIssueAction(realID)},
+			transfers: []driver.TransferAction{newTransferAction(realID)},
+		}
+		var issueChecked, transferChecked bool
+		aud := NewAuditor[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer](
+			logging.MustGetLogger("test"), nil, nil, nil, des,
+			[]ValidateIssueAuditFunc[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer]{
+				func(context.Context, *AuditContext[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer]) error {
+					issueChecked = true
+
+					return nil
+				},
+			},
+			[]ValidateTransferAuditFunc[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer]{
+				func(context.Context, *AuditContext[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer]) error {
+					transferChecked = true
+
+					return nil
+				},
+			},
+		)
+
+		req := &driver.TokenRequest{
+			Actions: []*driver.TypedAction{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("i")},
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("t")},
+			},
+		}
+		md := &driver.TokenRequestMetadata{
+			Actions: []*driver.ActionMetadataEntry{
+				{
+					ActionID: 0,
+					IssueMetadata: &driver.IssueMetadata{
+						Issuer:  driver.AuditableIdentity{Identity: issuerID},
+						Inputs:  []*driver.IssueInputMetadata{{TokenID: realID}},
+						Outputs: []*driver.IssueOutputMetadata{{}},
+					},
+				},
+				{
+					ActionID: 1,
+					TransferMetadata: &driver.TransferMetadata{
+						Inputs:  []*driver.TransferInputMetadata{{TokenID: realID, Senders: []*driver.AuditableIdentity{{Identity: driver.Identity("alice")}}}},
+						Outputs: []*driver.TransferOutputMetadata{{}},
+					},
+				},
+			},
+		}
+
+		issues, transfers, err := aud.MatchActions(req, md, "anchor")
+		require.NoError(t, err)
+		require.Len(t, issues, 1)
+		require.Len(t, transfers, 1)
+		assert.Equal(t, 1, des.calls)
+
+		err = aud.CheckWithActions(t.Context(), req, md, "anchor", map[string]*token.Token{}, issues, transfers)
+		require.NoError(t, err)
+		assert.Equal(t, 1, des.calls, "CheckWithActions must not deserialize actions a second time")
+		assert.True(t, issueChecked)
+		assert.True(t, transferChecked)
+	})
+
+	t.Run("issue metadata token ID mismatch is rejected", func(t *testing.T) {
+		des := &stubActionDeserializer{issues: []driver.IssueAction{newIssueAction(realID)}}
+		aud := NewAuditor[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer](
+			logging.MustGetLogger("test"), nil, nil, nil, des, nil, nil,
+		)
+		req := &driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("i")}}}
+		md := &driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{
+			ActionID: 0,
+			IssueMetadata: &driver.IssueMetadata{
+				Issuer:  driver.AuditableIdentity{Identity: issuerID},
+				Inputs:  []*driver.IssueInputMetadata{{TokenID: forgedID}},
+				Outputs: []*driver.IssueOutputMetadata{{}},
+			},
+		}}}
+
+		_, _, err := aud.MatchActions(req, md, "anchor")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "token ID mismatch")
+	})
+
+	t.Run("transfer metadata token ID mismatch is rejected", func(t *testing.T) {
+		des := &stubActionDeserializer{transfers: []driver.TransferAction{newTransferAction(realID)}}
+		aud := NewAuditor[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer](
+			logging.MustGetLogger("test"), nil, nil, nil, des, nil, nil,
+		)
+		req := &driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("t")}}}
+		md := &driver.TokenRequestMetadata{Actions: []*driver.ActionMetadataEntry{{
+			ActionID: 0,
+			TransferMetadata: &driver.TransferMetadata{
+				Inputs:  []*driver.TransferInputMetadata{{TokenID: forgedID}},
+				Outputs: []*driver.TransferOutputMetadata{{}},
+			},
+		}}}
+
+		_, _, err := aud.MatchActions(req, md, "anchor")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "token ID mismatch")
+	})
+
+	t.Run("structural validation error is propagated", func(t *testing.T) {
+		des := &stubActionDeserializer{}
+		aud := NewAuditor[driver.PublicParameters, driver.IssueAction, driver.TransferAction, driver.Deserializer](
+			logging.MustGetLogger("test"), nil, nil, nil, des, nil, nil,
+		)
+		_, _, err := aud.MatchActions(nil, &driver.TokenRequestMetadata{}, "anchor")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "structural validation failed")
+		assert.Zero(t, des.calls)
+	})
+}

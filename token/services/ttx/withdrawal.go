@@ -37,8 +37,8 @@ type WithdrawalChallenge struct {
 }
 
 // WithdrawalResponse is sent by the requester in reply to a WithdrawalChallenge.
-// Signature is a key-ownership attestation over the challenge nonce and the
-// fields of the original WithdrawalRequest (built via buildAttestationMessage).
+// Signature is a key-ownership attestation over the challenge nonce, TMSID, recipient identity,
+// node identities, session ID, and context ID (built via buildAttestationMessage).
 type WithdrawalResponse struct {
 	Signature []byte
 }
@@ -57,6 +57,7 @@ type RequestWithdrawalView struct {
 	Signers        map[string]ExternalWalletSigner
 }
 
+// NewRequestWithdrawalView creates a RequestWithdrawalView to request token issuance from issuer.
 func NewRequestWithdrawalView(issuer view.Identity, tokenType token2.Type, amount uint64, notAnonymous bool, wallet string, tmsID token.TMSID, recipientData *RecipientData, signers map[string]ExternalWalletSigner) *RequestWithdrawalView {
 	return &RequestWithdrawalView{
 		Issuer:        issuer,
@@ -120,14 +121,32 @@ func RequestWithdrawalForRecipient(
 		return nil, nil, err
 	}
 
-	result := resultBoxed.([]any)
-	ir := result[0].(*WithdrawalRequest)
+	result, ok := resultBoxed.([]any)
+	if !ok || len(result) != 2 {
+		return nil, nil, errors.Errorf("unexpected withdrawal result [%T]", resultBoxed)
+	}
+	ir, ok := result[0].(*WithdrawalRequest)
+	if !ok {
+		return nil, nil, errors.Errorf("unexpected withdrawal request type [%T]", result[0])
+	}
+	sess, ok := result[1].(view.Session)
+	if !ok {
+		return nil, nil, errors.Errorf("unexpected session type [%T]", result[1])
+	}
 
-	return view.Identity(ir.RecipientData.Identity), result[1].(view.Session), nil
+	return view.Identity(ir.RecipientData.Identity), sess, nil
 }
 
+// Call executes the withdrawal initiator handshake with the issuer.
 func (r *RequestWithdrawalView) Call(context view.Context) (any, error) {
 	logger.DebugfContext(context.Context(), "Request withdrawal using wallet [%s]", r.Wallet)
+
+	useExternalSigner := r.ExternalWallet || r.RecipientData != nil
+	if useExternalSigner {
+		if signer, ok := r.Signers[r.Wallet]; !ok || signer == nil {
+			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
+		}
+	}
 
 	tmsID, recipientData, w, err := r.getRecipientIdentity(context)
 	if err != nil {
@@ -177,9 +196,9 @@ func (r *RequestWithdrawalView) Call(context view.Context) (any, error) {
 		return nil, errors.Wrapf(err, "failed to build attestation message")
 	}
 	var sig []byte
-	if r.ExternalWallet {
+	if useExternalSigner {
 		signer, ok := r.Signers[r.Wallet]
-		if !ok {
+		if !ok || signer == nil {
 			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
 		}
 		sig, err = signer.Sign(view.Identity(recipientData.Identity), message)
@@ -237,20 +256,26 @@ func (r *RequestWithdrawalView) getRecipientIdentity(context view.Context) (*tok
 // ReceiveWithdrawalRequestView this is the view used by the issuer to receive a withdrawal request
 type ReceiveWithdrawalRequestView struct{}
 
+// NewReceiveIssuanceRequestView creates a responder view to receive withdrawal/issuance requests.
 func NewReceiveIssuanceRequestView() *ReceiveWithdrawalRequestView {
 	return &ReceiveWithdrawalRequestView{}
 }
 
+// ReceiveWithdrawalRequest runs ReceiveWithdrawalRequestView and returns the verified withdrawal request.
 func ReceiveWithdrawalRequest(context view.Context) (*WithdrawalRequest, error) {
 	requestBoxed, err := context.RunView(NewReceiveIssuanceRequestView())
 	if err != nil {
 		return nil, err
 	}
-	ir := requestBoxed.(*WithdrawalRequest)
+	ir, ok := requestBoxed.(*WithdrawalRequest)
+	if !ok {
+		return nil, errors.Errorf("unexpected withdrawal request type [%T]", requestBoxed)
+	}
 
 	return ir, nil
 }
 
+// Call executes the withdrawal responder handshake on the issuer node.
 func (r *ReceiveWithdrawalRequestView) Call(context view.Context) (any, error) {
 	s := jsession.NewTypedSessionFromContext(context)
 	request := &WithdrawalRequest{}

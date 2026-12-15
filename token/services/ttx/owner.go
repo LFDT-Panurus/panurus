@@ -16,15 +16,19 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
+// TxOwner provides owner-side transaction database operations and status queries for a TMS.
 type TxOwner struct {
 	tms                     TokenManagementService
 	owner                   *Service
 	transactionInfoProvider *TransactionInfoProvider
 }
 
-// NewOwner returns a new owner service.
+// NewOwner returns a new owner service, or nil if no backend Service is available for tms.
 func NewOwner(sp token.ServiceProvider, tms TokenManagementService) *TxOwner {
 	backend := Get(sp, tms)
+	if backend == nil {
+		return nil
+	}
 
 	return NewTxOwner(tms, backend)
 }

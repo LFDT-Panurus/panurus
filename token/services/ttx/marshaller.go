@@ -21,18 +21,23 @@ import (
 )
 
 var (
-	ErrNetworkNotSet   = errors.New("network not set")
+	// ErrNetworkNotSet is returned when an unmarshalled transaction payload has an empty network name.
+	ErrNetworkNotSet = errors.New("network not set")
+	// ErrNamespaceNotSet is returned when an unmarshalled transaction payload has an empty namespace.
 	ErrNamespaceNotSet = errors.New("namespace not set")
 )
 
+// Marshal serializes v as JSON.
 func Marshal(v any) ([]byte, error) {
 	return json.Marshal(v)
 }
 
+// Unmarshal deserializes JSON-encoded data into v.
 func Unmarshal(data []byte, v any) error {
 	return json.Unmarshal(data, v)
 }
 
+// MarshalMeta deterministically ASN.1-encodes a transient metadata map.
 func MarshalMeta(v map[string][]byte) ([]byte, error) {
 	metaSer := metaSer{
 		Keys: make([]string, len(v)),
@@ -54,6 +59,7 @@ func MarshalMeta(v map[string][]byte) ([]byte, error) {
 	return asn1.Marshal(metaSer)
 }
 
+// UnmarshalMeta decodes an ASN.1-encoded transient metadata map, rejecting trailing bytes or duplicate keys.
 func UnmarshalMeta(raw []byte) (map[string][]byte, error) {
 	var metaSer metaSer
 	rest, err := asn1.Unmarshal(raw, &metaSer)
@@ -86,8 +92,10 @@ type metaSer struct {
 	Vals [][]byte
 }
 
+// GetNetworkFunc resolves a network instance by network name and channel.
 type GetNetworkFunc = func(network string, channel string) (dep.Network, error)
 
+// TransactionSer is the ASN.1 wire representation of a Transaction payload.
 type TransactionSer struct {
 	Nonce        []byte
 	Creator      []byte
@@ -198,6 +206,9 @@ func marshal(ctx context.Context, t *Transaction, eIDs ...string) ([]byte, error
 
 //nolint:gocognit // reconstructs a Payload's fields from wire bytes in a fixed order that later code depends on; extraction risks a field landing in the wrong place with no compiler error to catch it.
 func unmarshal(getNetwork GetNetworkFunc, p *Payload, raw []byte) error {
+	if p == nil || p.TokenRequest == nil {
+		return errors.New("payload or token request is nil")
+	}
 	var ser TransactionSer
 	rest, err := asn1.Unmarshal(raw, &ser)
 	if err != nil {
@@ -212,6 +223,9 @@ func unmarshal(getNetwork GetNetworkFunc, p *Payload, raw []byte) error {
 	}
 	if len(ser.Namespace) == 0 {
 		return ErrNamespaceNotSet
+	}
+	if maxLen := currentMaxNonceSize(); len(ser.Nonce) > maxLen {
+		return errors.Errorf("failed unmarshalling transaction: nonce too long [%d>%d]", len(ser.Nonce), maxLen)
 	}
 
 	p.TxID.Nonce = ser.Nonce
@@ -236,14 +250,14 @@ func unmarshal(getNetwork GetNetworkFunc, p *Payload, raw []byte) error {
 			return errors.Wrap(err, "failed unmarshalling token request")
 		}
 	}
-	if p.Envelope == nil {
-		nws, err := getNetwork(p.tmsID.Network, p.tmsID.Channel)
-		if err != nil {
-			return err
-		}
-		p.Envelope = nws.NewEnvelope()
-	}
 	if len(ser.Envelope) != 0 {
+		if p.Envelope == nil {
+			nws, err := getNetwork(p.tmsID.Network, p.tmsID.Channel)
+			if err != nil {
+				return err
+			}
+			p.Envelope = nws.NewEnvelope()
+		}
 		if err := p.Envelope.FromBytes(ser.Envelope); err != nil {
 			return errors.Wrapf(err, "failed unmarshalling envelope [%d]", len(ser.Envelope))
 		}

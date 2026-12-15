@@ -7,8 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 package finality_test
 
 import (
-	"errors"
 	"testing"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	depmock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"

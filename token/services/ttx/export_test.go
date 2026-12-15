@@ -8,6 +8,7 @@ package ttx
 
 import (
 	"context"
+	"testing"
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
@@ -73,4 +74,26 @@ func AddRouteHint(tx *Transaction, node view.Identity, ids ...view.Identity) {
 		tids[i] = token.Identity(id)
 	}
 	_ = tx.hints.Bind(context.Background(), token.Identity(node), tids...)
+}
+
+// AckMessage exposes ackMessage.
+var AckMessage = ackMessage
+
+// DistributeTxToParty runs distributeTxToParty for a party whose long-term identity is
+// longTerm and whose session is s, and returns the verified ack.
+func DistributeTxToParty(ctx view.Context, s view.Session, longTerm view.Identity, tmsID token.TMSID, txID string, txRaw []byte) ([]byte, error) {
+	c := &CollectEndorsementsView{
+		sessions: map[string]view.Session{longTerm.UniqueID(): s},
+		tx:       &Transaction{Payload: &Payload{ID: txID, tmsID: tmsID}},
+	}
+
+	return c.distributeTxToParty(ctx, &distributionListEntry{LongTerm: longTerm, ID: longTerm}, txRaw)
+}
+
+// LiftNonceCap disables the nonce cap until the test ends.
+// The ack must be safe even when a peer-chosen nonce is accepted.
+func LiftNonceCap(tb testing.TB) {
+	tb.Helper()
+	old := maxNonceSizeOverride.Swap(1 << 20)
+	tb.Cleanup(func() { maxNonceSizeOverride.Store(old) })
 }

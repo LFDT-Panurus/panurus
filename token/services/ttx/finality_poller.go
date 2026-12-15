@@ -175,7 +175,7 @@ func (p *statusPoller) sweep() {
 			continue
 		}
 		for txID, status := range statuses {
-			if status != ttxdb.Confirmed && status != ttxdb.Deleted {
+			if status != ttxdb.Confirmed && status != ttxdb.Deleted && status != ttxdb.Orphan {
 				continue
 			}
 			p.db.NotifyStatus(ctx, txID, status, "")

@@ -8,9 +8,10 @@ package boolpolicy
 
 import (
 	"encoding/json"
-	"errors"
 	"testing"
 	"time"
+
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
 	dep_mock "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"

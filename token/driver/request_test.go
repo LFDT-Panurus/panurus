@@ -742,6 +742,10 @@ func TestTransferMetadata_TokenIDAt(t *testing.T) {
 	// Invalid indices
 	assert.Nil(t, tm.TokenIDAt(-1))
 	assert.Nil(t, tm.TokenIDAt(2))
+
+	// A nil entry (reachable from a decoded message) carries no ID and must not panic.
+	tm.Inputs[1] = nil
+	require.NotPanics(t, func() { assert.Nil(t, tm.TokenIDAt(1)) })
 }
 
 // TestTransferMetadata_Receivers tests receiver extraction
@@ -2588,4 +2592,91 @@ func TestTransferMetadata_FromProtos_NilOwnerSigner(t *testing.T) {
 	}))
 	require.Len(t, tm.OwnerSigners, 1)
 	assert.Nil(t, tm.OwnerSigners[0].Identity)
+}
+
+func TestMetadata_ReceiversAndSenders_NilEntries(t *testing.T) {
+	im := &IssueMetadata{
+		Outputs: []*IssueOutputMetadata{
+			nil,
+			{Receivers: []*AuditableIdentity{{Identity: Identity("r1")}}},
+		},
+	}
+	require.NotPanics(t, func() {
+		assert.Equal(t, []Identity{Identity("r1")}, im.Receivers())
+	})
+
+	tm := &TransferMetadata{
+		Outputs: []*TransferOutputMetadata{
+			nil,
+			{Receivers: []*AuditableIdentity{{Identity: Identity("r2")}}},
+		},
+		Inputs: []*TransferInputMetadata{
+			nil,
+			{Senders: []*AuditableIdentity{{Identity: Identity("s1")}}},
+		},
+	}
+	require.NotPanics(t, func() {
+		assert.Equal(t, []Identity{Identity("r2")}, tm.Receivers())
+		assert.Equal(t, []Identity{Identity("s1")}, tm.Senders())
+	})
+}
+
+func TestMatchInputTokenIDs_PartialOmissionRejected(t *testing.T) {
+	id1 := &token.ID{TxId: "tx1", Index: 0}
+	id2 := &token.ID{TxId: "tx2", Index: 0}
+
+	// All nil (filtered copy) is accepted.
+	require.NoError(t, matchInputTokenIDs([]*token.ID{id1, id2}, []*token.ID{nil, nil}))
+	// All matching is accepted.
+	require.NoError(t, matchInputTokenIDs([]*token.ID{id1, id2}, []*token.ID{id1, id2}))
+	// Mixing present and nil IDs is rejected.
+	err := matchInputTokenIDs([]*token.ID{id1, id2}, []*token.ID{id1, nil})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing token ID at input [1]")
+	err = matchInputTokenIDs([]*token.ID{id1, id2}, []*token.ID{nil, id2})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing token ID at input [0]")
+	// Graph-hiding action (nil action ID) does not count as missing.
+	require.NoError(t, matchInputTokenIDs([]*token.ID{id1, nil}, []*token.ID{id1, nil}))
+}
+
+type stubTransferAction struct {
+	TransferAction
+	inputs     []*token.ID
+	numOutputs int
+}
+
+func (s *stubTransferAction) Validate() error          { return nil }
+func (s *stubTransferAction) NumInputs() int           { return len(s.inputs) }
+func (s *stubTransferAction) GetInputs() []*token.ID   { return s.inputs }
+func (s *stubTransferAction) NumOutputs() int          { return s.numOutputs }
+func (s *stubTransferAction) ExtraSigners() []Identity { return nil }
+func (s *stubTransferAction) GetIssuer() Identity      { return nil }
+
+func TestTransferMetadata_Match_PartialMissingSendersRejected(t *testing.T) {
+	id1 := &token.ID{TxId: "tx1", Index: 0}
+	id2 := &token.ID{TxId: "tx2", Index: 0}
+	action := &stubTransferAction{
+		inputs:     []*token.ID{id1, id2},
+		numOutputs: 1,
+	}
+
+	// All senders omitted (filtered copy) is accepted.
+	filtered := &TransferMetadata{
+		Inputs:  []*TransferInputMetadata{{}, {}},
+		Outputs: []*TransferOutputMetadata{{}},
+	}
+	require.NoError(t, filtered.Match(action))
+
+	// Mixing present senders on input 0 with omitted senders on input 1 is rejected.
+	partial := &TransferMetadata{
+		Inputs: []*TransferInputMetadata{
+			{TokenID: id1, Senders: []*AuditableIdentity{{Identity: Identity("alice")}}},
+			{TokenID: id2, Senders: nil},
+		},
+		Outputs: []*TransferOutputMetadata{{}},
+	}
+	err := partial.Match(action)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "missing input senders at input [1]")
 }

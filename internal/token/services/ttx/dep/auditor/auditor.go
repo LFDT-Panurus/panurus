@@ -15,6 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
 )
 
 var (
@@ -38,22 +39,25 @@ type StoreService interface {
 	SetStatus(ctx context.Context, id string, status driver.TxStatus, message string) error
 }
 
-// ServiceProvider provides instances of ServiceProvider.
+// ServiceProvider provides instances of Service and StoreService.
 type ServiceProvider interface {
-	// AuditorService return the auditor service and store service for the given tms id
+	// AuditorService returns the auditor service and store service for the given tms id.
 	AuditorService(tmsID token.TMSID) (Service, StoreService, error)
 }
 
-// GetServiceProvider retrieves the ServiceProvider from the given ServiceProvider.
+// GetServiceProvider retrieves the ServiceProvider from the given token.ServiceProvider.
 func GetServiceProvider(sp token.ServiceProvider) (ServiceProvider, error) {
+	if sp == nil {
+		return nil, errors.New("service provider cannot be nil")
+	}
 	s, err := sp.GetService(serviceProviderType)
 	if err != nil {
 		return nil, err
 	}
-	nip, ok := s.(ServiceProvider)
+	provider, ok := s.(ServiceProvider)
 	if !ok {
-		panic("implementation error, type must be ServiceProvider")
+		return nil, errors.Errorf("unexpected service type [%T] for auditor service provider", s)
 	}
 
-	return nip, nil
+	return provider, nil
 }

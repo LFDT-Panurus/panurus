@@ -22,6 +22,7 @@ import (
 )
 
 const (
+	// TokenNamespace is the default token namespace identifier.
 	TokenNamespace = "tns"
 )
 
@@ -107,10 +108,10 @@ func NewTransaction(context view.Context, signer view.Identity, opts ...TxOption
 
 	networkService, err := networkProvider.GetNetwork(tms.Network(), tms.Channel())
 	if err != nil {
-		return nil, errors.New("failed to get network")
+		return nil, errors.Wrap(err, "failed to get network")
 	}
 
-	if txOpts.AnonymousTransaction && signer == nil {
+	if txOpts.AnonymousTransaction && signer.IsNone() {
 		// set the signer to anonymous
 		id, err := networkService.AnonymousIdentity()
 		if err != nil {
@@ -179,19 +180,43 @@ func NewTransactionFromBytes(context view.Context, raw []byte) (*Transaction, er
 		return nil, errors.Errorf("failed to find tms for tmsID [%s], got [%s]", payload.tmsID, tms.ID())
 	}
 	// check transaction id
+	if len(payload.ID) == 0 {
+		return nil, errors.New("invalid transaction, transaction id is empty")
+	}
 	if payload.ID != string(payload.TokenRequest.ID()) {
 		return nil, errors.Errorf("invalid transaction, transaction ids do not match [%s][%s]", payload.ID, payload.TokenRequest.ID())
+	}
+	if payload.Envelope != nil {
+		if envTxID := payload.Envelope.TxID(); envTxID != "" && envTxID != payload.ID {
+			return nil, errors.Errorf("invalid transaction, envelope tx id [%s] does not match transaction id [%s]", envTxID, payload.ID)
+		}
+	}
+	if len(payload.TxID.Creator) != 0 && len(payload.TxID.Nonce) != 0 {
+		nws, err := networkProvider(payload.tmsID.Network, payload.tmsID.Channel)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to get network to verify transaction id")
+		}
+		txIDCopy := payload.TxID
+		if computed := nws.ComputeTxID(&txIDCopy); computed != "" && computed != payload.ID {
+			return nil, errors.Errorf("invalid transaction, computed tx id [%s] does not match payload id [%s]", computed, payload.ID)
+		}
 	}
 
 	// finalize
 	if err := tms.SetTokenManagementService(payload.TokenRequest); err != nil {
 		return nil, errors.WithMessagef(err, "failed to set token management service")
 	}
+	var es *endpoint.Service
+	if s, err := context.GetService(&endpoint.Service{}); err == nil {
+		es, _ = s.(*endpoint.Service)
+	}
 	tx := &Transaction{
-		Payload:         payload,
-		TMS:             tms,
-		NetworkProvider: networkProvider,
-		FromRaw:         raw,
+		Payload:          payload,
+		TMS:              tms,
+		NetworkProvider:  networkProvider,
+		Opts:             &TxOptions{},
+		EndpointResolver: es,
+		FromRaw:          raw,
 	}
 	context.OnError(tx.Release)
 
@@ -201,6 +226,9 @@ func NewTransactionFromBytes(context view.Context, raw []byte) (*Transaction, er
 // NewTransactionFromSignatureRequest calls NewTransactionFromBytes with the content of the signature request.
 // It sets the transaction's `FromSignatureRequest` upon a success in the deserialization.
 func NewTransactionFromSignatureRequest(context view.Context, sr *SignatureRequest) (*Transaction, error) {
+	if sr == nil {
+		return nil, errors.New("signature request is nil")
+	}
 	tx, err := NewTransactionFromBytes(context, sr.TX)
 	if err != nil {
 		return nil, err
@@ -225,7 +253,7 @@ func ReceiveTransaction(context view.Context, opts ...TxOption) (*Transaction, e
 
 	cctx, ok := txBoxed.(*Transaction)
 	if !ok {
-		return nil, errors.Errorf("received transaction of wrong type [%T]", cctx)
+		return nil, errors.Errorf("received transaction of wrong type [%T]", txBoxed)
 	}
 	logger.DebugfContext(context.Context(), "received transaction with id [%s]", cctx.ID())
 	if !opt.NoTransactionVerification {
@@ -312,6 +340,9 @@ func (t *Transaction) Redeem(ctx context.Context, wallet *token.OwnerWallet, typ
 		return errors.Wrap(err, "failed to get issuer identity")
 	}
 	if !issuerNetworkIdentity.IsNone() {
+		if t.EndpointResolver == nil {
+			return errors.Errorf("cannot bind issuer identity [%s]: endpoint resolver is nil", action.GetIssuer())
+		}
 		if err := t.EndpointResolver.Bind(ctx, issuerNetworkIdentity, view.Identity(action.GetIssuer())); err != nil {
 			return errors.Wrapf(err, "failed to bind issuer identity [%s]", action.GetIssuer())
 		}
@@ -452,6 +483,20 @@ func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 	if incoming == nil {
 		return nil
 	}
+	if t.TokenRequest == nil || t.TokenRequest.Actions == nil {
+		return errors.New("existing token request or its actions are nil")
+	}
+	if incoming.Actions == nil {
+		return errors.New("incoming token request has nil actions")
+	}
+	if len(incoming.Actions.Signatures) != len(t.TokenRequest.Actions.Signatures) {
+		return errors.Errorf("incoming token request has unexpected signatures count [%d], expected [%d]", len(incoming.Actions.Signatures), len(t.TokenRequest.Actions.Signatures))
+	}
+	for i, sig := range t.TokenRequest.Actions.Signatures {
+		if !equalRequestSignature(sig, incoming.Actions.Signatures[i]) {
+			return errors.Errorf("incoming token request modifies signature at index [%d]", i)
+		}
+	}
 
 	existingActions := t.TokenRequest.Actions.Actions
 	if len(existingActions) == 0 {
@@ -483,8 +528,27 @@ func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 	return nil
 }
 
+// equalRequestSignature reports whether two RequestSignature entries are identical.
+func equalRequestSignature(a, b *driver.RequestSignature) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if (a.Action == nil) != (b.Action == nil) || (a.Auditor == nil) != (b.Auditor == nil) {
+		return false
+	}
+	if a.Action != nil && (a.Action.ActionID != b.Action.ActionID || !bytes.Equal(a.Action.Signature, b.Action.Signature)) {
+		return false
+	}
+	if a.Auditor != nil && (!a.Auditor.Identity.Equal(b.Auditor.Identity) || !bytes.Equal(a.Auditor.Signature, b.Auditor.Signature)) {
+		return false
+	}
+
+	return true
+}
+
 // checkActionsMetadataUnchanged returns an error if the metadata of any of the first n actions
-// differs between existing and incoming, or if incoming metadata refers to a non-existent action. A counterparty may only add metadata for its own actions.
+// differs between existing and incoming, if incoming metadata reorders existing entries, or if
+// incoming metadata refers to a non-existent action. A counterparty may only append metadata for its own actions.
 func checkActionsMetadataUnchanged(existing, incoming *driver.TokenRequestMetadata, n, total int) error {
 	if incoming != nil {
 		for _, e := range incoming.Actions {
@@ -503,7 +567,7 @@ func checkActionsMetadataUnchanged(existing, incoming *driver.TokenRequestMetada
 			if e == nil {
 				return nil, errors.New("nil action metadata entry")
 			}
-			if _, dup := res[e.ActionID]; dup {
+			if _, dup := seen[e.ActionID]; dup {
 				return nil, errors.Errorf("duplicate metadata for action [%d]", e.ActionID)
 			}
 			if int(e.ActionID) < n {
@@ -524,6 +588,18 @@ func checkActionsMetadataUnchanged(existing, incoming *driver.TokenRequestMetada
 	}
 	if len(exs) != len(ins) {
 		return errors.New("incoming token request adds or drops metadata of existing actions")
+	}
+	// Preserve prefix order for existing metadata entries so slice-based binding (BindActionsFrom)
+	// cannot be tricked into re-binding an earlier party's action to a later counterparty.
+	if existing != nil && len(existing.Actions) > 0 {
+		if incoming == nil || len(incoming.Actions) < len(existing.Actions) {
+			return errors.New("incoming token request drops existing action metadata entries")
+		}
+		for i, ex := range existing.Actions {
+			if incoming.Actions[i].ActionID != ex.ActionID {
+				return errors.Errorf("incoming token request reorders metadata at index [%d]: got action [%d], expected [%d]", i, incoming.Actions[i].ActionID, ex.ActionID)
+			}
+		}
 	}
 	if existing != nil {
 		for k, v := range existing.Application {
@@ -564,6 +640,8 @@ func marshalActionMetadata(e *driver.ActionMetadataEntry) ([]byte, error) {
 	var msg proto.Message
 	var err error
 	switch {
+	case e.IssueMetadata != nil && e.TransferMetadata != nil:
+		return nil, errors.Errorf("action metadata entry [%d] sets both issue and transfer metadata", e.ActionID)
 	case e.IssueMetadata != nil:
 		tag = 'I'
 		msg, err = e.IssueMetadata.ToProtos()

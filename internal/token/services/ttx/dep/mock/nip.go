@@ -90,19 +90,14 @@ func (fake *NetworkIdentityProvider) DefaultIdentityReturnsOnCall(i int, result1
 }
 
 func (fake *NetworkIdentityProvider) GetSigner(arg1 view.Identity) (dep.NetworkIdentitySigner, error) {
-	var arg1Copy view.Identity
-	if arg1 != nil {
-		arg1Copy = make(view.Identity, len(arg1))
-		copy(arg1Copy, arg1)
-	}
 	fake.getSignerMutex.Lock()
 	ret, specificReturn := fake.getSignerReturnsOnCall[len(fake.getSignerArgsForCall)]
 	fake.getSignerArgsForCall = append(fake.getSignerArgsForCall, struct {
 		arg1 view.Identity
-	}{arg1Copy})
+	}{arg1})
 	stub := fake.GetSignerStub
 	fakeReturns := fake.getSignerReturns
-	fake.recordInvocation("GetSigner", []interface{}{arg1Copy})
+	fake.recordInvocation("GetSigner", []interface{}{arg1})
 	fake.getSignerMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)

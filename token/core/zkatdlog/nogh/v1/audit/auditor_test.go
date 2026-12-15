@@ -685,8 +685,11 @@ func TestAuditor_StructuralValidation(t *testing.T) {
 		_, pp, auditor := setupAuditorTest(t)
 		transfer, metadata, inputs := createTransfer(t, pp)
 
-		// Remove all senders from the first input
-		metadata.Inputs[0].Senders = []*driver.AuditableIdentity{}
+		// Remove all senders from all inputs so TransferMetadata.Match treats it as an
+		// all-absent filtered form and validateTransferInputs enforces the audit rule.
+		for _, in := range metadata.Inputs {
+			in.Senders = []*driver.AuditableIdentity{}
+		}
 
 		raw, err := transfer.Serialize()
 		require.NoError(t, err)

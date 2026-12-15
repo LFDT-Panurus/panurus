@@ -58,7 +58,7 @@ func NewServiceManager(
 			}
 			tokensService, err := tokensServiceManager.ServiceByTMSId(tmsID)
 			if err != nil {
-				return nil, errors.WithMessagef(err, "failed to get ttxdb for [%s]", tmsID)
+				return nil, errors.WithMessagef(err, "failed to get tokens service for [%s]", tmsID)
 			}
 			checkService, err := checkServiceProvider.CheckService(tmsID, ttxStoreService, tokensService)
 			if err != nil {
@@ -73,7 +73,7 @@ func NewServiceManager(
 				finalityTracer: tracerProvider.Tracer("db", tracing.WithMetricsOpts(tracing.MetricsOpts{
 					LabelNames: []tracing.LabelName{txIdLabel},
 				})),
-				metricsProvider: metricsProvider,
+				metricsProvider: newCachedMetricsProvider(metricsProvider),
 				checkService:    checkService,
 			}
 			_, err = networkProvider.GetNetwork(tmsID.Network, tmsID.Channel)
@@ -107,8 +107,8 @@ var managerType = reflect.TypeFor[*ServiceManager]()
 
 // Get returns the Service instance for the passed TMS
 func Get(sp token.ServiceProvider, tms TokenManagementService) *Service {
-	if tms == nil {
-		logger.Debugf("no TMS provided")
+	if sp == nil || tms == nil {
+		logger.Debugf("no service provider or TMS provided")
 
 		return nil
 	}
@@ -118,12 +118,18 @@ func Get(sp token.ServiceProvider, tms TokenManagementService) *Service {
 
 		return nil
 	}
-	auditor, err := s.(*ServiceManager).ServiceByTMSId(tms.ID())
+	sm, ok := s.(*ServiceManager)
+	if !ok || sm == nil {
+		logger.Errorf("unexpected manager service type [%T]", s)
+
+		return nil
+	}
+	svc, err := sm.ServiceByTMSId(tms.ID())
 	if err != nil {
 		logger.Errorf("failed to get db for TMS [%s]: [%s]", tms.ID(), err)
 
 		return nil
 	}
 
-	return auditor
+	return svc
 }

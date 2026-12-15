@@ -8,6 +8,7 @@ package ttx
 
 import (
 	"context"
+	"math/big"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
@@ -17,6 +18,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
+// Actions holds a list of transfer actions to collect from parties.
 type Actions struct {
 	Transfers []*ActionTransfer
 }
@@ -52,12 +54,18 @@ func NewCollectActionsView(tx *Transaction, actions ...*ActionTransfer) *collect
 }
 
 func (c *collectActionsView) Call(context view.Context) (any, error) {
-	ts, err := token.GetManagementService(context, token.WithChannel(c.tx.Channel()))
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to get token management service")
+	if c.tx == nil || c.tx.Payload == nil || c.tx.TokenRequest == nil {
+		return nil, errors.New("transaction is nil or uninitialized")
+	}
+	ts := c.tx.TokenService()
+	if ts == nil {
+		return nil, errors.New("token management service is nil")
 	}
 
 	for _, actionTransfer := range c.actions.Transfers {
+		if actionTransfer == nil {
+			return nil, errors.New("action transfer is nil")
+		}
 		if w, err := ts.WalletManager().OwnerWallet(context.Context(), actionTransfer.From); err == nil {
 			if err := c.collectLocal(context, actionTransfer, w); err != nil {
 				return nil, err
@@ -129,15 +137,65 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 		return errors.Wrap(err, "failed unmarshalling reply")
 	}
 
-	// Check
+	// Check transaction identity and TMSID match before adopting response
+	if txPayload.ID != c.tx.ID() || string(txPayload.TokenRequest.ID()) != c.tx.ID() {
+		return errors.Errorf("response transaction ID mismatch: got [%s/%s], expected [%s]", txPayload.ID, txPayload.TokenRequest.ID(), c.tx.ID())
+	}
+	if !txPayload.tmsID.Equal(c.tx.TMSID()) {
+		return errors.Errorf("response TMSID mismatch: got [%s], expected [%s]", txPayload.tmsID, c.tx.TMSID())
+	}
 	if err := c.tx.TokenService().SetTokenManagementService(txPayload.TokenRequest); err != nil {
 		return errors.Wrap(err, "failed setting token management service")
 	}
 	if err := txPayload.TokenRequest.IsValid(context.Context()); err != nil {
 		return errors.Wrap(err, "failed verifying response")
 	}
+	if err := verifyCollectedActionTransfer(context.Context(), c.tx.TokenRequest, txPayload.TokenRequest, actionTransfer); err != nil {
+		return errors.Wrap(err, "counterparty response did not fulfill requested transfer action")
+	}
 
 	return c.appendResponse(context.Context(), endpoint.GetService(context), party, txPayload)
+}
+
+// verifyCollectedActionTransfer verifies that incoming appends exactly one new transfer action
+// over existing (no piggybacked extra actions) and increases outputs to actionTransfer.Recipient
+// of actionTransfer.Type by at least actionTransfer.Amount.
+func verifyCollectedActionTransfer(ctx context.Context, existing, incoming *token.Request, actionTransfer *ActionTransfer) error {
+	if existing == nil || existing.Actions == nil || incoming == nil || incoming.Actions == nil {
+		return errors.New("token request or actions are nil")
+	}
+	if actionTransfer == nil {
+		return errors.New("action transfer is nil")
+	}
+	existingCount := len(existing.Actions.Actions)
+	incomingActions := incoming.Actions.Actions
+	if len(incomingActions) != existingCount+1 {
+		return errors.Errorf("expected exactly one new action, got [%d] (had [%d])", len(incomingActions), existingCount)
+	}
+	if len(incoming.Transfers()) != len(existing.Transfers())+1 {
+		return errors.Errorf("expected exactly one new transfer action, got [%d] (had [%d])", len(incoming.Transfers()), len(existing.Transfers()))
+	}
+	if actionTransfer.Amount == 0 {
+		return nil
+	}
+	beforeOut, err := existing.Outputs(ctx)
+	if err != nil {
+		return errors.Wrap(err, "failed reading existing outputs")
+	}
+	afterOut, err := incoming.Outputs(ctx)
+	if err != nil {
+		return errors.Wrap(err, "failed reading incoming outputs")
+	}
+	recipient := token.Identity(actionTransfer.Recipient)
+	beforeSum := beforeOut.ByRecipient(recipient).ByType(actionTransfer.Type).Sum()
+	afterSum := afterOut.ByRecipient(recipient).ByType(actionTransfer.Type).Sum()
+	delta := new(big.Int).Sub(afterSum, beforeSum)
+	expected := new(big.Int).SetUint64(actionTransfer.Amount)
+	if delta.Cmp(expected) < 0 {
+		return errors.Errorf("transferred amount [%s] of type [%s] to [%s] is less than requested [%d]", delta.String(), actionTransfer.Type, recipient.UniqueID(), actionTransfer.Amount)
+	}
+
+	return nil
 }
 
 // appendResponse appends the response of party to the transaction.
@@ -162,9 +220,15 @@ func (c *collectActionsView) appendResponse(ctx context.Context, es *endpoint.Se
 // bindNewActions runs add, then binds the external identities of the actions that add
 // appended to tx's request to longTerm. Actions already in the request are left untouched.
 func bindNewActions(ctx context.Context, tx *Transaction, binder token.Binder, longTerm token.Identity, add func() error) error {
+	if tx == nil || tx.Payload == nil || tx.TokenRequest == nil || tx.TokenRequest.Metadata == nil {
+		return errors.New("transaction or token request metadata is nil")
+	}
 	from := len(tx.TokenRequest.Metadata.Actions)
 	if err := add(); err != nil {
 		return err
+	}
+	if tx.TokenRequest == nil || tx.TokenRequest.Metadata == nil {
+		return errors.New("token request metadata is nil after adding action")
 	}
 	// add may replace tx.TokenRequest, so read it back
 	if err := tx.TokenRequest.BindActionsFrom(ctx, binder, longTerm, from, len(tx.TokenRequest.Metadata.Actions)); err != nil {
@@ -183,9 +247,20 @@ func ReceiveAction(context view.Context) (*Transaction, *ActionTransfer, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	result := res.([]any)
+	result, ok := res.([]any)
+	if !ok || len(result) != 2 {
+		return nil, nil, errors.Errorf("unexpected receive action result [%T]", res)
+	}
+	tx, ok := result[0].(*Transaction)
+	if !ok {
+		return nil, nil, errors.Errorf("unexpected transaction type [%T]", result[0])
+	}
+	action, ok := result[1].(*ActionTransfer)
+	if !ok {
+		return nil, nil, errors.Errorf("unexpected action transfer type [%T]", result[1])
+	}
 
-	return result[0].(*Transaction), result[1].(*ActionTransfer), nil
+	return tx, action, nil
 }
 
 func (r *receiveActionsView) Call(context view.Context) (any, error) {
@@ -194,7 +269,10 @@ func (r *receiveActionsView) Call(context view.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cctx := txBoxed.(*Transaction)
+	cctx, ok := txBoxed.(*Transaction)
+	if !ok {
+		return nil, errors.Errorf("received transaction of wrong type [%T]", txBoxed)
+	}
 
 	// Check that the transaction is valid
 	if err := cctx.IsValid(context.Context()); err != nil {

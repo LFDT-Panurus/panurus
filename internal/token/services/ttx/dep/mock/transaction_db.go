@@ -23,7 +23,7 @@ type TransactionDB struct {
 		arg1 string
 		arg2 chan db.TransactionStatusEvent
 	}
-	GetStatusStub        func(context.Context, string) (token.TxStatus, string, error)
+	GetStatusStub        func(context.Context, string) (token.TxStatus, error)
 	getStatusMutex       sync.RWMutex
 	getStatusArgsForCall []struct {
 		arg1 context.Context
@@ -31,13 +31,11 @@ type TransactionDB struct {
 	}
 	getStatusReturns struct {
 		result1 token.TxStatus
-		result2 string
-		result3 error
+		result2 error
 	}
 	getStatusReturnsOnCall map[int]struct {
 		result1 token.TxStatus
-		result2 string
-		result3 error
+		result2 error
 	}
 	GetStatusesStub        func(context.Context, []string) (map[string]token.TxStatus, error)
 	getStatusesMutex       sync.RWMutex
@@ -141,7 +139,7 @@ func (fake *TransactionDB) DeleteStatusListenerArgsForCall(i int) (string, chan 
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *TransactionDB) GetStatus(arg1 context.Context, arg2 string) (token.TxStatus, string, error) {
+func (fake *TransactionDB) GetStatus(arg1 context.Context, arg2 string) (token.TxStatus, error) {
 	fake.getStatusMutex.Lock()
 	ret, specificReturn := fake.getStatusReturnsOnCall[len(fake.getStatusArgsForCall)]
 	fake.getStatusArgsForCall = append(fake.getStatusArgsForCall, struct {
@@ -156,9 +154,9 @@ func (fake *TransactionDB) GetStatus(arg1 context.Context, arg2 string) (token.T
 		return stub(arg1, arg2)
 	}
 	if specificReturn {
-		return ret.result1, ret.result2, ret.result3
+		return ret.result1, ret.result2
 	}
-	return fakeReturns.result1, fakeReturns.result2, fakeReturns.result3
+	return fakeReturns.result1, fakeReturns.result2
 }
 
 func (fake *TransactionDB) GetStatusCallCount() int {
@@ -167,7 +165,7 @@ func (fake *TransactionDB) GetStatusCallCount() int {
 	return len(fake.getStatusArgsForCall)
 }
 
-func (fake *TransactionDB) GetStatusCalls(stub func(context.Context, string) (token.TxStatus, string, error)) {
+func (fake *TransactionDB) GetStatusCalls(stub func(context.Context, string) (token.TxStatus, error)) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = stub
@@ -180,33 +178,30 @@ func (fake *TransactionDB) GetStatusArgsForCall(i int) (context.Context, string)
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *TransactionDB) GetStatusReturns(result1 token.TxStatus, result2 string, result3 error) {
+func (fake *TransactionDB) GetStatusReturns(result1 token.TxStatus, result2 error) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = nil
 	fake.getStatusReturns = struct {
 		result1 token.TxStatus
-		result2 string
-		result3 error
-	}{result1, result2, result3}
+		result2 error
+	}{result1, result2}
 }
 
-func (fake *TransactionDB) GetStatusReturnsOnCall(i int, result1 token.TxStatus, result2 string, result3 error) {
+func (fake *TransactionDB) GetStatusReturnsOnCall(i int, result1 token.TxStatus, result2 error) {
 	fake.getStatusMutex.Lock()
 	defer fake.getStatusMutex.Unlock()
 	fake.GetStatusStub = nil
 	if fake.getStatusReturnsOnCall == nil {
 		fake.getStatusReturnsOnCall = make(map[int]struct {
 			result1 token.TxStatus
-			result2 string
-			result3 error
+			result2 error
 		})
 	}
 	fake.getStatusReturnsOnCall[i] = struct {
 		result1 token.TxStatus
-		result2 string
-		result3 error
-	}{result1, result2, result3}
+		result2 error
+	}{result1, result2}
 }
 
 func (fake *TransactionDB) GetStatuses(arg1 context.Context, arg2 []string) (map[string]token.TxStatus, error) {

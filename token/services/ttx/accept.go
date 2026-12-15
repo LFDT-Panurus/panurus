@@ -23,20 +23,27 @@ import (
 // Usually, AcceptView is preceded by an invocation of `tx.ReceiveTransaction(context)`
 // necessary if the initiator has invoked CollectEndorsementsView.
 type AcceptView struct {
-	tx   *Transaction
-	opts []token.ServiceOption
+	tx *Transaction
 }
 
 // NewAcceptView returns a new instance of AcceptView given in input a transaction.
-func NewAcceptView(tx *Transaction, opts ...token.ServiceOption) *AcceptView {
-	return &AcceptView{tx: tx, opts: opts}
+func NewAcceptView(tx *Transaction, _ ...token.ServiceOption) *AcceptView {
+	return &AcceptView{tx: tx}
 }
 
 // Call accepts the tokens created by the transaction this view has been created with.
 func (s *AcceptView) Call(context view.Context) (any, error) {
 	// validate inputs
-	if s.tx == nil {
-		return nil, errors.WithMessagef(ErrInvalidInput, "transaction is nil")
+	if s.tx == nil || s.tx.Payload == nil || s.tx.TokenRequest == nil {
+		return nil, errors.WithMessagef(ErrInvalidInput, "transaction is nil or uninitialized")
+	}
+	if len(s.tx.FromRaw) == 0 {
+		return nil, errors.WithMessagef(ErrInvalidInput, "transaction raw bytes are empty")
+	}
+	if s.tx.Envelope != nil {
+		if envTxID := s.tx.Envelope.TxID(); envTxID != "" && envTxID != s.tx.ID() {
+			return nil, errors.WithMessagef(ErrInvalidInput, "envelope tx id [%s] does not match transaction id [%s]", envTxID, s.tx.ID())
+		}
 	}
 
 	// store transaction in the token transaction database
@@ -49,6 +56,11 @@ func (s *AcceptView) Call(context view.Context) (any, error) {
 		return nil, errors.Wrapf(err, "failed acknowledging transaction %s", s.tx.ID())
 	}
 
+	// cache request
+	if err := s.cacheRequest(context); err != nil {
+		return nil, errors.Wrapf(err, "failed caching request for [%s]", s.tx.ID())
+	}
+
 	// metrics
 	labels := []string{
 		"network", s.tx.Network(),
@@ -57,16 +69,11 @@ func (s *AcceptView) Call(context view.Context) (any, error) {
 	}
 	GetMetrics(context).AcceptedTransactions.With(labels...).Add(1)
 
-	// cache request
-	if err := s.cacheRequest(context); err != nil {
-		return nil, errors.Wrapf(err, "failed caching request for [%s]", s.tx.ID())
-	}
-
 	return s.tx, nil
 }
 
-// ack sends back an acknowledgement by signing the received transaction
-// with the identity of the FSC node running this stack.
+// ack sends back an acknowledgement: the signature of the FSC node running this stack over
+// ackMessage of the received transaction. It never signs the peer's bytes.
 func (s *AcceptView) ack(context view.Context) error {
 	txRaw := s.tx.FromRaw
 	idProvider, err := id.GetProvider(context)
@@ -85,7 +92,7 @@ func (s *AcceptView) ack(context view.Context) error {
 		return errors.WithMessagef(err, "failed to get signer for default identity")
 	}
 	logger.DebugfContext(context.Context(), "Sign ack for distribution")
-	sigma, err := signer.Sign(txRaw)
+	sigma, err := signer.Sign(ackMessage(s.tx.TMSID(), s.tx.ID(), txRaw))
 	if err != nil {
 		return errors.WithMessagef(err, "failed to sign ack response")
 	}

@@ -6,7 +6,11 @@ SPDX-License-Identifier: Apache-2.0
 
 package ttx
 
-import "github.com/LFDT-Panurus/panurus/token"
+import (
+	"bytes"
+
+	"github.com/LFDT-Panurus/panurus/token"
+)
 
 // Parameter keys for endorsement options stored in ServiceOptions.Params
 const (
@@ -41,6 +45,7 @@ type EndorsementsOpts struct {
 	ApprovalMetadata map[string][]byte
 }
 
+// ExternalWalletSigner returns the external wallet signer registered for id, or nil if none.
 func (o *EndorsementsOpts) ExternalWalletSigner(id string) ExternalWalletSigner {
 	if o.ExternalWalletSigners == nil {
 		return nil
@@ -117,7 +122,7 @@ func WithSkipApproval() token.ServiceOption {
 	}
 }
 
-// WithSkipDistributeEnv to skip approval
+// WithSkipDistributeEnv skips distributing the endorsed transaction envelope to parties.
 func WithSkipDistributeEnv() token.ServiceOption {
 	return func(o *token.ServiceOptions) error {
 		if o.Params == nil {
@@ -144,6 +149,7 @@ func WithPolicySigners(signers ...token.Identity) token.ServiceOption {
 	}
 }
 
+// WithExternalWalletSigner registers an external wallet signer for the given walletID.
 func WithExternalWalletSigner(walletID string, ews ExternalWalletSigner) token.ServiceOption {
 	return func(o *token.ServiceOptions) error {
 		if o.Params == nil {
@@ -163,12 +169,23 @@ func WithExternalWalletSigner(walletID string, ews ExternalWalletSigner) token.S
 // WithApprovalMetadata attaches application-level metadata to be forwarded to the approver.
 // Each key-value pair is delivered to the approver backend in a driver-specific way
 // (e.g. transient data for Fabric FSC endorsement, extra transient entries for chaincode).
+// Multiple calls merge into the existing metadata map without mutating the caller's map.
 func WithApprovalMetadata(metadata map[string][]byte) token.ServiceOption {
 	return func(o *token.ServiceOptions) error {
+		if metadata == nil {
+			return nil
+		}
 		if o.Params == nil {
 			o.Params = make(map[string]any)
 		}
-		o.Params[ParamApprovalMetadata] = metadata
+		dst, ok := o.Params[ParamApprovalMetadata].(map[string][]byte)
+		if !ok || dst == nil {
+			dst = make(map[string][]byte, len(metadata))
+			o.Params[ParamApprovalMetadata] = dst
+		}
+		for k, v := range metadata {
+			dst[k] = bytes.Clone(v)
+		}
 
 		return nil
 	}

@@ -55,6 +55,9 @@ func registerAuditorView(registry interface {
 	RegisterResponder(responder view.View, initiatedBy any) error
 }, tmsID token.TMSID, auditView view.View,
 ) error {
+	if auditView == nil {
+		return errors.New("audit view is nil")
+	}
 	registerAuditorMu.Lock()
 	defer registerAuditorMu.Unlock()
 
@@ -119,7 +122,7 @@ func matches(registered, id token.TMSID) bool {
 // Call serves a remote audit request. It reads the first message to learn the TMS ID,
 // then runs the auditor view of that TMS on a session that replays the message.
 func (d *auditorDispatcher) Call(context view.Context) (any, error) {
-	raw, err := jsession.JSON(context).ReceiveRawWithTimeout(DefaultReceiveTransactionTimeout)
+	raw, err := jsession.JSON(context).ReceiveRawWithTimeout(AuditTimeout)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed receiving audit request")
 	}

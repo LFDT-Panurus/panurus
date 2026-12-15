@@ -56,6 +56,7 @@ type UpgradeTokensInitiatorView struct {
 	Signers map[string]ExternalWalletSigner
 }
 
+// NewRequestTokensUpgradeView creates an UpgradeTokensInitiatorView for upgrading tokens via issuer.
 func NewRequestTokensUpgradeView(issuer view.Identity, wallet string, tokens []token2.LedgerToken, notAnonymous bool) *UpgradeTokensInitiatorView {
 	return &UpgradeTokensInitiatorView{Issuer: issuer, Wallet: wallet, Tokens: tokens, NotAnonymous: notAnonymous}
 }
@@ -92,24 +93,35 @@ func RequestTokensUpgradeForRecipient(
 		wallet,
 		tokens,
 		notAnonymous,
-	).WithWallet(wallet).WithTMSID(options.TMSID()).WithRecipientData(recipientData)
+	).WithTMSID(options.TMSID()).WithRecipientData(recipientData)
 	v.Signers = endorsementOpts.ExternalWalletSigners
 	resultBoxed, err := context.RunView(v)
 	if err != nil {
 		return nil, nil, err
 	}
-	result := resultBoxed.([]any)
-	ir := result[0].(*UpgradeTokensRequest)
+	result, ok := resultBoxed.([]any)
+	if !ok || len(result) != 2 {
+		return nil, nil, errors.Errorf("unexpected upgrade result [%T]", resultBoxed)
+	}
+	ir, ok := result[0].(*UpgradeTokensRequest)
+	if !ok {
+		return nil, nil, errors.Errorf("unexpected upgrade request type [%T]", result[0])
+	}
+	sess, ok := result[1].(view.Session)
+	if !ok {
+		return nil, nil, errors.Errorf("unexpected session type [%T]", result[1])
+	}
 
-	return view.Identity(ir.RecipientData.Identity), result[1].(view.Session), nil
+	return view.Identity(ir.RecipientData.Identity), sess, nil
 }
 
+// Call executes the upgrade initiator handshake with the issuer.
 func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
-	logger.DebugfContext(context.Context(), "Respond request recipient identity using wallet [%s]", r.Wallet)
+	logger.DebugfContext(context.Context(), "Request token upgrade using wallet [%s]", r.Wallet)
 
 	// fail before any proof or session work when caller-supplied recipient data cannot be attested
 	if r.RecipientData != nil {
-		if _, ok := r.Signers[r.Wallet]; !ok {
+		if signer, ok := r.Signers[r.Wallet]; !ok || signer == nil {
 			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
 		}
 	}
@@ -122,11 +134,11 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 	}
 
 	// first agreement
-	agreement := &UpgradeTokensAgreement{}
+	agreement := &UpgradeTokensAgreement{TMSID: r.TMSID}
 	logger.DebugfContext(context.Context(), "Send upgrade agreement")
 	err = s.SendTyped(context.Context(), agreement, TypeUpgradeAgreement)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed to send recipient data")
+		return nil, errors.Wrapf(err, "failed to send upgrade agreement")
 	}
 
 	if err := s.ReceiveTypedWithTimeout(TypeUpgradeAgreement, agreement, 1*time.Minute); err != nil {
@@ -171,9 +183,9 @@ func (r *UpgradeTokensInitiatorView) Call(context view.Context) (any, error) {
 	}
 	err = s.SendTyped(context.Context(), wr, TypeUpgradeRequest)
 	if err != nil {
-		logger.Errorf("failed to send recipient data: [%s]", err)
+		logger.Errorf("failed to send upgrade request: [%s]", err)
 
-		return nil, errors.Wrapf(err, "failed to send recipient data")
+		return nil, errors.Wrapf(err, "failed to send upgrade request")
 	}
 
 	return []any{wr, s.Session()}, nil
@@ -193,7 +205,7 @@ func (r *UpgradeTokensInitiatorView) attest(context view.Context, s interface{ I
 	}
 	if r.RecipientData != nil {
 		signer, ok := r.Signers[r.Wallet]
-		if !ok {
+		if !ok || signer == nil {
 			return nil, errors.Errorf("no signer for wallet [%s]", r.Wallet)
 		}
 
@@ -230,6 +242,13 @@ func (r *UpgradeTokensInitiatorView) WithRecipientData(data *RecipientData) *Upg
 
 func (r *UpgradeTokensInitiatorView) getRecipientData(context view.Context) (*token.TMSID, *RecipientData, error) {
 	if r.RecipientData != nil {
+		if w := GetWallet(context, r.Wallet, token.WithTMSID(r.TMSID)); w != nil {
+			if err := w.RegisterRecipient(context.Context(), r.RecipientData); err != nil {
+				return nil, nil, errors.Wrapf(err, "failed to register recipient data")
+			}
+
+			return new(w.TMS().ID()), r.RecipientData, nil
+		}
 		tms, err := token.GetManagementService(context, token.WithTMSID(r.TMSID))
 		if err != nil {
 			return nil, nil, errors.Wrap(err, "failed to get token management service")
@@ -261,27 +280,33 @@ func (r *UpgradeTokensInitiatorView) getRecipientData(context view.Context) (*to
 // UpgradeTokensResponderView this is the view used by the issuer to receive a upgrade request
 type UpgradeTokensResponderView struct{}
 
+// NewReceiveUpgradeRequestView creates a responder view to receive token upgrade requests.
 func NewReceiveUpgradeRequestView() *UpgradeTokensResponderView {
 	return &UpgradeTokensResponderView{}
 }
 
+// ReceiveTokensUpgradeRequest runs UpgradeTokensResponderView and returns the verified upgrade request.
 func ReceiveTokensUpgradeRequest(context view.Context) (*UpgradeTokensRequest, error) {
 	requestBoxed, err := context.RunView(NewReceiveUpgradeRequestView())
 	if err != nil {
 		return nil, err
 	}
-	ir := requestBoxed.(*UpgradeTokensRequest)
+	ir, ok := requestBoxed.(*UpgradeTokensRequest)
+	if !ok {
+		return nil, errors.Errorf("unexpected upgrade request type [%T]", requestBoxed)
+	}
 
 	return ir, nil
 }
 
+// Call executes the upgrade responder handshake on the issuer node.
 func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 	s := jsession.NewTypedSessionFromContext(context)
 	agreement := &UpgradeTokensAgreement{}
 	if err := s.ReceiveTypedWithTimeout(TypeUpgradeAgreement, agreement, 1*time.Minute); err != nil {
-		return nil, errors.Wrapf(err, "failed to receive upgrade request")
+		return nil, errors.Wrapf(err, "failed to receive upgrade agreement")
 	}
-	logger.DebugfContext(context.Context(), "Received upgrade request")
+	logger.DebugfContext(context.Context(), "Received upgrade agreement")
 	// sample agreement ID
 	tms, err := token.GetManagementService(context, token.WithTMSID(agreement.TMSID))
 	if err != nil {
@@ -296,7 +321,7 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 
 	// send the agreement back
 	if err := s.SendTyped(context.Context(), agreement, TypeUpgradeAgreement); err != nil {
-		return nil, errors.Wrapf(err, "failed to send upgrade request")
+		return nil, errors.Wrapf(err, "failed to send upgrade agreement")
 	}
 	// receive the response
 	request := &UpgradeTokensRequest{}

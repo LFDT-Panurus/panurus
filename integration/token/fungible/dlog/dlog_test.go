@@ -160,6 +160,15 @@ var _ = Describe("EndToEnd", func() {
 			It("Test redeem", Label("T13"), func() { fungible.TestRedeem(ts.II, selector, "default") })
 		})
 
+		// GHSA-wh8g-22f8-6cqm: forged input token IDs in the unsigned request metadata.
+		Describe("Forged metadata input IDs", t.Label, func() {
+			ts, selector := newTestSuite(t.CommType, Aries, t.ReplicationFactor, "", "alice", "bob", "charlie")
+			BeforeEach(ts.Setup)
+			AfterEach(ts.TearDown)
+			It("payee rejects it", Label("T19"), func() { fungible.TestForgedPayeeMetadataID(ts.II, selector) })
+			It("co-owner rejects it", Label("T19"), func() { fungible.TestForgedEscrowMetadataID(ts.II, selector) })
+		})
+
 		Describe("PolicyIdentity", t.Label, func() {
 			ts, selector := newTestSuite(t.CommType, Aries, t.ReplicationFactor, "", "alice", "bob", "charlie")
 			BeforeEach(ts.Setup)

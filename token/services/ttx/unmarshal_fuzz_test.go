@@ -54,6 +54,7 @@ func FuzzUnmarshalTransactionNeverPanics(f *testing.F) {
 		{Network: "net", Namespace: ""},
 		{Network: "net", Namespace: "ns", Transient: []byte{1, 2, 3}},
 		{Network: "net", Namespace: "ns", TokenRequest: []byte{1, 2, 3}},
+		{Network: "net", Namespace: "ns", Nonce: make([]byte, maxNonceSize+1)},
 	}
 	for _, s := range seeds {
 		raw, err := asn1.Marshal(s)
@@ -96,6 +97,10 @@ func FuzzUnmarshalTransactionNeverPanics(f *testing.F) {
 		require.Equal(t, ser.Creator, p.TxID.Creator)
 		require.Equal(t, ser.Signer, []byte(p.Signer))
 		require.NotNil(t, p.Transient)
-		require.NotNil(t, p.Envelope)
+		if len(ser.Envelope) != 0 {
+			require.NotNil(t, p.Envelope)
+		} else {
+			require.Nil(t, p.Envelope)
+		}
 	})
 }

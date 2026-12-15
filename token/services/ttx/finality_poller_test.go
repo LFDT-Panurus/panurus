@@ -34,8 +34,8 @@ func newFakeFinalityDB(stub func(txIDs []string) (map[string]TxStatus, error)) *
 	return &fakeFinalityDB{StatusSupport: common.NewStatusSupport(), getStatusesStub: stub}
 }
 
-func (f *fakeFinalityDB) GetStatus(context.Context, string) (TxStatus, string, error) {
-	return ttxdb.Pending, "", nil
+func (f *fakeFinalityDB) GetStatus(context.Context, string) (TxStatus, error) {
+	return ttxdb.Pending, nil
 }
 
 func (f *fakeFinalityDB) GetStatuses(_ context.Context, txIDs []string) (map[string]TxStatus, error) {

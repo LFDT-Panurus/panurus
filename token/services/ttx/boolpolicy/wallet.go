@@ -14,7 +14,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
-	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
@@ -36,7 +35,6 @@ type TokenVault interface {
 type OwnerWallet struct {
 	wallet      *token.OwnerWallet
 	queryEngine QueryEngine
-	vault       TokenVault
 }
 
 // ListTokens returns unspent tokens whose owner is a policy identity and whose
@@ -84,28 +82,26 @@ func GetWallet(context view.Context, id string, opts ...token.ServiceOption) *to
 }
 
 // Wallet returns an OwnerWallet wrapping the given wallet with policy-token filtering.
-func Wallet(context view.Context, wallet *token.OwnerWallet) *OwnerWallet {
+func Wallet(_ view.Context, wallet *token.OwnerWallet) *OwnerWallet {
 	if wallet == nil {
-		return nil
-	}
-	tms := wallet.TMS()
-	svc, err := tokens.GetService(context, tms.ID())
-	if err != nil {
 		return nil
 	}
 
 	return &OwnerWallet{
 		wallet:      wallet,
-		vault:       svc,
-		queryEngine: tms.Vault().NewQueryEngine(),
+		queryEngine: wallet.TMS().Vault().NewQueryEngine(),
 	}
 }
 
-// VerifyApprover checks that tok is owned by a policy identity and that
-// approver is listed as one of its component identities.  It returns an error
-// when the token is not a policy token or when approver is absent from the
-// policy's identity list.
+// VerifyApprover checks that tok is owned by a valid policy identity and that
+// approver's signature is strictly required (mandatory) to satisfy the policy expression.
 func (w *OwnerWallet) VerifyApprover(tok *token2.UnspentToken, approver token.Identity) error {
+	if tok == nil {
+		return errors.New("token is nil")
+	}
+	if len(approver) == 0 {
+		return errors.New("approver identity is empty")
+	}
 	owner, err := identity.UnmarshalTypedIdentity(tok.Owner)
 	if err != nil {
 		return errors.Wrap(err, "failed to unmarshal token owner")
@@ -117,17 +113,45 @@ func (w *OwnerWallet) VerifyApprover(tok *token2.UnspentToken, approver token.Id
 	if err := pi.Deserialize(owner.Identity); err != nil {
 		return errors.Wrap(err, "failed to deserialize policy identity")
 	}
-	for _, componentID := range pi.Identities {
+	ast, err := validatePolicyIdentity(context.Background(), pi)
+	if err != nil {
+		return err
+	}
+	approverIdx := -1
+	for i, componentID := range pi.Identities {
 		if bytes.Equal(componentID, approver) {
-			return nil
+			approverIdx = i
+
+			break
 		}
 	}
+	if approverIdx < 0 || !policyReferencesIndex(ast, approverIdx) {
+		return errors.Errorf("approver is not referenced in policy [%s]", pi.Policy)
+	}
+	// Policy expressions are monotone (AND/OR only, no NOT): approver is mandatory iff
+	// setting all other components to true and approver to false fails to satisfy the policy.
+	allTrue := make([]bool, len(pi.Identities))
+	for i := range allTrue {
+		allTrue[i] = true
+	}
+	if !ast.Eval(allTrue) {
+		return errors.Errorf("policy [%s] is unsatisfiable", pi.Policy)
+	}
+	withoutApprover := make([]bool, len(pi.Identities))
+	copy(withoutApprover, allTrue)
+	withoutApprover[approverIdx] = false
+	if ast.Eval(withoutApprover) {
+		return errors.Errorf("approver is not required to satisfy policy [%s]", pi.Policy)
+	}
 
-	return errors.Errorf("approver is not listed in policy [%s]", pi.Policy)
+	return nil
 }
 
-// containsPolicy returns true when the token's owner is a valid policy identity.
+// containsPolicy returns true when the token's owner is a valid policy identity with a parseable policy.
 func containsPolicy(tok *token2.UnspentToken) bool {
+	if tok == nil {
+		return false
+	}
 	owner, err := identity.UnmarshalTypedIdentity(tok.Owner)
 	if err != nil {
 		return false
@@ -135,6 +159,14 @@ func containsPolicy(tok *token2.UnspentToken) bool {
 	if owner.Type != boolpolicy.Policy {
 		return false
 	}
+	pi := &boolpolicy.PolicyIdentity{}
+	if err := pi.Deserialize(owner.Identity); err != nil {
+		return false
+	}
+	if len(pi.Identities) == 0 {
+		return false
+	}
+	_, err = boolpolicy.Parse(pi.Policy)
 
-	return (&boolpolicy.PolicyIdentity{}).Deserialize(owner.Identity) == nil
+	return err == nil
 }

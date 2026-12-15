@@ -1842,6 +1842,38 @@ func MultiSigSpendCashForTMSID(network *integration.Infrastructure, sender *toke
 	return txID
 }
 
+// forgedPaymentCash pays receiver amount tokens of the given type with the attacker-only
+// ForgedPayment view and returns its error. A non-nil forgedInputID replaces the input token
+// ID in the metadata sent to receiver; nil sends the honest copy.
+func forgedPaymentCash(network *integration.Infrastructure, sender *token3.NodeReference, typ token.Type, amount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference, forgedInputID *token.ID) error {
+	_, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "ForgedPayment", common.JSONMarshall(&views.ForgedPayment{
+		Auditor:       auditor.Id(),
+		Type:          typ,
+		Amount:        amount,
+		Recipient:     network.Identity(receiver.Id()),
+		RecipientEID:  receiver.Id(),
+		ForgedInputID: forgedInputID,
+	}))
+
+	return err
+}
+
+// forgedEscrowSpendCash spends the escrow of approvedAmount, and the one of targetAmount if not
+// zero, with the attacker-only ForgedEscrowSpend view and returns its error. With forge, the
+// metadata sent to the other co-owner names the approved escrow for both inputs.
+func forgedEscrowSpendCash(network *integration.Infrastructure, sender *token3.NodeReference, typ token.Type, approvedAmount, targetAmount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference, forge bool) error {
+	_, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "ForgedEscrowSpend", common.JSONMarshall(&views.ForgedEscrowSpend{
+		Auditor:        auditor.Id(),
+		Type:           typ,
+		ApprovedAmount: approvedAmount,
+		TargetAmount:   targetAmount,
+		Recipient:      network.Identity(receiver.Id()),
+		Forge:          forge,
+	}))
+
+	return err
+}
+
 // PolicyLockCash locks amount tokens of the given type into a policy identity
 // composed of the given receivers and governed by the boolean policy expression.
 func PolicyLockCash(network *integration.Infrastructure, sender *token3.NodeReference, wallet string, typ token.Type, amount uint64, policy string, receivers []*token3.NodeReference, auditor *token3.NodeReference) string {
