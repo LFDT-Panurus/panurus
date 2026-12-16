@@ -2,10 +2,8 @@ module github.com/LFDT-Panurus/panurus/cmd/token_validation_service
 
 go 1.27.5
 
-replace github.com/LFDT-Panurus/panurus => ./../../
-
 require (
-	github.com/LFDT-Panurus/panurus v0.28.0
+	github.com/LFDT-Panurus/panurus v0.30.0
 	github.com/hyperledger-labs/fabric-smart-client v0.32.0
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
