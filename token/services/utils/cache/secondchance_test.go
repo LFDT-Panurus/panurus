@@ -203,9 +203,7 @@ func TestSecondChanceConcurrent(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for g := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range 200 {
 				k := strconv.Itoa((g + i) % 20)
 				c.Add(k, i)
@@ -214,7 +212,7 @@ func TestSecondChanceConcurrent(t *testing.T) {
 					c.Delete(k)
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }
