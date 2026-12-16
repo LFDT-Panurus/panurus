@@ -20,9 +20,9 @@ import (
 	common2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 )
 
 func newTestSQLiteTokenStore(t *testing.T, limits common2.Limits) (*TokenStore, *scommon.RWDB, common2.TableNames) {
@@ -34,7 +34,7 @@ func newTestSQLiteTokenStore(t *testing.T, limits common2.Limits) (*TokenStore, 
 	store, err := NewTokenStore(dbs, tables)
 	require.NoError(t, err)
 	store.ApplyLimits(limits)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	return store, dbs, tables
 }
@@ -48,7 +48,7 @@ func newTestSQLiteTxStore(t *testing.T, limits common2.Limits) (*OwnerTransactio
 	store, err := NewTransactionStore(dbs, tables)
 	require.NoError(t, err)
 	store.ApplyLimits(limits)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	return store, dbs, tables
 }
@@ -201,7 +201,7 @@ func TestIterateSignersSQLiteOffsetWithoutLimitAndResultCap(t *testing.T) {
 		NewConditionInterpreter(), &fscSqlite.ErrorMapper{}, nil, 0,
 	)
 	require.NoError(t, err)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	ctx := t.Context()
 	for i := range 5 {
@@ -418,12 +418,12 @@ func TestLimitsEnforcementReviewFixes(t *testing.T) {
 		tokenStore, dbs, tables := newTestSQLiteTokenStore(t, limits)
 		txStore, err := NewTransactionStore(dbs, tables)
 		require.NoError(t, err)
-		require.NoError(t, txStore.CreateSchema())
+		require.NoError(t, txStore.CreateSchema(t.Context()))
 
 		lockStore, err := NewTokenLockStore(dbs, tables)
 		require.NoError(t, err)
 		lockStore.ApplyLimits(limits)
-		require.NoError(t, lockStore.CreateSchema())
+		require.NoError(t, lockStore.CreateSchema(t.Context()))
 
 		for i := range 3 {
 			txID := fmt.Sprintf("tx%d", i)

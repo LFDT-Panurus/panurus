@@ -17,7 +17,7 @@ import (
 	utilsession "github.com/LFDT-Panurus/panurus/token/services/utils/session"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/session/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/require"
 )
 

@@ -14,9 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/cache"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 )
 
 var managerType = reflect.TypeFor[*ServiceManager]()

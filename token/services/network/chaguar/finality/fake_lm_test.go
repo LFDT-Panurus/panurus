@@ -2,19 +2,20 @@
 package finality_test
 
 import (
+	"context"
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 )
 
 type ListenerManager struct {
-	AddFinalityListenerStub        func(driver.TxID, fabric.FinalityListener) error
+	AddFinalityListenerStub        func(context.Context, string, driver.FinalityListener) error
 	addFinalityListenerMutex       sync.RWMutex
 	addFinalityListenerArgsForCall []struct {
-		arg1 driver.TxID
-		arg2 fabric.FinalityListener
+		arg1 context.Context
+		arg2 string
+		arg3 driver.FinalityListener
 	}
 	addFinalityListenerReturns struct {
 		result1 error
@@ -22,11 +23,12 @@ type ListenerManager struct {
 	addFinalityListenerReturnsOnCall map[int]struct {
 		result1 error
 	}
-	RemoveFinalityListenerStub        func(driver.TxID, fabric.FinalityListener) error
+	RemoveFinalityListenerStub        func(context.Context, string, driver.FinalityListener) error
 	removeFinalityListenerMutex       sync.RWMutex
 	removeFinalityListenerArgsForCall []struct {
-		arg1 driver.TxID
-		arg2 fabric.FinalityListener
+		arg1 context.Context
+		arg2 string
+		arg3 driver.FinalityListener
 	}
 	removeFinalityListenerReturns struct {
 		result1 error
@@ -38,19 +40,20 @@ type ListenerManager struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *ListenerManager) AddFinalityListener(arg1 driver.TxID, arg2 fabric.FinalityListener) error {
+func (fake *ListenerManager) AddFinalityListener(arg1 context.Context, arg2 string, arg3 driver.FinalityListener) error {
 	fake.addFinalityListenerMutex.Lock()
 	ret, specificReturn := fake.addFinalityListenerReturnsOnCall[len(fake.addFinalityListenerArgsForCall)]
 	fake.addFinalityListenerArgsForCall = append(fake.addFinalityListenerArgsForCall, struct {
-		arg1 driver.TxID
-		arg2 fabric.FinalityListener
-	}{arg1, arg2})
+		arg1 context.Context
+		arg2 string
+		arg3 driver.FinalityListener
+	}{arg1, arg2, arg3})
 	stub := fake.AddFinalityListenerStub
 	fakeReturns := fake.addFinalityListenerReturns
-	fake.recordInvocation("AddFinalityListener", []interface{}{arg1, arg2})
+	fake.recordInvocation("AddFinalityListener", []interface{}{arg1, arg2, arg3})
 	fake.addFinalityListenerMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1
@@ -64,17 +67,17 @@ func (fake *ListenerManager) AddFinalityListenerCallCount() int {
 	return len(fake.addFinalityListenerArgsForCall)
 }
 
-func (fake *ListenerManager) AddFinalityListenerCalls(stub func(driver.TxID, fabric.FinalityListener) error) {
+func (fake *ListenerManager) AddFinalityListenerCalls(stub func(context.Context, string, driver.FinalityListener) error) {
 	fake.addFinalityListenerMutex.Lock()
 	defer fake.addFinalityListenerMutex.Unlock()
 	fake.AddFinalityListenerStub = stub
 }
 
-func (fake *ListenerManager) AddFinalityListenerArgsForCall(i int) (driver.TxID, fabric.FinalityListener) {
+func (fake *ListenerManager) AddFinalityListenerArgsForCall(i int) (context.Context, string, driver.FinalityListener) {
 	fake.addFinalityListenerMutex.RLock()
 	defer fake.addFinalityListenerMutex.RUnlock()
 	argsForCall := fake.addFinalityListenerArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *ListenerManager) AddFinalityListenerReturns(result1 error) {
@@ -100,19 +103,20 @@ func (fake *ListenerManager) AddFinalityListenerReturnsOnCall(i int, result1 err
 	}{result1}
 }
 
-func (fake *ListenerManager) RemoveFinalityListener(arg1 driver.TxID, arg2 fabric.FinalityListener) error {
+func (fake *ListenerManager) RemoveFinalityListener(arg1 context.Context, arg2 string, arg3 driver.FinalityListener) error {
 	fake.removeFinalityListenerMutex.Lock()
 	ret, specificReturn := fake.removeFinalityListenerReturnsOnCall[len(fake.removeFinalityListenerArgsForCall)]
 	fake.removeFinalityListenerArgsForCall = append(fake.removeFinalityListenerArgsForCall, struct {
-		arg1 driver.TxID
-		arg2 fabric.FinalityListener
-	}{arg1, arg2})
+		arg1 context.Context
+		arg2 string
+		arg3 driver.FinalityListener
+	}{arg1, arg2, arg3})
 	stub := fake.RemoveFinalityListenerStub
 	fakeReturns := fake.removeFinalityListenerReturns
-	fake.recordInvocation("RemoveFinalityListener", []interface{}{arg1, arg2})
+	fake.recordInvocation("RemoveFinalityListener", []interface{}{arg1, arg2, arg3})
 	fake.removeFinalityListenerMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1
@@ -126,17 +130,17 @@ func (fake *ListenerManager) RemoveFinalityListenerCallCount() int {
 	return len(fake.removeFinalityListenerArgsForCall)
 }
 
-func (fake *ListenerManager) RemoveFinalityListenerCalls(stub func(driver.TxID, fabric.FinalityListener) error) {
+func (fake *ListenerManager) RemoveFinalityListenerCalls(stub func(context.Context, string, driver.FinalityListener) error) {
 	fake.removeFinalityListenerMutex.Lock()
 	defer fake.removeFinalityListenerMutex.Unlock()
 	fake.RemoveFinalityListenerStub = stub
 }
 
-func (fake *ListenerManager) RemoveFinalityListenerArgsForCall(i int) (driver.TxID, fabric.FinalityListener) {
+func (fake *ListenerManager) RemoveFinalityListenerArgsForCall(i int) (context.Context, string, driver.FinalityListener) {
 	fake.removeFinalityListenerMutex.RLock()
 	defer fake.removeFinalityListenerMutex.RUnlock()
 	argsForCall := fake.removeFinalityListenerArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *ListenerManager) RemoveFinalityListenerReturns(result1 error) {

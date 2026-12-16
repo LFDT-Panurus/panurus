@@ -9,12 +9,12 @@ package postgres
 import (
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,8 +72,8 @@ func TestEndorser(t *testing.T) {
 	dbtest2.EndorserTest(t, func(name string) driver.Driver { return NewDriver(postgresCfg(pgConnStr, name)) })
 }
 
-func postgresCfg(pgConnStr string, name string) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
+func postgresCfg(pgConnStr string, name string) driver.Config {
+	return storagetest.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
 		DataSource:   pgConnStr,
 		TablePrefix:  name,
 		MaxOpenConns: 10,
@@ -82,8 +82,8 @@ func postgresCfg(pgConnStr string, name string) *mock.ConfigProvider {
 
 func startContainer(t *testing.T) (func(), string) {
 	t.Helper()
-	cfg := fscPostgres.DefaultConfig(fscPostgres.WithDBName("test-db"))
-	terminate, _, err := fscPostgres.StartPostgres(t.Context(), cfg, nil)
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-db"))
+	terminate, _, err := postgrestest.StartPostgres(t.Context(), cfg, nil)
 	require.NoError(t, err)
 
 	return terminate, cfg.DataSource()

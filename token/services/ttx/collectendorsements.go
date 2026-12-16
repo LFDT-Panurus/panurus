@@ -23,12 +23,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/sig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // distributionListEntry represents a party in the transaction distribution list,
@@ -458,7 +458,7 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 
 	sigmas := make(map[string][]byte)
 	var remoteSigners []view.Identity
-	remoteSeen := collections.NewSet[string]()
+	remoteSeen := sets.New[string]()
 	for i, signerIdentity := range signers {
 		sigma, handled, err := c.tryNonRemoteSignature(nesting, i, signerIdentity, verifierGetter, vctx, externalWallets, requestRaw)
 		if err != nil {
@@ -573,7 +573,15 @@ func collectionContext(parent context.Context) (context.Context, context.CancelF
 // A party whose node cannot be resolved, or resolves to an empty identity, forms its own
 // group; opening its session reports any failure.
 func (c *CollectEndorsementsView) groupByNode(context view.Context, parties []view.Identity) [][]view.Identity {
-	resolver := endpoint.GetService(context)
+	resolver, err := endpoint.GetService(context)
+	if err != nil {
+		groups := make([][]view.Identity, len(parties))
+		for i, party := range parties {
+			groups[i] = []view.Identity{party}
+		}
+
+		return groups
+	}
 	index := make(map[string]int, len(parties))
 	groups := make([][]view.Identity, 0, len(parties))
 	for _, party := range parties {
@@ -604,8 +612,10 @@ func (c *CollectEndorsementsView) groupByNode(context view.Context, parties []vi
 // along with whether the route came from the trusted endpoint store (true) or only from
 // an unproven counterparty routing hint (false).
 func (c *CollectEndorsementsView) routeWithProof(context view.Context, party view.Identity) (view.Identity, bool) {
-	if longTerm, _, _, err := endpoint.GetService(context).Resolve(context.Context(), party); err == nil && !longTerm.IsNone() {
-		return party, true
+	if es, err := endpoint.GetService(context); err == nil {
+		if longTerm, _, _, err := es.Resolve(context.Context(), party); err == nil && !longTerm.IsNone() {
+			return party, true
+		}
 	}
 	if node, ok := c.tx.hints.get(party); ok {
 		return node, false
@@ -631,7 +641,11 @@ func (c *CollectEndorsementsView) bindProven(context view.Context, party view.Id
 	if node.Equal(party) {
 		return nil
 	}
-	if err := endpoint.GetService(context).Bind(context.Context(), node, party); err != nil {
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return errors.Wrap(err, "failed getting endpoint service")
+	}
+	if err := es.Bind(context.Context(), node, party); err != nil {
 		return errors.Wrapf(err, "failed binding [%s] to [%s]", party, node)
 	}
 
@@ -1053,7 +1067,7 @@ func (c *CollectEndorsementsView) unwrapDistributionIDs(nesting context.Context,
 func resolveLongTermIdentity(context view.Context, party view.Identity, isMe bool) (view.Identity, error) {
 	// if it is me, no need to resolve, get directly the default identity
 	if isMe {
-		idProvider, err := id.GetProvider(context)
+		idProvider, err := id.GetService(context)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed getting identity provider")
 		}
@@ -1061,7 +1075,11 @@ func resolveLongTermIdentity(context view.Context, party view.Identity, isMe boo
 		return idProvider.DefaultIdentity(), nil
 	}
 
-	longTermIdentity, _, _, err := endpoint.GetService(context).Resolve(context.Context(), party)
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
+	longTermIdentity, _, _, err := es.Resolve(context.Context(), party)
 	if err != nil {
 		return nil, errors.Wrapf(err, "cannot resolve long term identity for [%s]", party.UniqueID())
 	}
@@ -1076,7 +1094,7 @@ func resolveLongTermIdentity(context view.Context, party view.Identity, isMe boo
 func (c *CollectEndorsementsView) addPartyToDistributionList(
 	context view.Context,
 	party view.Identity,
-	mine collections.Set[string],
+	mine sets.Set[string],
 	auditInfos map[string][][]byte,
 	distributionListCompressed []distributionListEntry,
 ) ([]distributionListEntry, error) {
@@ -1313,7 +1331,7 @@ func appendAuditInfo(index map[string][][]byte, id token.Identity, auditInfo []b
 
 // addAuditorToDistributionList resolves party's long-term identity and appends an auditor entry
 // for it to distributionListCompressed.
-func addAuditorToDistributionList(context view.Context, party view.Identity, mine collections.Set[string], distributionListCompressed []distributionListEntry) ([]distributionListEntry, error) {
+func addAuditorToDistributionList(context view.Context, party view.Identity, mine sets.Set[string], distributionListCompressed []distributionListEntry) ([]distributionListEntry, error) {
 	isMe := mine.Contains(party.UniqueID())
 	logger.DebugfContext(context.Context(), "distribute tx to auditor [%s], it is me [%v].", party, isMe)
 
@@ -1350,7 +1368,7 @@ func (c *CollectEndorsementsView) prepareDistributionList(context view.Context, 
 	if err != nil {
 		return nil, errors.Wrap(err, "failed getting sig service")
 	}
-	mine := collections.NewSet(sigService.AreMe(context.Context(), allIds...)...)
+	mine := sets.New(sigService.AreMe(context.Context(), allIds...)...)
 	remainingIds := make([]view.Identity, 0, len(allIds)-mine.Length())
 	for _, id := range allIds {
 		if !mine.Contains(id.UniqueID()) {

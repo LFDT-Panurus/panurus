@@ -9,7 +9,7 @@ package db
 import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 // QueryTransactionsParams defines the parameters for querying movements

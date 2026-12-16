@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // ErrIdentityNestingTooDeep is returned when a composite identity nests more deeply than

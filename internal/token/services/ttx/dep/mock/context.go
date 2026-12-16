@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"go.opentelemetry.io/otel/trace"
 )
 

@@ -11,7 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Resource limits enforced by the common validator on raw, untrusted token requests.

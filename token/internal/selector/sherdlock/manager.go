@@ -14,8 +14,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	lazy2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	lazy2 "github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 )
 
 const (

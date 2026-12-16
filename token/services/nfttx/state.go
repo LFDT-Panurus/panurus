@@ -12,7 +12,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx/marshaller"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // decodeState decodes the base64 state held in an NFT's type into state. On error

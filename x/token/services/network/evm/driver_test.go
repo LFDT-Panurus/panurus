@@ -26,11 +26,11 @@ import (
 	mock "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/internal/mock/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/pp"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
-	svcview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	svcview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
@@ -327,13 +327,13 @@ func TestNewDriver(t *testing.T) {
 // config.Service that NewDriver can wrap without reading any real file.
 type fakeConfigProvider struct{}
 
-func (fakeConfigProvider) UnmarshalKey(string, any) error                     { return nil }
-func (fakeConfigProvider) GetString(string) string                            { return "" }
-func (fakeConfigProvider) IsSet(string) bool                                  { return false }
-func (fakeConfigProvider) TranslatePath(path string) string                   { return path }
-func (fakeConfigProvider) GetBool(string) bool                                { return false }
-func (fakeConfigProvider) MergeConfig([]byte) error                           { return nil }
-func (fakeConfigProvider) ProvideFromRaw([]byte) (*fscconfig.Provider, error) { return nil, nil }
+func (fakeConfigProvider) UnmarshalKey(string, any) error                    { return nil }
+func (fakeConfigProvider) GetString(string) string                           { return "" }
+func (fakeConfigProvider) IsSet(string) bool                                 { return false }
+func (fakeConfigProvider) TranslatePath(path string) string                  { return path }
+func (fakeConfigProvider) GetBool(string) bool                               { return false }
+func (fakeConfigProvider) MergeConfig([]byte) error                          { return nil }
+func (fakeConfigProvider) ProvideFromRaw([]byte) (*fscconfig.Service, error) { return nil, nil }
 
 // --- resolveTMS ----------------------------------------------------------------------------------
 
@@ -370,7 +370,7 @@ func (f *fakeTokenManagerServiceProvider) ConfigurationFor(string, string, strin
 // path never actually publishes in the scenarios covered here.
 type noopPublisher struct{}
 
-func (noopPublisher) Publish(events.Event) {}
+func (noopPublisher) Publish(context.Context, events.Event) {}
 
 // fakeTMSProviderForTokens and fakeNetworkProviderForTokens satisfy tokens.TMSProvider and
 // tokens.NetworkProvider respectively; the ServiceManager only needs them to build a *Service lazily,
@@ -438,7 +438,7 @@ func TestApplyPublicParams(t *testing.T) {
 // a second, unrelated network.
 func evmConfigServiceFixture(t *testing.T) *config.Service {
 	t.Helper()
-	cp, err := fscconfig.NewProvider("./testdata/config")
+	cp, err := fscconfig.NewService("./testdata/config")
 	require.NoError(t, err)
 
 	return config.NewService(cp)

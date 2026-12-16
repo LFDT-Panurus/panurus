@@ -7,8 +7,9 @@ import (
 
 	"github.com/Chaguar/common/api/applicationpb"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 type QueryService struct {
@@ -38,33 +39,33 @@ type QueryService struct {
 		result1 *applicationpb.NamespacePolicies
 		result2 error
 	}
-	GetStateStub        func(context.Context, driver.Namespace, driver.PKey) (*driver.VaultValue, error)
+	GetStateStub        func(context.Context, sdriver.Namespace, sdriver.PKey) (*fdriver.VaultValue, error)
 	getStateMutex       sync.RWMutex
 	getStateArgsForCall []struct {
 		arg1 context.Context
-		arg2 driver.Namespace
-		arg3 driver.PKey
+		arg2 sdriver.Namespace
+		arg3 sdriver.PKey
 	}
 	getStateReturns struct {
-		result1 *driver.VaultValue
+		result1 *fdriver.VaultValue
 		result2 error
 	}
 	getStateReturnsOnCall map[int]struct {
-		result1 *driver.VaultValue
+		result1 *fdriver.VaultValue
 		result2 error
 	}
-	GetStatesStub        func(context.Context, map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error)
+	GetStatesStub        func(context.Context, map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error)
 	getStatesMutex       sync.RWMutex
 	getStatesArgsForCall []struct {
 		arg1 context.Context
-		arg2 map[driver.Namespace][]driver.PKey
+		arg2 map[sdriver.Namespace][]sdriver.PKey
 	}
 	getStatesReturns struct {
-		result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
+		result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 		result2 error
 	}
 	getStatesReturnsOnCall map[int]struct {
-		result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
+		result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 		result2 error
 	}
 	GetTransactionStatusStub        func(context.Context, string) (int32, error)
@@ -227,13 +228,13 @@ func (fake *QueryService) GetNamespacePoliciesReturnsOnCall(i int, result1 *appl
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetState(arg1 context.Context, arg2 driver.Namespace, arg3 driver.PKey) (*driver.VaultValue, error) {
+func (fake *QueryService) GetState(arg1 context.Context, arg2 sdriver.Namespace, arg3 sdriver.PKey) (*fdriver.VaultValue, error) {
 	fake.getStateMutex.Lock()
 	ret, specificReturn := fake.getStateReturnsOnCall[len(fake.getStateArgsForCall)]
 	fake.getStateArgsForCall = append(fake.getStateArgsForCall, struct {
 		arg1 context.Context
-		arg2 driver.Namespace
-		arg3 driver.PKey
+		arg2 sdriver.Namespace
+		arg3 sdriver.PKey
 	}{arg1, arg2, arg3})
 	stub := fake.GetStateStub
 	fakeReturns := fake.getStateReturns
@@ -254,51 +255,51 @@ func (fake *QueryService) GetStateCallCount() int {
 	return len(fake.getStateArgsForCall)
 }
 
-func (fake *QueryService) GetStateCalls(stub func(context.Context, driver.Namespace, driver.PKey) (*driver.VaultValue, error)) {
+func (fake *QueryService) GetStateCalls(stub func(context.Context, sdriver.Namespace, sdriver.PKey) (*fdriver.VaultValue, error)) {
 	fake.getStateMutex.Lock()
 	defer fake.getStateMutex.Unlock()
 	fake.GetStateStub = stub
 }
 
-func (fake *QueryService) GetStateArgsForCall(i int) (context.Context, driver.Namespace, driver.PKey) {
+func (fake *QueryService) GetStateArgsForCall(i int) (context.Context, sdriver.Namespace, sdriver.PKey) {
 	fake.getStateMutex.RLock()
 	defer fake.getStateMutex.RUnlock()
 	argsForCall := fake.getStateArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
-func (fake *QueryService) GetStateReturns(result1 *driver.VaultValue, result2 error) {
+func (fake *QueryService) GetStateReturns(result1 *fdriver.VaultValue, result2 error) {
 	fake.getStateMutex.Lock()
 	defer fake.getStateMutex.Unlock()
 	fake.GetStateStub = nil
 	fake.getStateReturns = struct {
-		result1 *driver.VaultValue
+		result1 *fdriver.VaultValue
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetStateReturnsOnCall(i int, result1 *driver.VaultValue, result2 error) {
+func (fake *QueryService) GetStateReturnsOnCall(i int, result1 *fdriver.VaultValue, result2 error) {
 	fake.getStateMutex.Lock()
 	defer fake.getStateMutex.Unlock()
 	fake.GetStateStub = nil
 	if fake.getStateReturnsOnCall == nil {
 		fake.getStateReturnsOnCall = make(map[int]struct {
-			result1 *driver.VaultValue
+			result1 *fdriver.VaultValue
 			result2 error
 		})
 	}
 	fake.getStateReturnsOnCall[i] = struct {
-		result1 *driver.VaultValue
+		result1 *fdriver.VaultValue
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetStates(arg1 context.Context, arg2 map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error) {
+func (fake *QueryService) GetStates(arg1 context.Context, arg2 map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error) {
 	fake.getStatesMutex.Lock()
 	ret, specificReturn := fake.getStatesReturnsOnCall[len(fake.getStatesArgsForCall)]
 	fake.getStatesArgsForCall = append(fake.getStatesArgsForCall, struct {
 		arg1 context.Context
-		arg2 map[driver.Namespace][]driver.PKey
+		arg2 map[sdriver.Namespace][]sdriver.PKey
 	}{arg1, arg2})
 	stub := fake.GetStatesStub
 	fakeReturns := fake.getStatesReturns
@@ -319,41 +320,41 @@ func (fake *QueryService) GetStatesCallCount() int {
 	return len(fake.getStatesArgsForCall)
 }
 
-func (fake *QueryService) GetStatesCalls(stub func(context.Context, map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error)) {
+func (fake *QueryService) GetStatesCalls(stub func(context.Context, map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error)) {
 	fake.getStatesMutex.Lock()
 	defer fake.getStatesMutex.Unlock()
 	fake.GetStatesStub = stub
 }
 
-func (fake *QueryService) GetStatesArgsForCall(i int) (context.Context, map[driver.Namespace][]driver.PKey) {
+func (fake *QueryService) GetStatesArgsForCall(i int) (context.Context, map[sdriver.Namespace][]sdriver.PKey) {
 	fake.getStatesMutex.RLock()
 	defer fake.getStatesMutex.RUnlock()
 	argsForCall := fake.getStatesArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2
 }
 
-func (fake *QueryService) GetStatesReturns(result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue, result2 error) {
+func (fake *QueryService) GetStatesReturns(result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, result2 error) {
 	fake.getStatesMutex.Lock()
 	defer fake.getStatesMutex.Unlock()
 	fake.GetStatesStub = nil
 	fake.getStatesReturns = struct {
-		result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
+		result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *QueryService) GetStatesReturnsOnCall(i int, result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue, result2 error) {
+func (fake *QueryService) GetStatesReturnsOnCall(i int, result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, result2 error) {
 	fake.getStatesMutex.Lock()
 	defer fake.getStatesMutex.Unlock()
 	fake.GetStatesStub = nil
 	if fake.getStatesReturnsOnCall == nil {
 		fake.getStatesReturnsOnCall = make(map[int]struct {
-			result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
+			result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 			result2 error
 		})
 	}
 	fake.getStatesReturnsOnCall[i] = struct {
-		result1 map[driver.Namespace]map[driver.PKey]driver.VaultValue
+		result1 map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue
 		result2 error
 	}{result1, result2}
 }

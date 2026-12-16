@@ -13,7 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // VerifierDES deserializes a single component identity into a driver.Verifier.

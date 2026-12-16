@@ -13,8 +13,8 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // ListUnspentTokens contains the input to query the list of unspent tokens

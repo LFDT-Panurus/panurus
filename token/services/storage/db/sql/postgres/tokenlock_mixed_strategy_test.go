@@ -16,9 +16,9 @@ import (
 	tokendriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	common2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +39,7 @@ import (
 // strategized clients interleave - holds for every interleaving, so genuine goroutine
 // concurrency (a start barrier, not a controlled ordering) is enough to exercise it.
 func TestTokenLockStore_MixedStrategy_RollingDeploy(t *testing.T) {
-	cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("test-mixed-strategy"))
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-mixed-strategy"))
 	startPostgres(t, cfg)
 
 	db, err := sql.Open("pgx", cfg.DataSource())
@@ -52,13 +52,13 @@ func TestTokenLockStore_MixedStrategy_RollingDeploy(t *testing.T) {
 
 	tokenStore, err := sqlcommon.NewTokenStoreWithNotifier(db, db, tables, NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, tokenStore.CreateSchema())
+	require.NoError(t, tokenStore.CreateSchema(t.Context()))
 
 	// oldReplica and newReplica share the same rwdb/tables, mirroring a rolling deploy where
 	// every replica points at one schema regardless of which code version it runs.
 	oldReplica, err := newTokenLockStoreWithStrategy(rwdb, tables, sqlcommon.LockStrategyInsert)
 	require.NoError(t, err)
-	require.NoError(t, oldReplica.CreateSchema())
+	require.NoError(t, oldReplica.CreateSchema(t.Context()))
 
 	newReplica, err := newTokenLockStoreWithStrategy(rwdb, tables, sqlcommon.LockStrategySkipLocked)
 	require.NoError(t, err)

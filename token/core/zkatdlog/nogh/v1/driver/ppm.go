@@ -11,7 +11,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // PPMFactory is a factory for creating zkatdlog public parameters managers.

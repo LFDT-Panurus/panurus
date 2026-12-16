@@ -14,7 +14,7 @@ import (
 	math "github.com/IBM/mathlib"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // combinedDomain separates the hash of the combination weights from other hashes.

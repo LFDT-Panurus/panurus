@@ -18,7 +18,7 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/multiplexed"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 type StoreServiceManager db.StoreServiceManager[*StoreService]

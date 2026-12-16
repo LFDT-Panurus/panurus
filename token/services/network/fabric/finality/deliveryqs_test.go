@@ -11,10 +11,11 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	events2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,13 +73,13 @@ func (f *fakeMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]finality
 	return r.infos, r.err
 }
 
-func (f *fakeMapper) MapTxData(_ context.Context, _ []byte, _ *common.BlockMetadata, _ cdriver.BlockNum, _ cdriver.TxNum) (map[cdriver.Namespace]finality.TxInfo, error) {
+func (f *fakeMapper) MapTxData(_ context.Context, _ []byte, _ *common.BlockMetadata, _ fdriver.BlockNum, _ fdriver.TxNum) (map[sdriver.Namespace]finality.TxInfo, error) {
 	return nil, nil
 }
 
 // evicted builds a minimal evicted map for the given txIDs with nil listener slices.
-func evicted(txIDs ...string) map[cdriver.TxID][]events2.ListenerEntry[finality.TxInfo] {
-	m := make(map[cdriver.TxID][]events2.ListenerEntry[finality.TxInfo], len(txIDs))
+func evicted(txIDs ...string) map[fdriver.TxID][]events2.ListenerEntry[finality.TxInfo] {
+	m := make(map[fdriver.TxID][]events2.ListenerEntry[finality.TxInfo], len(txIDs))
 	for _, id := range txIDs {
 		m[id] = nil
 	}
@@ -213,7 +214,7 @@ func TestQueryByID_TransientError_ContinuesToNextTx(t *testing.T) {
 func TestQueryByID_FallbackScanStartingBlock(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		lastBlock cdriver.BlockNum
+		lastBlock fdriver.BlockNum
 		expected  uint64
 	}{
 		{name: "young chain clamps to first block", lastBlock: 5, expected: finality.FirstBlock},

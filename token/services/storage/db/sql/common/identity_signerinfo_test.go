@@ -13,7 +13,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/require"
 )
 

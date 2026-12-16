@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 	evmclient "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	evmnwo "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/nwo"

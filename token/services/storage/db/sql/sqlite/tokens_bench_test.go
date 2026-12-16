@@ -34,7 +34,7 @@ func openBenchTokenStore(b *testing.B) (*sqlcommon.TokenStore, func()) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := store.CreateSchema(); err != nil {
+	if err := store.CreateSchema(b.Context()); err != nil {
 		b.Fatal(err)
 	}
 

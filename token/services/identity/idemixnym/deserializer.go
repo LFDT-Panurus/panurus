@@ -15,7 +15,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym/nym"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Deserializer deserializes IdemixNym verifiers and audit info using an underlying Idemix deserializer.

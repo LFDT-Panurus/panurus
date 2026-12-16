@@ -9,7 +9,7 @@ package vault
 import (
 	"context"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // PublicParamsStorage retrieves public parameters from vault storage.

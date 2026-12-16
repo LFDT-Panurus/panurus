@@ -11,11 +11,10 @@ import (
 	"io"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/msp"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	cb "github.com/hyperledger/fabric-protos-go-apiv2/common"
 )
 
@@ -45,19 +44,6 @@ type fnsSigningIdentityProvider struct {
 	fnsProvider *fabric.NetworkServiceProvider
 }
 
-type signerWrapper struct {
-	signerWithPublicVersion
-}
-
-func (w *signerWrapper) Serialize() ([]byte, error) {
-	return w.GetPublicVersion().Serialize()
-}
-
-type signerWithPublicVersion interface {
-	Signer
-	GetPublicVersion() msp.Identity
-}
-
 // DefaultSigningIdentity returns the default signing identity for the specified
 // network and channel. It retrieves the identity from the membership service
 // of the Fabric network service.
@@ -67,14 +53,7 @@ func (p *fnsSigningIdentityProvider) DefaultSigningIdentity(network, channel str
 		return nil, errors.Wrapf(err, "fns for [%s] not found", network)
 	}
 
-	si, ok := fns.LocalMembership().DefaultSigningIdentity().(signerWithPublicVersion)
-	if !ok {
-		return nil, errors.Errorf("default signing identity for [%s:%s] does not support public version", network, channel)
-	}
-
-	return &signerWrapper{
-		signerWithPublicVersion: si,
-	}, nil
+	return fns.LocalMembership().DefaultSigningIdentity(), nil
 }
 
 // DefaultIdentity returns the default serialized identity for the specified

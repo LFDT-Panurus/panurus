@@ -10,7 +10,7 @@ import (
 	"context"
 
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 )
 
 type setupTokenStore struct {
@@ -28,4 +28,4 @@ func (s *setupTokenStore) StorePublicParams(_ context.Context, value []byte) err
 
 type setupPublisher struct{}
 
-func (*setupPublisher) Publish(events.Event) {}
+func (*setupPublisher) Publish(context.Context, events.Event) {}

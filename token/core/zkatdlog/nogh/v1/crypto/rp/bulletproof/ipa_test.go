@@ -18,7 +18,6 @@ import (
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/bulletproof"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
-	"github.com/hyperledger-labs/fabric-smart-client/node/cli/profile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -116,10 +115,6 @@ func TestIPAProofVerify(t *testing.T) {
 }
 
 func BenchmarkIPAProver(b *testing.B) {
-	pp, err := profile.New(profile.WithAll(), profile.WithPath("./profile"))
-	require.NoError(b, err)
-	require.NoError(b, pp.Start())
-	defer pp.Stop()
 	envs := make([]*ipaSetup, 0, 128)
 	for range 128 {
 		setup, err := newIpaSetup(math.BLS12_381_BBS_GURVY)

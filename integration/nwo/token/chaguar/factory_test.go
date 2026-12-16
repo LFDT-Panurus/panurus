@@ -16,8 +16,8 @@ import (
 	tokentopology "github.com/LFDT-Panurus/panurus/integration/nwo/token/topology"
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/views/ppsetup"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/api"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	viewclient "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/client"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	viewclient "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

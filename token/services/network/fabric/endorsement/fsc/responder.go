@@ -20,10 +20,10 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 const (
@@ -318,7 +318,7 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	}
 
 	// rws
-	rws, err := tx.RWSet()
+	rws, err := tx.RWSet(ctx.Context())
 	if err != nil {
 		return nil, nil, errors.Wrapf(errors.Join(ErrInvalidProposal, err), "failed to get rws for tx [%s]", tx.ID())
 	}
@@ -549,7 +549,7 @@ func (b *approvalBehaviour) validate(context view.Context, request *Request) err
 			return nil, errors.WithMessagef(err, "failed to create token key for id [%s]", id)
 		}
 
-		return request.Rws.GetDirectState(request.TMSID.Namespace, key)
+		return request.Rws.GetDirectState(context.Context(), request.TMSID.Namespace, key)
 	}
 
 	logger.DebugfContext(context.Context(), "Get validator for TX [%s]", request.Anchor)
@@ -760,7 +760,7 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 	// Read via GetState (not GetDirectState) so the validated setupKey version is
 	// recorded in the RWSet read-set, closing the TOCTOU window between validate and
 	// translate and binding Fabric's MVCC check to the exact validated version.
-	ledgerSetupRaw, err := request.Rws.GetState(request.TMSID.Namespace, setupKey)
+	ledgerSetupRaw, err := request.Rws.GetState(ctx.Context(), request.TMSID.Namespace, setupKey)
 	if err != nil {
 		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to read current setup parameters from ledger for [%s]", request.TMSID))
 	}

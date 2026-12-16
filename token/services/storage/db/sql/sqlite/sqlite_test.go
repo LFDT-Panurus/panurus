@@ -12,12 +12,11 @@ import (
 	"path"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,8 +51,8 @@ func TestEndorser(t *testing.T) {
 // sqliteCfg returns a config for a sqlite DB at tempDir/db.sqlite.
 // The path is URI-escaped: t.TempDir() can contain '#' (e.g. subtest "x#01"),
 // which SQLite would read as the start of a URI fragment.
-func sqliteCfg(tempDir string, name string) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
+func sqliteCfg(tempDir string, name string) driver.Config {
+	return storagetest.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
 		DataSource:   sqliteDataSource(path.Join(tempDir, "db.sqlite"), "_pragma=busy_timeout(20000)"),
 		TablePrefix:  name,
 		MaxOpenConns: 10,

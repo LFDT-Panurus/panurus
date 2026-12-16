@@ -18,8 +18,8 @@ import (
 	identityDriverMock "github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
 	interop "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/require"
 )
 

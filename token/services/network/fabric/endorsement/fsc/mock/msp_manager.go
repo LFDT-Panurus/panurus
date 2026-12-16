@@ -5,8 +5,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 type MSPManager struct {
@@ -23,17 +22,17 @@ type MSPManager struct {
 		result1 string
 		result2 error
 	}
-	GetVerifierStub        func(view.Identity) (driver.Verifier, error)
+	GetVerifierStub        func(view.Identity) (view.Verifier, error)
 	getVerifierMutex       sync.RWMutex
 	getVerifierArgsForCall []struct {
 		arg1 view.Identity
 	}
 	getVerifierReturns struct {
-		result1 driver.Verifier
+		result1 view.Verifier
 		result2 error
 	}
 	getVerifierReturnsOnCall map[int]struct {
-		result1 driver.Verifier
+		result1 view.Verifier
 		result2 error
 	}
 	IsValidStub        func(view.Identity) error
@@ -120,20 +119,15 @@ func (fake *MSPManager) GetMSPIdentifierReturnsOnCall(i int, result1 string, res
 	}{result1, result2}
 }
 
-func (fake *MSPManager) GetVerifier(arg1 view.Identity) (driver.Verifier, error) {
-	var arg1Copy view.Identity
-	if arg1 != nil {
-		arg1Copy = make(view.Identity, len(arg1))
-		copy(arg1Copy, arg1)
-	}
+func (fake *MSPManager) GetVerifier(arg1 view.Identity) (view.Verifier, error) {
 	fake.getVerifierMutex.Lock()
 	ret, specificReturn := fake.getVerifierReturnsOnCall[len(fake.getVerifierArgsForCall)]
 	fake.getVerifierArgsForCall = append(fake.getVerifierArgsForCall, struct {
 		arg1 view.Identity
-	}{arg1Copy})
+	}{arg1})
 	stub := fake.GetVerifierStub
 	fakeReturns := fake.getVerifierReturns
-	fake.recordInvocation("GetVerifier", []interface{}{arg1Copy})
+	fake.recordInvocation("GetVerifier", []interface{}{arg1})
 	fake.getVerifierMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)
@@ -150,7 +144,7 @@ func (fake *MSPManager) GetVerifierCallCount() int {
 	return len(fake.getVerifierArgsForCall)
 }
 
-func (fake *MSPManager) GetVerifierCalls(stub func(view.Identity) (driver.Verifier, error)) {
+func (fake *MSPManager) GetVerifierCalls(stub func(view.Identity) (view.Verifier, error)) {
 	fake.getVerifierMutex.Lock()
 	defer fake.getVerifierMutex.Unlock()
 	fake.GetVerifierStub = stub
@@ -163,46 +157,41 @@ func (fake *MSPManager) GetVerifierArgsForCall(i int) view.Identity {
 	return argsForCall.arg1
 }
 
-func (fake *MSPManager) GetVerifierReturns(result1 driver.Verifier, result2 error) {
+func (fake *MSPManager) GetVerifierReturns(result1 view.Verifier, result2 error) {
 	fake.getVerifierMutex.Lock()
 	defer fake.getVerifierMutex.Unlock()
 	fake.GetVerifierStub = nil
 	fake.getVerifierReturns = struct {
-		result1 driver.Verifier
+		result1 view.Verifier
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *MSPManager) GetVerifierReturnsOnCall(i int, result1 driver.Verifier, result2 error) {
+func (fake *MSPManager) GetVerifierReturnsOnCall(i int, result1 view.Verifier, result2 error) {
 	fake.getVerifierMutex.Lock()
 	defer fake.getVerifierMutex.Unlock()
 	fake.GetVerifierStub = nil
 	if fake.getVerifierReturnsOnCall == nil {
 		fake.getVerifierReturnsOnCall = make(map[int]struct {
-			result1 driver.Verifier
+			result1 view.Verifier
 			result2 error
 		})
 	}
 	fake.getVerifierReturnsOnCall[i] = struct {
-		result1 driver.Verifier
+		result1 view.Verifier
 		result2 error
 	}{result1, result2}
 }
 
 func (fake *MSPManager) IsValid(arg1 view.Identity) error {
-	var arg1Copy view.Identity
-	if arg1 != nil {
-		arg1Copy = make(view.Identity, len(arg1))
-		copy(arg1Copy, arg1)
-	}
 	fake.isValidMutex.Lock()
 	ret, specificReturn := fake.isValidReturnsOnCall[len(fake.isValidArgsForCall)]
 	fake.isValidArgsForCall = append(fake.isValidArgsForCall, struct {
 		arg1 view.Identity
-	}{arg1Copy})
+	}{arg1})
 	stub := fake.IsValidStub
 	fakeReturns := fake.isValidReturns
-	fake.recordInvocation("IsValid", []interface{}{arg1Copy})
+	fake.recordInvocation("IsValid", []interface{}{arg1})
 	fake.isValidMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)

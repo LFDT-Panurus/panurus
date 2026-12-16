@@ -15,17 +15,18 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
 	sqlpostgres "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	fscDriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func persistenceCfg(dataSource string, skip bool, timeout time.Duration) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
+func persistenceCfg(dataSource string, skip bool, timeout time.Duration) fscDriver.Config {
+	return storagetest.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
 		DataSource:      dataSource,
 		TablePrefix:     "lockerp",
 		MaxOpenConns:    10,
@@ -39,8 +40,8 @@ func persistenceCfg(dataSource string, skip bool, timeout time.Duration) *mock.C
 // persistence of the audit store: its lease table is versioned in the persistence's versions
 // table, it is checked and not created under skipCreateTable, and its statements are bounded.
 func TestPostgresLockerFollowsThePersistence(t *testing.T) {
-	pg := fscPostgres.DefaultConfig(fscPostgres.WithDBName("test-locker-persistence"))
-	terminate, _, err := fscPostgres.StartPostgres(t.Context(), pg, nil)
+	pg := postgrestest.DefaultConfig(postgrestest.WithDBName("test-locker-persistence"))
+	terminate, _, err := postgrestest.StartPostgres(t.Context(), pg, nil)
 	require.NoError(t, err)
 	t.Cleanup(terminate)
 	raw, err := sql.Open("pgx", pg.DataSource())

@@ -39,7 +39,7 @@ func TestClaimPendingTransactions_Atomic(t *testing.T) {
 	require.True(t, ok)
 
 	// Create schema
-	err = store1.CreateSchema()
+	err = store1.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add test transactions
@@ -105,7 +105,7 @@ func TestClaimPendingTransactions_Lease(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add test transaction
@@ -176,7 +176,7 @@ func TestClaimPendingTransactions_SubSecondLease(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	aw, err := store.NewTransactionStoreTransaction()
@@ -236,7 +236,7 @@ func TestClaimPendingTransactions_Idempotent(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add test transaction
@@ -296,7 +296,7 @@ func TestClaimPendingTransactions_Limit(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add 10 test transactions
@@ -363,7 +363,7 @@ func TestReleaseRecoveryClaim(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add test transaction
@@ -428,7 +428,7 @@ func TestReleaseRecoveryClaim_WrongOwner(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add test transaction
@@ -492,7 +492,7 @@ func TestCleanupExpiredClaims(t *testing.T) {
 	store, ok := storeInterface.(*TransactionStore)
 	require.True(t, ok)
 
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	require.NoError(t, err)
 
 	// Add test transactions

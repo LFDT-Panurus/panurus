@@ -9,7 +9,7 @@ package wrapper
 import (
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // NetworkProvider adapts *network.Provider to dep.NetworkProvider.

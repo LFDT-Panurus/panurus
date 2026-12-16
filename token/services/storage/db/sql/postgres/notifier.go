@@ -22,11 +22,10 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgxlisten"
@@ -206,7 +205,7 @@ func NewNotifier(
 		ready:              make(chan struct{}),
 		listenReadyTimeout: defaultListenReadyTimeout,
 	}
-	n.ensureSchema = n.CreateSchema
+	n.ensureSchema = func() error { return n.CreateSchema(context.Background()) }
 
 	// pgxlisten calls LogError for non-fatal errors (a dropped connection is
 	// non-fatal: it reconnects). Log it and, best-effort, surface it on
@@ -680,10 +679,10 @@ func (db *Notifier) skipSchemaManagement() {
 
 // CreateSchema creates the notification objects in the database.
 // It returns an error if the schema creation fails.
-func (db *Notifier) CreateSchema() error {
+func (db *Notifier) CreateSchema(ctx context.Context) error {
 	schema := db.GetSchema()
 	logger.Infof("Creating schema for notifier: %s", schema)
-	err := common.InitSchema(db.writeDB, schema)
+	err := sqlstore.InitSchema(ctx, db.writeDB, schema)
 	if err != nil {
 		logger.Errorf("Error creating schema for notifier: %v", err)
 	}
@@ -750,21 +749,21 @@ func (h *notificationHandler) HandleBacklog(ctx context.Context, channel string,
 func (h *notificationHandler) parsePayload(s string) (driver.Operation, map[driver.ColumnKey]string, error) {
 	var items []string
 	if err := json.Unmarshal([]byte(s), &items); err != nil {
-		return driver.Unknown, nil, errors.Wrapf(err, "failed to unmarshal payload [%s]", s)
+		return driver.Operation(0), nil, errors.Wrapf(err, "failed to unmarshal payload [%s]", s)
 	}
 	if len(items) != len(h.primaryKeys)+1 {
-		return driver.Unknown, nil, errors.Errorf("malformed payload: length %d instead of %d: %s", len(items), len(h.primaryKeys)+1, s)
+		return driver.Operation(0), nil, errors.Errorf("malformed payload: length %d instead of %d: %s", len(items), len(h.primaryKeys)+1, s)
 	}
 	operation, ok := operationMap[items[0]]
 	if !ok {
-		return driver.Unknown, nil, errors.Errorf("unknown operation [%s]: %s", items[0], s)
+		return driver.Operation(0), nil, errors.Errorf("unknown operation [%s]: %s", items[0], s)
 	}
 
 	payload := make(map[driver.ColumnKey]string)
 	for i, key := range h.primaryKeys {
 		value, err := key.valueDecoder(items[i+1])
 		if err != nil {
-			return driver.Unknown, nil, errors.Wrapf(err, "failed to decode value [%s] for key [%s]", items[i+1], key.name)
+			return driver.Operation(0), nil, errors.Wrapf(err, "failed to decode value [%s] for key [%s]", items[i+1], key.name)
 		}
 		payload[key.name] = value
 	}
@@ -791,7 +790,10 @@ func (h *notificationHandler) HandleNotification(ctx context.Context, notificati
 }
 
 func convertOperations(ops []driver.Operation) string {
-	opMap := collections.InverseMap(operationMap)
+	opMap := make(map[driver.Operation]string, len(operationMap))
+	for k, v := range operationMap {
+		opMap[v] = k
+	}
 	opStrings := make([]string, len(ops))
 	for i, op := range ops {
 		opString, ok := opMap[op]

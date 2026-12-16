@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package pagination
 
-import "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+import "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 
 type empty struct{}
 

@@ -18,7 +18,7 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	htlc2 "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/require"
 )
 

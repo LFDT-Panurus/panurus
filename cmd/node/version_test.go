@@ -23,7 +23,9 @@ import (
 func run(t *testing.T, args ...string) string {
 	t.Helper()
 
-	cmds := cli.Commands(fscnode.NewFromConfPath(""), nil)
+	n, err := fscnode.New("")
+	require.NoError(t, err)
+	cmds := cli.Commands(n, nil)
 	require.NoError(t, withPanurusVersion(cmds))
 	root := &cobra.Command{Use: "node"}
 	root.AddCommand(cmds...)

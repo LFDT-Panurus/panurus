@@ -15,15 +15,15 @@ import (
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func queryTimeoutCfg(pgConnStr, name string, timeout time.Duration) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
+func queryTimeoutCfg(pgConnStr, name string, timeout time.Duration) driver.Config {
+	return storagetest.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
 		DataSource:   pgConnStr,
 		TablePrefix:  name,
 		MaxOpenConns: 10,

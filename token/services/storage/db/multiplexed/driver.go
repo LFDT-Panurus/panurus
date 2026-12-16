@@ -10,10 +10,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	driver4 "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 )
 
 var (
@@ -22,7 +20,7 @@ var (
 )
 
 func NewDriver(config driver4.Config, ds ...driver4.NamedDriver) Driver {
-	drivers := make(map[driver3.PersistenceType]driver4.Driver, len(ds))
+	drivers := make(map[driver2.PersistenceType]driver4.Driver, len(ds))
 	for _, d := range ds {
 		if d.Driver == nil {
 			logger.Warnf("ignoring nil storage driver registered for type [%s]", d.Name)
@@ -45,13 +43,13 @@ func NewDriver(config driver4.Config, ds ...driver4.NamedDriver) Driver {
 
 	return Driver{
 		drivers: drivers,
-		config:  common.NewConfig(config),
+		config:  driver2.NewPersistences(config),
 		policy:  policy,
 	}
 }
 
 type Driver struct {
-	drivers map[driver3.PersistenceType]driver4.Driver
+	drivers map[driver2.PersistenceType]driver4.Driver
 	config  driver2.PersistenceConfig
 	policy  guard.Policy
 }

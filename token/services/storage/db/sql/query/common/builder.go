@@ -9,8 +9,6 @@ package common
 import (
 	"strconv"
 	"strings"
-
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 )
 
 type builder struct {
@@ -20,7 +18,7 @@ type builder struct {
 }
 
 func NewBuilder() *builder {
-	return NewBuilderWithOffset(common.CopyPtr(1))
+	return NewBuilderWithOffset(new(1))
 }
 
 func NewBuilderWithOffset(pc *int) *builder {

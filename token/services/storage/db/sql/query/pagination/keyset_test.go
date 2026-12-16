@@ -15,9 +15,8 @@ import (
 	qcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/pagination"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 type dbResult struct {
@@ -36,17 +35,17 @@ func setupPaginationWithLastId() *driver.PageIterator[*any] {
 	Expect(query).To(Equal("SELECT field1, col_id FROM test ORDER BY col_id ASC LIMIT $1 OFFSET $2"))
 	Expect(args).To(ConsistOf(10, 200))
 
-	results := collections.NewSliceIterator([]*any{
-		common.CopyPtr[any](dbResult{StringField: "first"}),
-		common.CopyPtr[any](dbResult{StringField: "2"}),
-		common.CopyPtr[any](dbResult{StringField: "3"}),
-		common.CopyPtr[any](dbResult{StringField: "4"}),
-		common.CopyPtr[any](dbResult{StringField: "5"}),
-		common.CopyPtr[any](dbResult{StringField: "6"}),
-		common.CopyPtr[any](dbResult{StringField: "7"}),
-		common.CopyPtr[any](dbResult{StringField: "8"}),
-		common.CopyPtr[any](dbResult{StringField: "9"}),
-		common.CopyPtr[any](dbResult{StringField: "last"}),
+	results := iterators.Slice([]*any{
+		new(any(dbResult{StringField: "first"})),
+		new(any(dbResult{StringField: "2"})),
+		new(any(dbResult{StringField: "3"})),
+		new(any(dbResult{StringField: "4"})),
+		new(any(dbResult{StringField: "5"})),
+		new(any(dbResult{StringField: "6"})),
+		new(any(dbResult{StringField: "7"})),
+		new(any(dbResult{StringField: "8"})),
+		new(any(dbResult{StringField: "9"})),
+		new(any(dbResult{StringField: "last"})),
 	})
 	page, err := pagination.NewPage[any](results, p)
 	Expect(err).ToNot(HaveOccurred())
@@ -150,7 +149,7 @@ func TestKeysetEmptyResults(t *testing.T) { //nolint:paralleltest
 	Expect(query).To(Equal("SELECT field1, col_id FROM test ORDER BY col_id ASC LIMIT $1 OFFSET $2"))
 	Expect(args).To(ConsistOf(10, 200))
 
-	results := collections.NewSliceIterator([]*any{})
+	results := iterators.Slice([]*any{})
 	page, err := pagination.NewPage[any](results, p)
 	Expect(err).ToNot(HaveOccurred())
 
@@ -179,7 +178,7 @@ func TestKeysetPartialResults(t *testing.T) { //nolint:paralleltest
 	Expect(query).To(Equal("SELECT field1, col_id FROM test ORDER BY col_id ASC LIMIT $1 OFFSET $2"))
 	Expect(args).To(ConsistOf(20, 200))
 
-	results := collections.NewSliceIterator([]*any{})
+	results := iterators.Slice([]*any{})
 	page, err := pagination.NewPage[any](results, p)
 	Expect(err).ToNot(HaveOccurred())
 
@@ -246,17 +245,17 @@ func TestKeysetInt(t *testing.T) {
 	Expect(query).To(Equal("SELECT field1, col_id FROM test ORDER BY col_id ASC LIMIT $1 OFFSET $2"))
 	Expect(args).To(ConsistOf(10, 200))
 
-	results := collections.NewSliceIterator([]*any{
-		common.CopyPtr[any](dbResult{IntField: 1}),
-		common.CopyPtr[any](dbResult{IntField: 2}),
-		common.CopyPtr[any](dbResult{IntField: 3}),
-		common.CopyPtr[any](dbResult{IntField: 4}),
-		common.CopyPtr[any](dbResult{IntField: 5}),
-		common.CopyPtr[any](dbResult{IntField: 6}),
-		common.CopyPtr[any](dbResult{IntField: 7}),
-		common.CopyPtr[any](dbResult{IntField: 8}),
-		common.CopyPtr[any](dbResult{IntField: 9}),
-		common.CopyPtr[any](dbResult{IntField: 10}),
+	results := iterators.Slice([]*any{
+		new(any(dbResult{IntField: 1})),
+		new(any(dbResult{IntField: 2})),
+		new(any(dbResult{IntField: 3})),
+		new(any(dbResult{IntField: 4})),
+		new(any(dbResult{IntField: 5})),
+		new(any(dbResult{IntField: 6})),
+		new(any(dbResult{IntField: 7})),
+		new(any(dbResult{IntField: 8})),
+		new(any(dbResult{IntField: 9})),
+		new(any(dbResult{IntField: 10})),
 	})
 	page, err := pagination.NewPage[any](results, p)
 	Expect(err).ToNot(HaveOccurred())
@@ -312,9 +311,9 @@ func TestKeysetWithId(t *testing.T) { //nolint:paralleltest
 	Expect(query).To(Equal("SELECT field1, col_id FROM test ORDER BY col_id ASC LIMIT $1"))
 	Expect(args).To(ConsistOf(10))
 
-	results := collections.NewSliceIterator([]*any{
-		common.CopyPtr[any](idResult{Key: "a"}),
-		common.CopyPtr[any](idResult{Key: "z"}),
+	results := iterators.Slice([]*any{
+		new(any(idResult{Key: "a"})),
+		new(any(idResult{Key: "z"})),
 	})
 	page, err := pagination.NewPage[any](results, p)
 	Expect(err).ToNot(HaveOccurred())
@@ -359,8 +358,8 @@ func TestKeysetCursorSentinelCollision(t *testing.T) { //nolint:paralleltest
 		t.Run(tc.name, func(t *testing.T) { //nolint:paralleltest
 			RegisterTestingT(t)
 
-			results := collections.NewSliceIterator([]*any{
-				common.CopyPtr[any](tc.lastRow),
+			results := iterators.Slice([]*any{
+				new(tc.lastRow),
 			})
 			page, err := pagination.NewPage[any](results, tc.pagination)
 			Expect(err).ToNot(HaveOccurred())

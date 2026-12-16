@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +49,7 @@ func TestKeystorePut_ConflictingValueIsAnError(t *testing.T) {
 
 	f.mock.ExpectExec(keystoreInsert).
 		WithArgs("k", []byte(`"new"`)).
-		WillReturnError(fscdriver.UniqueKeyViolation)
+		WillReturnError(fscdriver.ErrUniqueKeyViolation)
 	f.mock.ExpectQuery(keystoreSelect).
 		WithArgs("k").
 		WillReturnRows(sqlmock.NewRows([]string{"val"}).AddRow([]byte(`"stored"`)))
@@ -68,7 +68,7 @@ func TestKeystorePut_SameValueIsIdempotent(t *testing.T) {
 
 	f.mock.ExpectExec(keystoreInsert).
 		WithArgs("k", []byte(`"same"`)).
-		WillReturnError(fscdriver.UniqueKeyViolation)
+		WillReturnError(fscdriver.ErrUniqueKeyViolation)
 	f.mock.ExpectQuery(keystoreSelect).
 		WithArgs("k").
 		WillReturnRows(sqlmock.NewRows([]string{"val"}).AddRow([]byte(`"same"`)))
@@ -85,7 +85,7 @@ func TestKeystorePut_ReadBackFailurePropagates(t *testing.T) {
 
 	f.mock.ExpectExec(keystoreInsert).
 		WithArgs("k", []byte(`"new"`)).
-		WillReturnError(fscdriver.UniqueKeyViolation)
+		WillReturnError(fscdriver.ErrUniqueKeyViolation)
 	f.mock.ExpectQuery(keystoreSelect).
 		WithArgs("k").
 		WillReturnError(errors.New("connection reset"))

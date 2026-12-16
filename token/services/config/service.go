@@ -7,11 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package config
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 )
 
@@ -38,7 +40,7 @@ type Provider interface {
 	TranslatePath(path string) string
 	GetBool(s string) bool
 	MergeConfig(raw []byte) error
-	ProvideFromRaw(raw []byte) (*config.Provider, error)
+	ProvideFromRaw(raw []byte) (*config.Service, error)
 }
 
 // Service model the configuration service for Panurus
@@ -128,7 +130,7 @@ func (m *Service) Configurations() ([]*Configuration, error) {
 		return nil, errors.Wrapf(err, "failed loading configurations")
 	}
 
-	return collections.Values(tmsConfigs), nil
+	return slices.Collect(maps.Values(tmsConfigs)), nil
 }
 
 // AddConfiguration does the following:

@@ -19,7 +19,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
-	"github.com/hyperledger-labs/fabric-smart-client/node/cli/profile"
 	"github.com/stretchr/testify/require"
 )
 
@@ -119,10 +118,6 @@ func TestValidator(t *testing.T) {
 }
 
 func BenchmarkValidatorTransfer(b *testing.B) {
-	pp, err := profile.New(profile.WithAll(), profile.WithPath("./profile"))
-	require.NoError(b, err)
-	require.NoError(b, pp.Start())
-	defer pp.Stop()
 	bits, curves, cases, err := benchmark2.GenerateCasesWithDefaults()
 	require.NoError(b, err)
 	configurations, err := benchmark.NewSetupConfigurations("./../testdata", bits, curves, idemixnym.IdentityType)

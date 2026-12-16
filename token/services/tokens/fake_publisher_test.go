@@ -2,31 +2,34 @@
 package tokens_test
 
 import (
+	"context"
 	"sync"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 )
 
 type FakePublisher struct {
-	PublishStub        func(events.Event)
+	PublishStub        func(context.Context, events.Event)
 	publishMutex       sync.RWMutex
 	publishArgsForCall []struct {
-		arg1 events.Event
+		arg1 context.Context
+		arg2 events.Event
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *FakePublisher) Publish(arg1 events.Event) {
+func (fake *FakePublisher) Publish(arg1 context.Context, arg2 events.Event) {
 	fake.publishMutex.Lock()
 	fake.publishArgsForCall = append(fake.publishArgsForCall, struct {
-		arg1 events.Event
-	}{arg1})
+		arg1 context.Context
+		arg2 events.Event
+	}{arg1, arg2})
 	stub := fake.PublishStub
-	fake.recordInvocation("Publish", []interface{}{arg1})
+	fake.recordInvocation("Publish", []interface{}{arg1, arg2})
 	fake.publishMutex.Unlock()
 	if stub != nil {
-		fake.PublishStub(arg1)
+		fake.PublishStub(arg1, arg2)
 	}
 }
 
@@ -36,17 +39,17 @@ func (fake *FakePublisher) PublishCallCount() int {
 	return len(fake.publishArgsForCall)
 }
 
-func (fake *FakePublisher) PublishCalls(stub func(events.Event)) {
+func (fake *FakePublisher) PublishCalls(stub func(context.Context, events.Event)) {
 	fake.publishMutex.Lock()
 	defer fake.publishMutex.Unlock()
 	fake.PublishStub = stub
 }
 
-func (fake *FakePublisher) PublishArgsForCall(i int) events.Event {
+func (fake *FakePublisher) PublishArgsForCall(i int) (context.Context, events.Event) {
 	fake.publishMutex.RLock()
 	defer fake.publishMutex.RUnlock()
 	argsForCall := fake.publishArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *FakePublisher) Invocations() map[string][][]interface{} {

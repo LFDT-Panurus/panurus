@@ -13,9 +13,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type UpgradeTokensAgreement struct {
@@ -356,7 +356,11 @@ func (r *UpgradeTokensResponderView) Call(context view.Context) (any, error) {
 
 	// Update the Endpoint Resolver
 	logger.DebugfContext(context.Context(), "update endpoint resolver for [%s], bind to [%s]", request.RecipientData.Identity, caller)
-	if err := endpoint.GetService(context).BindProven(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed getting endpoint service")
+	}
+	if err := es.BindProven(context.Context(), caller, view.Identity(request.RecipientData.Identity)); err != nil {
 		logger.DebugfContext(context.Context(), "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)
 
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", request.RecipientData.Identity, caller)

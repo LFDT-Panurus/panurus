@@ -20,9 +20,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 const (
@@ -95,9 +95,14 @@ func NewTransaction(sp view.Context, signer view.Identity, opts ...ttx.TxOption)
 		return nil, err
 	}
 
+	es, err := endpoint.GetService(sp)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Transaction{
 		Transaction: tx,
-		Binder:      endpoint.GetService(sp),
+		Binder:      es,
 	}, nil
 }
 
@@ -107,10 +112,14 @@ func NewAnonymousTransaction(sp view.Context, opts ...ttx.TxOption) (*Transactio
 	if err != nil {
 		return nil, err
 	}
+	es, err := endpoint.GetService(sp)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Transaction{
 		Transaction: tx,
-		Binder:      endpoint.GetService(sp),
+		Binder:      es,
 	}, nil
 }
 
@@ -120,10 +129,14 @@ func NewTransactionFromBytes(ctx view.Context, network, channel string, raw []by
 	if err != nil {
 		return nil, err
 	}
+	es, err := endpoint.GetService(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Transaction{
 		Transaction: tx,
-		Binder:      endpoint.GetService(ctx),
+		Binder:      es,
 	}, nil
 }
 

@@ -18,7 +18,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	dbcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/common"
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Roles a sweep can run under. A node runs one sweep per store it owns.

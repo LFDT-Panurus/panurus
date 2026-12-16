@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package errs
 
-import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+import "github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 var (
 	ErrLockContention     = errors.New("auditor enrollment id lock contention")

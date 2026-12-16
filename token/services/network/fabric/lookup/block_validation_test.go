@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/stretchr/testify/require"
@@ -39,7 +39,7 @@ type callbackResult struct {
 	err  error
 }
 
-func (d *scriptedDelivery) ScanBlock(ctx context.Context, callback fabric.BlockCallback) error {
+func (d *scriptedDelivery) ScanBlock(ctx context.Context, callback fdriver.BlockCallback) error {
 	defer close(d.done)
 	<-d.start
 	for _, b := range d.blocks {
@@ -108,10 +108,10 @@ func TestUnparsableInvalidTxDoesNotDropTheBlock(t *testing.T) {
 							peer.TxValidationCode_VALID),
 					},
 				}
-				lm, err := events.NewSequentialListenerManager[KeyInfo](
+				lm, err := events.NewListenerManager[KeyInfo](
 					t.Context(),
 					logging.MustGetLogger(),
-					events.DeliveryListenerManagerConfig{MapperParallelism: 1, BlockProcessParallelism: parallelism},
+					events.ListenerManagerConfig{MapperParallelism: 1, BlockProcessParallelism: parallelism},
 					delivery,
 					&DeliveryScanQueryByID{},
 					noop.NewTracerProvider().Tracer("test"),

@@ -10,17 +10,19 @@ import (
 	"testing"
 
 	tokensdk "github.com/LFDT-Panurus/panurus/token/sdk/dig"
-	dig2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
-	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk/dig"
-	chaguarsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/sdk/dig"
-	sdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/support/libp2p"
+	chaguarsdk "github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/sdk"
+	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/sdktest"
 	"github.com/stretchr/testify/require"
 )
 
-func TestFabricWiring(t *testing.T) {
-	require.NoError(t, sdk.DryRunWiring(
-		func(sdk dig2.SDK) *SDK { return NewFrom(tokensdk.NewFrom(chaguarsdk.NewFrom(fabricsdk.NewFrom(sdk)))) },
-		sdk.WithBool("token.enabled", true),
-		sdk.WithBool("fabric.enabled", true),
+func TestChaguarWiring(t *testing.T) {
+	require.NoError(t, sdktest.DryRunWiring(
+		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &chaguarsdk.Module{}, &tokensdk.Module{}, libp2p.Module{}, &module{}},
+		sdktest.WithBool("token.enabled", true),
+		sdktest.WithBool("fabric.enabled", true),
 	))
 }

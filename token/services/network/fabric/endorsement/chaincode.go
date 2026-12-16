@@ -10,10 +10,10 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/chaincode"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 const (
@@ -46,7 +46,7 @@ func (e *ChaincodeEndorsementService) Endorse(context view.Context, requestRaw [
 	).WithSignerIdentity(
 		signer,
 	).WithTxID(
-		fabric.TxID{
+		fdriver.TxIDComponents{
 			Nonce:   txID.Nonce,
 			Creator: txID.Creator,
 		},

@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 type Listener struct {

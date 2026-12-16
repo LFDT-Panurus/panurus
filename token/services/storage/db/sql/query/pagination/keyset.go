@@ -12,10 +12,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 // validSQLIdentifier matches a simple or table-qualified SQL identifier

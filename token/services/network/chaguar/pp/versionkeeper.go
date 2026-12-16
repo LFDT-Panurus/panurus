@@ -11,8 +11,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 // SetupVersionReader reads the ledger version of the public parameters of a namespace.
@@ -22,7 +22,7 @@ type SetupVersionReader interface {
 	// FetchSetupHashVersion returns the ledger version of the public parameters
 	// setup hash key for the given network, channel, and namespace, and whether
 	// that key exists on the ledger at all.
-	FetchSetupHashVersion(network driver.Network, channel driver.Channel, namespace driver.Namespace) (uint64, bool, error)
+	FetchSetupHashVersion(network string, channel string, namespace sdriver.Namespace) (uint64, bool, error)
 }
 
 type VersionKeeperProvider lazy.Provider[token.TMSID, *VersionKeeper]

@@ -22,7 +22,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,7 +107,7 @@ func (s *memPublicParamsStore) PublicParamsByHash(ctx context.Context, hash driv
 		}
 	}
 
-	return nil, errors.Errorf("public parameters not found")
+	return nil, upgrade.ErrPublicParamsNotFound
 }
 
 // commFormat returns the commitment token format the passed public parameters produce at the

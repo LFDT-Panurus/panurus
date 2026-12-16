@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package chaguardlog
 
 import (
+	"context"
 	"errors"
 
 	dlog "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/driver"
@@ -16,59 +17,69 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/tms"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/support/libp2p"
-	common "github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
-	digutils "github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/state"
-	chaguarsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/sdk/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
+	chaguarsdk "github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/sdk"
+	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	"go.uber.org/dig"
 )
 
 type SDK struct {
-	common.SDK
+	driver.SDK
 }
 
-func NewSDK(registry services.Registry) *SDK {
-	return &SDK{SDK: libp2p.NewFrom(tokensdk.NewFrom(chaguarsdk.NewSDK(registry)))}
+func NewSDK(registry driver.Registry) *SDK {
+	base := viewsdk.Compose(registry, &viewsdk.Module{}, &fabricsdk.Module{}, &chaguarsdk.Module{})
+
+	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(tokensdk.NewFrom(base), libp2p.Module{}), &module{})}
 }
 
-func NewFrom(sdk common.SDK) *SDK {
-	return &SDK{SDK: libp2p.NewFrom(sdk)}
+func NewFrom(s driver.SDK) *SDK {
+	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(s, libp2p.Module{}), &module{})}
 }
 
 func (p *SDK) FabricEnabled() bool {
 	return p.ConfigService().GetBool("fabric.enabled")
 }
 
-func (p *SDK) Install() error {
-	if !p.FabricEnabled() {
-		return p.SDK.Install()
+type module struct{ enabled bool }
+
+func (m *module) Install(c *dig.Container, cfg driver.ConfigService) error {
+	m.enabled = cfg.GetBool("fabric.enabled")
+	if !m.enabled {
+		return nil
 	}
 
-	err := errors.Join(
+	return provideChaguarDlog(c)
+}
+
+func (m *module) Init(_ context.Context, c *dig.Container) error {
+	if !m.enabled {
+		return nil
+	}
+
+	return initChaguarDlog(c)
+}
+
+func provideChaguarDlog(c *dig.Container) error {
+	return errors.Join(
 		// token driver
-		sdk.RegisterTokenDriverDependencies(p.Container()),
-		p.Container().Provide(dlog.NewTokenDriver, dig.Group("token-drivers")),
-		p.Container().Provide(dlog.NewValidatorDriver, dig.Group("validator-drivers")),
+		sdk.RegisterTokenDriverDependencies(c),
+		c.Provide(dlog.NewTokenDriver, dig.Group("token-drivers")),
+		c.Provide(dlog.NewValidatorDriver, dig.Group("validator-drivers")),
 
 		// Chaguar
-		p.Container().Provide(chaguar.NewDriver, dig.Group("network-drivers")),
-		p.Container().Provide(tms.NewSubmitterFromFNS, dig.As(new(tms.Submitter))),
-		p.Container().Provide(tms.NewTMSDeployerService, dig.As(new(tms.DeployerService))),
-		p.Container().Provide(pp.NewPublicParametersService),
-		p.Container().Provide(digutils.Identity[*pp.PublicParametersService](), dig.As(new(pp.Loader))),
+		c.Provide(chaguar.NewDriver, dig.Group("network-drivers")),
+		c.Provide(tms.NewSubmitterFromFNS, dig.As(new(tms.Submitter))),
+		c.Provide(tms.NewTMSDeployerService, dig.As(new(tms.DeployerService))),
+		c.Provide(pp.NewPublicParametersService),
+		c.Provide(viewsdk.Identity[*pp.PublicParametersService](), dig.As(new(pp.Loader))),
 	)
-	if err != nil {
-		return err
-	}
+}
 
-	if err := p.SDK.Install(); err != nil {
-		return err
-	}
-
+func initChaguarDlog(c *dig.Container) error {
 	return errors.Join(
-		digutils.Register[state.VaultService](p.Container()),
-		digutils.Register[tms.DeployerService](p.Container()),
-		digutils.Register[pp.Loader](p.Container()),
+		viewsdk.Register[tms.DeployerService](c),
+		viewsdk.Register[pp.Loader](c),
 	)
 }

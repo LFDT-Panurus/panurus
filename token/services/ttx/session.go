@@ -11,8 +11,8 @@ import (
 	"encoding/base64"
 	"sync"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // messageBufferSize is the capacity of each direction of a LocalBidirectionalChannel.

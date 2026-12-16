@@ -12,9 +12,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/dvp/views/house"
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // Sell contains the sell instructions
@@ -36,7 +36,7 @@ func (d *SellHouseView) Call(context view.Context) (any, error) {
 	// It will contain two legs:
 	// 1. The first leg will be used to transfer the house to the buyer.
 	// 2. The second leg will be used to transfer the cash to the seller.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting identity provider")
 	tx, err := ttx.NewAnonymousTransaction(
 		context,

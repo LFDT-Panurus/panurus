@@ -19,7 +19,7 @@ import (
 	ppencoding "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/spf13/cobra"
 )
 

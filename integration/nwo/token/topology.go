@@ -16,7 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/node"
-	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
+	nodepkg "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	"github.com/onsi/gomega"
 )
 

@@ -12,9 +12,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
 )
 
 var logger = logging.MustGetLogger()
@@ -43,7 +42,7 @@ func NewStoreServiceManager[S any, T any](
 				return utils.Zero[T](), err
 			}
 
-			persistenceName, err := common.GetPersistenceName(cfg, prefix)
+			persistenceName, err := driver2.GetPersistenceName(cfg, prefix)
 			if err != nil {
 				return utils.Zero[T](), err
 			}

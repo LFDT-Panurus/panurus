@@ -12,7 +12,8 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,10 +44,10 @@ func TestExecutor_PropagatesCallerContext(t *testing.T) {
 
 	var seen []context.Context
 	qs := &QueryService{}
-	qs.GetStatesStub = func(ctx context.Context, _ map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error) {
+	qs.GetStatesStub = func(ctx context.Context, _ map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error) {
 		seen = append(seen, ctx)
 
-		return map[driver.Namespace]map[driver.PKey]driver.VaultValue{}, nil
+		return map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue{}, nil
 	}
 	qsp := &QueryServiceProvider{}
 	qsp.GetReturns(qs, nil)
@@ -72,12 +73,12 @@ func TestExecutor_QueryTokensPreservesPositionalAlignmentWithNilIDs(t *testing.T
 	t.Parallel()
 
 	qs := &QueryService{}
-	qs.GetStatesStub = func(_ context.Context, query map[driver.Namespace][]driver.PKey) (map[driver.Namespace]map[driver.PKey]driver.VaultValue, error) {
-		out := make(map[driver.Namespace]map[driver.PKey]driver.VaultValue, len(query))
+	qs.GetStatesStub = func(_ context.Context, query map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error) {
+		out := make(map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, len(query))
 		for ns, ks := range query {
-			out[ns] = make(map[driver.PKey]driver.VaultValue, len(ks))
+			out[ns] = make(map[sdriver.PKey]fdriver.VaultValue, len(ks))
 			for _, k := range ks {
-				out[ns][k] = driver.VaultValue{Raw: []byte("tok:" + k)}
+				out[ns][k] = fdriver.VaultValue{Raw: []byte("tok:" + k)}
 			}
 		}
 

@@ -9,7 +9,7 @@ package common
 import (
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // stubLimitsConfig is a minimal driver.Config for exercising LoadLimits.

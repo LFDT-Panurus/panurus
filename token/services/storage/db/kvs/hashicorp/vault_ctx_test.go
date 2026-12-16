@@ -93,7 +93,7 @@ func TestVaultKVSHonoursContextDeadline(t *testing.T) {
 	srv := blockingServer(t, func(*http.Request) bool { return true }, nil)
 	backend, err := hashicorp.NewWithClient(newTestVaultClient(t, srv.URL), "kv1/data/ctx")
 	require.NoError(t, err)
-	key := fsckvs.CreateCompositeKeyOrPanic("ctx", []string{"a", "b"})
+	key := fsckvs.MustCreateCompositeKey("ctx", []string{"a", "b"})
 
 	withErr := map[string]func(ctx context.Context) error{
 		"Get": func(ctx context.Context) error {

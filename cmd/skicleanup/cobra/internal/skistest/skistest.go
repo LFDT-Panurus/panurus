@@ -35,9 +35,9 @@ import (
 	qcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	tokenpkg "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
@@ -226,7 +226,7 @@ func NewDB(tb testing.TB) *DB {
 	require.NoError(tb, err)
 	tokenStore, err := sqlite.NewTokenStore(&scommon.RWDB{ReadDB: db, WriteDB: db}, tables)
 	require.NoError(tb, err)
-	require.NoError(tb, tokenStore.CreateSchema())
+	require.NoError(tb, tokenStore.CreateSchema(tb.Context()))
 
 	return &DB{
 		tb:              tb,

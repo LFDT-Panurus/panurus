@@ -16,9 +16,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -305,7 +305,7 @@ func TestOnReceive_WrongMessageType(t *testing.T) {
 	cc := newTestClient(t, vm, storage, 10, 1*time.Second, 1)
 
 	assert.NotPanics(t, func() {
-		cc.OnReceive(&wrongMsgTypeEvent{})
+		cc.OnReceive(t.Context(), &wrongMsgTypeEvent{})
 	})
 	assert.Empty(t, interactive.ClientTokensChan(cc), "wrong-type event must not enqueue a token")
 }
@@ -318,7 +318,7 @@ func TestOnReceive_UnknownTopic(t *testing.T) {
 	cc := newTestClient(t, vm, storage, 10, 1*time.Second, 1)
 
 	assert.NotPanics(t, func() {
-		cc.OnReceive(&unknownTopicEvent{})
+		cc.OnReceive(t.Context(), &unknownTopicEvent{})
 	})
 	assert.Empty(t, interactive.ClientTokensChan(cc), "unknown-topic event must not enqueue a token")
 }

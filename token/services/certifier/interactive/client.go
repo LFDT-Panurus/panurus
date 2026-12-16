@@ -15,11 +15,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type Op uint8
@@ -248,7 +248,7 @@ func (cc *CertificationClient) Stop() {
 
 // OnReceive handles a token-added event and enqueues the token for certification.
 // It is non-blocking: if the input buffer is full, the token is dropped and counted.
-func (cc *CertificationClient) OnReceive(event events.Event) {
+func (cc *CertificationClient) OnReceive(_ context.Context, event events.Event) {
 	t, ok := event.Message().(tokens.TokenMessage)
 	if !ok {
 		logger.Warnf("cannot cast to TokenMessage %v", event.Message())

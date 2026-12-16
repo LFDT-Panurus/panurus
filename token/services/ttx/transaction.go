@@ -15,9 +15,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -136,6 +136,11 @@ func NewTransaction(context view.Context, signer view.Identity, opts ...TxOption
 		return nil, errors.WithMessagef(err, "failed init token request")
 	}
 
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		return nil, errors.WithMessage(err, "failed getting endpoint service")
+	}
+
 	tx := &Transaction{
 		Payload: &Payload{
 			Signer:       signer,
@@ -149,7 +154,7 @@ func NewTransaction(context view.Context, signer view.Identity, opts ...TxOption
 		TMS:              tms,
 		NetworkProvider:  networkProvider.GetNetwork,
 		Opts:             txOpts,
-		EndpointResolver: endpoint.GetService(context),
+		EndpointResolver: es,
 	}
 	context.OnError(tx.Release)
 

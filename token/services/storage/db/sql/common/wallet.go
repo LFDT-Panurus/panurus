@@ -18,10 +18,10 @@ import (
 	q "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query"
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 type walletTables struct {
@@ -62,8 +62,8 @@ func NewWalletStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci commo
 	}, ci, timeout), nil
 }
 
-func (db *WalletStore) CreateSchema() error {
-	return common.InitSchema(db.writeDB, []string{db.GetSchema()}...)
+func (db *WalletStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, db.writeDB, []string{db.GetSchema()}...)
 }
 
 func (db *WalletStore) GetWalletID(ctx context.Context, identity token.Identity, roleID int) (driver.WalletID, error) {
@@ -76,7 +76,7 @@ func (db *WalletStore) GetWalletID(ctx context.Context, identity token.Identity,
 
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	result, err := common.QueryUniqueContext[driver.WalletID](ctx, db.readDB, query, args...)
+	result, err := sqlstore.QueryUniqueContext[driver.WalletID](ctx, db.readDB, query, args...)
 	if err != nil {
 		return "", errors.Wrapf(err, "failed getting wallet id for identity [%v]", idHash)
 	}
@@ -108,7 +108,7 @@ func (db *WalletStore) GetWalletIDs(ctx context.Context, roleID int) ([]driver.W
 	}
 	defer Close(rows)
 
-	it := common.NewIterator(rows, func(walletID *driver.WalletID) error { return rows.Scan(walletID) })
+	it := sqlstore.NewIterator(rows, func(walletID *driver.WalletID) error { return rows.Scan(walletID) })
 	ids, err := iterators.ReadAllValues(it)
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func (db *WalletStore) GetConfID(ctx context.Context, identity token.Identity) (
 
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	result, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
+	result, err := sqlstore.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 	if err != nil {
 		return "", errors.Wrapf(err, "failed getting conf id for identity [%v]", idHash)
 	}
@@ -170,7 +170,7 @@ func (db *WalletStore) LoadMeta(ctx context.Context, identity token.Identity, wI
 		Format(db.ci)
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	result, err := common.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
+	result, err := sqlstore.QueryUniqueContext[[]byte](ctx, db.readDB, query, args...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed loading meta for id [%v]", idHash)
 	}
@@ -192,7 +192,7 @@ func (db *WalletStore) IdentityExists(ctx context.Context, identity token.Identi
 		Format(db.ci)
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	result, err := common.QueryUniqueContext[driver.WalletID](ctx, db.readDB, query, args...)
+	result, err := sqlstore.QueryUniqueContext[driver.WalletID](ctx, db.readDB, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "failed looking up wallet-identity [%s-%s]", wID, idHash)
 	}

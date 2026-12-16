@@ -12,9 +12,9 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	fscsqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscsqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 
 	common4 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
@@ -88,7 +88,7 @@ func (db *BusyRetryWriteDB) Exec(query string, args ...any) (sql.Result, error) 
 func (db *BusyRetryWriteDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	for attempt := 0; ; attempt++ {
 		res, err := db.DB.ExecContext(ctx, query, args...)
-		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.SqlBusy) {
+		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.ErrBusy) {
 			return res, err
 		}
 		if attempt >= db.maxRetries {
@@ -110,7 +110,7 @@ func (db *BusyRetryWriteDB) ExecContext(ctx context.Context, query string, args 
 func (db *BusyRetryWriteDB) ExecTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	for attempt := 0; ; attempt++ {
 		err := common4.RunTx(ctx, db.DB, fn)
-		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.SqlBusy) {
+		if err == nil || !errors.Is(db.errorWrapper.WrapError(err), fscdriver.ErrBusy) {
 			return err
 		}
 		if attempt >= db.maxRetries {

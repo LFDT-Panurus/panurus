@@ -18,7 +18,7 @@ package abi
 import (
 	"encoding/binary"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 )

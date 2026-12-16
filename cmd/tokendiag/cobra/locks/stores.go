@@ -13,8 +13,8 @@ import (
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 )

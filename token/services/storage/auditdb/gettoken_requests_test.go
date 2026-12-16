@@ -17,7 +17,7 @@ import (
 	"time"
 
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -7,16 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,30 +31,35 @@ type recordingDbProvider struct {
 	opts []fscPostgres.Opts
 }
 
-func (r *recordingDbProvider) Get(opts fscPostgres.Opts) (*common.RWDB, error) {
+func (r *recordingDbProvider) Get(_ context.Context, opts fscPostgres.Opts) (*sqlstore.RWDB, error) {
 	r.opts = append(r.opts, opts)
 
 	return nil, errRecordingDbProvider
 }
 
+type optsOnlyConfig struct {
+	cfg fscPostgres.Config
+}
+
+func (optsOnlyConfig) IsSet(string) bool { return false }
+
+func (c optsOnlyConfig) UnmarshalKey(key string, val any) error {
+	if !strings.HasSuffix(key, ".opts") {
+		return errors.Errorf("unexpected key [%s]", key)
+	}
+	ptr, ok := val.(*fscPostgres.Config)
+	if !ok {
+		return errors.Errorf("unexpected target type [%T]", val)
+	}
+	*ptr = c.cfg
+
+	return nil
+}
+
 // persistenceOptsConfig returns a driver config that serves cfg as the persistence
 // opts and reports every other key as unset.
-func persistenceOptsConfig(cfg fscPostgres.Config) *mock.ConfigProvider {
-	cp := &mock.ConfigProvider{}
-	cp.UnmarshalKeyCalls(func(key string, val any) error {
-		if !strings.HasSuffix(key, ".opts") {
-			return errors.Errorf("unexpected key [%s]", key)
-		}
-		ptr, ok := val.(*fscPostgres.Config)
-		if !ok {
-			return errors.Errorf("unexpected target type [%T]", val)
-		}
-		*ptr = cfg
-
-		return nil
-	})
-
-	return cp
+func persistenceOptsConfig(cfg fscPostgres.Config) driver2.Config {
+	return optsOnlyConfig{cfg: cfg}
 }
 
 // discard drops a constructor's store and returns only its error.
@@ -113,8 +118,8 @@ func TestDriverOpts_CarriesStartupConnectTimeout(t *testing.T) {
 			require.Len(t, fake.opts, 1)
 			assert.Equal(t, timeout, fake.opts[0].StartupConnectTimeout)
 			assert.Equal(t, dataSource, fake.opts[0].DataSource)
-			assert.Equal(t, common.DefaultMaxIdleConns, fake.opts[0].MaxIdleConns)
-			assert.Equal(t, common.DefaultMaxIdleTime, fake.opts[0].MaxIdleTime)
+			assert.Equal(t, sqlstore.DefaultMaxIdleConns, fake.opts[0].MaxIdleConns)
+			assert.Equal(t, sqlstore.DefaultMaxIdleTime, fake.opts[0].MaxIdleTime)
 		})
 	}
 }

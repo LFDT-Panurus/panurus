@@ -10,7 +10,7 @@ import (
 	"os"
 
 	chaincode2 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

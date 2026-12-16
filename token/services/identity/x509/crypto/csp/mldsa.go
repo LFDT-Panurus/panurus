@@ -11,7 +11,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 )
 

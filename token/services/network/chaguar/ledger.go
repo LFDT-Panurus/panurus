@@ -14,9 +14,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	fscFinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/finality"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 )
 
 var logger = logging.MustGetLogger()
@@ -76,7 +76,7 @@ func (l *ledger) GetTransactionStatus(ctx context.Context, namespace, txID strin
 	tx, err := l.l.GetTransactionByID(ctx, txID)
 	if err != nil {
 		// FSC returns TxNotFound only when the committer answers NotFound to GetTxByID.
-		if errors.HasCause(err, fscFinality.TxNotFound) {
+		if errors.Is(err, fdriver.ErrTxNotFound) {
 			err = errors.Join(driver.ErrTxNotFound, err)
 		}
 

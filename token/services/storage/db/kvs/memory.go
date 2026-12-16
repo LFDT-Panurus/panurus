@@ -9,14 +9,14 @@ package kvs
 import (
 	"context"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/memory"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
+	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/memory"
 )
 
 func NewInMemory() (KVS, error) {
-	store, err := mem.NewDriver().NewKVS("")
+	store, err := mem.NewDriver().NewKVS(context.Background(), driver.StoreSpec{})
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create in-memory kvs store")
 	}

@@ -12,7 +12,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // DefaultAnswersCollectorTimeout is applied by NewAnswersCollector when the caller

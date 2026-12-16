@@ -17,7 +17,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Authorization defines an interface for checking the ownership, issuance, and auditor status of tokens.

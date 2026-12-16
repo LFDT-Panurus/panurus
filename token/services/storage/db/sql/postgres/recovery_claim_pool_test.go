@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 	"github.com/stretchr/testify/require"
 
 	tokensdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"

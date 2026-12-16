@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/ci/scripts/internal/scripttest"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"

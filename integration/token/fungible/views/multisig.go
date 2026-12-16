@@ -13,9 +13,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // MultiSigLock contains the input information for a multisig-based escrow
@@ -58,7 +58,7 @@ func (lv *MultiSigLockView) Call(context view.Context) (txID any, err error) {
 	// If NotAnonymous == false, then the sender creates an anonymous transaction (this means that the resulting Fabric transaction will be signed using idemix, for example),
 	// and specify the auditor that must be contacted to approve the operation.
 	var tx *ttx.Transaction
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	txOpts := []ttx.TxOption{
 		ttx.WithTMSIDPointer(lv.TMSID),
@@ -141,7 +141,7 @@ func (r *MultiSigSpendView) Call(context view.Context) (res any, err error) {
 	assert.NoError(err, "failed to request spend")
 
 	// generate the transaction
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewAnonymousTransaction(
 		context,

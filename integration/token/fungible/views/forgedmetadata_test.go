@@ -13,7 +13,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/require"
 )
 

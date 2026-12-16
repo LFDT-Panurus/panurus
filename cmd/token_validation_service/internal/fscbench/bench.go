@@ -20,11 +20,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/benchmark/stats"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
-	viewregistry "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/grpc/server/protos"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	protos "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice/viewservicepb"
+	"google.golang.org/protobuf/proto"
 )
 
 // histogramOptions are the latency histogram buckets of the remote benchmark.
@@ -33,13 +32,13 @@ var histogramOptions = stats.HistogramOptions{NumBuckets: 2495, GrowthFactor: .0
 // NamedFactory registers Factory under Name.
 type NamedFactory struct {
 	Name    string
-	Factory viewregistry.Factory
+	Factory view.Factory
 }
 
 // Workload is a named view factory with optional parameters.
 type Workload struct {
 	Name    string
-	Factory viewregistry.Factory
+	Factory view.Factory
 	Params  any
 }
 

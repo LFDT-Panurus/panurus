@@ -7,8 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package evm
 
 import (
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	view "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 )

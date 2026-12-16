@@ -10,8 +10,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"

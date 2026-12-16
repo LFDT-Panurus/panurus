@@ -16,7 +16,7 @@ import (
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc"
 	interop "github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 func FuzzAuditDeserializerDeserializeAuditInfoNoPanic(f *testing.F) {

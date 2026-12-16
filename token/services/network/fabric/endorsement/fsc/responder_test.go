@@ -16,16 +16,16 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/internal/tokenapi"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	fabricdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// mockSignedProposal implements driver.SignedProposal for testing
+// mockSignedProposal implements fabricdriver.SignedProposal for testing
 type mockSignedProposal struct {
 	proposalBytes []byte
 	signature     []byte
@@ -38,7 +38,7 @@ func (m *mockSignedProposal) ChaincodeName() string    { return "" }
 func (m *mockSignedProposal) ChaincodeVersion() string { return "" }
 func (m *mockSignedProposal) Internal() any            { return nil }
 
-// mockProposal implements driver.Proposal for testing
+// mockProposal implements fabricdriver.Proposal for testing
 type mockProposal struct {
 	header  []byte
 	payload []byte
@@ -121,8 +121,8 @@ func mockNewRequestApprovalResponderView(t *testing.T, overrideTMSID *token.TMSI
 	fabricTx.FunctionReturns(fsc.InvokeFunction)
 
 	es.ReceiveTxReturns(&endorser.Transaction{
-		Provider:    ctx,
-		Transaction: fabric.NewTransaction(nil, fabricTx),
+		ServiceProvider: ctx,
+		Transaction:     fabric.NewTransaction(nil, fabricTx),
 	}, nil)
 	tmsp := &mock.TokenManagementSystemProvider{}
 	tms, validator := tokenapi.NewMockedManagementServiceWithValidation(t, tmsID)
@@ -329,7 +329,7 @@ func TestRequestApprovalResponderView(t *testing.T) {
 			name: "a namespace is already there",
 			setup: func() *MockNewRequestApprovalResponderView {
 				m := mockNewRequestApprovalResponderView(t, nil)
-				m.rws.NamespacesReturns([]driver.Namespace{
+				m.rws.NamespacesReturns([]sdriver.Namespace{
 					"a_namespace",
 				})
 

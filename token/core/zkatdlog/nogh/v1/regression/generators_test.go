@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 	math "github.com/IBM/mathlib"
 	pp3 "github.com/LFDT-Panurus/panurus/token/core/common/encoding/pp"
@@ -24,9 +24,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	sbenchmark "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemixnym"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 const (

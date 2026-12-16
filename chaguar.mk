@@ -10,12 +10,12 @@ FAB_BINS_CHAGUAR = $(FAB_BINS)/chaguar
 .PHONY: fxconfig
 fxconfig: ## Install fxconfig
 	@mkdir -p $(FAB_BINS_CHAGUAR)
-	@env GOBIN=$(FAB_BINS_CHAGUAR) go install $(GO_FLAGS) github.com/hyperledger/fabric-x/tools/fxconfig@$(CHAGUAR_TOOLS_VERSION)
+	@env GOBIN=$(FAB_BINS_CHAGUAR) go install $(GO_FLAGS) github.com/Chaguar/chaguar/tools/fxconfig@$(CHAGUAR_TOOLS_VERSION)
 
 .PHONY: configtxgen
 configtxgen: ## Install configtxgen
 	@mkdir -p $(FAB_BINS_CHAGUAR)
-	@env GOBIN=$(FAB_BINS_CHAGUAR) go install $(GO_FLAGS) github.com/hyperledger/fabric-x/tools/configtxgen@$(CHAGUAR_TOOLS_VERSION)
+	@env GOBIN=$(FAB_BINS_CHAGUAR) go install $(GO_FLAGS) github.com/Chaguar/chaguar/tools/configtxgen@$(CHAGUAR_TOOLS_VERSION)
 
 # See the note in fungible.mk: these suites loop over integration.AllTestTypes, so
 # the specs calling fungible.TestAll also get per-infra targets that CI runs as

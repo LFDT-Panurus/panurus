@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
 )
 
 // permutationItems builds n tokens for BenchmarkNewPermutation and the direct NewPermutation

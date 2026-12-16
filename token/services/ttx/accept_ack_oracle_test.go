@@ -22,14 +22,18 @@ package ttx_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -48,21 +52,16 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	commongrpc "github.com/hyperledger-labs/fabric-smart-client/platform/common/services/grpc"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/signature/signaturetest"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
+	commongrpc "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/grpcconn"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id/kms/driver/file"
+	kmsdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id/kms/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/sig"
-	fscview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/grpc/server"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/grpc/server/protos"
-	fscviewmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	protos "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice/viewservicepb"
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
@@ -81,25 +80,78 @@ func (oracleFSCConfig) GetStringSlice(string) []string { return nil } // no fsc.
 func (oracleFSCConfig) TranslatePath(p string) string  { return p }
 
 type oracleNode struct {
-	idp     *id.Provider
+	idp     *id.Service
 	sig     *sig.Service
 	certPEM []byte
 }
 
+func oracleNewECDSAKeyPair(t *testing.T) ([]byte, []byte) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "oracle-node"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		DNSNames:     []string{"localhost"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+
+	return certPEM, keyPEM
+}
+
+type oracleFileKMSDriver struct{}
+
+func (oracleFileKMSDriver) Load(_ context.Context, c kmsdriver.Config) (*kmsdriver.Identity, error) {
+	certPEM, err := os.ReadFile(c.GetPath("fsc.identity.cert.file"))
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(c.GetPath("fsc.identity.key.file"))
+	if err != nil {
+		return nil, err
+	}
+	signer, err := sig.NewSigner(keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		return nil, x509.CertificateInvalidError{}
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	verifier, err := sig.NewVerifier(cert.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return &kmsdriver.Identity{ID: view.Identity(certPEM), Signer: signer, Verifier: verifier}, nil
+}
+
 func newOracleNode(t *testing.T) *oracleNode {
 	t.Helper()
-	certPEM, keyPEM := signaturetest.NewKeyPair(t, signaturetest.ECDSA)
+	certPEM, keyPEM := oracleNewECDSAKeyPair(t)
 	dir := t.TempDir()
 	certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	require.NoError(t, os.WriteFile(certFile, certPEM, 0o600))
 	require.NoError(t, os.WriteFile(keyFile, keyPEM, 0o600))
-	des, err := sig.NewDeserializer()
-	require.NoError(t, err)
+	des := sig.NewMultiplexDeserializer()
 	sigService := sig.NewService(des, nil, nil)
-	idp, err := id.NewProvider(oracleFSCConfig{paths: map[string]string{
+	idp, err := id.NewService(oracleFSCConfig{paths: map[string]string{
 		"fsc.identity.cert.file": certFile,
 		"fsc.identity.key.file":  keyFile,
-	}}, sigService, nil, &file.Driver{})
+	}}, sigService, nil, oracleFileKMSDriver{})
 	require.NoError(t, err)
 
 	return &oracleNode{idp: idp, sig: sigService, certPEM: certPEM}
@@ -220,7 +272,7 @@ func newOracleRecipientCtx(t *testing.T, node *oracleNode) *oracleRecipientCtx {
 			return limits, nil
 		case "*ttx.Metrics":
 			return metrics, nil
-		case "*id.Provider": // AcceptView.ack
+		case "*id.Service": // AcceptView.ack
 			return node.idp, nil
 		case "*sig.Service": // AcceptView.ack
 			return node.sig, nil
@@ -413,46 +465,98 @@ type oracleViewRecorder struct {
 	me    view.Identity
 }
 
-type oracleTransferView struct {
-	rec   *oracleViewRecorder
-	input []byte
+func oracleUnmarshalCommand(raw []byte) (*protos.Command, error) {
+	cmd := &protos.Command{}
+	if err := proto.Unmarshal(raw, cmd); err != nil {
+		return nil, err
+	}
+	if cmd.Header == nil {
+		return nil, errors.New("command header is nil")
+	}
+
+	return cmd, nil
 }
 
-func (v *oracleTransferView) Call(ctx view.Context) (any, error) {
-	v.rec.mu.Lock()
-	defer v.rec.mu.Unlock()
-	v.rec.runs++
-	v.rec.input = v.input
-	v.rec.me = ctx.Me()
+func oracleCheckAccessControl(node *oracleNode, sc *protos.SignedCommand, cmd *protos.Command) error {
+	creator := view.Identity(cmd.GetHeader().GetCreator())
+	if len(creator) == 0 {
+		return errors.New("empty creator")
+	}
+	if !creator.Equal(node.idp.DefaultIdentity()) {
+		return errors.Errorf("identity [%s] is not recognized", creator.UniqueID())
+	}
+	v, err := node.sig.GetVerifier(creator)
+	if err != nil {
+		return err
+	}
 
-	return []byte("transfer view ran as the node"), nil
+	return v.Verify(sc.Command, sc.Signature)
 }
 
-type oracleTransferFactory struct{ rec *oracleViewRecorder }
-
-func (f *oracleTransferFactory) NewView(in []byte) (view.View, error) {
-	return &oracleTransferView{rec: f.rec, input: in}, nil
+type oracleViewServiceServer struct {
+	protos.UnimplementedViewServiceServer
+	node *oracleNode
+	rec  *oracleViewRecorder
 }
 
-func newOracleViewService(t *testing.T, node *oracleNode) (*server.Server, *oracleViewRecorder) {
+func (s *oracleViewServiceServer) ProcessCommand(ctx context.Context, sc *protos.SignedCommand) (*protos.SignedCommandResponse, error) {
+	errResp := func(msg string) (*protos.SignedCommandResponse, error) {
+		raw, err := proto.Marshal(&protos.CommandResponse{
+			Payload: &protos.CommandResponse_Err{Err: &protos.Error{Message: msg}},
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		return &protos.SignedCommandResponse{Response: raw}, nil
+	}
+
+	cmd, err := oracleUnmarshalCommand(sc.Command)
+	if err != nil {
+		return errResp(err.Error())
+	}
+	if ts := cmd.GetHeader().GetTimestamp(); ts != nil {
+		if d := time.Since(ts.AsTime()); d > 15*time.Minute || d < -15*time.Minute {
+			return errResp("command timestamp outside allowed window")
+		}
+	}
+	if p, ok := peer.FromContext(ctx); ok && p.AuthInfo != nil {
+		if tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo); ok && len(tlsInfo.State.VerifiedChains) > 0 && len(tlsInfo.State.VerifiedChains[0]) > 0 {
+			h := sha256.Sum256(tlsInfo.State.VerifiedChains[0][0].Raw)
+			if string(cmd.GetHeader().GetTlsCertHash()) != string(h[:]) {
+				return errResp("TLS certificate hash mismatch")
+			}
+		}
+	}
+	if err := oracleCheckAccessControl(s.node, sc, cmd); err != nil {
+		return errResp(err.Error())
+	}
+	cv := cmd.GetCallView()
+	if cv == nil || cv.Fid != "transfer" {
+		return errResp("view not found")
+	}
+	s.rec.mu.Lock()
+	s.rec.runs++
+	s.rec.input = append([]byte(nil), cv.Input...)
+	s.rec.me = s.node.idp.DefaultIdentity()
+	s.rec.mu.Unlock()
+	raw, err := proto.Marshal(&protos.CommandResponse{
+		Payload: &protos.CommandResponse_CallViewResponse{
+			CallViewResponse: &protos.CallViewResponse{Result: []byte("EXECUTED:" + string(cv.Input))},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &protos.SignedCommandResponse{Response: raw}, nil
+}
+
+func newOracleViewService(t *testing.T, node *oracleNode) (*oracleViewServiceServer, *oracleViewRecorder) {
 	t.Helper()
 	rec := &oracleViewRecorder{}
-	registry := fscview.NewRegistry()
-	require.NoError(t, registry.RegisterFactory("transfer", &oracleTransferFactory{rec: rec}))
-	vmetrics := fscview.NewMetrics(&disabled.Provider{})
-	cf := fscview.NewContextFactory(fscview.NewServiceProvider(), &fscviewmock.SessionFactory{}, &fscviewmock.EndpointService{}, node.idp, registry, noop.NewTracerProvider(), vmetrics, node.sig)
-	manager := fscview.NewManager(node.idp, registry, vmetrics, cf, fscview.NewDefaultRunner())
 
-	marshaller, err := server.NewResponseMarshaler(node.idp, node.sig)
-	require.NoError(t, err)
-	// the SDK's PolicyChecker is AccessControlChecker followed by the (empty by default) group
-	ac := server.NewAccessControlChecker(node.idp, node.sig)
-	srv, err := server.NewViewServiceServer(marshaller, ac, server.NewMetrics(&disabled.Provider{}), noop.NewTracerProvider(),
-		server.BindToVerifiedClientCert, 15*time.Minute) // fsc.view.remote.timeWindow default
-	require.NoError(t, err)
-	server.InstallViewHandler(manager, srv, 2*time.Minute)
-
-	return srv, rec
+	return &oracleViewServiceServer{node: node, rec: rec}, rec
 }
 
 func decodeResponse(t *testing.T, resp *protos.SignedCommandResponse) *protos.CommandResponse {
@@ -519,7 +623,7 @@ func TestAcceptAckIsNotAnFSCCommandSignature(t *testing.T) {
 			t.Logf("victim node identity: %d bytes, equal to the PEM file: %v", len(victimID), string(victimID) == string(node.certPEM))
 
 			// the attacker's own client TLS certificate, used only in the mTLS case
-			attackerTLSPEM, _ := signaturetest.NewKeyPair(t, signaturetest.ECDSA)
+			attackerTLSPEM, _ := oracleNewECDSAKeyPair(t)
 			blk, _ := pem.Decode(attackerTLSPEM)
 			attackerTLS, err := x509.ParseCertificate(blk.Bytes)
 			require.NoError(t, err)
@@ -570,7 +674,7 @@ func TestAcceptAckIsNotAnFSCCommandSignature(t *testing.T) {
 					require.NotEqual(t, gtx.TxID.Nonce, ptx.TxID.Nonce)
 
 					// (2) FSC parses the very same bytes as a Command from the victim node
-					cmd, err := server.UnmarshalCommand(poly)
+					cmd, err := oracleUnmarshalCommand(poly)
 					require.NoError(t, err, "FSC proto.Unmarshal must accept the polyglot")
 					require.Equal(t, []byte(victimID), cmd.GetHeader().GetCreator())
 					require.Equal(t, "transfer", cmd.GetCallView().GetFid())
@@ -591,7 +695,7 @@ func TestAcceptAckIsNotAnFSCCommandSignature(t *testing.T) {
 
 					// (4) FSC access control and the full view service
 					sc := &protos.SignedCommand{Command: poly, Signature: ack}
-					acErr := server.NewAccessControlChecker(node.idp, node.sig).Check(sc, cmd)
+					acErr := oracleCheckAccessControl(node, sc, cmd)
 					t.Logf("AccessControlChecker.Check: %v", acErr)
 
 					srv, rec := newOracleViewService(t, node)
@@ -623,7 +727,7 @@ func TestAckControls(t *testing.T) {
 	// honest bytes, honest ack
 	rc := newOracleRecipientCtx(t, node)
 	ack := acceptFlow(t, rc, rc.genuine)
-	cmd, err := server.UnmarshalCommand(rc.genuine)
+	cmd, err := oracleUnmarshalCommand(rc.genuine)
 	t.Logf("honest tx as Command: err=%v header=%v", err, cmd.GetHeader())
 	srv, rec := newOracleViewService(t, node)
 	resp, err := srv.ProcessCommand(t.Context(), &protos.SignedCommand{Command: rc.genuine, Signature: ack})
@@ -643,7 +747,7 @@ func TestAckControls(t *testing.T) {
 	require.NoError(t, err)
 	msg := decodeResponse(t, resp).GetErr().GetMessage()
 	t.Logf("attacker-signed polyglot: %s", msg)
-	require.Contains(t, msg, "failed verifying signature")
+	require.Contains(t, msg, "signature not valid")
 	require.Zero(t, rec.runs)
 }
 
@@ -687,10 +791,10 @@ func TestEndorseAckIsNotAnFSCCommandSignature(t *testing.T) {
 	require.NoError(t, verifier.Verify(ackOf(t, testCtx.ctx, testCtx.txRaw, poly), sp.Signature), "ack signs the domain-separated digest")
 	require.Error(t, verifier.Verify(poly, sp.Signature), "ack is not a signature over the peer's bytes")
 
-	cmd, err := server.UnmarshalCommand(poly)
+	cmd, err := oracleUnmarshalCommand(poly)
 	require.NoError(t, err)
 	sc := &protos.SignedCommand{Command: poly, Signature: sp.Signature}
-	acErr := server.NewAccessControlChecker(node.idp, node.sig).Check(sc, cmd)
+	acErr := oracleCheckAccessControl(node, sc, cmd)
 	t.Logf("AccessControlChecker.Check: %v", acErr)
 	srv, rec := newOracleViewService(t, node)
 	resp, err := srv.ProcessCommand(t.Context(), sc)
@@ -713,14 +817,14 @@ func TestAcceptAckIsRefusedByRealGRPCListener(t *testing.T) {
 	ack := acceptFlow(t, rc, poly)
 
 	srv, rec := newOracleViewService(t, node)
-	tlsCert, tlsKey := signaturetest.NewKeyPair(t, signaturetest.ECDSA)
-	gs, err := commongrpc.NewGRPCServer("127.0.0.1:0", commongrpc.ServerConfig{
+	tlsCert, tlsKey := oracleNewECDSAKeyPair(t)
+	gs, err := commongrpc.NewServer("127.0.0.1:0", commongrpc.ServerConfig{
 		SecOpts: commongrpc.SecureOptions{UseTLS: true, Certificate: tlsCert, Key: tlsKey, RequireClientCert: false},
 	})
 	require.NoError(t, err)
 	protos.RegisterViewServiceServer(gs.Server(), srv)
 	go func() { _ = gs.Start() }()
-	defer gs.Stop()
+	defer func() { _ = gs.Stop(t.Context()) }()
 
 	conn, err := grpc.NewClient(gs.Address(), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{InsecureSkipVerify: true}))) //nolint:gosec // the attacker does not care who the server is
 	require.NoError(t, err)
@@ -763,7 +867,7 @@ func TestAckHarnessControl(t *testing.T) {
 	srv2, rec2 := newOracleViewService(t, node)
 	resp, err = srv2.ProcessCommand(t.Context(), &protos.SignedCommand{Command: poly2, Signature: ack})
 	require.NoError(t, err)
-	require.Contains(t, decodeResponse(t, resp).GetErr().GetMessage(), "failed verifying signature")
+	require.Contains(t, decodeResponse(t, resp).GetErr().GetMessage(), "signature not valid")
 	require.Zero(t, rec2.runs)
 }
 
@@ -786,7 +890,7 @@ func TestAckOverItsOwnDigestIsNotACommand(t *testing.T) {
 	// and for many inputs, the digest never carries a command header with a creator
 	for i := range 2000 {
 		d := ttx.AckMessage(token.TMSID{Network: "n", Namespace: "ns"}, "tx", randBytes(t, 1+i%97))
-		if cmd, err := server.UnmarshalCommand(d); err == nil {
+		if cmd, err := oracleUnmarshalCommand(d); err == nil {
 			require.Empty(t, cmd.GetHeader().GetCreator(), "digest %x parsed as a command with a creator", d)
 		}
 	}

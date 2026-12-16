@@ -13,12 +13,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 
 	driver3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
@@ -30,7 +30,7 @@ type configProvider interface {
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscSqlite.Config, error)
 	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
 	// the lock timeout and, with skipCreateTable, WithCheckOnly.
-	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	MigrateOptions() ([]migrate.Option, error)
 	// SchemaManagementError is the error of an invalid schema management setting, or nil. The stores
 	// fail to open while it is set.
 	SchemaManagementError() error
@@ -56,7 +56,7 @@ func (s schemaManagement) ExternalSchema() bool { return s.external }
 // fscConfigProvider is what the drivers read from the configuration provider of FSC.
 type fscConfigProvider interface {
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscSqlite.Config, error)
-	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	MigrateOptions() ([]migrate.Option, error)
 }
 
 type Driver struct {
@@ -73,7 +73,7 @@ type Driver struct {
 	KeyStore  lazy.Provider[fscSqlite.Config, *KeystoreStore]
 }
 
-func NewNamedDriver(config driver3.Config, dbProvider fscSqlite.DbProvider) driver3.NamedDriver {
+func NewNamedDriver(config driver3.Config, dbProvider sqlstore.DBProvider[fscSqlite.Opts]) driver3.NamedDriver {
 	return driver3.NamedDriver{
 		Name:   fscSqlite.Persistence,
 		Driver: NewDriverWithDbProvider(config, dbProvider),
@@ -81,10 +81,10 @@ func NewNamedDriver(config driver3.Config, dbProvider fscSqlite.DbProvider) driv
 }
 
 func NewDriver(config driver3.Config) *Driver {
-	return NewDriverWithDbProvider(config, fscSqlite.NewDbProvider())
+	return NewDriverWithDbProvider(config, fscSqlite.NewDBProvider())
 }
 
-func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvider) *Driver {
+func NewDriverWithDbProvider(config driver3.Config, dbProvider sqlstore.DBProvider[fscSqlite.Opts]) *Driver {
 	storageConfig, err := common2.LoadStorageConfig(config)
 	if err != nil {
 		logger.Warnf("failed to load storage config: %v — using defaults", err)
@@ -108,7 +108,7 @@ func NewDriverWithDbProvider(config driver3.Config, dbProvider fscSqlite.DbProvi
 	return d
 }
 
-func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider, storageConfig common2.StorageConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
+func newIdentityStoreProvider(cp configProvider, dbProvider sqlstore.DBProvider[fscSqlite.Opts], storageConfig common2.StorageConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (*IdentityStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -145,7 +145,7 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscSqlite.DbProvider
 // newWalletStoreProvider returns a lazy provider for WalletStore. Wallets carries a hard
 // FOREIGN KEY to IdentityConfigurations (conf_id), so its schema must be created after the
 // Identity store's — lazy providers otherwise offer no ordering guarantee across stores.
-func newWalletStoreProvider(d *Driver, dbProvider fscSqlite.DbProvider, storageConfig common2.StorageConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *WalletStore] {
+func newWalletStoreProvider(d *Driver, dbProvider sqlstore.DBProvider[fscSqlite.Opts], storageConfig common2.StorageConfig, limits common2.Limits) lazy.Provider[fscSqlite.Config, *WalletStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscSqlite.Config) (*WalletStore, error) {
 		// Ensure IdentityConfigurations exists before creating Wallets' schema.
 		if _, err := d.Identity.Get(o); err != nil {
@@ -245,9 +245,9 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 	return d.Endorser.Get(*opts)
 }
 
-func newProviderWithKeyMapper[V common.DBObject](
+func newProviderWithKeyMapper[V sqlstore.DBObject](
 	cp configProvider,
-	dbProvider fscSqlite.DbProvider,
+	dbProvider sqlstore.DBProvider[fscSqlite.Opts],
 	constructor common2.PersistenceConstructor[V],
 	storageConfig common2.StorageConfig,
 	limits common2.Limits,
@@ -278,7 +278,7 @@ func newProviderWithKeyMapper[V common.DBObject](
 // configuration: its stores take the persistence options from the memory driver of FSC, and their
 // schema migration has no node id and no lock timeout to read.
 func newConfigProvider(config driver3.Config) fscConfigProvider {
-	cp := fscSqlite.NewConfigProvider(common.NewConfig(config))
+	cp := fscSqlite.NewConfigReader(driver2.NewPersistences(config))
 	if config == nil {
 		return withoutNodeConfig{cp}
 	}
@@ -287,17 +287,13 @@ func newConfigProvider(config driver3.Config) fscConfigProvider {
 }
 
 // withoutNodeConfig is the configProvider of a driver that has no configuration: its migration
-// options are the defaults, and only skipCreateTable is honoured.
+// options are the defaults.
 type withoutNodeConfig struct {
-	*fscSqlite.ConfigProvider
+	*fscSqlite.ConfigReader
 }
 
-// MigrateOptions returns no option, or only WithCheckOnly with skipCreateTable.
-func (withoutNodeConfig) MigrateOptions(skipCreateTable bool) ([]migrate.Option, error) {
-	if skipCreateTable {
-		return []migrate.Option{migrate.WithCheckOnly()}, nil
-	}
-
+// MigrateOptions returns no option.
+func (withoutNodeConfig) MigrateOptions() ([]migrate.Option, error) {
 	return nil, nil
 }
 
@@ -306,16 +302,19 @@ func (withoutNodeConfig) MigrateOptions(skipCreateTable bool) ([]migrate.Option,
 // includes a store whose tables do not exist. With an external schema it does nothing: the DDL is
 // managed outside Panurus, which neither checks nor records a version. An invalid schema management
 // setting fails it. The steps run on the write pool of the data source, which has a single connection.
-func prepareSchema(cp configProvider, dbs *common.RWDB, o fscSqlite.Config, p common.DBObject) error {
+func prepareSchema(cp configProvider, dbs *sqlstore.RWDB, o fscSqlite.Config, p sqlstore.DBObject) error {
 	if err := cp.SchemaManagementError(); err != nil {
 		return err
 	}
 	if cp.ExternalSchema() {
 		return nil
 	}
-	opts, err := cp.MigrateOptions(o.SkipCreateTable)
+	opts, err := cp.MigrateOptions()
 	if err != nil {
 		return err
+	}
+	if o.SkipCreateTable {
+		opts = append(opts, migrate.WithCheckOnly())
 	}
 
 	return migrate.CreateSchema(context.Background(), dbs.WriteDB, migrate.SQLite, o.TablePrefix, p, opts...)
@@ -323,22 +322,13 @@ func prepareSchema(cp configProvider, dbs *common.RWDB, o fscSqlite.Config, p co
 
 // openDB opens the data source of o. It returns a copy of the pools that carries the queryTimeout
 // of o: the pools are shared by every persistence on the data source.
-func openDB(dbProvider fscSqlite.DbProvider, o fscSqlite.Config) (*common.RWDB, error) {
-	dbs, err := dbProvider.Get(fscSqlite.Opts{
-		DataSource:      o.DataSource,
-		SkipPragmas:     o.SkipPragmas,
-		MaxOpenConns:    o.MaxOpenConns,
-		MaxIdleConns:    *o.MaxIdleConns,
-		MaxIdleTime:     *o.MaxIdleTime,
-		TablePrefix:     o.TablePrefix,
-		TableNameParams: o.TableNameParams,
-		Tracing:         o.Tracing,
-	})
+func openDB(dbProvider sqlstore.DBProvider[fscSqlite.Opts], o fscSqlite.Config) (*sqlstore.RWDB, error) {
+	dbs, err := dbProvider.Get(context.Background(), o.Opts())
 	if err != nil {
 		return nil, err
 	}
 
-	return &common.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
+	return &sqlstore.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
 }
 
 func key(k fscSqlite.Config) string {

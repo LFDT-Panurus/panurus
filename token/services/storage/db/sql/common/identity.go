@@ -24,12 +24,12 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 type cache[T any] interface {
@@ -204,8 +204,8 @@ func NewIdentityStoreWithNotifier(
 	), nil
 }
 
-func (db *IdentityStore) CreateSchema() error {
-	return common.InitSchema(db.writeDB, []string{db.GetSchema()}...)
+func (db *IdentityStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, db.writeDB, []string{db.GetSchema()}...)
 }
 
 // AddConfiguration stores an identity configuration in the database.
@@ -373,7 +373,7 @@ func (db *IdentityStore) ConfigurationExists(ctx context.Context, id, typ, url s
 		Format(db.ci)
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	result, err := common.QueryUniqueContext[string](ctx, db.readDB, query, args...)
+	result, err := sqlstore.QueryUniqueContext[string](ctx, db.readDB, query, args...)
 	if err != nil {
 		return false, errors.Wrapf(err, "failed getting configuration for [%s:%s:%s]", id, typ, url)
 	}
@@ -583,7 +583,7 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 	if err != nil {
 		return nil, errors.Wrapf(err, "error querying db")
 	}
-	it := common.NewIterator(rows, func(idHash *string) error { return rows.Scan(idHash) })
+	it := sqlstore.NewIterator(rows, func(idHash *string) error { return rows.Scan(idHash) })
 
 	found, err := iterators.Reduce(it, iterators.ToSet[string]())
 	if err != nil {

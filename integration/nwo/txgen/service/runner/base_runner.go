@@ -16,7 +16,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/logging"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/metrics"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/user"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/sourcegraph/conc"
 )
 

@@ -6,15 +6,6 @@ SPDX-License-Identifier: Apache-2.0
 
 // Package evmfabtoken composes the Token SDK with the EVM network driver and the fabtoken token
 // driver, mirroring ffabtoken (fabric). It is the plain-token counterpart of evmdlog.
-//
-// Having both matters for more than coverage. fabtoken and zkatdlog exercise the same network driver
-// through very different token layers, so a failure that appears under one and not the other says
-// where the problem is not.
-//
-// Like evmdlog, it lives in the integration module rather than in the EVM driver's own module: wiring
-// needs token/sdk/dig, which pulls in core's fabric and idemix dependency graph, and the EVM driver is
-// a separate Go module kept deliberately lean. The dependency runs one way: this package imports the
-// driver, never the reverse.
 package evmfabtoken
 
 import (
@@ -27,49 +18,41 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm"
 	evmendorsement "github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/support/libp2p"
-	dig2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
-	digutils "github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	"go.uber.org/dig"
 )
 
 // SDK is the node SDK for a fabtoken TMS backed by an EVM network.
 type SDK struct {
-	dig2.SDK
+	driver.SDK
 }
 
 // NewSDK returns the composed SDK over a fresh registry.
-func NewSDK(registry services.Registry) *SDK {
-	return &SDK{SDK: libp2p.NewFrom(tokensdk.NewSDK(registry))}
+func NewSDK(registry driver.Registry) *SDK {
+	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(tokensdk.NewSDK(registry), libp2p.Module{}), module{})}
 }
 
 // NewFrom returns the composed SDK layered on an existing one.
-func NewFrom(sdk dig2.SDK) *SDK {
-	return &SDK{SDK: libp2p.NewFrom(sdk)}
+func NewFrom(s driver.SDK) *SDK {
+	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(s, libp2p.Module{}), module{})}
 }
 
-// Install registers the EVM network driver alongside the fabtoken token driver. The EVM driver joins
-// the same "network-drivers" group the fabric drivers use, so the network provider picks whichever one
-// recognises a given network from its configuration.
-func (p *SDK) Install() error {
-	err := errors.Join(
-		sdk.RegisterTokenDriverDependencies(p.Container()),
-		p.Container().Provide(evm.NewDriver, dig.Group("network-drivers")),
-		p.Container().Provide(fabtoken.NewTokenDriver, dig.Group("token-drivers")),
-		p.Container().Provide(fabtoken.NewValidatorDriver, dig.Group("validator-drivers")),
-		// evm.NewDriver needs a PublicParamsValidator for the setup endorsement path. It resolves
-		// public parameters generically by what their bytes declare (driver name and version), not by
-		// which token driver this SDK composes, so the same *ftscore.TokenDriverService fabric's own
-		// wiring already provides (token/sdk/dig/sdk.go, aliased there to fsc.PublicParamsValidator)
-		// satisfies the EVM module's own, structurally identical interface without change.
-		p.Container().Provide(
-			digutils.Identity[*ftscore.TokenDriverService](),
+type module struct{}
+
+func (module) Install(c *dig.Container, _ driver.ConfigService) error {
+	return provideEVMFabtoken(c)
+}
+
+func provideEVMFabtoken(c *dig.Container) error {
+	return errors.Join(
+		sdk.RegisterTokenDriverDependencies(c),
+		c.Provide(evm.NewDriver, dig.Group("network-drivers")),
+		c.Provide(fabtoken.NewTokenDriver, dig.Group("token-drivers")),
+		c.Provide(fabtoken.NewValidatorDriver, dig.Group("validator-drivers")),
+		c.Provide(
+			viewsdk.Identity[*ftscore.TokenDriverService](),
 			dig.As(new(evmendorsement.PublicParamsValidator)),
 		),
 	)
-	if err != nil {
-		return err
-	}
-
-	return p.SDK.Install()
 }

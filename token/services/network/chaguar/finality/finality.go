@@ -21,11 +21,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	ndriver "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fscfinality "github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/finality"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar/services/queryservice"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/committer/queryservice"
-	fscfinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/finality"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 var logger = logging.MustGetLogger()
@@ -50,9 +50,9 @@ type ConfigService interface {
 //go:generate counterfeiter -test -o fake_qs_test.go -fake-name QueryService . QueryService
 type QueryService interface {
 	// GetState returns the value for the given namespace and key
-	GetState(ctx context.Context, ns cdriver.Namespace, key cdriver.PKey) (*cdriver.VaultValue, error)
+	GetState(ctx context.Context, ns sdriver.Namespace, key sdriver.PKey) (*fdriver.VaultValue, error)
 	// GetStates returns the values for the given namespaces and keys
-	GetStates(ctx context.Context, m map[cdriver.Namespace][]cdriver.PKey) (map[cdriver.Namespace]map[cdriver.PKey]cdriver.VaultValue, error)
+	GetStates(ctx context.Context, m map[sdriver.Namespace][]sdriver.PKey) (map[sdriver.Namespace]map[sdriver.PKey]fdriver.VaultValue, error)
 	// GetTransactionStatus returns the status of the given transaction
 	GetTransactionStatus(ctx context.Context, txID string) (int32, error)
 	GetTransactionStatuses(ctx context.Context, txIDs []string) (map[string]int32, error)
@@ -85,17 +85,15 @@ type KeyTranslator = translator.KeyTranslator
 //go:generate counterfeiter -test -o fake_qps_test.go -fake-name QueryServiceProvider . QueryServiceProvider
 type QueryServiceProvider = queryservice.Provider
 
-// ListenerManager is an alias for fscfinality.ListenerManager
+// ListenerManager is an alias for fscfinality.Manager
 //
 //go:generate counterfeiter -test -o fake_lm_test.go -fake-name ListenerManager . ListenerManager
-type ListenerManager = fscfinality.ListenerManager
+type ListenerManager = fscfinality.Manager
 
 // ListenerManagerProvider gives access to instances of ListenerManager
 //
 //go:generate counterfeiter -test -o fake_fp_test.go -fake-name ListenerManagerProvider . ListenerManagerProvider
-type ListenerManagerProvider interface {
-	NewManager(network, channel string) (ListenerManager, error)
-}
+type ListenerManagerProvider = fscfinality.ManagerProvider
 
 // ListenerEvent represents a finality event notification
 type ListenerEvent struct {
@@ -192,7 +190,7 @@ func (l *ListenerEvent) process(ctx context.Context) error {
 			tokenRequestHash = v.Raw
 		}
 	}
-	l.Listener.OnStatus(ctx, l.TxID, l.Status, l.StatusMessage, tokenRequestHash)
+	l.Listener.OnStatus(ctx, l.TxID, int(l.Status), l.StatusMessage, tokenRequestHash)
 
 	return nil
 }
@@ -253,7 +251,7 @@ func (t *TxCheck) Process(ctx context.Context) error {
 	}
 	logger.Debugf("check for transaction [%s], notify validity", t.TxID)
 
-	t.Listener.OnStatus(ctx, t.TxID, status, "", tokenRequestHash)
+	t.Listener.OnStatus(ctx, t.TxID, int(status), "", tokenRequestHash)
 
 	return nil
 }
@@ -292,7 +290,7 @@ func NewNSFinalityListener(
 
 // OnStatus enqueues a ListenerEvent for the transaction ID and status
 // to be processed asynchronously by the worker pool.
-func (l *NSFinalityListener) OnStatus(ctx context.Context, txID cdriver.TxID, status fdriver.ValidationCode, statusMessage string) {
+func (l *NSFinalityListener) OnStatus(ctx context.Context, txID fdriver.TxID, status fdriver.ValidationCode, statusMessage string) {
 	// processing the event must be fast
 	// we enqueue an event to be processed asynchronously
 	if err := l.queue.EnqueueBlocking(ctx, &ListenerEvent{
@@ -311,7 +309,7 @@ func (l *NSFinalityListener) OnStatus(ctx context.Context, txID cdriver.TxID, st
 // NSListenerManager resolves transaction finality with a single shared poller
 // that batches committer status queries across all pending transactions.
 type NSListenerManager struct {
-	lm            fscfinality.ListenerManager // unused by the poller; retained for wiring
+	lm            fscfinality.Manager // unused by the poller; retained for wiring
 	queue         Queue
 	queryService  QueryService
 	keyTranslator KeyTranslator
@@ -341,7 +339,7 @@ type pendingTx struct {
 // NewNSListenerManager creates a new NSListenerManager wrapping an underlying
 // listener manager and utilizing an event queue.
 func NewNSListenerManager(
-	lm fscfinality.ListenerManager,
+	lm fscfinality.Manager,
 	queue Queue,
 	qs QueryService,
 	keyTranslator KeyTranslator,
@@ -561,8 +559,8 @@ func (n *NSListenerManager) fetchTokenRequestHashes(ctx context.Context, termina
 }
 
 // tokenRequestHashQuery returns the token-request keys to query per namespace and a key-to-txID map.
-func (n *NSListenerManager) tokenRequestHashQuery(terminals []terminalTx) (map[cdriver.Namespace][]cdriver.PKey, map[string]string) {
-	hashQuery := map[cdriver.Namespace][]cdriver.PKey{}
+func (n *NSListenerManager) tokenRequestHashQuery(terminals []terminalTx) (map[sdriver.Namespace][]sdriver.PKey, map[string]string) {
+	hashQuery := map[sdriver.Namespace][]sdriver.PKey{}
 	keyToTx := make(map[string]string, len(terminals))
 	for _, t := range terminals {
 		if t.status != fdriver.Valid {
@@ -633,7 +631,7 @@ type resolveEvent struct {
 
 func (e *resolveEvent) Process(ctx context.Context) error {
 	for _, l := range e.listeners {
-		l.OnStatus(ctx, e.txID, e.status, "", e.tokenRequestHash)
+		l.OnStatus(ctx, e.txID, int(e.status), "", e.tokenRequestHash)
 	}
 
 	return nil
@@ -684,7 +682,7 @@ func NewNotificationServiceBased(
 // NewManager returns a new NSListenerManager for the specified network and channel.
 // It initializes the underlying listener manager and retrieves the query service.
 func (n *NSListenerManagerProvider) NewManager(network, channel string) (finality.ListenerManager, error) {
-	finalityManager, err := n.ListenerManagerProvider.NewManager(network, channel)
+	finalityManager, err := n.ListenerManagerProvider.Manager(network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed creating finality manager")
 	}

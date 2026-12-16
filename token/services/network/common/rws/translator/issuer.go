@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 */
 package translator
 
-import "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+import "github.com/hyperledger-labs/fabric-smart-client/platform/view"
 
 //go:generate counterfeiter -o mock/issuing_validator.go -fake-name IssuingValidator . IssuingValidator
 

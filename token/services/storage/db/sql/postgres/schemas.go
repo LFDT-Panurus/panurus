@@ -8,8 +8,8 @@ package postgres
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
-	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 // Schemas returns the schema steps of every store of the Postgres driver, for the default table

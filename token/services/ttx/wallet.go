@@ -11,7 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // WithType returns a list token option that filter by the passed token type.

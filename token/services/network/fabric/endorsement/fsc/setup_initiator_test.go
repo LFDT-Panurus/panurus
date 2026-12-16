@@ -13,10 +13,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,8 +57,8 @@ func mockNewSetupPublicParamsView(t *testing.T, overrideTMSID *token.TMSID, ppSi
 	fabricTx.EnvelopeReturns(env, nil)
 
 	es.NewTransactionReturns(&endorser.Transaction{
-		Provider:    ctx,
-		Transaction: fabric.NewTransaction(nil, fabricTx),
+		ServiceProvider: ctx,
+		Transaction:     fabric.NewTransaction(nil, fabricTx),
 	}, nil)
 
 	publicParamsRaw := []byte("a_public_params")
@@ -104,11 +104,11 @@ func TestSetupPublicParamsView(t *testing.T) {
 			},
 			verify: func(m *MockNewSetupPublicParamsView, res any) {
 				assert.Equal(t, 1, m.fabricTx.SetProposalCallCount())
-				namespace, version, functionName, args := m.fabricTx.SetProposalArgsForCall(0)
-				assert.Equal(t, m.tmsID.Namespace, namespace)
-				assert.Equal(t, fsc.ChaincodeVersion, version)
-				assert.Equal(t, fsc.SetupFunction, functionName)
-				assert.Empty(t, args)
+				spec := m.fabricTx.SetProposalArgsForCall(0)
+				assert.Equal(t, m.tmsID.Namespace, spec.Chaincode)
+				assert.Equal(t, fsc.ChaincodeVersion, spec.Version)
+				assert.Equal(t, fsc.SetupFunction, spec.Function)
+				assert.Empty(t, spec.Params)
 
 				assert.Len(t, m.transientMap, 2)
 				assert.Equal(t, m.tmsIDRaw, m.transientMap[fsc.TransientTMSIDKey])

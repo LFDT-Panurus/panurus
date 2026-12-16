@@ -9,7 +9,7 @@ package token
 import (
 	"github.com/LFDT-Panurus/panurus/integration/nwo/token/topology"
 	fsc "github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/node"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 func WithIssuerIdentity(label string, hsm bool) fsc.Option {

@@ -18,10 +18,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -262,7 +262,7 @@ func TestCertificationClient_OnReceive_BufferFull_DoesNotBlock(t *testing.T) {
 	go func() {
 		// Inject more tokens than the buffer holds. None should block.
 		for i := range 10 {
-			cc.OnReceive(&fakeTokenEvent{txID: "tx", index: uint64(i)})
+			cc.OnReceive(t.Context(), &fakeTokenEvent{txID: "tx", index: uint64(i)})
 		}
 
 		close(injected)

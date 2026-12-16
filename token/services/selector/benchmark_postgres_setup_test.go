@@ -38,7 +38,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
-	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	fscpostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres/postgrestest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -71,7 +72,7 @@ var benchTMSID = token.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"}
 // pgEnv is one Postgres server shared by every fixture of a benchmark run. Each fixture gets
 // its own database, so nothing has to be truncated between runs and dropping it is one statement.
 type pgEnv struct {
-	cfg       *fscpostgres.ContainerConfig
+	cfg       *postgrestest.ContainerConfig
 	admin     *sql.DB
 	dbCounter atomic.Uint64
 }
@@ -83,8 +84,8 @@ func startPgEnv(tb testing.TB, ctx context.Context) *pgEnv {
 		tb.Skip("postgres selector benchmarks are skipped in -short mode")
 	}
 
-	cfg := fscpostgres.DefaultConfig(fscpostgres.WithDBName("selbench"))
-	terminate, _, err := fscpostgres.StartPostgres(ctx, cfg, nil)
+	cfg := postgrestest.DefaultConfig(postgrestest.WithDBName("selbench"))
+	terminate, _, err := postgrestest.StartPostgres(ctx, cfg, nil)
 	if err != nil {
 		if _, required := os.LookupEnv(requirePostgresEnv); required {
 			require.NoError(tb, err, "%s is set, so a Postgres-backed benchmark may not be skipped", requirePostgresEnv)
@@ -107,7 +108,7 @@ func (e *pgEnv) newDatabase(tb testing.TB) (dsn string, drop func()) {
 	_, err := e.admin.ExecContext(tb.Context(), "CREATE DATABASE "+name)
 	require.NoError(tb, err)
 
-	c := *e.cfg.DbConfig
+	c := *e.cfg.DBConfig
 	c.DBName = name
 
 	return c.DataSource(), func() {
@@ -374,12 +375,12 @@ func newPgReplica(tb testing.TB, dsn string, cfg pgConfig) *pgReplica {
 
 	// Real FSC config provider over a generated core.yaml: this is the object production
 	// hands to every one of the constructors below.
-	fp, err := (&fscconfig.Provider{}).ProvideFromRaw([]byte(cfg.renderCoreYAML(tb, dsn)))
+	fp, err := (&fscconfig.Service{}).ProvideFromRaw([]byte(cfg.renderCoreYAML(tb, dsn)))
 	require.NoError(tb, err)
 	cws := tms.NewConfigServiceWrapper(ftsconfig.NewService(fp))
 
 	// Pool-metrics sampler wiring is left to a follow-up (#2508 PR B); pass nil for now.
-	named := pgstore.NewNamedDriver(fp, fscpostgres.NewDbProvider(), nil)
+	named := pgstore.NewNamedDriver(fp, fscpostgres.NewDBProvider(), nil)
 	mux := multiplexed.NewDriver(fp, named)
 	tokenSSM := tokendb.NewStoreServiceManager(cws, mux)
 	ttxSSM := ttxdb.NewStoreServiceManager(cws, mux)

@@ -11,10 +11,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/sig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // AcceptView is used to accept tokens without the need to generate any signature.
@@ -76,7 +76,7 @@ func (s *AcceptView) Call(context view.Context) (any, error) {
 // ackMessage of the received transaction. It never signs the peer's bytes.
 func (s *AcceptView) ack(context view.Context) error {
 	txRaw := s.tx.FromRaw
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	if err != nil {
 		return errors.Wrapf(err, "failed to get identity provider")
 	}

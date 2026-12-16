@@ -18,12 +18,12 @@ import (
 	common3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/dbpool"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 )
 
 // configProvider defines the interface for retrieving database configuration.
@@ -32,7 +32,7 @@ type configProvider interface {
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscPostgres.Config, error)
 	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
 	// the lock timeout and, with skipCreateTable, WithCheckOnly.
-	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	MigrateOptions() ([]migrate.Option, error)
 	// SchemaManagementError is the error of an invalid schema management setting, or nil. The stores
 	// fail to open while it is set.
 	SchemaManagementError() error
@@ -58,7 +58,7 @@ func (s schemaManagement) ExternalSchema() bool { return s.external }
 // fscConfigProvider is what the drivers read from the configuration provider of FSC.
 type fscConfigProvider interface {
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscPostgres.Config, error)
-	MigrateOptions(skipCreateTable bool) ([]migrate.Option, error)
+	MigrateOptions() ([]migrate.Option, error)
 }
 
 // Driver implements the token storage driver for Postgres.
@@ -81,7 +81,7 @@ type Driver struct {
 // registered with the *sql.DB behind every data source this driver's stores
 // open, so a connection pool shared by several stores is still reported as
 // one series - see dbpool.Sampler.Register and observedDbProvider below.
-func NewNamedDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler *dbpool.Sampler) driver3.NamedDriver {
+func NewNamedDriver(config driver3.Config, dbProvider sqlstore.DBProvider[fscPostgres.Opts], sampler *dbpool.Sampler) driver3.NamedDriver {
 	return driver3.NamedDriver{
 		Name:   fscPostgres.Persistence,
 		Driver: newDriver(config, dbProvider, sampler),
@@ -90,18 +90,18 @@ func NewNamedDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sa
 
 // NewDriver returns a new Driver for Postgres using the default database provider.
 func NewDriver(config driver3.Config) *Driver {
-	return NewDriverWithDbProvider(config, fscPostgres.NewDbProvider())
+	return NewDriverWithDbProvider(config, fscPostgres.NewDBProvider())
 }
 
 // NewDriverWithDbProvider returns a new Driver for Postgres using the given database provider.
 // It never reports connection-pool metrics; use NewNamedDriver for that.
-func NewDriverWithDbProvider(config driver3.Config, dbProvider fscPostgres.DbProvider) *Driver {
+func NewDriverWithDbProvider(config driver3.Config, dbProvider sqlstore.DBProvider[fscPostgres.Opts]) *Driver {
 	return newDriver(config, dbProvider, nil)
 }
 
 // newDriver is the shared constructor behind NewDriverWithDbProvider (no pool
 // metrics) and NewNamedDriver (pool metrics via sampler, when non-nil).
-func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler *dbpool.Sampler) *Driver {
+func newDriver(config driver3.Config, dbProvider sqlstore.DBProvider[fscPostgres.Opts], sampler *dbpool.Sampler) *Driver {
 	storageConfig, err := common3.LoadStorageConfig(config)
 	if err != nil {
 		logger.Warnf("failed to load storage config: %v — using defaults", err)
@@ -113,11 +113,11 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 	}
 
 	d := &Driver{
-		cp:            schemaManagement{fscPostgres.NewConfigProvider(common.NewConfig(config)), storageConfig.ExternalSchema(), invalidSchemaManagement(err)},
+		cp:            schemaManagement{fscPostgres.NewConfigReader(driver2.NewPersistences(config)), storageConfig.ExternalSchema(), invalidSchemaManagement(err)},
 		storageConfig: storageConfig,
 	}
 
-	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, func(dbs *common.RWDB, tableNames common3.TableNames) (*TokenLockStore, error) {
+	d.TokenLock = newProviderWithKeyMapper(d.cp, dbProvider, func(dbs *sqlstore.RWDB, tableNames common3.TableNames) (*TokenLockStore, error) {
 		return newTokenLockStoreWithStrategy(dbs, tableNames, storageConfig.LockStrategy)
 	}, "tokenlock", storageConfig, limits)
 	d.Identity = newIdentityStoreProvider(d.cp, dbProvider, storageConfig, limits)
@@ -132,7 +132,7 @@ func newDriver(config driver3.Config, dbProvider fscPostgres.DbProvider, sampler
 }
 
 // newTokenStoreProvider returns a lazy provider for TokenStore.
-func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TokenStore] {
+func newTokenStoreProvider(cp configProvider, dbProvider sqlstore.DBProvider[fscPostgres.Opts], storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TokenStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TokenStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -167,7 +167,7 @@ func newTokenStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider,
 
 // newAuditTransactionStoreProvider returns a lazy provider for AuditTransactionStore.
 // The store records o.SkipCreateTable so the auditor locker can honour it too.
-func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *AuditTransactionStore] {
+func newAuditTransactionStoreProvider(cp configProvider, dbProvider sqlstore.DBProvider[fscPostgres.Opts], storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *AuditTransactionStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*AuditTransactionStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -184,7 +184,7 @@ func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.
 		p.skipCreateTable = o.SkipCreateTable
 		p.externalSchema = cp.ExternalSchema()
 		p.tablePrefix = o.TablePrefix
-		if p.migrateOptions, err = cp.MigrateOptions(false); err != nil {
+		if p.migrateOptions, err = cp.MigrateOptions(); err != nil {
 			return nil, err
 		}
 		common3.ApplyLimits(p, limits)
@@ -197,7 +197,7 @@ func newAuditTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.
 }
 
 // newIdentityStoreProvider returns a lazy provider for IdentityStore.
-func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *IdentityStore] {
+func newIdentityStoreProvider(cp configProvider, dbProvider sqlstore.DBProvider[fscPostgres.Opts], storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *IdentityStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*IdentityStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -225,7 +225,7 @@ func newIdentityStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 }
 
 // newTransactionStoreProvider returns a lazy provider for TransactionStore with notifier support.
-func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TransactionStore] {
+func newTransactionStoreProvider(cp configProvider, dbProvider sqlstore.DBProvider[fscPostgres.Opts], storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *TransactionStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*TransactionStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -261,7 +261,7 @@ func newTransactionStoreProvider(cp configProvider, dbProvider fscPostgres.DbPro
 // newWalletStoreProvider returns a lazy provider for WalletStore. Wallets carries a hard
 // FOREIGN KEY to IdentityConfigurations (conf_id), so its schema must be created after the
 // Identity store's — lazy providers otherwise offer no ordering guarantee across stores.
-func newWalletStoreProvider(d *Driver, dbProvider fscPostgres.DbProvider, storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *WalletStore] {
+func newWalletStoreProvider(d *Driver, dbProvider sqlstore.DBProvider[fscPostgres.Opts], storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *WalletStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*WalletStore, error) {
 		// Ensure IdentityConfigurations exists before creating Wallets' schema.
 		if _, err := d.Identity.Get(o); err != nil {
@@ -370,7 +370,7 @@ func (d *Driver) NewEndorser(name driver2.PersistenceName, params ...string) (dr
 }
 
 // newEndorserStoreProvider returns a lazy provider for EndorserStore.
-func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvider, storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *EndorserStore] {
+func newEndorserStoreProvider(cp configProvider, dbProvider sqlstore.DBProvider[fscPostgres.Opts], storageConfig common3.StorageConfig, limits common3.Limits) lazy.Provider[fscPostgres.Config, *EndorserStore] {
 	return lazy.NewProviderWithKeyMapper(key, func(o fscPostgres.Config) (*EndorserStore, error) {
 		dbs, err := openDB(dbProvider, o)
 		if err != nil {
@@ -399,7 +399,7 @@ func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 
 // observedDbProvider decorates a fscPostgres.DbProvider so every pool it
 // hands out is registered with a dbpool.Sampler. It wraps the interface
-// rather than the lazy.Provider underneath fscPostgres.NewDbProvider(), so it
+// rather than the lazy.Provider underneath fscPostgres.NewDBProvider(), so it
 // runs on every Get() call including a cache hit - Register itself dedupes on
 // the data source, so a repeat registration is free.
 //
@@ -407,12 +407,12 @@ func newEndorserStoreProvider(cp configProvider, dbProvider fscPostgres.DbProvid
 // same *sql.DB for both ReadDB and WriteDB, so registering both would double
 // count one pool as two.
 type observedDbProvider struct {
-	inner   fscPostgres.DbProvider
+	inner   sqlstore.DBProvider[fscPostgres.Opts]
 	sampler *dbpool.Sampler
 }
 
-func (p *observedDbProvider) Get(opts fscPostgres.Opts) (*common.RWDB, error) {
-	dbs, err := p.inner.Get(opts)
+func (p *observedDbProvider) Get(ctx context.Context, opts fscPostgres.Opts) (*sqlstore.RWDB, error) {
+	dbs, err := p.inner.Get(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -422,9 +422,9 @@ func (p *observedDbProvider) Get(opts fscPostgres.Opts) (*common.RWDB, error) {
 }
 
 // newProviderWithKeyMapper returns a lazy provider for a DB object using a common constructor.
-func newProviderWithKeyMapper[V common.DBObject](
+func newProviderWithKeyMapper[V sqlstore.DBObject](
 	cp configProvider,
-	dbProvider fscPostgres.DbProvider,
+	dbProvider sqlstore.DBProvider[fscPostgres.Opts],
 	constructor common3.PersistenceConstructor[V],
 	storeType string,
 	storageConfig common3.StorageConfig,
@@ -457,16 +457,19 @@ func newProviderWithKeyMapper[V common.DBObject](
 // includes a store whose tables do not exist. With an external schema it does nothing: the DDL is
 // managed outside Panurus, which neither checks nor records a version. An invalid schema management
 // setting fails it.
-func prepareSchema(cp configProvider, dbs *common.RWDB, o fscPostgres.Config, p common.DBObject) error {
+func prepareSchema(cp configProvider, dbs *sqlstore.RWDB, o fscPostgres.Config, p sqlstore.DBObject) error {
 	if err := cp.SchemaManagementError(); err != nil {
 		return err
 	}
 	if cp.ExternalSchema() {
 		return nil
 	}
-	opts, err := cp.MigrateOptions(o.SkipCreateTable)
+	opts, err := cp.MigrateOptions()
 	if err != nil {
 		return err
+	}
+	if o.SkipCreateTable {
+		opts = append(opts, migrate.WithCheckOnly())
 	}
 
 	return migrate.CreateSchema(context.Background(), dbs.WriteDB, migrate.Postgres, o.TablePrefix, p, opts...)
@@ -475,13 +478,13 @@ func prepareSchema(cp configProvider, dbs *common.RWDB, o fscPostgres.Config, p 
 // openDB opens the data source of o. It returns a copy of the pools that carries the queryTimeout
 // of o: Config.Opts does not copy it, and the pools are shared by every persistence on the data
 // source.
-func openDB(dbProvider fscPostgres.DbProvider, o fscPostgres.Config) (*common.RWDB, error) {
-	dbs, err := dbProvider.Get(o.Opts())
+func openDB(dbProvider sqlstore.DBProvider[fscPostgres.Opts], o fscPostgres.Config) (*sqlstore.RWDB, error) {
+	dbs, err := dbProvider.Get(context.Background(), o.Opts())
 	if err != nil {
 		return nil, err
 	}
 
-	return &common.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
+	return &sqlstore.RWDB{ReadDB: dbs.ReadDB, WriteDB: dbs.WriteDB, QueryTimeout: o.QueryTimeout}, nil
 }
 
 // key returns a unique key for the given Postgres configuration.

@@ -15,11 +15,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -95,8 +95,8 @@ func mockNewSetupPublicParamsResponderView(t *testing.T, overrideTMSID *token.TM
 	fabricTx.FunctionReturns(fsc.SetupFunction)
 
 	es.ReceiveTxReturns(&endorser.Transaction{
-		Provider:    ctx,
-		Transaction: fabric.NewTransaction(nil, fabricTx),
+		ServiceProvider: ctx,
+		Transaction:     fabric.NewTransaction(nil, fabricTx),
 	}, nil)
 	tmsp := &mock.TokenManagementSystemProvider{}
 	tms, currentPP, deserializer := tokenapi.NewMockedManagementServiceWithIssuers(t, tmsID, []token.Identity{currentIssuer})

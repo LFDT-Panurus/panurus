@@ -936,7 +936,6 @@ github.com/LFDT-Panurus/panurus/token/services/identity/deserializer.TypedSigner
 github.com/LFDT-Panurus/panurus/token/services/identity/deserializer.TypedVerifierDeserializer
 github.com/LFDT-Panurus/panurus/token/services/identity/deserializer.TypedVerifierDeserializerMultiplex
 github.com/LFDT-Panurus/panurus/token/services/identity/driver.IdentityTypeString
-github.com/LFDT-Panurus/panurus/token/services/identity/driver.Update
 github.com/LFDT-Panurus/panurus/token/services/identity/driver/mock.NetworkBinderService
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix.Any
 github.com/LFDT-Panurus/panurus/token/services/identity/idemix.NewDeserializerWithBCCSP
@@ -1198,7 +1197,6 @@ github.com/LFDT-Panurus/panurus/token/services/network/chaguar/tms.NewSubmitterC
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/tms.Signer
 github.com/LFDT-Panurus/panurus/token/services/network/chaguar/tms.SigningIdentityProvider
 github.com/LFDT-Panurus/panurus/token/services/network/common.Fetcher
-github.com/LFDT-Panurus/panurus/token/services/network/common.NewParallelListenerManagerProvider
 github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys.InputSerialNumberPrefix
 github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys.IssueActionMetadataPrefix
 github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys.OutputSNKeyPrefix
@@ -1527,7 +1525,6 @@ github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest.TokenNotifierCa
 github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest.Value
 github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.CertificationStore
 github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.ConfigProvider
-github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.Delete
 github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.FindingsStore
 github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.MovementDirection
 github.com/LFDT-Panurus/panurus/token/services/storage/db/driver.SpendableFilter

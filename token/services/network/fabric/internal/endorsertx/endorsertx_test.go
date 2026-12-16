@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/internal/endorsertx"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 func marshal(tb testing.TB, m proto.Message) []byte {

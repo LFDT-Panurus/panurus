@@ -22,8 +22,8 @@ import (
 	kvs2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/kvs"
 	"github.com/hyperledger-labs/fabric-smart-client/integration"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc/node"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/onsi/gomega"
 )
 
@@ -111,7 +111,7 @@ func (l *walletManagerLoader) Load(user string) *token.WalletManager {
 	ppRaw := tp.PublicParameters(tms)
 
 	// prepare a service provider with the required services
-	configProvider, err := config.NewProvider(filepath.Join(ctx.RootDir(), "fsc", "nodes", node.ReplicaUniqueName(user, 0)))
+	configProvider, err := config.NewService(filepath.Join(ctx.RootDir(), "fsc", "nodes", node.ReplicaUniqueName(user, 0)))
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	configService := config2.NewService(configProvider)
 	kvss, err := kvs2.NewInMemory()

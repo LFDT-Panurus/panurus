@@ -92,7 +92,8 @@ func TestTransaction_Notify(t *testing.T) {
 
 	require.NoError(t, tx.Commit(ctx))
 	assert.Equal(t, 1, pub.PublishCallCount())
-	assert.Equal(t, tokens.DeleteToken, pub.PublishArgsForCall(0).Topic())
+	_, e0 := pub.PublishArgsForCall(0)
+	assert.Equal(t, tokens.DeleteToken, e0.Topic())
 }
 
 func TestTransaction_AppendToken_Notify(t *testing.T) {
@@ -119,7 +120,7 @@ func TestTransaction_AppendToken_Notify(t *testing.T) {
 
 	require.NoError(t, tx.Commit(ctx))
 	require.Equal(t, 1, pub.PublishCallCount())
-	e := pub.PublishArgsForCall(0)
+	_, e := pub.PublishArgsForCall(0)
 	assert.Equal(t, tokens.AddToken, e.Topic())
 	assert.Equal(t, tokens.TokenMessage{
 		TMSID:     tmsID,
@@ -147,7 +148,7 @@ func TestTransaction_AppendToken_UniqueKeyViolationDoesNotNotify(t *testing.T) {
 		Owners:    []string{"wallet1"},
 		Flags:     tokens.Flags{Mine: true},
 	}
-	mockTx.StoreTokenReturns(driver.UniqueKeyViolation)
+	mockTx.StoreTokenReturns(driver.ErrUniqueKeyViolation)
 	err = tx.AppendToken(ctx, &tta)
 	require.NoError(t, err)
 
@@ -219,7 +220,7 @@ func TestTransaction_Commit_PublishesRecordedEventsInOrder(t *testing.T) {
 	}
 	expectedTopics := []string{tokens.AddToken, tokens.AddToken, tokens.DeleteToken}
 	for i, msg := range expected {
-		e := pub.PublishArgsForCall(i)
+		_, e := pub.PublishArgsForCall(i)
 		assert.Equal(t, expectedTopics[i], e.Topic())
 		assert.Equal(t, msg, e.Message())
 	}
@@ -456,7 +457,7 @@ func TestTransaction_AppendToken_SQLiteDuplicateDoesNotNotify(t *testing.T) {
 
 	store, err := sqlcommon.NewTokenStoreWithNotifier(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), nil, 0)
 	require.NoError(t, err)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	pub := &FakePublisher{}
 	storage, err := tokens.NewDBStorage(pub, &tokendb.StoreService{TokenStore: store}, tmsID)

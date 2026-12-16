@@ -13,7 +13,7 @@ import (
 	"sync"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
@@ -28,9 +28,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/pp"
+	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	view "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -126,7 +126,7 @@ var _ driver.Driver = (*Driver)(nil)
 func NewDriver(
 	configService *config.Service,
 	identityProvider view.IdentityProvider,
-	viewManager *view.Manager,
+	viewManager view.Manager,
 	viewRegistry *view.Registry,
 	tmsProvider *token2.ManagementServiceProvider,
 	tokensManager *tokens.ServiceManager,

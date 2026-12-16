@@ -28,7 +28,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	tk "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 )

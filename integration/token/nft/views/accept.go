@@ -8,8 +8,8 @@ package views
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 type AcceptIssuedHouseView struct{}

@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // routeHints records, for one transaction, the node a counterparty answered from for the

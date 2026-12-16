@@ -13,8 +13,8 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
@@ -234,7 +234,7 @@ func (t *DBTransaction) AppendToken(ctx context.Context, tta *TokenToAppend) err
 		inserted = err == nil
 	}
 	if err != nil {
-		if errors.HasCause(err, driver.UniqueKeyViolation) {
+		if errors.Is(err, driver.ErrUniqueKeyViolation) {
 			logger.DebugfContext(ctx, "token [%s:%d] already exists, skipping owner notification", tta.TxID, tta.Index)
 
 			return nil
@@ -301,7 +301,7 @@ func (t *DBTransaction) FlushEvents(ctx context.Context) {
 	t.pending = nil
 	for _, e := range pending {
 		logger.DebugfContext(ctx, "publish new event %v", e)
-		t.Notifier.Publish(e)
+		t.Notifier.Publish(ctx, e)
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Environment variables read by EnvQueryLimitsProvider. Each is optional; an unset variable leaves

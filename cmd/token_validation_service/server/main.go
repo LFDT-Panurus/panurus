@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -45,7 +46,7 @@ func main() {
 	signal.Notify(ch, os.Interrupt)
 	<-ch
 
-	n.Stop()
+	_ = n.Stop(context.Background())
 
 	// cleanup generated data
 	_ = os.RemoveAll(testdataPath)

@@ -10,8 +10,8 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common"
 	config3 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/lazy"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/lazy"
 )
 
 // ConfigEndorserSelectionProvider resolves the endorser selection of a TMS from its

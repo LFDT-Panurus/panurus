@@ -12,7 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/encoding/asn1"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/math"
 	executor "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp/executor"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // RangeCorrectness contains a set of range proofs for multiple commitments.

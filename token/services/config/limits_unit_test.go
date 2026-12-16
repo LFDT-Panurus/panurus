@@ -28,7 +28,7 @@ func TestResourceLimitsProvider_Unset(t *testing.T) {
 }
 
 func TestResourceLimitsProvider_PartialOverride(t *testing.T) {
-	cp, err := fscconfig.NewProvider("./testdata/token0")
+	cp, err := fscconfig.NewService("./testdata/token0")
 	require.NoError(t, err)
 	require.NoError(t, cp.MergeConfig([]byte("token:\n  validation:\n    limits:\n      maxActions: 2\n      maxProofBytes: 1024\n")))
 

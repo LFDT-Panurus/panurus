@@ -22,7 +22,7 @@ import (
 // keeps that key in their config. The lock id is now derived per TMS and the field is gone, so the
 // key must simply be ignored rather than failing the load.
 func TestLoadConfig_IgnoresStaleAdvisoryLockID(t *testing.T) {
-	cp, err := fscconfig.NewProvider("./testdata/stalecfg")
+	cp, err := fscconfig.NewService("./testdata/stalecfg")
 	require.NoError(t, err)
 
 	cfg := config.NewConfiguration(cp, "n1c1ns1", driver.TMSID{Network: "n1", Channel: "c1", Namespace: "ns1"})

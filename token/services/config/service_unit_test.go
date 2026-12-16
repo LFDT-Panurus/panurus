@@ -158,7 +158,7 @@ func TestAddConfiguration(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed loading configuration")
 
 	// Test Case: Success
-	vcp, err := fscconfig.NewProvider("./testdata/token0")
+	vcp, err := fscconfig.NewService("./testdata/token0")
 	require.NoError(t, err)
 	err = vcp.MergeConfig(raw)
 	require.NoError(t, err)

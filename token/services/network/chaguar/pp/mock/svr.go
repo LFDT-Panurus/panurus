@@ -5,16 +5,16 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 type SetupVersionReader struct {
-	FetchSetupHashVersionStub        func(driver.Network, driver.Channel, driver.Namespace) (uint64, bool, error)
+	FetchSetupHashVersionStub        func(string, string, sdriver.Namespace) (uint64, bool, error)
 	fetchSetupHashVersionMutex       sync.RWMutex
 	fetchSetupHashVersionArgsForCall []struct {
-		arg1 driver.Network
-		arg2 driver.Channel
-		arg3 driver.Namespace
+		arg1 string
+		arg2 string
+		arg3 sdriver.Namespace
 	}
 	fetchSetupHashVersionReturns struct {
 		result1 uint64
@@ -30,13 +30,13 @@ type SetupVersionReader struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *SetupVersionReader) FetchSetupHashVersion(arg1 driver.Network, arg2 driver.Channel, arg3 driver.Namespace) (uint64, bool, error) {
+func (fake *SetupVersionReader) FetchSetupHashVersion(arg1 string, arg2 string, arg3 sdriver.Namespace) (uint64, bool, error) {
 	fake.fetchSetupHashVersionMutex.Lock()
 	ret, specificReturn := fake.fetchSetupHashVersionReturnsOnCall[len(fake.fetchSetupHashVersionArgsForCall)]
 	fake.fetchSetupHashVersionArgsForCall = append(fake.fetchSetupHashVersionArgsForCall, struct {
-		arg1 driver.Network
-		arg2 driver.Channel
-		arg3 driver.Namespace
+		arg1 string
+		arg2 string
+		arg3 sdriver.Namespace
 	}{arg1, arg2, arg3})
 	stub := fake.FetchSetupHashVersionStub
 	fakeReturns := fake.fetchSetupHashVersionReturns
@@ -57,13 +57,13 @@ func (fake *SetupVersionReader) FetchSetupHashVersionCallCount() int {
 	return len(fake.fetchSetupHashVersionArgsForCall)
 }
 
-func (fake *SetupVersionReader) FetchSetupHashVersionCalls(stub func(driver.Network, driver.Channel, driver.Namespace) (uint64, bool, error)) {
+func (fake *SetupVersionReader) FetchSetupHashVersionCalls(stub func(string, string, sdriver.Namespace) (uint64, bool, error)) {
 	fake.fetchSetupHashVersionMutex.Lock()
 	defer fake.fetchSetupHashVersionMutex.Unlock()
 	fake.FetchSetupHashVersionStub = stub
 }
 
-func (fake *SetupVersionReader) FetchSetupHashVersionArgsForCall(i int) (driver.Network, driver.Channel, driver.Namespace) {
+func (fake *SetupVersionReader) FetchSetupHashVersionArgsForCall(i int) (string, string, sdriver.Namespace) {
 	fake.fetchSetupHashVersionMutex.RLock()
 	defer fake.fetchSetupHashVersionMutex.RUnlock()
 	argsForCall := fake.fetchSetupHashVersionArgsForCall[i]

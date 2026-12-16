@@ -9,7 +9,7 @@ import (
 	"os"
 
 	badger "github.com/dgraph-io/badger/v4"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // BadgerKVS is a badger-backed implementation of the KVS interface.

@@ -25,7 +25,7 @@ import (
 	dbdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -261,7 +261,7 @@ func TestStatusBatcher_BurstAgainstSQLiteDefaultLimits(t *testing.T) {
 	require.NoError(t, err)
 	store, err := sqlcommon.NewOwnerTransactionStore(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), sqlite.NewPaginationInterpreter(), 0)
 	require.NoError(t, err)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	w, err := store.NewTransactionStoreTransaction()
 	require.NoError(t, err)
@@ -554,7 +554,7 @@ func TestStatusBatcher_AdaptsToLowerStoreMaxQueryIDs(t *testing.T) {
 	store, err := sqlcommon.NewOwnerTransactionStore(readDB, writeDB, tables, sqlite.NewConditionInterpreter(), sqlite.NewPaginationInterpreter(), 0)
 	require.NoError(t, err)
 	store.ApplyLimits(sqlcommon.Limits{MaxQueryIDs: 10})
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 
 	w, err := store.NewTransactionStoreTransaction()
 	require.NoError(t, err)

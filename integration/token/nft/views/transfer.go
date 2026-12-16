@@ -10,9 +10,9 @@ import (
 	"encoding/json"
 
 	"github.com/LFDT-Panurus/panurus/token/services/nfttx"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // Transfer contains the transfer instructions
@@ -31,7 +31,7 @@ type TransferHouseView struct {
 
 func (d *TransferHouseView) Call(context view.Context) (any, error) {
 	// Prepare a new token transaction.
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := nfttx.NewAnonymousTransaction(
 		context,

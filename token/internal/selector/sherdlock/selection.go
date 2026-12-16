@@ -12,8 +12,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // selection is the state of one selectInternal call: what it has locked so far, what it
@@ -25,10 +25,10 @@ type selection struct {
 	tokenType token2.Type
 	quantity  token2.Quantity
 	// attempted is owned by the caller; see selectInternal.
-	attempted collections.Set[token2.ID]
+	attempted sets.Set[token2.ID]
 
 	sum      token2.Quantity
-	selected collections.Set[*token2.ID]
+	selected sets.Set[*token2.ID]
 	// tokensLockedByOthersExist records whether the current scan saw a token someone else
 	// holds, which is what makes an exhausted scan worth retrying rather than a plain
 	// insufficient-funds verdict.
@@ -40,7 +40,7 @@ type selection struct {
 	// in a loop for over six minutes. It is scoped to this single Select
 	// call, not process-global, so a token that is genuinely freed by
 	// another process is reconsidered on the caller's next Select call.
-	blacklisted collections.Set[token2.ID]
+	blacklisted sets.Set[token2.ID]
 	// sawNonBlacklistedCandidate tracks whether the current scan of the
 	// cache (since the last refetch) produced at least one candidate that
 	// was not already blacklisted. If a whole scan sees nothing but
@@ -61,7 +61,7 @@ type selection struct {
 	fetched bool
 }
 
-func (s *Selector) newSelection(owner token.OwnerFilter, tokenType token2.Type, quantity token2.Quantity, attempted collections.Set[token2.ID]) *selection {
+func (s *Selector) newSelection(owner token.OwnerFilter, tokenType token2.Type, quantity token2.Quantity, attempted sets.Set[token2.ID]) *selection {
 	sel := &selection{
 		s:                         s,
 		owner:                     owner,
@@ -69,9 +69,9 @@ func (s *Selector) newSelection(owner token.OwnerFilter, tokenType token2.Type, 
 		quantity:                  quantity,
 		attempted:                 attempted,
 		sum:                       token2.NewZeroQuantity(s.precision),
-		selected:                  collections.NewSet[*token2.ID](),
+		selected:                  sets.New[*token2.ID](),
 		tokensLockedByOthersExist: true,
-		blacklisted:               collections.NewSet[token2.ID](),
+		blacklisted:               sets.New[token2.ID](),
 	}
 	if batchLocker, ok := s.locker.(BatchTokenLocker); ok {
 		sel.batchLocker = batchLocker
@@ -123,7 +123,7 @@ func (sel *selection) onScanExhausted(ctx context.Context) error {
 
 	if !sel.sawNonBlacklistedCandidate && !sel.blacklisted.Empty() {
 		sel.s.logger.DebugfContext(ctx, "Blacklist excluded every candidate this scan; clearing it so freed tokens can be retried.")
-		sel.blacklisted = collections.NewSet[token2.ID]()
+		sel.blacklisted = sets.New[token2.ID]()
 	}
 	sel.sawNonBlacklistedCandidate = false
 
@@ -462,8 +462,8 @@ func (sel *selection) applyBatchOutcome(ctx context.Context, window []*token2.Un
 }
 
 // idSet collects ids into a set of values.
-func idSet(ids []*token2.ID) collections.Set[token2.ID] {
-	set := collections.NewSet[token2.ID]()
+func idSet(ids []*token2.ID) sets.Set[token2.ID] {
+	set := sets.New[token2.ID]()
 	for _, id := range ids {
 		set.Add(*id)
 	}

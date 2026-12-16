@@ -10,8 +10,8 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	fscsql "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 )
 
 // newCancelIterator returns an iterator over rows that decodes each row with scan. Its Close

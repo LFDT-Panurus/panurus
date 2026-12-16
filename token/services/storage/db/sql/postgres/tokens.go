@@ -7,18 +7,18 @@ SPDX-License-Identifier: Apache-2.0
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"strconv"
 
-	scommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 
 	tokensdriver "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
 )
 
-// TokenStore wraps common.TokenStore to add advisory lock to schema creation
+// TokenStore wraps sqlstore.TokenStore to add advisory lock to schema creation
 type TokenStore struct {
 	*sqlcommon.TokenStore
 	writeDB *sql.DB
@@ -52,8 +52,8 @@ func (s *TokenStore) GetSchema() string {
 }
 
 // CreateSchema overrides the base CreateSchema to ensure GetSchema is called on the correct receiver
-func (s *TokenStore) CreateSchema() error {
-	return common.InitSchema(s.writeDB, s.GetSchema())
+func (s *TokenStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, s.writeDB, s.GetSchema())
 }
 
 // TokenNotifier handles notifications for tokens.
@@ -62,7 +62,7 @@ type TokenNotifier struct {
 }
 
 // NewTokenNotifier returns a new TokenNotifier for the given RWDB and table names.
-func NewTokenNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*TokenNotifier, error) {
+func NewTokenNotifier(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames, dataSource string) (*TokenNotifier, error) {
 	return &TokenNotifier{
 		Notifier: NewNotifier(
 			dbs.WriteDB,
@@ -91,7 +91,7 @@ func (n *TokenNotifier) Subscribe(callback func(tokensdriver.Operation, tokensdr
 	})
 }
 
-func NewTokenStoreWithNotifier(dbs *scommon.RWDB, tableNames sqlcommon.TableNames, notifier *TokenNotifier) (*TokenStore, error) {
+func NewTokenStoreWithNotifier(dbs *sqlstore.RWDB, tableNames sqlcommon.TableNames, notifier *TokenNotifier) (*TokenStore, error) {
 	// Create cleanup leader factory using PostgreSQL advisory locks
 	cleanupLeaderFactory := NewCleanupLeaderFactoryForID(keystoreCleanupLockID(tableNames))
 

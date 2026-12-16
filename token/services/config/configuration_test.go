@@ -18,7 +18,7 @@ import (
 
 func newTestConfiguration(t *testing.T) *Configuration {
 	t.Helper()
-	cp, err := fscconfig.NewProvider("./testdata/token0")
+	cp, err := fscconfig.NewService("./testdata/token0")
 	require.NoError(t, err)
 
 	return NewConfiguration(cp, "n1c1ns1", driver.TMSID{
@@ -42,7 +42,7 @@ func TestConfiguration_Validate_Valid(t *testing.T) {
 }
 
 func TestConfiguration_Validate_MissingNetwork(t *testing.T) {
-	cp, err := fscconfig.NewProvider("./testdata/token0")
+	cp, err := fscconfig.NewService("./testdata/token0")
 	require.NoError(t, err)
 	c := NewConfiguration(cp, "n1c1ns1", driver.TMSID{
 		Channel:   "c1",
@@ -52,7 +52,7 @@ func TestConfiguration_Validate_MissingNetwork(t *testing.T) {
 }
 
 func TestConfiguration_Validate_MissingNamespace(t *testing.T) {
-	cp, err := fscconfig.NewProvider("./testdata/token0")
+	cp, err := fscconfig.NewService("./testdata/token0")
 	require.NoError(t, err)
 	c := NewConfiguration(cp, "n1c1ns1", driver.TMSID{
 		Network: "n1",
@@ -68,7 +68,7 @@ func TestConfiguration_GetString(t *testing.T) {
 }
 
 func TestConfiguration_GetBool(t *testing.T) {
-	cp, err := fscconfig.NewProvider("./testdata/token0")
+	cp, err := fscconfig.NewService("./testdata/token0")
 	require.NoError(t, err)
 	c := NewConfiguration(cp, "n1c1ns1", driver.TMSID{
 		Network:   "n1",

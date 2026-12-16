@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package evm
 
-import "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+import "github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 
 // The driver's error classes. A caller decides what to do with a failure by class, not
 // by reading a message, so the ones the driver can actually tell apart are sentinels it wraps with.

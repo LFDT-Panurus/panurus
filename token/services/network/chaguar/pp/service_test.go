@@ -13,9 +13,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabricx/core/vault"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/chaguar"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func TestFetchSetupHashVersion(t *testing.T) {
 
 	t.Run("returns the ledger version of the setup hash key", func(t *testing.T) {
 		qs := &mock.QueryService{}
-		qs.GetStateReturns(&cdriver.VaultValue{Raw: []byte("digest"), Version: vault.MarshalVersion(3)}, nil)
+		qs.GetStateReturns(&cdriver.VaultValue{Raw: []byte("digest"), Version: chaguar.MarshalVersion(3)}, nil)
 		qsp := &mock.QueryServiceProvider{}
 		qsp.GetReturns(qs, nil)
 
@@ -48,7 +48,7 @@ func TestFetchSetupHashVersion(t *testing.T) {
 
 	t.Run("reports a setup hash key at version zero", func(t *testing.T) {
 		qs := &mock.QueryService{}
-		qs.GetStateReturns(&cdriver.VaultValue{Raw: []byte("digest"), Version: vault.MarshalVersion(0)}, nil)
+		qs.GetStateReturns(&cdriver.VaultValue{Raw: []byte("digest"), Version: chaguar.MarshalVersion(0)}, nil)
 		qsp := &mock.QueryServiceProvider{}
 		qsp.GetReturns(qs, nil)
 
@@ -129,7 +129,7 @@ func TestFetchNamespaceVersion_ValidVersion(t *testing.T) {
 	qsp := &mock.QueryServiceProvider{}
 	qs := &mock.QueryService{}
 	qsp.GetReturns(qs, nil)
-	qs.GetStateReturns(&cdriver.VaultValue{Version: vault.MarshalVersion(7)}, nil)
+	qs.GetStateReturns(&cdriver.VaultValue{Version: chaguar.MarshalVersion(7)}, nil)
 
 	s := pp.NewPublicParametersService(nil, qsp)
 	ver, err := s.FetchNamespaceVersion("net", "ch", "ns")
@@ -148,14 +148,14 @@ func TestFetchNamespaceVersion_MalformedVarintYieldsZero(t *testing.T) {
 
 	s := pp.NewPublicParametersService(nil, qsp)
 
-	t.Run("truncated varint returns version 0 matching vault.UnmarshalVersion", func(t *testing.T) {
+	t.Run("truncated varint returns version 0 matching chaguar.UnmarshalVersion", func(t *testing.T) {
 		qs.GetStateReturns(&cdriver.VaultValue{Version: []byte{0xff}}, nil)
 		ver, err := s.FetchNamespaceVersion("net", "ch", "ns")
 		require.NoError(t, err)
 		require.Equal(t, uint64(0), ver)
 	})
 
-	t.Run("overflowing varint returns version 0 matching vault.UnmarshalVersion", func(t *testing.T) {
+	t.Run("overflowing varint returns version 0 matching chaguar.UnmarshalVersion", func(t *testing.T) {
 		qs.GetStateReturns(&cdriver.VaultValue{Version: []byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}}, nil)
 		ver, err := s.FetchNamespaceVersion("net", "ch", "ns")
 		require.NoError(t, err)

@@ -23,10 +23,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens/core/comm"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestToken(t *testing.T) {
@@ -701,7 +701,7 @@ func TestToken_ToClear_Extra(t *testing.T) {
 	}
 	_, err = tok.ToClear(meta, pp)
 	require.Error(t, err)
-	assert.True(t, errors.HasCause(err, ErrNilCommitElement))
+	assert.True(t, errors.Is(err, ErrNilCommitElement))
 	assert.Contains(t, err.Error(), "cannot retrieve token in the clear: failed to check token data")
 
 	// Nil BlindingFactor
@@ -712,7 +712,7 @@ func TestToken_ToClear_Extra(t *testing.T) {
 	}
 	_, err = tok.ToClear(meta, pp)
 	require.Error(t, err)
-	assert.True(t, errors.HasCause(err, ErrNilCommitElement))
+	assert.True(t, errors.Is(err, ErrNilCommitElement))
 }
 
 func TestTokensService_New_Extra(t *testing.T) {

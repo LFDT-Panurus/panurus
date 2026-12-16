@@ -9,6 +9,8 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,9 +24,8 @@ import (
 	metrics2 "github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	api2 "github.com/hyperledger-labs/fabric-smart-client/integration/nwo/api"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -52,7 +53,7 @@ func (p *ViewUserProvider) Get(alias model.UserAlias) user.User {
 	if users, ok := p.users[alias]; ok {
 		return users[0] // TODO Round robin
 	}
-	panic("did not find '" + alias + "', only following are available: " + strings.Join(collections.Keys(p.users), ", "))
+	panic("did not find '" + alias + "', only following are available: " + strings.Join(slices.Collect(maps.Keys(p.users)), ", "))
 }
 
 type idResolver interface {

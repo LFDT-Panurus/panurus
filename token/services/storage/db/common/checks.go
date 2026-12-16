@@ -22,9 +22,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 )
 
 var (
@@ -794,7 +794,7 @@ func (a *DefaultCheckers) CheckTokenSpendability(ctx context.Context) ([]Finding
 	ts := tms.TokensService()
 	sigService := tms.SigService()
 	supportedTokenFormats := ts.SupportedTokenFormats()
-	supportedTokenFormatsSet := collections.NewSet(supportedTokenFormats...)
+	supportedTokenFormatsSet := sets.New(supportedTokenFormats...)
 	logger.DebugfContext(ctx, "checking token spendability for [%s], supported tokens [%s]", tms.ID(), supportedTokenFormatsSet.ToSlice())
 	for {
 		tok, err := uit.Next()
@@ -817,7 +817,7 @@ func checkSpendability(
 	ctx context.Context,
 	ts *token.TokensService,
 	sigService *token.SignatureService,
-	supportedTokenFormats collections.Set[token2.Format],
+	supportedTokenFormats sets.Set[token2.Format],
 	tok *token2.LedgerToken,
 ) []Finding {
 	id := tok.ID

@@ -19,8 +19,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // NoBackoff tells NewSherdSelector to build a plain Selector rather than a StubbornSelector:
@@ -86,7 +87,7 @@ func (m *StubbornSelector) Select(ctx context.Context, ownerFilter token.OwnerFi
 	// One set for the whole call: each backoff round runs a fresh inner selection, but
 	// the histogram reports per-Select() fan-out, so the distinct tokens seen across
 	// every round are unioned here and observed exactly once.
-	attempted := collections.NewSet[token2.ID]()
+	attempted := sets.New[token2.ID]()
 	defer observeDistinctTokensAttempted(m.metrics, attempted)
 	// ImmediateRetries has no such set to union into, so it is accumulated explicitly:
 	// each inner leg reports its own count, and the caller wants the cost of the whole
@@ -176,7 +177,7 @@ func NewStubbornSelector(logger logging.Logger, tokenDB TokenFetcher, lockDB Tok
 func NewSelector(logger logging.Logger, tokenDB TokenFetcher, lockDB TokenLocker, precision uint64, m *Metrics, opts ...Option) *Selector {
 	return &Selector{
 		logger:    logger,
-		cache:     collections.NewEmptyIterator[*token2.UnspentTokenInWallet](),
+		cache:     iterators.Empty[*token2.UnspentTokenInWallet](),
 		fetcher:   tokenDB,
 		locker:    lockDB,
 		precision: precision,
@@ -191,7 +192,7 @@ func NewSelector(logger logging.Logger, tokenDB TokenFetcher, lockDB TokenLocker
 // the histogram's first bucket while still inflating _count - pulling the mean and the
 // quantiles toward zero and blurring the very signal this histogram exists to give. No
 // attempt is absence of data, not a measurement of zero.
-func observeDistinctTokensAttempted(m *Metrics, attempted collections.Set[token2.ID]) {
+func observeDistinctTokensAttempted(m *Metrics, attempted sets.Set[token2.ID]) {
 	if n := attempted.Length(); n > 0 {
 		m.DistinctTokensAttempted.Observe(float64(n))
 	}
@@ -199,7 +200,7 @@ func observeDistinctTokensAttempted(m *Metrics, attempted collections.Set[token2
 
 func (s *Selector) Select(ctx context.Context, owner token.OwnerFilter, q string, tokenType token2.Type) ([]*token2.ID, token2.Quantity, error) {
 	start := time.Now()
-	attempted := collections.NewSet[token2.ID]()
+	attempted := sets.New[token2.ID]()
 	defer observeDistinctTokensAttempted(s.metrics, attempted)
 	ids, quantity, immediateRetries, err := s.selectInternal(ctx, owner, q, tokenType, attempted)
 	if err != nil {
@@ -238,7 +239,7 @@ func selectionOutcome(err error) string {
 // returns the per-call immediateRetries so the caller can accumulate them across backoff
 // retries and observe once, instead of observing them here per inner attempt. The attempted
 // set is the caller's, and is unioned across those retries for the same reason.
-func (s *Selector) selectWithoutMetrics(ctx context.Context, owner token.OwnerFilter, q string, tokenType token2.Type, attempted collections.Set[token2.ID]) ([]*token2.ID, token2.Quantity, int, error) {
+func (s *Selector) selectWithoutMetrics(ctx context.Context, owner token.OwnerFilter, q string, tokenType token2.Type, attempted sets.Set[token2.ID]) ([]*token2.ID, token2.Quantity, int, error) {
 	ids, quantity, immediateRetries, err := s.selectInternal(ctx, owner, q, tokenType, attempted)
 	if err != nil {
 		if err2 := s.locker.UnlockAll(ctx); err2 != nil {
@@ -253,7 +254,7 @@ func (s *Selector) selectWithoutMetrics(ctx context.Context, owner token.OwnerFi
 // records every distinct token this attempt tried to lock; a StubbornSelector reuses the
 // same set across all of its backoff rounds so that DistinctTokensAttempted is observed
 // once per Select() call, counting each distinct token once.
-func (s *Selector) selectInternal(ctx context.Context, owner token.OwnerFilter, q string, tokenType token2.Type, attempted collections.Set[token2.ID]) ([]*token2.ID, token2.Quantity, int, error) {
+func (s *Selector) selectInternal(ctx context.Context, owner token.OwnerFilter, q string, tokenType token2.Type, attempted sets.Set[token2.ID]) ([]*token2.ID, token2.Quantity, int, error) {
 	if s.isClosed() {
 		return nil, nil, 0, errors.Errorf("selector is already closed")
 	}

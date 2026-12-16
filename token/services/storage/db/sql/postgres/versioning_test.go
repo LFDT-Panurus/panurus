@@ -16,13 +16,12 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	sqlcommon "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate/migratetest"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate/migratetest"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,8 +48,8 @@ func TestSteps(t *testing.T) {
 	}
 }
 
-func versionedCfg(pgConnStr, name string, skipCreateTable bool) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
+func versionedCfg(pgConnStr, name string, skipCreateTable bool) driver.Config {
+	return storagetest.MockTypeConfig(fscPostgres.Persistence, fscPostgres.Config{
 		DataSource:      pgConnStr,
 		TablePrefix:     name,
 		MaxOpenConns:    10,
@@ -319,10 +318,10 @@ func TestConcurrentPrefixesShareTriggerFunctions(t *testing.T) {
 }
 
 // externalSchemaCfg is a configuration with token.storage.schemaManagement set to external.
-type externalSchemaCfg struct{ *mock.ConfigProvider }
+type externalSchemaCfg struct{ driver.Config }
 
 func (c externalSchemaCfg) IsSet(key string) bool {
-	return key == sqlcommon.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+	return key == sqlcommon.ConfigKeySchemaManagement || c.Config.IsSet(key)
 }
 
 func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
@@ -332,14 +331,14 @@ func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
 		return nil
 	}
 
-	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+	return c.Config.UnmarshalKey(key, rawVal)
 }
 
 // invalidSchemaCfg is a node configuration with an invalid schemaManagement value.
-type invalidSchemaCfg struct{ *mock.ConfigProvider }
+type invalidSchemaCfg struct{ driver.Config }
 
 func (c invalidSchemaCfg) IsSet(key string) bool {
-	return key == sqlcommon.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+	return key == sqlcommon.ConfigKeySchemaManagement || c.Config.IsSet(key)
 }
 
 func (c invalidSchemaCfg) UnmarshalKey(key string, rawVal any) error {
@@ -349,7 +348,7 @@ func (c invalidSchemaCfg) UnmarshalKey(key string, rawVal any) error {
 		return nil
 	}
 
-	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+	return c.Config.UnmarshalKey(key, rawVal)
 }
 
 // TestInvalidSchemaManagementFailsClosed checks that an unknown schemaManagement value stops every

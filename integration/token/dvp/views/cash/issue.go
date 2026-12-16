@@ -11,9 +11,9 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // IssueCash contains the input information to issue a token
@@ -43,7 +43,7 @@ func (p *IssueCashView) Call(context view.Context) (any, error) {
 	// At this point, the issuer is ready to prepare the token transaction.
 	// The issuer creates an anonymous transaction (this means that the result Fabric transaction will be signed using idemix),
 	// and specify the auditor that must be contacted to approve the operation
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting identity provider")
 	tx, err := ttx.NewAnonymousTransaction(
 		context,

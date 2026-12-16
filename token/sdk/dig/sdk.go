@@ -58,14 +58,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	dig2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
-	digutils "github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
-	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk/dig"
-	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	fscconfig "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
 	"go.opentelemetry.io/otel/trace"
@@ -86,7 +82,7 @@ var selectorProviders = map[sdriver.Driver]any{
 
 // SDK wraps the base SDK and provides token platform functionality.
 type SDK struct {
-	dig2.SDK
+	driver.SDK
 }
 
 // TokenEnabled checks if the token platform is enabled in configuration.
@@ -95,12 +91,12 @@ func (p *SDK) TokenEnabled() bool {
 }
 
 // NewSDK creates a new Panurus from a service registry.
-func NewSDK(registry services.Registry) *SDK {
-	return NewFrom(fabricsdk.NewSDK(registry))
+func NewSDK(registry driver.Registry) *SDK {
+	return NewFrom(viewsdk.Compose(registry, &viewsdk.Module{}, &fabricsdk.Module{}))
 }
 
 // NewFrom wraps an existing SDK with token platform capabilities.
-func NewFrom(sdk dig2.SDK) *SDK {
+func NewFrom(sdk driver.SDK) *SDK {
 	registerSchemas()
 
 	return &SDK{SDK: sdk}
@@ -108,42 +104,95 @@ func NewFrom(sdk dig2.SDK) *SDK {
 
 // Install registers all token platform dependencies in the DI container.
 // It skips installation if the token platform is disabled in configuration.
-func (p *SDK) Install() error {
+func (p *SDK) Install(ctx context.Context) error {
 	if !p.TokenEnabled() {
 		logger.Infof("Token platform not enabled, skipping")
 
-		return p.SDK.Install()
+		return p.SDK.Install(ctx)
 	}
 
 	logger.Infof("Token platform enabled, installing...")
+	if err := provideTokenServices(p.Container(), p.ConfigService()); err != nil {
+		return err
+	}
+
+	if err := p.SDK.Install(ctx); err != nil {
+		return errors.WithMessagef(err, "failed installing dig chain")
+	}
+
+	return initTokenServices(p.Container())
+}
+
+// Module implements driver.Module for composing the token platform in sdktest.DryRunWiring.
+type Module struct {
+	enabled bool
+	c       *dig.Container
+}
+
+func (m *Module) Install(c *dig.Container, cfg driver.ConfigService) error {
+	registerSchemas()
+	m.enabled = cfg.GetBool("token.enabled")
+	m.c = c
+	if !m.enabled {
+		return nil
+	}
+
+	return provideTokenServices(c, cfg)
+}
+
+func (m *Module) Init(_ context.Context, c *dig.Container) error {
+	if !m.enabled {
+		return nil
+	}
+
+	return initTokenServices(c)
+}
+
+func (m *Module) Start(_ context.Context, c *dig.Container) error {
+	if !m.enabled {
+		return nil
+	}
+
+	return startTokenServices(c)
+}
+
+func (m *Module) Stop(_ context.Context) error {
+	if !m.enabled || m.c == nil {
+		return nil
+	}
+
+	return stopTokenServices(m.c)
+}
+
+func provideTokenServices(c *dig.Container, cfg driver.ConfigService) error {
 	err := errors2.Join(
 		// config service
-		p.Container().Provide(
-			digutils.Identity[*fscconfig.Provider](),
+		c.Provide(
+			viewsdk.Identity[*fscconfig.Service](),
 			dig.As(new(ftsconfig.Provider), new(sherdlock.ConfigProvider), new(simple.ConfigProvider), new(auditdblocker.ReplicaIDProvider)),
 		),
-		p.Container().Provide(ftsconfig.NewService),
-		p.Container().Provide(
-			digutils.Identity[*ftsconfig.Service](),
+		c.Provide(ftsconfig.NewService),
+		c.Provide(
+			viewsdk.Identity[*ftsconfig.Service](),
 			dig.As(new(cleanup.Configuration), new(checks.Configuration)),
 		),
-		p.Container().Provide(tms.NewConfigServiceWrapper),
-		p.Container().Provide(
-			digutils.Identity[*tms.ConfigServiceWrapper](),
+		c.Provide(tms.NewConfigServiceWrapper),
+		c.Provide(
+			viewsdk.Identity[*tms.ConfigServiceWrapper](),
 			dig.As(new(ftscore.ConfigService), new(db2.ConfigService), new(tms.ConfigService)),
 		),
-		p.Container().Provide(ftsconfig.NewResourceLimitsProvider, dig.As(new(utils.ResourceLimitsProvider))),
+		c.Provide(ftsconfig.NewResourceLimitsProvider, dig.As(new(utils.ResourceLimitsProvider))),
 
 		// network service
-		p.Container().Provide(network.NewProvider),
-		p.Container().Provide(newTokenDriverService),
-		p.Container().Provide(
-			digutils.Identity[*ftscore.TokenDriverService](),
+		c.Provide(network.NewProvider),
+		c.Provide(newTokenDriverService),
+		c.Provide(
+			viewsdk.Identity[*ftscore.TokenDriverService](),
 			dig.As(new(fsc.PublicParamsValidator)),
 		),
-		p.Container().Provide(newValidatorDriverService),
-		p.Container().Provide(
-			digutils.Identity[*network.Provider](),
+		c.Provide(newValidatorDriverService),
+		c.Provide(
+			viewsdk.Identity[*network.Provider](),
 			dig.As(
 				new(token.Normalizer),
 				new(auditor.NetworkProvider),
@@ -151,24 +200,24 @@ func (p *SDK) Install() error {
 				new(tokens.NetworkProvider),
 			),
 		),
-		p.Container().Provide(func(vaultProvider *vault.Provider) *vault.PublicParamsStorage {
+		c.Provide(func(vaultProvider *vault.Provider) *vault.PublicParamsStorage {
 			return &vault.PublicParamsStorage{Provider: vaultProvider}
 		}, dig.As(new(ftscore.PublicParametersStorage))),
 
-		p.Container().Provide(ftscore.NewTMSProvider),
-		p.Container().Provide(digutils.Identity[*ftscore.TMSProvider](), dig.As(new(ftsdriver.TokenManagerServiceProvider))),
-		p.Container().Provide(tms.NewPostInitializer),
+		c.Provide(ftscore.NewTMSProvider),
+		c.Provide(viewsdk.Identity[*ftscore.TMSProvider](), dig.As(new(ftsdriver.TokenManagerServiceProvider))),
+		c.Provide(tms.NewPostInitializer),
 
-		p.Container().Provide(func(ttxStoreServiceManager ttxdb.StoreServiceManager) *inmemory.LockerProvider {
+		c.Provide(func(ttxStoreServiceManager ttxdb.StoreServiceManager) *inmemory.LockerProvider {
 			return inmemory.NewLockerProvider(ttxStoreServiceManager, 2*time.Second, 5*time.Minute)
 		}, dig.As(new(simple.LockerProvider))),
-		p.Container().Provide(selectorProviders[sdriver.Driver(p.ConfigService().GetString("token.selector.driver"))], dig.As(new(token.SelectorManagerProvider))),
-		p.Container().Provide(network2.NewCertificationClientProvider, dig.As(new(token.CertificationClientProvider))),
-		p.Container().Provide(func() token.LoggerFactory { return tokenLoggerFactory }),
-		p.Container().Provide(token.NewManagementServiceProvider),
-		p.Container().Provide(tms.NewTMSNormalizer, dig.As(new(token.TMSNormalizer))),
-		p.Container().Provide(
-			digutils.Identity[*token.ManagementServiceProvider](),
+		c.Provide(selectorProviders[sdriver.Driver(cfg.GetString("token.selector.driver"))], dig.As(new(token.SelectorManagerProvider))),
+		c.Provide(network2.NewCertificationClientProvider, dig.As(new(token.CertificationClientProvider))),
+		c.Provide(func() token.LoggerFactory { return tokenLoggerFactory }),
+		c.Provide(token.NewManagementServiceProvider),
+		c.Provide(tms.NewTMSNormalizer, dig.As(new(token.TMSNormalizer))),
+		c.Provide(
+			viewsdk.Identity[*token.ManagementServiceProvider](),
 			dig.As(
 				new(tokens.TMSProvider),
 				new(auditor.TokenManagementServiceProvider),
@@ -177,11 +226,11 @@ func (p *SDK) Install() error {
 		),
 
 		// selector service
-		p.Container().Provide(func(tokenStoreServiceManager tokendb.StoreServiceManager, metricsProvider metrics.Provider, cp sherdlock.ConfigProvider) (sherdlock.FetcherProvider, error) {
-			cfg, err := config.New(cp)
+		c.Provide(func(tokenStoreServiceManager tokendb.StoreServiceManager, metricsProvider metrics.Provider, cp sherdlock.ConfigProvider) (sherdlock.FetcherProvider, error) {
+			selectorCfg, err := config.New(cp)
 			if err != nil {
 				logger.Errorf("error getting selector config for fetcher, using defaults. %s", err.Error())
-				cfg = &config.Config{}
+				selectorCfg = &config.Config{}
 			}
 
 			// An unrecognized token.selector.fetcherStrategy fails the container installation
@@ -189,115 +238,107 @@ func (p *SDK) Install() error {
 			return sherdlock.NewFetcherProvider(
 				tokenStoreServiceManager,
 				metricsProvider,
-				sherdlock.FetcherStrategy(cfg.GetFetcherStrategy()),
-				cfg.GetFetcherCacheSize(),
-				cfg.GetFetcherCacheRefresh(),
-				cfg.GetFetcherCacheMaxQueries(),
+				sherdlock.FetcherStrategy(selectorCfg.GetFetcherStrategy()),
+				selectorCfg.GetFetcherCacheSize(),
+				selectorCfg.GetFetcherCacheRefresh(),
+				selectorCfg.GetFetcherCacheMaxQueries(),
 			)
 		}),
 
 		// storage
-		p.Container().Provide(func() viewsdk.StoreOpenerEntry { return newStoreOpenerEntry(p.Container()) }),
-		p.Container().Provide(ttxdb.NewStoreServiceManager),
-		p.Container().Provide(tokendb.NewStoreServiceManager),
-		p.Container().Provide(auditdb.NewStoreServiceManager),
-		p.Container().Provide(identitydb.NewStoreServiceManager, dig.As(new(identity.IdentityStoreServiceManager))),
-		p.Container().Provide(keystoredb.NewStoreServiceManager, dig.As(new(identity.KeystoreStoreServiceManager))),
-		p.Container().Provide(walletdb.NewStoreServiceManager, dig.As(new(identity.WalletStoreServiceManager))),
-		p.Container().Provide(tokenlockdb.NewStoreServiceManager),
-		p.Container().Provide(identity.NewDBStorageProvider),
-		p.Container().Provide(endorserdb.NewStoreServiceManager),
-		p.Container().Provide(digutils.Identity[*identity.DBStorageProvider](), dig.As(new(identity2.StorageProvider))),
-		p.Container().Provide(auditor.NewServiceManager),
-		p.Container().Provide(tokens.NewServiceManager),
-		p.Container().Provide(digutils.Identity[*tokens.ServiceManager](), dig.As(new(auditor.TokensServiceManager))),
-		p.Container().Provide(vault.NewVaultProvider),
-		p.Container().Provide(digutils.Identity[*vault.Provider](), dig.As(new(token.VaultProvider))),
-		p.Container().Provide(dbpool.NewSampler),
-		p.Container().Provide(sqlite.NewNamedDriver, dig.Group("token-db-drivers")),
-		p.Container().Provide(postgres.NewNamedDriver, dig.Group("token-db-drivers")),
-		p.Container().Provide(memory.NewNamedDriver, dig.Group("token-db-drivers")),
-		p.Container().Provide(newMultiplexedDriver),
-		p.Container().Provide(newStoragePolicy),
-		p.Container().Provide(NewAuditorCheckServiceProvider),
-		p.Container().Provide(digutils.Identity[*db.AuditorCheckServiceProvider](), dig.As(new(auditor.CheckServiceProvider))),
-		p.Container().Provide(NewOwnerCheckServiceProvider),
+		c.Provide(func() viewsdk.StoreOpenerEntry { return newStoreOpenerEntry(c) }),
+		c.Provide(ttxdb.NewStoreServiceManager),
+		c.Provide(tokendb.NewStoreServiceManager),
+		c.Provide(auditdb.NewStoreServiceManager),
+		c.Provide(identitydb.NewStoreServiceManager, dig.As(new(identity.IdentityStoreServiceManager))),
+		c.Provide(keystoredb.NewStoreServiceManager, dig.As(new(identity.KeystoreStoreServiceManager))),
+		c.Provide(walletdb.NewStoreServiceManager, dig.As(new(identity.WalletStoreServiceManager))),
+		c.Provide(tokenlockdb.NewStoreServiceManager),
+		c.Provide(identity.NewDBStorageProvider),
+		c.Provide(endorserdb.NewStoreServiceManager),
+		c.Provide(viewsdk.Identity[*identity.DBStorageProvider](), dig.As(new(identity2.StorageProvider))),
+		c.Provide(auditor.NewServiceManager),
+		c.Provide(tokens.NewServiceManager),
+		c.Provide(viewsdk.Identity[*tokens.ServiceManager](), dig.As(new(auditor.TokensServiceManager))),
+		c.Provide(vault.NewVaultProvider),
+		c.Provide(viewsdk.Identity[*vault.Provider](), dig.As(new(token.VaultProvider))),
+		c.Provide(dbpool.NewSampler),
+		c.Provide(sqlite.NewNamedDriver, dig.Group("token-db-drivers")),
+		c.Provide(postgres.NewNamedDriver, dig.Group("token-db-drivers")),
+		c.Provide(memory.NewNamedDriver, dig.Group("token-db-drivers")),
+		c.Provide(newMultiplexedDriver),
+		c.Provide(newStoragePolicy),
+		c.Provide(NewAuditorCheckServiceProvider),
+		c.Provide(viewsdk.Identity[*db.AuditorCheckServiceProvider](), dig.As(new(auditor.CheckServiceProvider))),
+		c.Provide(NewOwnerCheckServiceProvider),
 
 		// storage services
-		p.Container().Provide(cleanup.NewServiceManager),
+		c.Provide(cleanup.NewServiceManager),
 
 		// ttx service
-		p.Container().Provide(wrapper2.NewTokenManagementServiceProvider, dig.As(new(dep.TokenManagementServiceProvider))),
-		p.Container().Provide(wrapper2.NewAuditServiceProvider, dig.As(new(auditor2.ServiceProvider))),
-		p.Container().Provide(wrapper2.NewNetworkProvider, dig.As(new(dep.NetworkProvider))),
-		p.Container().Provide(wrapper2.NewNetworkIdentityProvider),
-		p.Container().Provide(digutils.Identity[*wrapper2.NetworkIdentityProvider](), dig.As(new(dep.NetworkIdentityProvider))),
-		p.Container().Provide(wrapper2.NewTransactionDBProvider, dig.As(new(dep.TransactionDBProvider))),
-		p.Container().Provide(wrapper2.NewAuditDBProvider, dig.As(new(dep.AuditDBProvider))),
-		p.Container().Provide(wrapper2.NewStorageProvider),
-		p.Container().Provide(digutils.Identity[*tokens.ServiceManager](), dig.As(new(ttx.TokensServiceManager))),
-		p.Container().Provide(digutils.Identity[*db.OwnerCheckServiceProvider](), dig.As(new(ttx.CheckServiceProvider))),
-		p.Container().Provide(ttx.NewServiceManager),
-		p.Container().Provide(ttx.NewMetrics),
-		p.Container().Provide(jsession.NewEnvelopeMetrics),
-		p.Container().Provide(uniqueness.NewMemoryService),
+		c.Provide(wrapper2.NewTokenManagementServiceProvider, dig.As(new(dep.TokenManagementServiceProvider))),
+		c.Provide(wrapper2.NewAuditServiceProvider, dig.As(new(auditor2.ServiceProvider))),
+		c.Provide(wrapper2.NewNetworkProvider, dig.As(new(dep.NetworkProvider))),
+		c.Provide(wrapper2.NewNetworkIdentityProvider),
+		c.Provide(viewsdk.Identity[*wrapper2.NetworkIdentityProvider](), dig.As(new(dep.NetworkIdentityProvider))),
+		c.Provide(wrapper2.NewTransactionDBProvider, dig.As(new(dep.TransactionDBProvider))),
+		c.Provide(wrapper2.NewAuditDBProvider, dig.As(new(dep.AuditDBProvider))),
+		c.Provide(wrapper2.NewStorageProvider),
+		c.Provide(viewsdk.Identity[*tokens.ServiceManager](), dig.As(new(ttx.TokensServiceManager))),
+		c.Provide(viewsdk.Identity[*db.OwnerCheckServiceProvider](), dig.As(new(ttx.CheckServiceProvider))),
+		c.Provide(ttx.NewServiceManager),
+		c.Provide(ttx.NewMetrics),
+		c.Provide(jsession.NewEnvelopeMetrics),
+		c.Provide(uniqueness.NewMemoryService),
 	)
 	if err != nil {
 		return errors.WithMessagef(err, "failed setting up dig container")
 	}
 
-	// Overwrite dependencies
-	err = p.Container().Decorate(func(committer.DependencyResolver) committer.DependencyResolver {
-		return committer.NewParallelDependencyResolver()
-	})
-	if err != nil {
-		return errors.WithMessagef(err, "failed setting up decorator")
-	}
+	return nil
+}
 
-	if err := p.SDK.Install(); err != nil {
-		return errors.WithMessagef(err, "failed installing dig chain")
-	}
-
+func initTokenServices(c *dig.Container) error {
 	// Backward compatibility with SP
-	err = errors2.Join(
-		digutils.Register[*kvs.KVS](p.Container()),
-		digutils.Register[*uniqueness.Service](p.Container()),
-		digutils.Register[*ftscore.TokenDriverService](p.Container()),
-		digutils.Register[*ftscore.ValidatorDriverService](p.Container()),
-		digutils.Register[*network.Provider](p.Container()),
-		digutils.Register[*token.ManagementServiceProvider](p.Container()),
-		digutils.Register[ttxdb.StoreServiceManager](p.Container()),
-		digutils.Register[tokendb.StoreServiceManager](p.Container()),
-		digutils.Register[auditdb.StoreServiceManager](p.Container()),
-		digutils.Register[identity.IdentityStoreServiceManager](p.Container()),
-		digutils.Register[identity.KeystoreStoreServiceManager](p.Container()),
-		digutils.Register[identity.WalletStoreServiceManager](p.Container()),
-		digutils.Register[*vault.Provider](p.Container()),
-		digutils.Register[driver.ConfigService](p.Container()),
-		digutils.Register[*identity.DBStorageProvider](p.Container()),
-		digutils.Register[*ttx.Metrics](p.Container()),
-		digutils.Register[*jsession.EnvelopeMetrics](p.Container()),
-		digutils.Register[*auditor.ServiceManager](p.Container()),
-		digutils.Register[*ftsconfig.Service](p.Container()),
-		digutils.Register[*ttx.ServiceManager](p.Container()),
-		digutils.Register[*tokens.ServiceManager](p.Container()),
-		digutils.Register[trace.TracerProvider](p.Container()),
-		digutils.Register[metrics.Provider](p.Container()),
-		digutils.Register[dep.TokenManagementServiceProvider](p.Container()),
-		digutils.Register[utils.ResourceLimitsProvider](p.Container()),
-		digutils.Register[dep.NetworkProvider](p.Container()),
-		digutils.Register[*wrapper2.StorageProvider](p.Container()),
-		digutils.Register[*wrapper2.NetworkIdentityProvider](p.Container()),
-		digutils.Register[dep.TransactionDBProvider](p.Container()),
-		digutils.Register[dep.AuditDBProvider](p.Container()),
-		digutils.Register[auditor2.ServiceProvider](p.Container()),
+	err := errors2.Join(
+		viewsdk.Register[*kvs.KVS](c),
+		viewsdk.Register[*uniqueness.Service](c),
+		viewsdk.Register[*ftscore.TokenDriverService](c),
+		viewsdk.Register[*ftscore.ValidatorDriverService](c),
+		viewsdk.Register[*network.Provider](c),
+		viewsdk.Register[*token.ManagementServiceProvider](c),
+		viewsdk.Register[ttxdb.StoreServiceManager](c),
+		viewsdk.Register[tokendb.StoreServiceManager](c),
+		viewsdk.Register[auditdb.StoreServiceManager](c),
+		viewsdk.Register[identity.IdentityStoreServiceManager](c),
+		viewsdk.Register[identity.KeystoreStoreServiceManager](c),
+		viewsdk.Register[identity.WalletStoreServiceManager](c),
+		viewsdk.Register[*vault.Provider](c),
+		viewsdk.Register[driver.ConfigService](c),
+		viewsdk.Register[*identity.DBStorageProvider](c),
+		viewsdk.Register[*ttx.Metrics](c),
+		viewsdk.Register[*jsession.EnvelopeMetrics](c),
+		viewsdk.Register[*auditor.ServiceManager](c),
+		viewsdk.Register[*ftsconfig.Service](c),
+		viewsdk.Register[*ttx.ServiceManager](c),
+		viewsdk.Register[*tokens.ServiceManager](c),
+		viewsdk.Register[trace.TracerProvider](c),
+		viewsdk.Register[metrics.Provider](c),
+		viewsdk.Register[dep.TokenManagementServiceProvider](c),
+		viewsdk.Register[utils.ResourceLimitsProvider](c),
+		viewsdk.Register[dep.NetworkProvider](c),
+		viewsdk.Register[*wrapper2.StorageProvider](c),
+		viewsdk.Register[*wrapper2.NetworkIdentityProvider](c),
+		viewsdk.Register[dep.TransactionDBProvider](c),
+		viewsdk.Register[dep.AuditDBProvider](c),
+		viewsdk.Register[auditor2.ServiceProvider](c),
 	)
 	if err != nil {
 		return errors.WithMessagef(err, "failed setting backward comaptibility with SP")
 	}
 
 	err = errors2.Join(
-		p.Container().Invoke(func(tmsProvider *ftscore.TMSProvider, postInitializer *tms.PostInitializer) {
+		c.Invoke(func(tmsProvider *ftscore.TMSProvider, postInitializer *tms.PostInitializer) {
 			tmsProvider.SetCallback(postInitializer.PostInit)
 		}),
 	)
@@ -306,6 +347,34 @@ func (p *SDK) Install() error {
 	}
 
 	return nil
+}
+
+func startTokenServices(c *dig.Container) error {
+	if err := errors2.Join(
+		c.Invoke(registerNetworkDrivers),
+		c.Invoke(connectNetworks),
+		c.Invoke(func(s *dbpool.Sampler) error { return s.Start() }),
+	); err != nil {
+		logger.Errorf("Token platform enabled, starting...failed with error [%s]", err)
+
+		return err
+	}
+
+	return nil
+}
+
+func stopTokenServices(c *dig.Container) error {
+	var stopErrs []error
+	if err := c.Invoke(func(a *db.AuditorCheckServiceProvider, o *db.OwnerCheckServiceProvider) error {
+		return errors.Join(a.Stop(), o.Stop())
+	}); err != nil {
+		stopErrs = append(stopErrs, errors.WithMessagef(err, "failed stopping the drift checks sweeps"))
+	}
+	if err := c.Invoke(func(s *dbpool.Sampler) error { return s.Stop() }); err != nil {
+		stopErrs = append(stopErrs, errors.WithMessagef(err, "failed stopping the connection-pool metrics sampler"))
+	}
+
+	return errors.Join(stopErrs...)
 }
 
 // Start initializes and starts the token platform services.
@@ -321,13 +390,7 @@ func (p *SDK) Start(ctx context.Context) error {
 	}
 	logger.Infof("Token platform enabled, starting...")
 
-	if err := errors2.Join(
-		p.Container().Invoke(registerNetworkDrivers),
-		p.Container().Invoke(connectNetworks),
-		p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Start() }),
-	); err != nil {
-		logger.Errorf("Token platform enabled, starting...failed with error [%s]", err)
-
+	if err := startTokenServices(p.Container()); err != nil {
 		return err
 	}
 	logger.Infof("Token platform enabled, starting...done")
@@ -344,24 +407,12 @@ func (p *SDK) Start(ctx context.Context) error {
 // connection - outlives an in-process SDK restart: the old sweep keeps
 // holding the lock and the new one never acquires leadership. The sampler's
 // goroutine would leak the same way.
-func (p *SDK) Stop() error {
+func (p *SDK) Stop(ctx context.Context) error {
 	if !p.TokenEnabled() {
-		return p.SDK.Stop()
+		return p.SDK.Stop(ctx)
 	}
 
-	var stopErrs []error
-	if err := p.Container().Invoke(func(a *db.AuditorCheckServiceProvider, o *db.OwnerCheckServiceProvider) error {
-		return errors.Join(a.Stop(), o.Stop())
-	}); err != nil {
-		stopErrs = append(stopErrs, errors.WithMessagef(err, "failed stopping the drift checks sweeps"))
-	}
-	if err := p.Container().Invoke(func(s *dbpool.Sampler) error { return s.Stop() }); err != nil {
-		stopErrs = append(stopErrs, errors.WithMessagef(err, "failed stopping the connection-pool metrics sampler"))
-	}
-
-	stopErrs = append(stopErrs, p.SDK.Stop())
-
-	return errors.Join(stopErrs...)
+	return errors.Join(stopTokenServices(p.Container()), p.SDK.Stop(ctx))
 }
 
 // connectNetworks establishes connections to all configured networks.

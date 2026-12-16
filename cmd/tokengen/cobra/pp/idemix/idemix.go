@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 
 	idemixmsp "github.com/IBM/idemix/msp"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // LoadIssuerPublicKey loads the Idemix issuer public key from the given MSP directory.

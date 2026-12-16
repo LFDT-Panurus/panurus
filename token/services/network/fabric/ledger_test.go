@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/stretchr/testify/assert"

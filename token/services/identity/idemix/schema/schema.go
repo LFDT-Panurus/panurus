@@ -9,7 +9,7 @@ package schema
 import (
 	bccsp "github.com/IBM/idemix/bccsp/types"
 	"github.com/IBM/idemix/msp"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // How to create counterfeiters in case the corresponding code changes

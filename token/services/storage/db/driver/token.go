@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 )
 
 // TokenDetailsIterator is an iterator over token details returned by QueryTokenDetails.
@@ -365,18 +365,20 @@ type TokenStore interface {
 
 type (
 	// Operation defines the type of database operation (Insert, Update, etc.).
-	Operation = driver2.Operation
+	Operation = idriver.Operation
 	// ColumnKey defines the name of a database column.
-	ColumnKey = driver2.ColumnKey
+	ColumnKey = idriver.ColumnKey
+	// TriggerCallback is called when a database trigger fires.
+	TriggerCallback = func(Operation, map[ColumnKey]string)
 )
 
 const (
 	// Insert indicates a record was added to the table.
-	Insert = driver2.Insert
+	Insert = idriver.Insert
 	// Update indicates an existing record was modified.
-	Update = driver2.Update
+	Update = idriver.Update
 	// Delete indicates an existing record was deleted.
-	Delete = driver2.Delete
+	Delete = idriver.Delete
 )
 
 // TokenRecordReference contains the primary key fields of a token record.
@@ -434,7 +436,7 @@ type LockRecord struct {
 // - avoid that the table grows infinitely
 // - unlock tokens that were locked by a process that exited unexpectedly
 type TokenLockStore interface {
-	common.DBObject
+	sqlstore.DBObject
 	// Lock locks a specific token for the consumer TX on behalf of walletID (the wallet
 	// the tokens are selected for). The built-in SQL store ignores walletID; a custom
 	// store may use it to apply per-wallet policies such as rate limiting, returning an

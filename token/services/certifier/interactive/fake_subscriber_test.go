@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/events"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 )
 
 type SubscriberMock struct {

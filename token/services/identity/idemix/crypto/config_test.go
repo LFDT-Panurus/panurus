@@ -14,9 +14,9 @@ import (
 	idemixmsp "github.com/IBM/idemix/msp"
 	idemixconfig "github.com/IBM/idemix/msp/config"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/crypto/protos-go/config"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 // Test config's ReadFile function

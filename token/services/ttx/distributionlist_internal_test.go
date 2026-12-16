@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
+	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -20,12 +21,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	endpointmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,13 +62,13 @@ type distributionListTestContext struct {
 	// eIDs maps a party to its enrollment ID.
 	eIDs map[string]string
 	// local lists the parties owned by a local wallet.
-	local collections.Set[string]
+	local sets.Set[string]
 	// noLocalAuditInfo lists the parties without local audit info.
-	noLocalAuditInfo collections.Set[string]
+	noLocalAuditInfo sets.Set[string]
 	// auditInfos is the request audit info index passed to addPartyToDistributionList.
 	auditInfos map[string][][]byte
 	// matches lists the pairs accepted by MatchIdentity, as matchKey(party, auditInfo).
-	matches collections.Set[string]
+	matches sets.Set[string]
 	ws      *drivermock.WalletService
 	deser   *drivermock.Deserializer
 	ms      *token.ManagementService
@@ -85,10 +85,10 @@ func newDistributionListTestContext(t *testing.T, longTerm view.Identity) *distr
 	t.Helper()
 	c := &distributionListTestContext{
 		eIDs:             map[string]string{},
-		local:            collections.NewSet[string](),
-		noLocalAuditInfo: collections.NewSet[string](),
+		local:            sets.New[string](),
+		noLocalAuditInfo: sets.New[string](),
 		auditInfos:       map[string][][]byte{},
-		matches:          collections.NewSet[string](),
+		matches:          sets.New[string](),
 	}
 
 	ws := &drivermock.WalletService{}
@@ -151,7 +151,7 @@ func newDistributionListTestContext(t *testing.T, longTerm view.Identity) *distr
 	bindings.GetLongTermReturns(longTerm, nil)
 	es, err := endpoint.NewService(bindings)
 	require.NoError(t, err)
-	_, err = es.AddResolver("remote-node", "", "", nil, nil, longTerm)
+	_, err = es.AddResolver(endpoint.ResolverSpec{Name: "remote-node", ID: longTerm})
 	require.NoError(t, err)
 
 	c.ctx = &fakeViewContext{t: t}
@@ -163,8 +163,8 @@ func newDistributionListTestContext(t *testing.T, longTerm view.Identity) *distr
 		switch rt.String() {
 		case "*endpoint.Service":
 			return es, nil
-		case "*id.Provider":
-			return &id.Provider{}, nil
+		case "*id.Service":
+			return &id.Service{}, nil
 		default:
 			return nil, errors.Errorf("unexpected service request [%s]", rt.String())
 		}
@@ -175,7 +175,7 @@ func newDistributionListTestContext(t *testing.T, longTerm view.Identity) *distr
 }
 
 // add runs addPartyToDistributionList for each party, in order.
-func (c *distributionListTestContext) add(t *testing.T, mine collections.Set[string], parties ...view.Identity) []distributionListEntry {
+func (c *distributionListTestContext) add(t *testing.T, mine sets.Set[string], parties ...view.Identity) []distributionListEntry {
 	t.Helper()
 	var list []distributionListEntry
 	for _, party := range parties {
@@ -196,7 +196,7 @@ func TestAddPartyToDistributionList_SameNodeDifferentEIDs(t *testing.T) {
 	c.eIDs[string(alice)] = "alice"
 	c.eIDs[string(bob)] = "bob"
 
-	list := c.add(t, collections.NewSet[string](), alice, bob)
+	list := c.add(t, sets.New[string](), alice, bob)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, []string{"alice", "bob"}, list[0].EIDs)
@@ -214,7 +214,7 @@ func TestAddPartyToDistributionList_SameEIDNotDuplicated(t *testing.T) {
 	c.eIDs[string(p1)] = "alice"
 	c.eIDs[string(p2)] = "alice"
 
-	list := c.add(t, collections.NewSet[string](), p1, p2, p1)
+	list := c.add(t, sets.New[string](), p1, p2, p1)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, []string{"alice"}, list[0].EIDs)
@@ -227,7 +227,7 @@ func TestAddPartyToDistributionList_KnownNodeEIDLookupFails(t *testing.T) {
 	alice, other := view.Identity("alice-pseudonym"), view.Identity("no-audit-info-pseudonym")
 	c.eIDs[string(alice)] = "alice"
 
-	list := c.add(t, collections.NewSet[string](), alice, other)
+	list := c.add(t, sets.New[string](), alice, other)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, alice, list[0].ID)
@@ -240,7 +240,7 @@ func TestAddPartyToDistributionList_NewNodeEIDLookupFails(t *testing.T) {
 	c := newDistributionListTestContext(t, view.Identity("remote-node-id"))
 	party := view.Identity("no-audit-info-pseudonym")
 
-	list, err := c.view.addPartyToDistributionList(c.ctx, party, collections.NewSet[string](), c.auditInfos, nil)
+	list, err := c.view.addPartyToDistributionList(c.ctx, party, sets.New[string](), c.auditInfos, nil)
 	require.ErrorContains(t, err, "failed getting enrollment ID for")
 	assert.Nil(t, list)
 }
@@ -252,7 +252,7 @@ func TestAddPartyToDistributionList_LocalParties(t *testing.T) {
 	p1, p2 := view.Identity("my-pseudonym-1"), view.Identity("my-pseudonym-2")
 	c.local.Add(p2.UniqueID())
 
-	list := c.add(t, collections.NewSet(p1.UniqueID()), p1, p2)
+	list := c.add(t, sets.New(p1.UniqueID()), p1, p2)
 
 	require.Len(t, list, 1)
 	assert.True(t, list[0].IsMe)
@@ -267,7 +267,7 @@ func TestAddPartyToDistributionList_AuditorEntryUnchanged(t *testing.T) {
 	c := newDistributionListTestContext(t, longTerm)
 	auditor, alice := view.Identity("auditor-id"), view.Identity("alice-pseudonym")
 	c.eIDs[string(alice)] = "alice"
-	mine := collections.NewSet[string]()
+	mine := sets.New[string]()
 
 	list, err := addAuditorToDistributionList(c.ctx, auditor, mine, nil)
 	require.NoError(t, err)
@@ -396,7 +396,7 @@ func TestAddPartyToDistributionList_KnownNodeEIDFromRequestAuditInfo(t *testing.
 	c.noLocalAuditInfo.Add(carol.UniqueID())
 	c.addRequestAuditInfo(carol, "carol-ai", "carol", true)
 
-	list := c.add(t, collections.NewSet[string](), bob, carol)
+	list := c.add(t, sets.New[string](), bob, carol)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, bob, list[0].ID)
@@ -412,7 +412,7 @@ func TestAddPartyToDistributionList_NewNodeEIDFromRequestAuditInfo(t *testing.T)
 	c.noLocalAuditInfo.Add(carol.UniqueID())
 	c.addRequestAuditInfo(carol, "carol-ai", "carol", true)
 
-	list := c.add(t, collections.NewSet[string](), carol)
+	list := c.add(t, sets.New[string](), carol)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, carol, list[0].ID)
@@ -430,7 +430,7 @@ func TestAddPartyToDistributionList_ForgedRequestAuditInfoRejected(t *testing.T)
 		c.noLocalAuditInfo.Add(forged.UniqueID())
 		c.addRequestAuditInfo(forged, "dave-ai", "dave", false)
 
-		list := c.add(t, collections.NewSet[string](), alice, forged)
+		list := c.add(t, sets.New[string](), alice, forged)
 
 		require.Len(t, list, 1)
 		assert.Equal(t, []string{"alice"}, list[0].EIDs)
@@ -443,7 +443,7 @@ func TestAddPartyToDistributionList_ForgedRequestAuditInfoRejected(t *testing.T)
 		c.noLocalAuditInfo.Add(forged.UniqueID())
 		c.addRequestAuditInfo(forged, "dave-ai", "dave", false)
 
-		list, err := c.view.addPartyToDistributionList(c.ctx, forged, collections.NewSet[string](), c.auditInfos, nil)
+		list, err := c.view.addPartyToDistributionList(c.ctx, forged, sets.New[string](), c.auditInfos, nil)
 		require.ErrorContains(t, err, "failed getting enrollment ID for")
 		require.ErrorContains(t, err, "does not match")
 		assert.Nil(t, list)
@@ -461,7 +461,7 @@ func TestAddPartyToDistributionList_FirstMatchingCandidateWins(t *testing.T) {
 	c.addRequestAuditInfo(carol, "forged-ai", "mallory", false)
 	c.addRequestAuditInfo(carol, "carol-ai", "carol", true)
 
-	list := c.add(t, collections.NewSet[string](), bob, carol)
+	list := c.add(t, sets.New[string](), bob, carol)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, []string{"bob", "carol"}, list[0].EIDs)
@@ -477,7 +477,7 @@ func TestAddPartyToDistributionList_EmptyEIDNeverAdded(t *testing.T) {
 		c.noLocalAuditInfo.Add(carol.UniqueID())
 		c.addRequestAuditInfo(carol, "carol-ai", "", true)
 
-		list, err := c.view.addPartyToDistributionList(c.ctx, carol, collections.NewSet[string](), c.auditInfos, nil)
+		list, err := c.view.addPartyToDistributionList(c.ctx, carol, sets.New[string](), c.auditInfos, nil)
 		require.ErrorContains(t, err, "empty enrollment ID in request audit info")
 		assert.Nil(t, list)
 	})
@@ -489,7 +489,7 @@ func TestAddPartyToDistributionList_EmptyEIDNeverAdded(t *testing.T) {
 		c.noLocalAuditInfo.Add(carol.UniqueID())
 		c.addRequestAuditInfo(carol, "carol-ai", "", true)
 
-		list := c.add(t, collections.NewSet[string](), bob, carol)
+		list := c.add(t, sets.New[string](), bob, carol)
 
 		require.Len(t, list, 1)
 		assert.Equal(t, []string{"bob"}, list[0].EIDs)
@@ -499,7 +499,7 @@ func TestAddPartyToDistributionList_EmptyEIDNeverAdded(t *testing.T) {
 		c := newDistributionListTestContext(t, view.Identity("remote-node-id"))
 		c.eIDs[string(carol)] = ""
 
-		list, err := c.view.addPartyToDistributionList(c.ctx, carol, collections.NewSet[string](), c.auditInfos, nil)
+		list, err := c.view.addPartyToDistributionList(c.ctx, carol, sets.New[string](), c.auditInfos, nil)
 		require.ErrorContains(t, err, "empty enrollment ID in local audit info")
 		assert.Nil(t, list)
 	})
@@ -509,7 +509,7 @@ func TestAddPartyToDistributionList_EmptyEIDNeverAdded(t *testing.T) {
 		c.eIDs[string(carol)] = ""
 		c.addRequestAuditInfo(carol, "carol-ai", "carol", true)
 
-		list := c.add(t, collections.NewSet[string](), carol)
+		list := c.add(t, sets.New[string](), carol)
 
 		require.Len(t, list, 1)
 		assert.Equal(t, []string{"carol"}, list[0].EIDs)
@@ -524,7 +524,7 @@ func TestAddPartyToDistributionList_LocalAuditInfoPreferred(t *testing.T) {
 	c.eIDs[string(bob)] = "bob"
 	c.addRequestAuditInfo(bob, "mallory-ai", "mallory", true)
 
-	list := c.add(t, collections.NewSet[string](), bob)
+	list := c.add(t, sets.New[string](), bob)
 
 	require.Len(t, list, 1)
 	assert.Equal(t, []string{"bob"}, list[0].EIDs)
@@ -571,7 +571,7 @@ func TestMarshalPayloads_CounterpartyActionOwnerKeepsOutput(t *testing.T) {
 	c.view.tx.Payload = &Payload{ID: "a_tx", tmsID: token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}, TokenRequest: req}
 	c.auditInfos = requestAuditInfos(t.Context(), req.Metadata)
 
-	list := c.add(t, collections.NewSet[string](), view.Identity(bob), view.Identity(carol))
+	list := c.add(t, sets.New[string](), view.Identity(bob), view.Identity(carol))
 	require.Len(t, list, 1)
 	require.Equal(t, []string{"bob", "carol"}, list[0].EIDs)
 

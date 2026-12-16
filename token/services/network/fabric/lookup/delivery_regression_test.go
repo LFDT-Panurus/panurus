@@ -11,12 +11,12 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
 	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"github.com/hyperledger/fabric-protos-go-apiv2/peer"
 	"github.com/stretchr/testify/assert"
@@ -143,9 +143,9 @@ func (r *recordingScanner) ScanFromBlock(_ context.Context, _ uint64, _ fabric.D
 func TestCollectKeysFromTx_MultiNamespaceSharedKeyTrackedIndependently(t *testing.T) {
 	t.Parallel()
 
-	remainingByNS := map[cdriver.Namespace]collections.Set[cdriver.PKey]{
-		"ns1": collections.NewSet("setupKey"),
-		"ns2": collections.NewSet("setupKey"),
+	remainingByNS := map[cdriver.Namespace]sets.Set[cdriver.PKey]{
+		"ns1": sets.New("setupKey"),
+		"ns2": sets.New("setupKey"),
 	}
 
 	// Block 1 writes setupKey only in ns1

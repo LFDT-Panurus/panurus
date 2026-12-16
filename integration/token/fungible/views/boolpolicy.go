@@ -14,10 +14,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	bptx "github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 // PolicyLock contains the input parameters for locking tokens under a policy identity.
@@ -54,7 +54,7 @@ func (lv *PolicyLockView) Call(context view.Context) (any, error) {
 	senderWallet := ttx.GetWallet(context, lv.Wallet, token2.WithTMSIDPointer(lv.TMSID))
 	assert.NotNil(senderWallet, "sender wallet [%s] not found", lv.Wallet)
 
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewTransaction(context, nil,
 		ttx.WithTMSIDPointer(lv.TMSID),
@@ -150,7 +150,7 @@ func (r *PolicySpendView) Call(context view.Context) (any, error) {
 		assert.NoError(err, "failed to request policy spend")
 	}
 
-	idProvider, err := id.GetProvider(context)
+	idProvider, err := id.GetService(context)
 	assert.NoError(err, "failed getting id provider")
 	tx, err := ttx.NewAnonymousTransaction(
 		context,

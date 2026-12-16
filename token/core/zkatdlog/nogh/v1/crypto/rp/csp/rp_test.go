@@ -14,7 +14,6 @@ import (
 
 	math "github.com/IBM/mathlib"
 	benchmark2 "github.com/LFDT-Panurus/panurus/token/internal/benchmark"
-	fscprofile "github.com/hyperledger-labs/fabric-smart-client/node/cli/profile"
 	"github.com/stretchr/testify/require"
 )
 
@@ -261,11 +260,6 @@ func TestRangeProofTamperedPoKZ(t *testing.T) {
 
 // BenchmarkRangeProofProve measures prover performance for n=30 and n=62.
 func BenchmarkBFProver(b *testing.B) {
-	p, err := fscprofile.New(fscprofile.WithAll(), fscprofile.WithPath("./profile"))
-	require.NoError(b, err)
-	require.NoError(b, p.Start())
-	defer p.Stop()
-
 	cases := []struct {
 		n     uint64
 		value int64

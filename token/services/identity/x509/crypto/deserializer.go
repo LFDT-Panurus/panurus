@@ -12,7 +12,7 @@ import (
 	"fmt"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 func DeserializeVerifier(id driver.Identity) (driver.Verifier, error) {

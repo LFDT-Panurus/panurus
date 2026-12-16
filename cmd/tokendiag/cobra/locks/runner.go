@@ -15,7 +15,7 @@ import (
 	"time"
 
 	driver3 "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // statusName renders status for display, or "unknown" if nil.

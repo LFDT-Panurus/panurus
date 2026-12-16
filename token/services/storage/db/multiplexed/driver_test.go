@@ -14,8 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/guard"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -83,11 +82,11 @@ type fakeDriver struct {
 	tl *fakeTokenLockStore
 }
 
-func (f *fakeDriver) NewKeyStore(driver2.PersistenceName, ...string) (driver4.KeyStore, error) {
+func (f *fakeDriver) NewKeyStore(driver3.PersistenceName, ...string) (driver4.KeyStore, error) {
 	return f.ks, nil
 }
 
-func (f *fakeDriver) NewTokenLock(driver2.PersistenceName, ...string) (driver4.TokenLockStore, error) {
+func (f *fakeDriver) NewTokenLock(driver3.PersistenceName, ...string) (driver4.TokenLockStore, error) {
 	return f.tl, nil
 }
 

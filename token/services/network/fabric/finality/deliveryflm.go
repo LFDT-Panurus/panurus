@@ -9,23 +9,18 @@ package finality
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/internal/endorsertx"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	vault2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/core/generic/vault"
-	driver2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/committer"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/fabricutils"
-	fscFinality "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/finality"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/vault"
 	driver3 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
 	"github.com/hyperledger/fabric-protos-go-apiv2/common"
 	"go.opentelemetry.io/otel/trace"
@@ -39,11 +34,11 @@ type EventsListenerManager interface {
 }
 
 type listenerEntry struct {
-	namespace driver2.Namespace
+	namespace sdriver.Namespace
 	listener  driver.FinalityListener
 }
 
-func (e *listenerEntry) Namespace() driver2.Namespace {
+func (e *listenerEntry) Namespace() sdriver.Namespace {
 	return e.namespace
 }
 
@@ -81,7 +76,7 @@ func (l *normalizedLedger) GetTransactionByID(ctx context.Context, txID string) 
 	if err == nil {
 		return pt, nil
 	}
-	if errors.HasCause(err, fscFinality.TxNotFound) ||
+	if errors.Is(err, driver3.ErrTxNotFound) ||
 		strings.Contains(err.Error(), fmt.Sprintf("TXID [%s] not available", txID)) ||
 		strings.Contains(err.Error(), fmt.Sprintf("no such transaction ID [%s]", txID)) {
 		return nil, errors.Join(ErrTxNotFound, err)
@@ -91,21 +86,21 @@ func (l *normalizedLedger) GetTransactionByID(ctx context.Context, txID string) 
 }
 
 type TxInfo struct {
-	TxId        driver2.TxID
-	Namespace   driver2.Namespace
+	TxId        driver3.TxID
+	Namespace   sdriver.Namespace
 	Status      driver.TxStatus
 	Message     string
 	RequestHash []byte
 }
 
-func (i TxInfo) ID() driver2.TxID {
+func (i TxInfo) ID() driver3.TxID {
 	return i.TxId
 }
 
 type deliveryBasedFLMProvider struct {
 	fnsp            *fabric.NetworkServiceProvider
 	tracerProvider  trace.TracerProvider
-	config          events.DeliveryListenerManagerConfig
+	config          events.ListenerManagerConfig
 	newMapper       newTxInfoMapper
 	ledgerInfoRetry LedgerInfoRetry
 }
@@ -122,7 +117,7 @@ func WithLedgerInfoRetry(retry LedgerInfoRetry) FLMProviderOption {
 	}
 }
 
-func NewDeliveryBasedFLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.DeliveryListenerManagerConfig, newMapper newTxInfoMapper, opts ...FLMProviderOption) *deliveryBasedFLMProvider {
+func NewDeliveryBasedFLMProvider(fnsp *fabric.NetworkServiceProvider, tracerProvider trace.TracerProvider, config events.ListenerManagerConfig, newMapper newTxInfoMapper, opts ...FLMProviderOption) *deliveryBasedFLMProvider {
 	p := &deliveryBasedFLMProvider{
 		fnsp:           fnsp,
 		tracerProvider: tracerProvider,
@@ -140,7 +135,7 @@ func newEndorserDeliveryBasedFLMProvider(
 	fnsp *fabric.NetworkServiceProvider,
 	tracerProvider trace.TracerProvider,
 	keyTranslator translator.KeyTranslator,
-	config events.DeliveryListenerManagerConfig,
+	config events.ListenerManagerConfig,
 	opts ...FLMProviderOption,
 ) *deliveryBasedFLMProvider {
 	return NewDeliveryBasedFLMProvider(fnsp, tracerProvider, config, func(network, _ string) events.EventInfoMapper[TxInfo] {
@@ -205,22 +200,23 @@ type EndorserTxInfoMapper struct {
 	KeyTranslator translator.KeyTranslator
 }
 
-func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver2.BlockNum, txNum driver2.TxNum) (map[driver2.Namespace]TxInfo, error) {
+func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *common.BlockMetadata, blockNum driver3.BlockNum, txNum driver3.TxNum) (map[sdriver.Namespace]TxInfo, error) {
 	md := block.GetMetadata()
 	if len(md) <= int(common.BlockMetadataIndex_TRANSACTIONS_FILTER) {
 		return nil, errors.Errorf("block metadata lacks transaction filter")
 	}
-	txFilter := committer.ValidationFlags(md[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
+	txFilter := driver3.ValidationFlags(md[common.BlockMetadataIndex_TRANSACTIONS_FILTER])
 	if txNum >= uint64(len(txFilter)) {
 		return nil, errors.Errorf("transaction filter too short: index [%d] out of range [%d]", txNum, len(txFilter))
 	}
-	code, message := committer.MapValidationCode(int32(txFilter[txNum]))
+	code, message := driver3.MapValidationCode(int32(txFilter[txNum]))
+	txStatus := driver.ValidationCode(code)
 	// Fabric keeps transactions it found invalid in the block, and any channel writer can order
 	// one that does not parse. A parse error fails the whole block, so an invalid transaction
 	// that does not parse is skipped: nothing it claims can be trusted, its txID included.
-	invalid := code != driver.Valid
+	invalid := txStatus != driver.Valid
 
-	_, payl, chdr, err := fabricutils.UnmarshalTx(tx)
+	_, payl, chdr, err := fabric.UnmarshalTx(tx)
 	if err != nil {
 		if invalid {
 			logger.DebugfContext(ctx, "TX at [%d:%d] is not valid [%s] and does not parse, skipping it: [%v]", blockNum, txNum, message, err)
@@ -235,12 +231,9 @@ func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 		return nil, nil
 	}
-	results, err := endorsertx.Results(payl)
+	rwSet, err := fabric.EndorserTransactionReadWriteSet(m.Network, payl, chdr)
 	if err == nil {
-		var rwSet vault2.ReadWriteSet
-		if rwSet, err = vault.NewPopulator().Populate(results); err == nil {
-			return m.mapTxInfo(rwSet, chdr.TxId, code, message)
-		}
+		return m.mapTxInfo(rwSet, chdr.TxId, txStatus, message)
 	}
 	if invalid {
 		logger.DebugfContext(ctx, "TX [%s] at [%d:%d] is not valid [%s] and its rwset does not parse, skipping it: [%v]", chdr.TxId, blockNum, txNum, message, err)
@@ -253,11 +246,12 @@ func (m *EndorserTxInfoMapper) MapTxData(ctx context.Context, tx []byte, block *
 
 func (m *EndorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) ([]TxInfo, error) {
 	logger.Debugf("Map processed tx [%s] with results of status [%v] and length [%d]", tx.TxID(), tx.ValidationCode(), len(tx.Results()))
-	status, message := committer.MapValidationCode(tx.ValidationCode())
+	code, message := driver3.MapValidationCode(tx.ValidationCode())
+	status := driver.ValidationCode(code)
 	if status == driver.Invalid {
 		return []TxInfo{{TxId: tx.TxID(), Status: status, Message: message}}, nil
 	}
-	rwSet, err := vault.NewPopulator().Populate(tx.Results())
+	rwSet, err := tx.ReadWriteSet()
 	if err != nil {
 		return nil, err
 	}
@@ -266,15 +260,15 @@ func (m *EndorserTxInfoMapper) MapProcessedTx(tx *fabric.ProcessedTransaction) (
 		return nil, err
 	}
 
-	return collections.Values(infos), nil
+	return slices.Collect(maps.Values(infos)), nil
 }
 
-func (m *EndorserTxInfoMapper) mapTxInfo(rwSet vault2.ReadWriteSet, txID string, code driver3.ValidationCode, message string) (map[driver2.Namespace]TxInfo, error) {
+func (m *EndorserTxInfoMapper) mapTxInfo(rwSet driver3.ReadWriteSet, txID string, code driver.ValidationCode, message string) (map[sdriver.Namespace]TxInfo, error) {
 	key, err := m.KeyTranslator.CreateTokenRequestKey(txID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "can't create for token request [%s]", txID)
 	}
-	txInfos := make(map[driver2.Namespace]TxInfo, len(rwSet.Writes))
+	txInfos := make(map[sdriver.Namespace]TxInfo, len(rwSet.Writes))
 	logger.Debugf("TX [%s] has %d namespaces", txID, len(rwSet.Writes))
 	for ns, write := range rwSet.Writes {
 		logger.Debugf("TX [%s:%s] has %d writes", txID, ns, len(write))

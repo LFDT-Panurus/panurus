@@ -13,9 +13,10 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/lookup"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/events"
+	fdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
+	events "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/delivery"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,10 +26,10 @@ import (
 // fakeEntry is a listener entry that only needs to report the namespace its key belongs to,
 // which is all queryByID reads from the evicted map.
 type fakeEntry struct {
-	ns driver.Namespace
+	ns sdriver.Namespace
 }
 
-func (f *fakeEntry) Namespace() driver.Namespace                      { return f.ns }
+func (f *fakeEntry) Namespace() sdriver.Namespace                     { return f.ns }
 func (f *fakeEntry) OnStatus(context.Context, lookup.KeyInfo)         {}
 func (f *fakeEntry) Equals(events.ListenerEntry[lookup.KeyInfo]) bool { return false }
 
@@ -38,11 +39,11 @@ type querierResult struct {
 }
 
 type fakeQuerier struct {
-	results map[driver.Namespace]querierResult
-	queried []driver.Namespace
+	results map[sdriver.Namespace]querierResult
+	queried []sdriver.Namespace
 }
 
-func (f *fakeQuerier) QueryStates(ns driver.Namespace, _ []byte) ([]byte, error) {
+func (f *fakeQuerier) QueryStates(ns sdriver.Namespace, _ []byte) ([]byte, error) {
 	f.queried = append(f.queried, ns)
 	r, ok := f.results[ns]
 	if !ok {
@@ -67,7 +68,7 @@ func (f *fakeScanner) ScanFromBlock(_ context.Context, block uint64, _ fabric.De
 // fakeVault is only reached from inside the scan callback, which these tests never invoke.
 type fakeVault struct{}
 
-func (fakeVault) InspectRWSet(context.Context, []byte, ...driver.Namespace) (*fabric.RWSet, error) {
+func (fakeVault) InspectRWSet(context.Context, []byte, ...sdriver.Namespace) (*fabric.RWSet, error) {
 	return nil, errors.New("InspectRWSet not expected in these tests")
 }
 
@@ -75,8 +76,8 @@ func (fakeVault) InspectRWSet(context.Context, []byte, ...driver.Namespace) (*fa
 
 // evictedFor builds the evicted map queryByID expects, one key per namespace so that the
 // order of the chaincode response is unambiguous.
-func evictedFor(byNS map[driver.Namespace]driver.PKey) map[driver.PKey][]events.ListenerEntry[lookup.KeyInfo] {
-	m := make(map[driver.PKey][]events.ListenerEntry[lookup.KeyInfo], len(byNS))
+func evictedFor(byNS map[sdriver.Namespace]sdriver.PKey) map[sdriver.PKey][]events.ListenerEntry[lookup.KeyInfo] {
+	m := make(map[sdriver.PKey][]events.ListenerEntry[lookup.KeyInfo], len(byNS))
 	for ns, key := range byNS {
 		m[key] = []events.ListenerEntry[lookup.KeyInfo]{&fakeEntry{ns: ns}}
 	}
@@ -114,13 +115,13 @@ func newQuery(querier *fakeQuerier, scanner *fakeScanner) *lookup.DeliveryScanQu
 
 // When every namespace resolves, all keys are delivered and no block scan is needed.
 func TestQueryByID_AllNamespacesResolve(t *testing.T) {
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 		"ns1": {raw: values(t, []byte("v1"))},
 		"ns2": {raw: values(t, []byte("v2"))},
 	}}
 	scanner := &fakeScanner{}
 
-	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[driver.Namespace]driver.PKey{
+	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[sdriver.Namespace]sdriver.PKey{
 		"ns1": "k1",
 		"ns2": "k2",
 	}))
@@ -138,13 +139,13 @@ func TestQueryByID_AllNamespacesResolve(t *testing.T) {
 // Regression test for #1990. A namespace whose chaincode query fails must not take the rest
 // of the batch down with it, and must fall back to the block scan.
 func TestQueryByID_FailingNamespaceDoesNotDropOthers(t *testing.T) {
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 		"bad":  {err: errors.New("chaincode unreachable")},
 		"good": {raw: values(t, []byte("v"))},
 	}}
 	scanner := &fakeScanner{}
 
-	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[driver.Namespace]driver.PKey{
+	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[sdriver.Namespace]sdriver.PKey{
 		"bad":  "kbad",
 		"good": "kgood",
 	}))
@@ -160,13 +161,13 @@ func TestQueryByID_FailingNamespaceDoesNotDropOthers(t *testing.T) {
 
 // A malformed chaincode response is isolated to its own namespace, same as a query error.
 func TestQueryByID_MalformedResponseDoesNotDropOthers(t *testing.T) {
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 		"bad":  {raw: []byte("not json")},
 		"good": {raw: values(t, []byte("v"))},
 	}}
 	scanner := &fakeScanner{}
 
-	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[driver.Namespace]driver.PKey{
+	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[sdriver.Namespace]sdriver.PKey{
 		"bad":  "kbad",
 		"good": "kgood",
 	}))
@@ -180,12 +181,12 @@ func TestQueryByID_MalformedResponseDoesNotDropOthers(t *testing.T) {
 // A key the chaincode reports as absent still triggers the scan, which is the pre-existing
 // behaviour this change must not disturb.
 func TestQueryByID_MissingValueTriggersScan(t *testing.T) {
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 		"ns1": {raw: values(t, []byte{})},
 	}}
 	scanner := &fakeScanner{}
 
-	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[driver.Namespace]driver.PKey{
+	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[sdriver.Namespace]sdriver.PKey{
 		"ns1": "k1",
 	}))
 	require.NoError(t, err)
@@ -199,12 +200,12 @@ func TestQueryByID_MissingValueTriggersScan(t *testing.T) {
 // (From Issue #2055.)
 func TestQueryByID_OversizedResponse(t *testing.T) {
 	// 2 values returned, but only 1 key requested.
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 		"ns1": {raw: values(t, []byte("v1"), []byte("v2-unexpected"))},
 	}}
 	scanner := &fakeScanner{}
 
-	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[driver.Namespace]driver.PKey{
+	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, evictedFor(map[sdriver.Namespace]sdriver.PKey{
 		"ns1": "k1",
 	}))
 	require.NoError(t, err)
@@ -221,12 +222,12 @@ func TestQueryByID_OversizedResponse(t *testing.T) {
 func TestQueryByID_PartialResolutionWithinNamespace(t *testing.T) {
 	// One value present, one absent. Key<->value pairing follows the (map-random) request order,
 	// so assert on the shape rather than a fixed key.
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 		"ns1": {raw: values(t, []byte("v"), []byte{})},
 	}}
 	scanner := &fakeScanner{}
 
-	evicted := map[driver.PKey][]events.ListenerEntry[lookup.KeyInfo]{
+	evicted := map[sdriver.PKey][]events.ListenerEntry[lookup.KeyInfo]{
 		"k1": {&fakeEntry{ns: "ns1"}},
 		"k2": {&fakeEntry{ns: "ns1"}},
 	}
@@ -236,8 +237,8 @@ func TestQueryByID_PartialResolutionWithinNamespace(t *testing.T) {
 
 	got := drain(ch)
 	require.Len(t, got, 1, "exactly the resolved key must be delivered")
-	assert.Equal(t, driver.Namespace("ns1"), got[0].Namespace)
-	assert.Contains(t, []driver.PKey{"k1", "k2"}, got[0].Key)
+	assert.Equal(t, sdriver.Namespace("ns1"), got[0].Namespace)
+	assert.Contains(t, []sdriver.PKey{"k1", "k2"}, got[0].Key)
 	assert.Equal(t, []byte("v"), got[0].Value)
 	assert.True(t, scanner.called, "the unresolved key must fall back to the block scan")
 	assert.Equal(t, uint64(90), scanner.startBlock)
@@ -245,7 +246,7 @@ func TestQueryByID_PartialResolutionWithinNamespace(t *testing.T) {
 
 // An empty batch has nothing to query and nothing to scan: the channel simply closes empty.
 func TestQueryByID_EmptyEvicted(t *testing.T) {
-	querier := &fakeQuerier{results: map[driver.Namespace]querierResult{}}
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{}}
 	scanner := &fakeScanner{}
 
 	ch, err := newQuery(querier, scanner).QueryByID(t.Context(), 100, nil)
@@ -262,19 +263,19 @@ func TestQueryByID_EmptyEvicted(t *testing.T) {
 func TestQueryByID_FallbackScanStartingBlock(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
-		lastBlock driver.BlockNum
+		lastBlock fdriver.BlockNum
 		expected  uint64
 	}{
 		{name: "young chain clamps to first block", lastBlock: 5, expected: lookup.FirstBlock},
 		{name: "mature chain rewinds by the full window", lastBlock: 100, expected: 90},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			querier := &fakeQuerier{results: map[driver.Namespace]querierResult{
+			querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{
 				"ns1": {raw: values(t, []byte{})},
 			}}
 			scanner := &fakeScanner{}
 
-			ch, err := newQuery(querier, scanner).QueryByID(t.Context(), tc.lastBlock, evictedFor(map[driver.Namespace]driver.PKey{
+			ch, err := newQuery(querier, scanner).QueryByID(t.Context(), tc.lastBlock, evictedFor(map[sdriver.Namespace]sdriver.PKey{
 				"ns1": "k1",
 			}))
 			require.NoError(t, err)

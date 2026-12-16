@@ -21,9 +21,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	view3 "github.com/LFDT-Panurus/panurus/token/services/utils/view"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 )
 
 // Auditor wraps the functionalities of the auditor service and the audit db for the ttx service
@@ -148,7 +148,11 @@ func NewRegisterAuditorView(auditView view.View, opts ...token.ServiceOption) *R
 func (r *RegisterAuditorView) Call(context view.Context) (any, error) {
 	// FSC keeps one responder per initiator: the auditor views of all TMSs share one dispatcher.
 	// An unset TMS ID field is a wildcard, so no TMS is resolved here.
-	if err := registerAuditorView(view2.GetRegistry(context), r.TMSID, r.AuditView); err != nil {
+	reg, err := view2.GetRegistry(context)
+	if err != nil {
+		return nil, err
+	}
+	if err := registerAuditorView(reg, r.TMSID, r.AuditView); err != nil {
 		return nil, errors.Wrapf(err, "failed to register auditor view")
 	}
 
@@ -295,7 +299,11 @@ func (a *AuditingViewInitiator) startLocal(context view.Context) (view.Session, 
 	}
 
 	// execute the auditor responder using the fake communication session
-	responderView, err := localAuditorView(view2.GetRegistry(context), a.tx.TMSID())
+	reg, err := view2.GetRegistry(context)
+	if err != nil {
+		return nil, err
+	}
+	responderView, err := localAuditorView(reg, a.tx.TMSID())
 	if err != nil {
 		left.Close()
 

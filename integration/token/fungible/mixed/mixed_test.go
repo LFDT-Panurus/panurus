@@ -13,7 +13,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/common/sdk/fall"
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	nodepkg "github.com/hyperledger-labs/fabric-smart-client/node"
+	nodepkg "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	. "github.com/onsi/ginkgo/v2"
 )
 

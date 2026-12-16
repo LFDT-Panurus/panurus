@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/postgres"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
+	fscPostgres "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/postgres"
 	"github.com/jackc/pgxlisten"
 	"github.com/stretchr/testify/require"
 )
@@ -272,7 +272,7 @@ func TestNotifierLazyTriggerInstall(t *testing.T) {
 	terminate, pgConnStr := startContainer(t)
 	defer terminate()
 
-	dbs, err := fscPostgres.NewDbProvider().Get(fscPostgres.Opts{
+	dbs, err := fscPostgres.NewDBProvider().Get(t.Context(), fscPostgres.Opts{
 		DataSource:   pgConnStr,
 		MaxOpenConns: 5,
 		MaxIdleConns: 2,

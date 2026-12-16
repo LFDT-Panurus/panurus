@@ -16,13 +16,12 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
-	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/memory"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate/migratetest"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	mem "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/memory"
+	drivercommon "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate/migratetest"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,8 +49,8 @@ func TestSteps(t *testing.T) {
 }
 
 // versionedCfg is a SQLite persistence at dir with the table prefix name.
-func versionedCfg(dir, name string, skipCreateTable bool) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
+func versionedCfg(dir, name string, skipCreateTable bool) driver.Config {
+	return storagetest.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
 		DataSource:      sqliteDataSource(path.Join(dir, "db.sqlite"), "_pragma=busy_timeout(20000)"),
 		TablePrefix:     name,
 		MaxOpenConns:    10,
@@ -142,9 +141,9 @@ func TestStoresAreVersioned(t *testing.T) {
 func TestDriverWithoutConfigMigratesItsStores(t *testing.T) {
 	d := NewDriver(nil)
 
-	_, err := d.Token.Get(mem.Op.GetConfig("n", "c", "ns"))
+	_, err := d.Token.Get(mem.Config("n", "c", "ns"))
 	require.NoError(t, err)
-	_, err = d.TokenLock.Get(mem.Op.GetConfig("n", "c", "ns"))
+	_, err = d.TokenLock.Get(mem.Config("n", "c", "ns"))
 	require.NoError(t, err)
 }
 
@@ -246,10 +245,10 @@ func TestAdoptsADatabaseOfAnUnversionedRelease(t *testing.T) {
 }
 
 // externalSchemaCfg is a configuration with token.storage.schemaManagement set to external.
-type externalSchemaCfg struct{ *mock.ConfigProvider }
+type externalSchemaCfg struct{ driver.Config }
 
 func (c externalSchemaCfg) IsSet(key string) bool {
-	return key == common2.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+	return key == common2.ConfigKeySchemaManagement || c.Config.IsSet(key)
 }
 
 func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
@@ -259,14 +258,14 @@ func (c externalSchemaCfg) UnmarshalKey(key string, rawVal any) error {
 		return nil
 	}
 
-	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+	return c.Config.UnmarshalKey(key, rawVal)
 }
 
 // invalidSchemaCfg is a node configuration with an invalid schemaManagement value.
-type invalidSchemaCfg struct{ *mock.ConfigProvider }
+type invalidSchemaCfg struct{ driver.Config }
 
 func (c invalidSchemaCfg) IsSet(key string) bool {
-	return key == common2.ConfigKeySchemaManagement || c.ConfigProvider.IsSet(key)
+	return key == common2.ConfigKeySchemaManagement || c.Config.IsSet(key)
 }
 
 func (c invalidSchemaCfg) UnmarshalKey(key string, rawVal any) error {
@@ -276,7 +275,7 @@ func (c invalidSchemaCfg) UnmarshalKey(key string, rawVal any) error {
 		return nil
 	}
 
-	return c.ConfigProvider.UnmarshalKey(key, rawVal)
+	return c.Config.UnmarshalKey(key, rawVal)
 }
 
 // TestInvalidSchemaManagementFailsClosed checks that an unknown schemaManagement value stops every

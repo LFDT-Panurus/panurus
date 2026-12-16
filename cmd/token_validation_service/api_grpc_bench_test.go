@@ -35,7 +35,7 @@ func BenchmarkAPIGRPC(b *testing.B) {
 
 	require.NoError(b, err)
 
-	defer n.Stop()
+	defer func() { _ = n.Stop(b.Context()) }()
 
 	paramsSlice, err := NewTokenValidationParamsSlice(*TestRoot)
 	require.NoError(b, err)

@@ -9,6 +9,9 @@ package nwo
 import (
 	"errors"
 
+	"maps"
+	"slices"
+
 	runner2 "github.com/LFDT-Panurus/panurus/integration/nwo/runner"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/model"
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/logging"
@@ -18,8 +21,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/integration"
 	api2 "github.com/hyperledger-labs/fabric-smart-client/integration/nwo/api"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	errors2 "github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	errors2 "github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -38,7 +40,7 @@ func newUserProvider(nw *integration.Infrastructure, metrics *metrics.Metrics, t
 		for i, replicaName := range selector.Get(username).AllNames() {
 			client := nw.Client(replicaName)
 			if client == nil {
-				return nil, errors2.Errorf("could not find client for %s, only following found: [%v]", replicaName, collections.Keys(nw.NWOCtx.ViewClients))
+				return nil, errors2.Errorf("could not find client for %s, only following found: [%v]", replicaName, slices.Collect(maps.Keys(nw.NWOCtx.ViewClients)))
 			}
 			replicas[i] = runner2.NewViewUser(username, auditor, client, nw, metrics, tracerProvider, logger)
 		}

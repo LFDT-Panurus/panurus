@@ -16,17 +16,17 @@ import (
 
 	dbtest2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/dbtest"
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common/mock"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/multiplexed"
-	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	fscSqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/storagetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // queryTimeoutCfg is sqliteCfg with a queryTimeout and a long busy_timeout, so that a statement
 // blocked by another writer waits much longer than the queryTimeout unless the latter applies.
-func queryTimeoutCfg(dir, name string, timeout time.Duration) *mock.ConfigProvider {
-	return multiplexed.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
+func queryTimeoutCfg(dir, name string, timeout time.Duration) driver.Config {
+	return storagetest.MockTypeConfig(fscSqlite.Persistence, fscSqlite.Config{
 		DataSource:   sqliteDataSource(path.Join(dir, "db.sqlite"), "_pragma=busy_timeout(60000)"),
 		TablePrefix:  name,
 		MaxOpenConns: 10,

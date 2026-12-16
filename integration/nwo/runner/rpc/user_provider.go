@@ -19,13 +19,13 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/nwo/txgen/service/user"
 	api2 "github.com/hyperledger-labs/fabric-smart-client/integration/nwo/api"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fsc"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/services/grpc"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
+	grpc "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/grpcconn"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/tracing"
-	viewclient "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/client"
-	view2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	viewclient "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice/client"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 )
@@ -97,7 +97,7 @@ func newUser(corePath string, host string, connType ConnectionType, metrics *met
 }
 
 func newClient(corePath string, host string, connType ConnectionType) (driver.ConfigService, api2.ViewClient, error) {
-	cfg, err := config.NewProvider(corePath)
+	cfg, err := config.NewService(corePath)
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "could not find config provider")
 	}

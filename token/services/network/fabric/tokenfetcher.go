@@ -14,7 +14,7 @@ import (
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	config3 "github.com/LFDT-Panurus/panurus/token/services/network/fabric/config"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
 )
 
@@ -75,7 +75,7 @@ func (f *tokenFetcher) QueryTokens(ctx context.Context, namespace string, IDs []
 
 	payloadBoxed, err := config3.RestrictedQuery(
 		channel.Chaincode(namespace).Query(QueryTokensFunctions, idsRaw), selection,
-		(*fabric.ChaincodeQuery).Call,
+		func(q *fabric.ChaincodeQuery) ([]byte, error) { return q.Call(ctx) },
 		"query tokens of ["+f.network+":"+f.channel+":"+namespace+"]",
 		"failed to query the token chaincode for query tokens")
 	if err != nil {
@@ -157,7 +157,7 @@ func (f *spentTokenFetcher) QuerySpentTokens(ctx context.Context, namespace stri
 
 	payloadBoxed, err := config3.RestrictedQuery(
 		channel.Chaincode(namespace).Query(AreTokensSpent, idsRaw), selection,
-		(*fabric.ChaincodeQuery).Call,
+		func(q *fabric.ChaincodeQuery) ([]byte, error) { return q.Call(ctx) },
 		"query spent tokens of ["+f.network+":"+f.channel+":"+namespace+"]",
 		"failed to query the token chaincode for tokens spent")
 	if err != nil {

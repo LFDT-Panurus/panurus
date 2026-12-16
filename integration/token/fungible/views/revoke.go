@@ -11,9 +11,9 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 )
 
 type RevokeUser struct {
@@ -28,7 +28,7 @@ func (u *RevokeUserView) Call(context view.Context) (any, error) {
 	rh := utils.Hashable(u.RH).String()
 	logger.Infof("revoke [%s][%s]", u.RH, rh)
 	kvsInstance := GetKVS(context)
-	k := kvs.CreateCompositeKeyOrPanic("revocationList", []string{rh})
+	k := kvs.MustCreateCompositeKey("revocationList", []string{rh})
 	assert.False(kvsInstance.Exists(context.Context(), k), "Identity already in revoked state")
 	assert.NoError(kvsInstance.Put(context.Context(), k, rh), "failed to put revocation handle")
 

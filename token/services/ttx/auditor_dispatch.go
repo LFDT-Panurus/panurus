@@ -12,9 +12,8 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	fscview "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
@@ -71,7 +70,7 @@ func registerAuditorView(registry interface {
 		d.add(tmsID, auditView)
 
 		return nil
-	case !errors.Is(err, fscview.ErrResponderNotFound):
+	case !errors.Is(err, view.ErrResponderNotFound):
 		return errors.Wrap(err, "failed to look up the auditor responder")
 	}
 	d := &auditorDispatcher{views: map[token.TMSID]view.View{}}

@@ -25,25 +25,25 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/cleanup"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/tokens"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	cdriver "github.com/hyperledger-labs/fabric-smart-client/platform/common/driver"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	config2 "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/core/generic/config"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
+	vdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	sdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
+	view "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"go.opentelemetry.io/otel/trace"
 )
 
 // NetworkPublicParamsFetcher models a public parameters fetcher per network.
 type NetworkPublicParamsFetcher interface {
 	// Fetch fetches the public parameters for the given network, channel, and namespace
-	Fetch(network cdriver.Network, channel cdriver.Channel, namespace cdriver.Namespace) ([]byte, error)
+	Fetch(network string, channel string, namespace sdriver.Namespace) ([]byte, error)
 }
 
 type Driver struct {
 	fnsProvider                     *fabric.NetworkServiceProvider
 	tokensManager                   *tokens.ServiceManager
 	configService                   *config.Service
-	viewManager                     *view.Manager
+	viewManager                     view.Manager
 	tmsProvider                     *token.ManagementServiceProvider
 	identityProvider                view.IdentityProvider
 	tracerProvider                  trace.TracerProvider
@@ -67,12 +67,12 @@ func NewGenericDriver(
 	fnsProvider *fabric.NetworkServiceProvider,
 	tokensManager *tokens.ServiceManager,
 	configProvider *config.Service,
-	viewManager *view.Manager,
+	viewManager view.Manager,
 	viewRegistry *view.Registry,
 	tmsProvider *token.ManagementServiceProvider,
 	tracerProvider trace.TracerProvider,
 	identityProvider view.IdentityProvider,
-	configService cdriver.ConfigService,
+	configService vdriver.ConfigService,
 	ttxStoreServiceManager ttxdb.StoreServiceManager,
 	auditStoreServiceManager auditdb.StoreServiceManager,
 	cleanupServiceManager cleanup.ServiceManager,
@@ -114,7 +114,7 @@ func NewGenericDriver(
 		cleanupServiceManager,
 		metricsProvider,
 		endorserSelectionProvider,
-		config2.GenericDriver,
+		fabric.DriverName,
 	)
 }
 
@@ -122,7 +122,7 @@ func NewDriver(
 	fnsProvider *fabric.NetworkServiceProvider,
 	tokensManager *tokens.ServiceManager,
 	configService *config.Service,
-	viewManager *view.Manager,
+	viewManager view.Manager,
 	tmsProvider *token.ManagementServiceProvider,
 	tracerProvider trace.TracerProvider,
 	identityProvider view.IdentityProvider,

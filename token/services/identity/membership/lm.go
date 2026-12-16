@@ -23,8 +23,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/sets"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sync/errgroup"
 )
@@ -392,7 +393,7 @@ func (l *LocalMembership) IDs() ([]string, error) {
 	l.localIdentitiesMutex.RLock()
 	defer l.localIdentitiesMutex.RUnlock()
 
-	set := collections.NewSet[string]()
+	set := sets.New[string]()
 	for _, li := range l.localIdentities {
 		set.Add(li.Name)
 	}
@@ -1142,7 +1143,7 @@ func (l *LocalMembership) storedIdentityConfigurations(ctx context.Context) ([]i
 		return nil, nil
 	}
 
-	return collections.ReadAll[idriver.IdentityConfiguration](it)
+	return iterators.ReadAllValues[idriver.IdentityConfiguration](it)
 }
 
 // TypedIdentityInfo is a helper that knows how to materialize a typed identity

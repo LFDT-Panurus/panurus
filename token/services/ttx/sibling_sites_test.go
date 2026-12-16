@@ -25,8 +25,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view/grpc/server"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice/viewservicepb"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 type captureSigner struct {
@@ -53,8 +54,8 @@ func TestEndorseSignedMessageIsRejectedAsACommand(t *testing.T) {
 	msg, err := r.MarshalToSign()
 	require.NoError(t, err)
 
-	cmd, err := server.UnmarshalCommand(msg)
-	if err != nil {
+	cmd := &viewservicepb.Command{}
+	if err := proto.Unmarshal(msg, cmd); err != nil {
 		return // rejected outright: not a parseable command
 	}
 	require.Empty(t, cmd.GetHeader().GetCreator(), "the ASN.1-wrapped request must not parse with a creator")
@@ -83,8 +84,8 @@ func TestHTLCClaimSignedMessageIsRejectedAsACommand(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, capture.signed)
 
-	cmd, err := server.UnmarshalCommand(capture.signed)
-	if err != nil {
+	cmd := &viewservicepb.Command{}
+	if err := proto.Unmarshal(capture.signed, cmd); err != nil {
 		return
 	}
 	require.Empty(t, cmd.GetHeader().GetCreator(), "the claim message must not parse with a creator")

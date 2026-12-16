@@ -15,11 +15,11 @@ import (
 	"time"
 
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	fscsqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	fscsqlite "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // busyFixture is two pools over one SQLite file, with SQLite's own busy handler
@@ -89,7 +89,7 @@ func TestBusyRetryWriteDBIsNeeded(t *testing.T) {
 
 	_, err := f.contender.ExecContext(t.Context(), `INSERT INTO t (id) VALUES (2)`)
 	require.Error(t, err)
-	require.ErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.SqlBusy)
+	require.ErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.ErrBusy)
 }
 
 // TestBusyRetryWriteDBRetriesUntilLockReleased verifies the statement succeeds
@@ -123,7 +123,7 @@ func TestBusyRetryWriteDBGivesUp(t *testing.T) {
 
 	_, err := retryDB(f.contender, 2).ExecContext(t.Context(), `INSERT INTO t (id) VALUES (2)`)
 	require.Error(t, err)
-	require.ErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.SqlBusy,
+	require.ErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.ErrBusy,
 		"the busy error itself must reach the caller, not a retry-exhausted substitute")
 }
 
@@ -150,7 +150,7 @@ func TestBusyRetryWriteDBStopsOnContextExpiry(t *testing.T) {
 	require.Error(t, err)
 	require.Less(t, time.Since(start), 5*time.Second, "the backoff must be abandoned on expiry")
 	require.NotErrorIs(t, err, context.DeadlineExceeded)
-	require.ErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.SqlBusy)
+	require.ErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.ErrBusy)
 }
 
 // TestBusyRetryWriteDBDoesNotRetryACancelledContext verifies that a context
@@ -182,7 +182,7 @@ func TestBusyRetryWriteDBPassesThroughOtherErrors(t *testing.T) {
 
 	_, err := retryDB(f.contender, 10).ExecContext(t.Context(), `INSERT INTO nonexistent (id) VALUES (1)`)
 	require.Error(t, err)
-	require.NotErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.SqlBusy)
+	require.NotErrorIs(t, (&fscsqlite.ErrorMapper{}).WrapError(err), fscdriver.ErrBusy)
 }
 
 // TestBusyRetryWriteDBBackoffIsBoundedAndJittered guards the backoff: it grows

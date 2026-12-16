@@ -9,26 +9,27 @@ package sdk
 import (
 	"testing"
 
-	dig2 "github.com/hyperledger-labs/fabric-smart-client/platform/common/sdk/dig"
-	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk/dig"
-	sdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/dig"
+	fabricsdk "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
+	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/sdktest"
 	"github.com/stretchr/testify/require"
 )
 
 func TestFabricWiring(t *testing.T) {
-	require.NoError(t, sdk.DryRunWiring(
-		func(sdk dig2.SDK) *SDK { return NewFrom(fabricsdk.NewFrom(sdk)) },
-		sdk.WithBool("token.enabled", true),
-		sdk.WithBool("fabric.enabled", true),
+	require.NoError(t, sdktest.DryRunWiring(
+		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &Module{}},
+		sdktest.WithBool("token.enabled", true),
+		sdktest.WithBool("fabric.enabled", true),
 	))
 }
 
 func TestFabricWiring_TokenDisabled(t *testing.T) {
 	// Test with token platform disabled
-	require.NoError(t, sdk.DryRunWiring(
-		func(sdk dig2.SDK) *SDK { return NewFrom(fabricsdk.NewFrom(sdk)) },
-		sdk.WithBool("token.enabled", false),
-		sdk.WithBool("fabric.enabled", true),
+	require.NoError(t, sdktest.DryRunWiring(
+		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &Module{}},
+		sdktest.WithBool("token.enabled", false),
+		sdktest.WithBool("fabric.enabled", true),
 	))
 }
 

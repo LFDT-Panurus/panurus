@@ -10,7 +10,7 @@ package interactive
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // ClientTokensChan returns the raw tokens channel of a CertificationClient.

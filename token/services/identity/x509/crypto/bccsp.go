@@ -11,7 +11,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/csp"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto/pkcs11"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger/fabric-lib-go/bccsp"
 	"github.com/hyperledger/fabric-lib-go/bccsp/sw"
 )

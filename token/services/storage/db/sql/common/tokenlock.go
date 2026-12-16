@@ -20,11 +20,11 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/query/cond"
 	"github.com/LFDT-Panurus/panurus/token/services/utils/types/transaction"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fscdriver "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/common/migrate"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 )
 
 type tokenLockTables struct {
@@ -78,8 +78,8 @@ func NewTokenLockStore(readDB *sql.DB, writeDB WriteDB, tables TableNames, ci co
 	), nil
 }
 
-func (db *TokenLockStore) CreateSchema() error {
-	return common.InitSchema(db.WriteDB, []string{db.GetSchema()}...)
+func (db *TokenLockStore) CreateSchema(ctx context.Context) error {
+	return sqlstore.InitSchema(ctx, db.WriteDB, []string{db.GetSchema()}...)
 }
 
 // Lock locks the token for consumerTxID. walletID identifies the wallet the tokens are
@@ -111,7 +111,7 @@ func (db *TokenLockStore) LockAt(ctx context.Context, tokenID *token.ID, consume
 	defer cancel()
 	res, err := db.WriteDB.ExecContext(ctx, query, args...)
 	if err != nil {
-		if errors.Is(db.errorWrapper.WrapError(err), fscdriver.UniqueKeyViolation) {
+		if errors.Is(db.errorWrapper.WrapError(err), fscdriver.ErrUniqueKeyViolation) {
 			return errors.Wrapf(driver.ErrTokenAlreadyLocked, "token %s is already locked", tokenID)
 		}
 
@@ -204,7 +204,7 @@ func (db *TokenLockStore) ListLocks(ctx context.Context) ([]driver.LockRecord, e
 	}
 	defer func() { _ = rows.Close() }()
 
-	it := common.NewIterator(rows, func(entry *driver.LockRecord) error {
+	it := sqlstore.NewIterator(rows, func(entry *driver.LockRecord) error {
 		var createdAt scannableTime
 		if err := rows.Scan(&entry.ConsumerTxID, &entry.TokenID.TxId, &entry.TokenID.Index, &entry.Status, &createdAt); err != nil {
 			return err

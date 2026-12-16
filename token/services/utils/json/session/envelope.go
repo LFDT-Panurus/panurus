@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/services/utils/session"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // CurrentVersion is the protocol version stamped on every outgoing envelope.

@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 
 	session "github.com/LFDT-Panurus/panurus/token/services/utils/session"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // JSONMarshaller is the default JSON marshaller.

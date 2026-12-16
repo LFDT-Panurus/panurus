@@ -19,7 +19,7 @@ import (
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/driver"
 	common2 "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/common"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/collections/iterators"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/collections/iterators"
 	"github.com/onsi/gomega"
 	"github.com/stretchr/testify/require"
 )
@@ -258,7 +258,7 @@ func TestCreateSchemaEndorserStore(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	store := mockEndorserStore(db)
-	err = store.CreateSchema()
+	err = store.CreateSchema(t.Context())
 	gomega.Expect(err).ToNot(gomega.HaveOccurred())
 	gomega.Expect(mockDB.ExpectationsWereMet()).To(gomega.Succeed())
 }
@@ -314,7 +314,7 @@ func TestValidationFailureRetentionCap(t *testing.T) {
 	require.NoError(t, err)
 	store, err := common2.NewEndorserStore(db, db, tables, NewConditionInterpreter(), NewPaginationInterpreter(), 0)
 	require.NoError(t, err)
-	require.NoError(t, store.CreateSchema())
+	require.NoError(t, store.CreateSchema(t.Context()))
 	store.SetMaxValidationFailureRecords(3)
 
 	ctx := t.Context()

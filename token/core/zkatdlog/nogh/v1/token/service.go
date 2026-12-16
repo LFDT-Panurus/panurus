@@ -21,7 +21,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/tokens/core/comm"
 	utils2 "github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // Precisions maps token formats to their corresponding bit-lengths.

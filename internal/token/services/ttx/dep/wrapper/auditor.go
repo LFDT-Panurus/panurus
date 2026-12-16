@@ -11,7 +11,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	auditor2 "github.com/LFDT-Panurus/panurus/token/services/auditor"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
 
 // AuditServiceProvider adapts the token management, auditor, and audit store

@@ -12,7 +12,7 @@ import (
 
 	idemix "github.com/IBM/idemix/bccsp/types"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/idemix/schema"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"

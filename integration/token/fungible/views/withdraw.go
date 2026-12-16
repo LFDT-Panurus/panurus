@@ -13,10 +13,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
-	view4 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/view"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	view4 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 )
 
 type Withdrawal struct {
@@ -52,7 +52,8 @@ func (i *WithdrawalInitiatorView) Call(context view.Context) (any, error) {
 		// We have an external wallet here.
 		// We need to provide access to it to RequestWithdrawalForRecipientView.
 		// Indeed, a signature is needed to prove to the issuer that the caller owns the recipient data
-		stream := view4.GetStream(context)
+		stream, streamErr := view4.GetStream(context)
+		assert.NoError(streamErr, "failed getting stream")
 		// Then request withdrawal
 		externalWalletSignerServer := ttx.NewStreamExternalWalletSignerServer(stream)
 		defer func() {
@@ -149,7 +150,7 @@ func (p *WithdrawalResponderView) Call(context view.Context) (any, error) {
 		} else {
 			auditorID = p.Auditor
 		}
-		idProvider, err := id.GetProvider(context)
+		idProvider, err := id.GetService(context)
 		assert.NoError(err, "failed getting id provider")
 		auditor := idProvider.Identity(auditorID)
 		if !issueRequest.NotAnonymous {

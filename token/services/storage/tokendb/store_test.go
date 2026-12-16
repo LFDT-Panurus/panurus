@@ -16,18 +16,18 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/sqlite"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/tokendb"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/config"
-	sqlite2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/sql/sqlite"
+	sqlite2 "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/sqlite"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
 
 func TestDB(t *testing.T) {
 	// create a new config service by loading the config file
-	cp, err := config.NewProvider("./testdata/sqlite")
+	cp, err := config.NewService("./testdata/sqlite")
 	require.NoError(t, err)
 	manager := tokendb.NewStoreServiceManager(
 		tms.NewConfigServiceWrapper(config2.NewService(cp)),
-		multiplexed.NewDriver(cp, sqlite.NewNamedDriver(cp, sqlite2.NewDbProvider())),
+		multiplexed.NewDriver(cp, sqlite.NewNamedDriver(cp, sqlite2.NewDBProvider())),
 	)
 	_, err = manager.StoreServiceByTMSId(token.TMSID{Network: "pineapple", Namespace: "ns"})
 	require.NoError(t, err)

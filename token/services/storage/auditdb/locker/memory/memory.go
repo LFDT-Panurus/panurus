@@ -13,7 +13,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/dedup"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/errs"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"golang.org/x/sync/semaphore"
 )
 

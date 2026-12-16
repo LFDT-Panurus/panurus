@@ -8,8 +8,8 @@ package common
 
 import (
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore"
 )
 
 const (
@@ -73,7 +73,7 @@ type TableNames struct {
 	Findings               string
 }
 
-type PersistenceConstructor[V common.DBObject] func(*common.RWDB, TableNames) (V, error)
+type PersistenceConstructor[V sqlstore.DBObject] func(*sqlstore.RWDB, TableNames) (V, error)
 
 // GetTableNames returns the SQL table names for the given prefix and params using
 // the default short codes. It is equivalent to calling GetTableNamesWithOverrides
