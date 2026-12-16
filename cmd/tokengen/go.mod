@@ -2,16 +2,11 @@ module github.com/LFDT-Panurus/panurus/cmd/tokengen
 
 go 1.27.5
 
-replace (
-	github.com/LFDT-Panurus/panurus => ./../../
-	github.com/LFDT-Panurus/panurus/integration => ./../../integration
-)
-
 require (
 	github.com/IBM/idemix v0.4.0
 	github.com/IBM/mathlib v0.4.0
-	github.com/LFDT-Panurus/panurus v0.28.0
-	github.com/LFDT-Panurus/panurus/integration v0.27.0
+	github.com/LFDT-Panurus/panurus v0.30.0
+	github.com/LFDT-Panurus/panurus/integration v0.30.0
 	github.com/hyperledger-labs/fabric-smart-client v0.32.0
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.32.0
 	github.com/onsi/gomega v1.45.0
@@ -121,5 +116,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
-
-replace github.com/LFDT-Panurus/panurus/x/token/services/network/evm => ../../x/token/services/network/evm

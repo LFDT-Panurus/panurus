@@ -2,15 +2,9 @@ module github.com/LFDT-Panurus/panurus/cmd/artifactgen
 
 go 1.27.5
 
-replace (
-	github.com/LFDT-Panurus/panurus => ./../../
-	github.com/LFDT-Panurus/panurus/integration => ./../../integration
-	github.com/LFDT-Panurus/panurus/x/token/services/network/evm => ../../x/token/services/network/evm
-)
-
 require (
-	github.com/LFDT-Panurus/panurus v0.28.0
-	github.com/LFDT-Panurus/panurus/integration v0.27.0
+	github.com/LFDT-Panurus/panurus v0.30.0
+	github.com/LFDT-Panurus/panurus/integration v0.30.0
 	github.com/hyperledger-labs/fabric-smart-client v0.32.0
 	github.com/hyperledger-labs/fabric-smart-client/integration v0.32.0
 	github.com/spf13/cobra v1.10.2
@@ -24,7 +18,7 @@ require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2 // indirect
 	github.com/IBM/idemix v0.4.0 // indirect
 	github.com/IBM/mathlib v0.4.0 // indirect
-	github.com/LFDT-Panurus/panurus/x/token/services/network/evm v0.27.0 // indirect
+	github.com/LFDT-Panurus/panurus/x/token/services/network/evm v0.30.0 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/XSAM/otelsql v0.44.0 // indirect
