@@ -21,7 +21,7 @@ They are marked **(literature)**.
 | `github.com/consensys/gnark-crypto` | v0.22.0 | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
 | `github.com/IBM/idemix` | v0.4.0 | Anonymous credentials (Idemix). |
 | Go standard library (`crypto/*`) | go directive 1.27.5 | ECDSA, ML-DSA, SHA-2, SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
-| `golang.org/x/crypto` | v0.60.0 | SHA-3, ChaCha20. |
+| `golang.org/x/crypto` | v0.61.0 | SHA-3, ChaCha20. |
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
 
