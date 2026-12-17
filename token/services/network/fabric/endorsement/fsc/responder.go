@@ -820,6 +820,15 @@ func (b *setupBehaviour) translate(ctx context.Context, request *Request) error 
 	if err != nil {
 		return errors.Wrapf(err, "failed to get translator for tx [%s]", request.Anchor)
 	}
+	if request.Tms == nil {
+		if err := w.AddNoPublicParamsDependency(); err != nil {
+			return errors.Wrapf(err, "failed to add no public params dependency for tx [%s]", request.Anchor)
+		}
+	} else {
+		if err := w.AddPublicParamsDependency(); err != nil {
+			return errors.Wrapf(err, "failed to add public params dependency for tx [%s]", request.Anchor)
+		}
+	}
 	if err := w.Write(ctx, &setupAction{PublicParamsRaw: request.PublicParamsRaw}); err != nil {
 		return errors.Wrapf(err, "failed to write setup action for tx [%s]", request.Anchor)
 	}

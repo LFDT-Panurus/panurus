@@ -9,6 +9,16 @@ import (
 )
 
 type Translator struct {
+	AddNoPublicParamsDependencyStub        func() error
+	addNoPublicParamsDependencyMutex       sync.RWMutex
+	addNoPublicParamsDependencyArgsForCall []struct {
+	}
+	addNoPublicParamsDependencyReturns struct {
+		result1 error
+	}
+	addNoPublicParamsDependencyReturnsOnCall map[int]struct {
+		result1 error
+	}
 	AddPublicParamsDependencyStub        func() error
 	addPublicParamsDependencyMutex       sync.RWMutex
 	addPublicParamsDependencyArgsForCall []struct {
@@ -47,6 +57,59 @@ type Translator struct {
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
+}
+
+func (fake *Translator) AddNoPublicParamsDependency() error {
+	fake.addNoPublicParamsDependencyMutex.Lock()
+	ret, specificReturn := fake.addNoPublicParamsDependencyReturnsOnCall[len(fake.addNoPublicParamsDependencyArgsForCall)]
+	fake.addNoPublicParamsDependencyArgsForCall = append(fake.addNoPublicParamsDependencyArgsForCall, struct {
+	}{})
+	stub := fake.AddNoPublicParamsDependencyStub
+	fakeReturns := fake.addNoPublicParamsDependencyReturns
+	fake.recordInvocation("AddNoPublicParamsDependency", []interface{}{})
+	fake.addNoPublicParamsDependencyMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *Translator) AddNoPublicParamsDependencyCallCount() int {
+	fake.addNoPublicParamsDependencyMutex.RLock()
+	defer fake.addNoPublicParamsDependencyMutex.RUnlock()
+	return len(fake.addNoPublicParamsDependencyArgsForCall)
+}
+
+func (fake *Translator) AddNoPublicParamsDependencyCalls(stub func() error) {
+	fake.addNoPublicParamsDependencyMutex.Lock()
+	defer fake.addNoPublicParamsDependencyMutex.Unlock()
+	fake.AddNoPublicParamsDependencyStub = stub
+}
+
+func (fake *Translator) AddNoPublicParamsDependencyReturns(result1 error) {
+	fake.addNoPublicParamsDependencyMutex.Lock()
+	defer fake.addNoPublicParamsDependencyMutex.Unlock()
+	fake.AddNoPublicParamsDependencyStub = nil
+	fake.addNoPublicParamsDependencyReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *Translator) AddNoPublicParamsDependencyReturnsOnCall(i int, result1 error) {
+	fake.addNoPublicParamsDependencyMutex.Lock()
+	defer fake.addNoPublicParamsDependencyMutex.Unlock()
+	fake.AddNoPublicParamsDependencyStub = nil
+	if fake.addNoPublicParamsDependencyReturnsOnCall == nil {
+		fake.addNoPublicParamsDependencyReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.addNoPublicParamsDependencyReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
 }
 
 func (fake *Translator) AddPublicParamsDependency() error {

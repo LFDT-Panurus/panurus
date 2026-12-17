@@ -309,9 +309,14 @@ at validation time, and decides for itself whether an absent TMS is a problem:
 
 - The token-request responder (`invoke`) requires an existing TMS; if none is found,
   validation fails.
-- The PP setup responder (`setup`) tolerates a missing TMS, since the namespace may be
-  going through its first-time initialization. Any other lookup error (i.e. anything
-  other than "TMS not found") still fails validation.
+- The PP setup responder (`setup`) tolerates a missing TMS (`token.ErrTMSNotFound`),
+  since the namespace may be going through its first-time initialization. Any other
+  lookup error — including any unreadable source such as a failing ledger fetch,
+  storage error, or unreadable config — fails closed and rejects validation rather
+  than falling into the unsigned first-time setup branch.
+- Both responders (`invoke` and `setup`) require the transient `tmsID`'s network and
+  channel to match the signed proposal's `tx.Network()` and `tx.Channel()`, rejecting
+  mismatched requests with `ErrInvalidProposal` before resolving any TMS, MSP, or ACL.
 
 Endorsing the proposal (common to both responders) needs the local endorser identity,
 resolved from `fsc_endorsement.id` in the namespace's configuration. This is resolved
@@ -354,9 +359,11 @@ The responder enforces the following before writing:
    downgrades while the ledger remains on a different PP (note that because there is
    no monotonic epoch counter, if a prior PP is ever reinstated verbatim, historical
    signatures bound to that prior PP become valid again). Reading the setup key via
-   `GetState` during validation and translation adds an MVCC read dependency on the
-   validated version so concurrent or replayed setup transactions conflict at commit
-   time.
+   `GetState` during validation and translation — together with
+   `AddNoPublicParamsDependency()` on first-time setup (asserting both the setup key
+   and setup-hash key absent) and `AddPublicParamsDependency()` on re-setup (asserting
+   the current setup-hash key at its latest version) — adds MVCC read dependencies so
+   concurrent or replayed setup transactions conflict at commit time.
 
 The signature itself is produced entirely on the initiator side, without changing the
 public `SetupPublicParams` API: `fsc.EndorsementService` resolves the current TMS via

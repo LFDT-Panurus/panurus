@@ -133,6 +133,28 @@ func (t *Translator) AddPublicParamsDependency() error {
 	return nil
 }
 
+// AddNoPublicParamsDependency records must-not-exist read dependencies on both the setup key
+// and the setup-hash key, so MVCC rejects a first-time setup if either key already exists on
+// the ledger by commit time.
+func (t *Translator) AddNoPublicParamsDependency() error {
+	setupKey, err := t.KeyTranslator.CreateSetupKey()
+	if err != nil {
+		return errors.Wrapf(err, "failed to create setup key")
+	}
+	if err := t.RWSet.StateMustNotExist(setupKey); err != nil {
+		return errors.Wrapf(err, "failed to add no public params dependency on setup key")
+	}
+	setupHashKey, err := t.KeyTranslator.CreateSetupHashKey()
+	if err != nil {
+		return errors.Wrapf(err, "failed to create setup hash key")
+	}
+	if err := t.RWSet.StateMustNotExist(setupHashKey); err != nil {
+		return errors.Wrapf(err, "failed to add no public params dependency on setup hash key")
+	}
+
+	return nil
+}
+
 // QueryTokens returns the raw state of each of the passed token ids, one result per id at
 // the same position. An id whose state does not exist gets a nil entry, matching the Chaguar
 // backend's convention for reporting an absent token, so callers can tell "missing" apart from

@@ -302,7 +302,11 @@ func (cc *TokenChaincode) QueryPublicParams(stub shim.ChaincodeStubInterface) *p
 		return shim.Error("failed to retrieve public parameters: " + err.Error())
 	}
 	if len(raw) == 0 {
-		return shim.Error("need to initialize public parameters")
+		// Return success with an empty payload so callers can distinguish a confirmed-uninitialized
+		// namespace from a peer or chaincode read failure.
+		logger.Debugf("public parameters not initialized yet")
+
+		return shim.Success(nil)
 	}
 
 	logger.Debugf("query public params, size [%d]", len(raw))
