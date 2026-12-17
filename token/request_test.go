@@ -1475,3 +1475,393 @@ func TestRequest_TransferSignersWithActions_Senders(t *testing.T) {
 	assert.Equal(t, Identity("sender1"), withActions[0].Signer)
 	assert.Equal(t, Identity("sender2"), withActions[1].Signer)
 }
+
+func TestRequest_Inputs_MissingMetadata(t *testing.T) {
+	ctx := t.Context()
+	id0 := &token.ID{TxId: "tx0", Index: 0}
+
+	newReq := func(graphHiding bool, inMeta *driver.TransferInputMetadata) *Request {
+		action := &driver2.TransferAction{}
+		action.NumInputsReturns(1)
+		action.NumOutputsReturns(1)
+		action.IsGraphHidingReturns(graphHiding)
+		if !graphHiding {
+			action.GetInputsReturns([]*token.ID{id0})
+		}
+
+		ts := &driver2.TransferService{}
+		ts.DeserializeTransferActionReturns(action, nil)
+
+		ws := &driver2.WalletService{}
+		ws.GetEIDAndRHReturns("alice", "rh", nil)
+
+		req := newTestRequestForInputEID(t, nil, ws)
+		req.TokenService.tms.(*driver2.TokenManagerService).TransferServiceReturns(ts)
+		req.Actions = &driver.TokenRequest{
+			Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("raw")}},
+		}
+		req.Metadata = &driver.TokenRequestMetadata{
+			Actions: []*driver.ActionMetadataEntry{
+				{
+					TransferMetadata: &driver.TransferMetadata{
+						Inputs:  []*driver.TransferInputMetadata{inMeta},
+						Outputs: []*driver.TransferOutputMetadata{{}},
+					},
+				},
+			},
+		}
+
+		return req
+	}
+
+	t.Run("rejects absent input sender metadata", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{})
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "missing input sender metadata for transfer [0,0]")
+	})
+
+	t.Run("rejects absent input token ID on non-graph-hiding action", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}},
+		})
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "missing input token ID metadata for transfer [0,0]")
+	})
+
+	t.Run("rejects nil sender entry", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{nil},
+		})
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "nil input sender metadata for transfer [0,0]")
+	})
+
+	t.Run("allows nil token ID on graph-hiding action when sender is present", func(t *testing.T) {
+		req := newReq(true, &driver.TransferInputMetadata{
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}},
+		})
+		ins, err := req.Inputs(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, ins.Count())
+		assert.Nil(t, ins.At(0).Id)
+		assert.Equal(t, Identity("alice"), ins.At(0).Owner)
+	})
+
+	t.Run("rejects sender audit info mismatch via Deserializer.MatchIdentity", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("bob"), AuditInfo: []byte("alice-audit")}},
+		})
+		des := &driver2.Deserializer{}
+		des.MatchIdentityReturns(errors.New("identity mismatch"))
+		req.TokenService.tms.(*driver2.TokenManagerService).DeserializerReturns(des)
+
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "sender audit info does not match identity [0,0]")
+		assert.Equal(t, 1, des.MatchIdentityCallCount())
+	})
+
+	t.Run("rejects phantom trailing transfer metadata entry", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}},
+		})
+		req.Metadata.Actions = append(req.Metadata.Actions, &driver.ActionMetadataEntry{
+			ActionID: 1,
+			TransferMetadata: &driver.TransferMetadata{
+				Inputs: []*driver.TransferInputMetadata{
+					{Senders: []*driver.AuditableIdentity{{Identity: Identity("bob")}}},
+				},
+			},
+		})
+
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "transfer metadata count [2] does not match transfer actions count [1]")
+		require.ErrorContains(t, req.IsValid(ctx), "transfer metadata count [2] does not match transfer actions count [1]")
+	})
+
+	t.Run("rejects phantom trailing issue metadata entry", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}},
+		})
+		req.Metadata.Actions = append(req.Metadata.Actions, &driver.ActionMetadataEntry{
+			ActionID: 1,
+			IssueMetadata: &driver.IssueMetadata{
+				Issuer: driver.AuditableIdentity{Identity: Identity("bob-issuer")},
+			},
+		})
+
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "issue metadata count [1] does not match issue actions count [0]")
+		require.ErrorContains(t, req.IsValid(ctx), "issue metadata count [1] does not match issue actions count [0]")
+	})
+
+	t.Run("rejects missing issue input token ID when failOnMissing is true", func(t *testing.T) {
+		issueAction := &driver2.IssueAction{}
+		issueAction.NumInputsReturns(1)
+		issueAction.IsGraphHidingReturns(false)
+
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}},
+		})
+		_, err := req.extractIssueInputs(0, issueAction, &IssueMetadata{
+			IssueMetadata: &driver.IssueMetadata{
+				Inputs: []*driver.IssueInputMetadata{{TokenID: nil}},
+			},
+		}, true)
+		require.ErrorContains(t, err, "missing input token ID metadata for issue [0,0]")
+
+		// Filtered mode (failOnMissing=false) still allows nil token ID.
+		ins, err := req.extractIssueInputs(0, issueAction, &IssueMetadata{
+			IssueMetadata: &driver.IssueMetadata{
+				Inputs: []*driver.IssueInputMetadata{{TokenID: nil}},
+			},
+		}, false)
+		require.NoError(t, err)
+		require.Len(t, ins, 1)
+		assert.Nil(t, ins[0].Id)
+	})
+
+	t.Run("rejects sender audit info mismatch in InputsAndOutputs and IsValid", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("bob"), AuditInfo: []byte("forged-audit")}},
+		})
+		des := &driver2.Deserializer{}
+		des.MatchIdentityReturns(errors.New("identity mismatch"))
+		req.TokenService.tms.(*driver2.TokenManagerService).DeserializerReturns(des)
+
+		_, _, _, err := req.InputsAndOutputs(ctx)
+		require.ErrorContains(t, err, "sender audit info does not match identity [0,0]")
+		require.ErrorContains(t, req.IsValid(ctx), "sender audit info does not match identity [0,0]")
+	})
+
+	t.Run("rejects swapped action and metadata kinds", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}},
+		})
+		req.Actions.Actions = []*driver.TypedAction{
+			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue")},
+			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer")},
+		}
+		req.Metadata.Actions = []*driver.ActionMetadataEntry{
+			{ActionID: 0, TransferMetadata: req.Metadata.Actions[0].TransferMetadata},
+			{ActionID: 1, IssueMetadata: &driver.IssueMetadata{}},
+		}
+
+		_, err := req.Inputs(ctx)
+		require.ErrorContains(t, err, "action metadata at index [0] does not match issue action")
+		require.ErrorContains(t, req.IsValid(ctx), "action metadata at index [0] does not match issue action")
+		_, err = req.Outputs(ctx)
+		require.ErrorContains(t, err, "action metadata at index [0] does not match issue action")
+	})
+
+	t.Run("binds TransferMetadata.OwnerSigners to OwnerSignersResolver", func(t *testing.T) {
+		combined := Identity("combined-owner")
+		victim := Identity("victim-key")
+
+		newSameOwnerReq := func(ts driver.TransferService, listed []driver.AuditableIdentity) *Request {
+			ws := &driver2.WalletService{}
+			ws.GetEIDAndRHReturns("alice", "rh", nil)
+			req := newTestRequestForInputEID(t, nil, ws)
+			req.TokenService.tms.(*driver2.TokenManagerService).TransferServiceReturns(ts)
+			req.Actions = &driver.TokenRequest{
+				Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("raw")}},
+			}
+			req.Metadata = &driver.TokenRequestMetadata{
+				Actions: []*driver.ActionMetadataEntry{
+					{
+						TransferMetadata: &driver.TransferMetadata{
+							Inputs: []*driver.TransferInputMetadata{
+								{TokenID: id0, Senders: []*driver.AuditableIdentity{{Identity: Identity("alice")}}},
+							},
+							Outputs:      []*driver.TransferOutputMetadata{{}},
+							OwnerSigners: listed,
+						},
+					},
+				},
+			}
+
+			return req
+		}
+
+		baseAction := &driver2.TransferAction{}
+		baseAction.NumInputsReturns(1)
+		baseAction.NumOutputsReturns(1)
+		baseAction.GetInputsReturns([]*token.ID{id0})
+		soAction := &sameOwnerStubTransferAction{TransferAction: baseAction, sameOwner: true}
+
+		baseTS := &driver2.TransferService{}
+		baseTS.DeserializeTransferActionReturns(soAction, nil)
+
+		// Driver does not implement OwnerSignersResolver.
+		_, err := newSameOwnerReq(baseTS, []driver.AuditableIdentity{{Identity: combined}}).Inputs(ctx)
+		require.ErrorContains(t, err, "lists owner signers, but its driver does not support them")
+
+		// Forged extra victim identity in OwnerSigners is rejected.
+		resTS := &resolvingTransferService{TransferService: baseTS, signers: []driver.Identity{combined}}
+		forgedReq := newSameOwnerReq(resTS, []driver.AuditableIdentity{{Identity: combined}, {Identity: victim}})
+		_, err = forgedReq.Inputs(ctx)
+		require.ErrorContains(t, err, "expected [1] owner signers for transfer [0] but got [2]")
+		require.ErrorContains(t, forgedReq.IsValid(ctx), "expected [1] owner signers for transfer [0] but got [2]")
+
+		// Substituted victim identity in OwnerSigners is rejected.
+		subReq := newSameOwnerReq(resTS, []driver.AuditableIdentity{{Identity: victim}})
+		_, err = subReq.Inputs(ctx)
+		require.ErrorContains(t, err, "owner signer [0] of transfer [0] does not match action owner signer")
+
+		// Honest OwnerSigners matching resolver succeeds.
+		honestReq := newSameOwnerReq(resTS, []driver.AuditableIdentity{{Identity: combined}})
+		ins, err := honestReq.Inputs(ctx)
+		require.NoError(t, err)
+		require.Equal(t, 1, ins.Count())
+	})
+
+	t.Run("rejects nil Actions or nil Metadata without panicking", func(t *testing.T) {
+		base := newReq(false, &driver.TransferInputMetadata{})
+		for _, tc := range []struct {
+			name    string
+			actions *driver.TokenRequest
+			meta    *driver.TokenRequestMetadata
+			wantErr string
+		}{
+			{
+				name:    "nil actions",
+				actions: nil,
+				meta:    &driver.TokenRequestMetadata{},
+				wantErr: "invalid actions in request",
+			},
+			{
+				name: "nil metadata",
+				actions: &driver.TokenRequest{
+					Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("t")}},
+				},
+				meta:    nil,
+				wantErr: "invalid metadata in request",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				req := &Request{
+					Actions:      tc.actions,
+					Metadata:     tc.meta,
+					TokenService: base.TokenService,
+				}
+				require.NotPanics(t, func() {
+					_, err := req.Inputs(ctx)
+					require.ErrorContains(t, err, tc.wantErr)
+					_, err = req.Outputs(ctx)
+					require.ErrorContains(t, err, tc.wantErr)
+					_, _, _, err = req.InputsAndOutputs(ctx)
+					require.ErrorContains(t, err, tc.wantErr)
+				})
+			})
+		}
+	})
+
+	t.Run("rejects output recipient audit info mismatch via Deserializer.MatchIdentity", func(t *testing.T) {
+		recipient := Identity("recipient")
+		issuer := Identity("issuer")
+		outTok := &token.Token{Owner: recipient, Type: "USD", Quantity: "10"}
+
+		newOutputReq := func(matchErr error) (*Request, *driver2.IssueService, *driver2.TransferService) {
+			ws := &driver2.WalletService{}
+			ws.GetEIDAndRHReturns("eid", "rh", nil)
+
+			req := newTestRequestForInputEID(t, nil, ws)
+			drvTMS := req.TokenService.tms.(*driver2.TokenManagerService)
+
+			tokSvc := &driver2.TokensService{}
+			tokSvc.DeobfuscateReturns(outTok, issuer, []driver.Identity{recipient}, "fmt", nil)
+			drvTMS.TokensServiceReturns(tokSvc)
+
+			des := &driver2.Deserializer{}
+			des.MatchIdentityReturns(matchErr)
+			drvTMS.DeserializerReturns(des)
+
+			is := &driver2.IssueService{}
+			drvTMS.IssueServiceReturns(is)
+
+			ts := &driver2.TransferService{}
+			drvTMS.TransferServiceReturns(ts)
+
+			return req, is, ts
+		}
+
+		// Issue output recipient mismatch.
+		issueReq, is, _ := newOutputReq(errors.New("recipient audit info mismatch"))
+		outStub := &stubDriverOutput{raw: []byte("raw-out")}
+		ia := &driver2.IssueAction{}
+		ia.GetIssuerReturns(issuer)
+		ia.NumOutputsReturns(1)
+		ia.GetOutputsReturns([]driver.Output{outStub})
+		is.DeserializeIssueActionReturns(ia, nil)
+
+		issueReq.Actions = &driver.TokenRequest{
+			Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("i")}},
+		}
+		issueReq.Metadata = &driver.TokenRequestMetadata{
+			Actions: []*driver.ActionMetadataEntry{{
+				IssueMetadata: &driver.IssueMetadata{
+					Issuer: driver.AuditableIdentity{Identity: issuer},
+					Outputs: []*driver.IssueOutputMetadata{{
+						OutputMetadata: []byte("meta"),
+						Receivers:      []*driver.AuditableIdentity{{Identity: recipient, AuditInfo: []byte("forged-ai")}},
+					}},
+				},
+			}},
+		}
+		_, err := issueReq.Outputs(ctx)
+		require.ErrorContains(t, err, "recipient audit info does not match identity")
+		_, _, _, err = issueReq.InputsAndOutputs(ctx)
+		require.ErrorContains(t, err, "recipient audit info does not match identity")
+		require.ErrorContains(t, issueReq.IsValid(ctx), "recipient audit info does not match identity")
+
+		// Transfer output recipient mismatch.
+		transferReq, _, ts := newOutputReq(errors.New("recipient audit info mismatch"))
+		ta := &driver2.TransferAction{}
+		ta.NumInputsReturns(1)
+		ta.NumOutputsReturns(1)
+		ta.GetInputsReturns([]*token.ID{id0})
+		ta.GetOutputsReturns([]driver.Output{outStub})
+		ts.DeserializeTransferActionReturns(ta, nil)
+
+		transferReq.Actions = &driver.TokenRequest{
+			Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("t")}},
+		}
+		transferReq.Metadata = &driver.TokenRequestMetadata{
+			Actions: []*driver.ActionMetadataEntry{{
+				TransferMetadata: &driver.TransferMetadata{
+					Inputs: []*driver.TransferInputMetadata{{}},
+					Outputs: []*driver.TransferOutputMetadata{{
+						OutputMetadata: []byte("meta"),
+						Receivers:      []*driver.AuditableIdentity{{Identity: recipient, AuditInfo: []byte("forged-ai")}},
+					}},
+				},
+			}},
+		}
+		_, err = transferReq.Outputs(ctx)
+		require.ErrorContains(t, err, "recipient audit info does not match identity")
+		_, _, _, err = transferReq.InputsAndOutputs(ctx)
+		require.ErrorContains(t, err, "recipient audit info does not match identity")
+		require.ErrorContains(t, transferReq.IsValid(ctx), "recipient audit info does not match identity")
+	})
+}
+
+type stubDriverOutput struct {
+	driver.Output
+	raw []byte
+}
+
+func (s *stubDriverOutput) Serialize() ([]byte, error) { return s.raw, nil }
+func (s *stubDriverOutput) IsRedeem() bool             { return false }
+
+type sameOwnerStubTransferAction struct {
+	driver.TransferAction
+	sameOwner bool
+}
+
+func (a *sameOwnerStubTransferAction) IsSameOwnerSigned() bool { return a.sameOwner }

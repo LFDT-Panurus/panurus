@@ -16,6 +16,7 @@ import (
 	"time"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
@@ -35,9 +36,9 @@ import (
 // the input token ID in the metadata of the copy sent to the victim. The victim runs the
 // stock responders (AcceptCashView, MultiSigAcceptSpendView).
 
-// forgeInputID returns raw, a marshalled transaction, with the metadata ID of input
-// of action set to forged.
-func forgeInputID(context view.Context, raw []byte, action, input int, forged *token.ID) ([]byte, error) {
+// mutateTransferInputMetadata unmarshals raw, runs fn on the specified transfer action's
+// input metadata slice, and re-marshals the transaction without re-filtering.
+func mutateTransferInputMetadata(context view.Context, raw []byte, action, input int, fn func(inputs []*driver.TransferInputMetadata)) ([]byte, error) {
 	tx, err := ttx.NewTransactionFromBytes(context, raw)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed unmarshalling transaction")
@@ -50,10 +51,41 @@ func forgeInputID(context view.Context, raw []byte, action, input int, forged *t
 	if input < 0 || input >= len(inputs) || inputs[input] == nil {
 		return nil, errors.Errorf("action [%d] has no input [%d]", action, input)
 	}
-	inputs[input].TokenID = forged
+	fn(inputs)
 
 	// no enrollment IDs: the copy is not filtered again
 	return tx.Bytes(context.Context())
+}
+
+// forgeInputID returns raw, a marshalled transaction, with the metadata ID of input
+// of action set to forged.
+func forgeInputID(context view.Context, raw []byte, action, input int, forged *token.ID) ([]byte, error) {
+	return mutateTransferInputMetadata(context, raw, action, input, func(inputs []*driver.TransferInputMetadata) {
+		inputs[input].TokenID = forged
+	})
+}
+
+// stripInputSenders returns raw with the metadata Senders of input of action blanked,
+// leaving its TokenID untouched.
+func stripInputSenders(context view.Context, raw []byte, action, input int) ([]byte, error) {
+	return mutateTransferInputMetadata(context, raw, action, input, func(inputs []*driver.TransferInputMetadata) {
+		inputs[input].Senders = nil
+	})
+}
+
+// stripInputMetadata returns raw with both TokenID and Senders of input of action blanked.
+func stripInputMetadata(context view.Context, raw []byte, action, input int) ([]byte, error) {
+	return mutateTransferInputMetadata(context, raw, action, input, func(inputs []*driver.TransferInputMetadata) {
+		inputs[input] = &driver.TransferInputMetadata{}
+	})
+}
+
+// forgeInputSender returns raw with the metadata Senders of input of action replaced by
+// senderID/auditInfo, leaving its TokenID untouched.
+func forgeInputSender(context view.Context, raw []byte, action, input int, senderID token2.Identity, auditInfo []byte) ([]byte, error) {
+	return mutateTransferInputMetadata(context, raw, action, input, func(inputs []*driver.TransferInputMetadata) {
+		inputs[input].Senders = []*driver.AuditableIdentity{{Identity: senderID, AuditInfo: auditInfo}}
+	})
 }
 
 // ForgedPayment is a payment whose recipient receives a forged input ID.
@@ -144,6 +176,15 @@ func (f *ForgedPaymentViewFactory) NewView(in []byte) (view.View, error) {
 	return v, nil
 }
 
+// ForgedEscrowSpend modes for co-owner metadata-hiding regression tests.
+const (
+	EscrowForgeModeID               = "id"
+	EscrowForgeModeStripSenders     = "stripSenders"
+	EscrowForgeModeStripInput       = "stripInput"
+	EscrowForgeModeForgeSender      = "forgeSender"
+	EscrowForgeModeHideSecondAction = "hideSecondAction"
+)
+
 // ForgedEscrowSpend spends two escrows co-owned with the victim, while the victim is
 // asked to approve one of them.
 type ForgedEscrowSpend struct {
@@ -163,8 +204,10 @@ type ForgedEscrowSpend struct {
 	// TMSID is the TMS to pick in case of multiple TMSIDs
 	TMSID *token2.TMSID
 	// Forge makes the metadata sent to the co-owner name the approved escrow as the
-	// second input
+	// second input (equivalent to ForgeMode = EscrowForgeModeID)
 	Forge bool
+	// ForgeMode selects the metadata manipulation sent to the co-owner on signature requests.
+	ForgeMode string
 }
 
 // ForgedEscrowSpendView is the escrow spend of a co-owner that cheats the other co-owner.
@@ -193,25 +236,65 @@ func (s *ForgedEscrowSpendView) Call(context view.Context) (any, error) {
 	tx, err := ttx.NewAnonymousTransaction(context, TxOpts(s.TMSID, ttx.WithAuditor(idProvider.Identity(s.Auditor)))...)
 	assert.NoError(err, "failed to create a multisig transaction")
 
+	mode := s.ForgeMode
+	if mode == "" && s.Forge {
+		mode = EscrowForgeModeID
+	}
+
 	// the transaction spends the approved escrow, and the target one if any
 	amount, ids := s.ApprovedAmount, []*token.ID{&approved.Id}
+	var target *token.UnspentToken
 	if s.TargetAmount != 0 {
-		target := s.find(escrows, s.TargetAmount)
+		target = s.find(escrows, s.TargetAmount)
 		assert.NotNil(target, "no escrow of [%d]", s.TargetAmount)
 		amount, ids = amount+s.TargetAmount, append(ids, &target.Id)
 	}
-	assert.NoError(tx.Transfer(context.Context(), spendWallet, s.Type, []uint64{amount}, []view.Identity{view.Identity(recipient)}, token2.WithTokenIDs(ids...)), "failed adding a spend")
+	if mode == EscrowForgeModeHideSecondAction {
+		assert.NotNil(target, "hideSecondAction needs two escrows")
+		assert.NoError(tx.Transfer(context.Context(), spendWallet, s.Type, []uint64{s.ApprovedAmount}, []view.Identity{view.Identity(recipient)}, token2.WithTokenIDs(&approved.Id)), "failed adding first spend")
+		assert.NoError(tx.Transfer(context.Context(), spendWallet, s.Type, []uint64{s.TargetAmount}, []view.Identity{view.Identity(recipient)}, token2.WithTokenIDs(&target.Id)), "failed adding second spend")
+	} else {
+		assert.NoError(tx.Transfer(context.Context(), spendWallet, s.Type, []uint64{amount}, []view.Identity{view.Identity(recipient)}, token2.WithTokenIDs(ids...)), "failed adding a spend")
+	}
 
-	// Only the signature requests change: the co-owner gets a metadata ID that names the approved escrow
-	// for the second input. Signatures, audit and ledger request are honest.
+	// Only the signature requests change; signatures, audit and ledger request are honest.
 	var collect view.View = ttx.NewCollectEndorsementsView(tx)
 	endorse := func() (any, error) { return context.RunView(collect) }
-	if s.Forge {
+	if mode != "" {
 		assert.True(len(ids) == 2, "forging needs two escrows")
-		endorse = func() (any, error) {
-			return collect.Call(&forgingContext{viewContext: context, forge: func(raw []byte) ([]byte, error) {
+		var forgeFn func(raw []byte) ([]byte, error)
+		switch mode {
+		case EscrowForgeModeID:
+			forgeFn = func(raw []byte) ([]byte, error) {
 				return forgeInputID(context, raw, 0, 1, ids[0])
-			}})
+			}
+		case EscrowForgeModeStripSenders:
+			forgeFn = func(raw []byte) ([]byte, error) {
+				return stripInputSenders(context, raw, 0, 1)
+			}
+		case EscrowForgeModeStripInput:
+			forgeFn = func(raw []byte) ([]byte, error) {
+				return stripInputMetadata(context, raw, 0, 1)
+			}
+		case EscrowForgeModeForgeSender:
+			ownerWallet := ttx.GetWallet(context, s.Wallet, serviceOpts...)
+			assert.NotNil(ownerWallet, "owner wallet [%s] not found", s.Wallet)
+			attackerID, err := ownerWallet.GetRecipientIdentity(context.Context())
+			assert.NoError(err, "failed getting attacker identity")
+			attackerAuditInfo, err := ownerWallet.GetAuditInfo(context.Context(), attackerID)
+			assert.NoError(err, "failed getting attacker audit info")
+			forgeFn = func(raw []byte) ([]byte, error) {
+				return forgeInputSender(context, raw, 0, 1, attackerID, attackerAuditInfo)
+			}
+		case EscrowForgeModeHideSecondAction:
+			forgeFn = func(raw []byte) ([]byte, error) {
+				return stripInputMetadata(context, raw, 1, 0)
+			}
+		default:
+			assert.Fail("unknown forge mode [%s]", mode)
+		}
+		endorse = func() (any, error) {
+			return collect.Call(&forgingContext{viewContext: context, forge: forgeFn})
 		}
 	}
 	_, err = endorse()

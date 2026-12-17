@@ -20,6 +20,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/crypto/rp"
 	token2 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/token"
 	"github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/transfer"
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -869,4 +870,78 @@ func TestActionDeserializeRejectsWrongCurve(t *testing.T) {
 			require.ErrorContains(t, err, tc.errMsg)
 		})
 	}
+}
+
+func TestAction_MatchMetadata(t *testing.T) {
+	c := math.Curves[TestCurve]
+	owner0 := driver.Identity("owner0")
+	owner1 := driver.Identity("owner1")
+	other := driver.Identity("other")
+	id0 := &token.ID{TxId: "tx0", Index: 0}
+	id1 := &token.ID{TxId: "tx1", Index: 0}
+
+	action := &transfer.Action{
+		Inputs: []*transfer.ActionInput{
+			{ID: id0, Token: &token2.Token{Owner: owner0, Data: c.GenG1}},
+			{ID: id1, Token: &token2.Token{Owner: owner1, Data: c.GenG1}},
+		},
+		Outputs:   []*token2.Token{{Owner: other, Data: c.GenG1}},
+		ProofType: rp.RangeProofType,
+		Proof:     []byte("proof"),
+	}
+
+	// Honest senders match.
+	honest := &driver.TransferMetadata{
+		Inputs: []*driver.TransferInputMetadata{
+			{TokenID: id0, Senders: []*driver.AuditableIdentity{{Identity: owner0}}},
+			{TokenID: id1, Senders: []*driver.AuditableIdentity{{Identity: owner1}}},
+		},
+		Outputs: []*driver.TransferOutputMetadata{{}},
+	}
+	require.NoError(t, honest.Match(action))
+
+	// Filtered copy (all senders absent) is accepted by Match.
+	filtered := &driver.TransferMetadata{
+		Inputs:  []*driver.TransferInputMetadata{{}, {}},
+		Outputs: []*driver.TransferOutputMetadata{{}},
+	}
+	require.NoError(t, filtered.Match(action))
+
+	// Forged sender on input 1 is rejected.
+	forged := &driver.TransferMetadata{
+		Inputs: []*driver.TransferInputMetadata{
+			{TokenID: id0, Senders: []*driver.AuditableIdentity{{Identity: owner0}}},
+			{TokenID: id1, Senders: []*driver.AuditableIdentity{{Identity: other}}},
+		},
+		Outputs: []*driver.TransferOutputMetadata{{}},
+	}
+	err := forged.Match(action)
+	require.ErrorContains(t, err, "sender identity at index [1] does not match token owner")
+
+	// Multiple senders on input 0 is rejected.
+	multi := &driver.TransferMetadata{
+		Inputs: []*driver.TransferInputMetadata{
+			{TokenID: id0, Senders: []*driver.AuditableIdentity{{Identity: owner0}, {Identity: other}}},
+			{TokenID: id1, Senders: []*driver.AuditableIdentity{{Identity: owner1}}},
+		},
+		Outputs: []*driver.TransferOutputMetadata{{}},
+	}
+	err = multi.Match(action)
+	require.ErrorContains(t, err, "input metadata at index [0] must have exactly one sender, found [2]")
+
+	// Nil sender entry is rejected.
+	nilSender := &driver.TransferMetadata{
+		Inputs: []*driver.TransferInputMetadata{
+			{TokenID: id0, Senders: []*driver.AuditableIdentity{nil}},
+			{TokenID: id1, Senders: []*driver.AuditableIdentity{{Identity: owner1}}},
+		},
+		Outputs: []*driver.TransferOutputMetadata{{}},
+	}
+	err = nilSender.Match(action)
+	require.ErrorContains(t, err, "sender at index [0] is nil")
+
+	// GetInputOwners handles nil inputs and returns each input's owner.
+	assert.Equal(t, []driver.Identity{owner0, owner1}, action.GetInputOwners())
+	nilInputAction := &transfer.Action{Inputs: []*transfer.ActionInput{nil, {ID: id0}}}
+	assert.Equal(t, []driver.Identity{nil, nil}, nilInputAction.GetInputOwners())
 }

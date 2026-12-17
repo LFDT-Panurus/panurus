@@ -9,7 +9,6 @@ package driver
 import (
 	"errors"
 	"fmt"
-	slices0 "slices"
 
 	"github.com/LFDT-Panurus/panurus/token/driver/internal/asn1fast"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/utils"
@@ -697,16 +696,23 @@ func (i *IssueMetadata) Match(action IssueAction) error {
 		return err
 	}
 
-	// Check that the extra signers match.
-	// The action returns []Identity, and metadata has []AuditableIdentity
+	// Check that the extra signers match (exact multiset equality, independent of order).
+	// The action returns []Identity, and metadata has []AuditableIdentity.
 	extraSigners := action.ExtraSigners()
 	if len(i.ExtraSigners) != len(extraSigners) {
 		return fmt.Errorf("expected [%d] extra signers but got [%d]", len(extraSigners), len(i.ExtraSigners))
 	}
+	used := make([]bool, len(i.ExtraSigners))
 	for _, signer := range extraSigners {
-		found := slices0.ContainsFunc(i.ExtraSigners, func(a AuditableIdentity) bool {
-			return signer.Equal(a.Identity)
-		})
+		found := false
+		for idx, a := range i.ExtraSigners {
+			if !used[idx] && signer.Equal(a.Identity) {
+				used[idx] = true
+				found = true
+
+				break
+			}
+		}
 		if !found {
 			return fmt.Errorf("extra signer [%s] from action not found in metadata", signer)
 		}
@@ -1061,6 +1067,40 @@ func (t *TransferMetadata) Match(action TransferAction) error {
 		}
 	}
 
+	if p, ok := action.(TransferInputOwnersProvider); ok {
+		if err := t.matchInputSenders(p.GetInputOwners()); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// matchInputSenders verifies that each present input metadata entry carries a single non-nil
+// sender whose identity matches the corresponding signed input owner from the action.
+func (t *TransferMetadata) matchInputSenders(owners []Identity) error {
+	if len(t.Inputs) != len(owners) {
+		return fmt.Errorf("expected [%d] input owners but got [%d]", len(t.Inputs), len(owners))
+	}
+	for j, owner := range owners {
+		if t.IsInputAbsent(j) {
+			continue
+		}
+		md := t.Inputs[j]
+		if len(md.Senders) != 1 {
+			return fmt.Errorf("input metadata at index [%d] must have exactly one sender, found [%d]", j, len(md.Senders))
+		}
+		if md.Senders[0] == nil {
+			return fmt.Errorf("sender at index [%d] is nil", j)
+		}
+		if len(owner) == 0 {
+			return fmt.Errorf("input at index [%d] has empty owner", j)
+		}
+		if !md.Senders[0].Identity.Equal(owner) {
+			return fmt.Errorf("sender identity at index [%d] does not match token owner", j)
+		}
+	}
+
 	return nil
 }
 
@@ -1102,7 +1142,7 @@ type TokenRequestMetadata struct {
 func (m *TokenRequestMetadata) GetIssueMetadata(index int) (*IssueMetadata, error) {
 	issueCount := 0
 	for _, action := range m.Actions {
-		if action.IssueMetadata != nil {
+		if action != nil && action.IssueMetadata != nil {
 			if issueCount == index {
 				return action.IssueMetadata, nil
 			}
@@ -1117,7 +1157,7 @@ func (m *TokenRequestMetadata) GetIssueMetadata(index int) (*IssueMetadata, erro
 func (m *TokenRequestMetadata) GetTransferMetadata(index int) (*TransferMetadata, error) {
 	transferCount := 0
 	for _, action := range m.Actions {
-		if action.TransferMetadata != nil {
+		if action != nil && action.TransferMetadata != nil {
 			if transferCount == index {
 				return action.TransferMetadata, nil
 			}
@@ -1132,7 +1172,7 @@ func (m *TokenRequestMetadata) GetTransferMetadata(index int) (*TransferMetadata
 func (m *TokenRequestMetadata) NumIssues() int {
 	count := 0
 	for _, action := range m.Actions {
-		if action.IssueMetadata != nil {
+		if action != nil && action.IssueMetadata != nil {
 			count++
 		}
 	}
@@ -1144,7 +1184,7 @@ func (m *TokenRequestMetadata) NumIssues() int {
 func (m *TokenRequestMetadata) NumTransfers() int {
 	count := 0
 	for _, action := range m.Actions {
-		if action.TransferMetadata != nil {
+		if action != nil && action.TransferMetadata != nil {
 			count++
 		}
 	}
@@ -1263,4 +1303,11 @@ func (m *TokenRequestMetadata) FromProtos(trm *request.TokenRequestMetadata) err
 // owner of all their inputs (see sameowner.SignedAction).
 type sameOwnerSignedAction interface {
 	IsSameOwnerSigned() bool
+}
+
+// TransferInputOwnersProvider is implemented by non-graph-hiding transfer actions that
+// expose the signed owner identity of each input token, allowing TransferMetadata.Match
+// to bind present metadata Senders to the action's input owners.
+type TransferInputOwnersProvider interface {
+	GetInputOwners() []Identity
 }

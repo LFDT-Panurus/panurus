@@ -70,6 +70,7 @@ var _ = Describe("EndToEnd", func() {
 			AfterEach(ts.TearDown)
 			It("payee rejects it", Label("T19"), func() { fungible.TestForgedPayeeMetadataID(ts.II, selector) })
 			It("co-owner rejects it", Label("T19"), func() { fungible.TestForgedEscrowMetadataID(ts.II, selector) })
+			It("co-owner rejects hidden or forged input senders", Label("T19"), func() { fungible.TestHiddenEscrowMetadata(ts.II, selector) })
 		})
 	}
 })

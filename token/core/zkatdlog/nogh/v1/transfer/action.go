@@ -402,6 +402,20 @@ func (t *Action) GetIssuer() driver.Identity {
 	return t.Issuer
 }
 
+var _ driver.TransferInputOwnersProvider = (*Action)(nil)
+
+// GetInputOwners returns the owner identity of each input token in this action.
+func (t *Action) GetInputOwners() []driver.Identity {
+	owners := make([]driver.Identity, len(t.Inputs))
+	for i, in := range t.Inputs {
+		if in != nil && in.Token != nil {
+			owners[i] = in.Token.Owner
+		}
+	}
+
+	return owners
+}
+
 // validateActionInput validates the i-th transfer input, including its upgrade witness if any.
 func validateActionInput(i int, in *ActionInput) error {
 	if in == nil {

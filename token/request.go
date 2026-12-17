@@ -582,6 +582,9 @@ func (r *Request) outputs(ctx context.Context, failOnMissing bool) (*OutputStrea
 	if pp == nil {
 		return nil, errors.New("public paramenters not set")
 	}
+	if err := checkActionMetadataCounts(r.Actions, r.Metadata); err != nil {
+		return nil, err
+	}
 
 	meta, err := r.GetMetadata()
 	if err != nil {
@@ -606,7 +609,7 @@ func (r *Request) outputs(ctx context.Context, failOnMissing bool) (*OutputStrea
 
 	ts := tms.TransferService()
 	for i, transfer := range r.Actions.GetTransfers() {
-		transferAction, transferMeta, err := transferActionWithMetadata(ts, meta, i, transfer)
+		transferAction, transferMeta, err := transferActionWithMetadata(ctx, ts, meta, i, transfer)
 		if err != nil {
 			return nil, err
 		}
@@ -641,8 +644,9 @@ func issueActionWithMetadata(is driver.IssueService, meta *Metadata, i int, raw 
 	return issueAction, issueMeta, nil
 }
 
-// transferActionWithMetadata deserializes the i-th transfer action and matches it against its metadata.
-func transferActionWithMetadata(ts driver.TransferService, meta *Metadata, i int, raw []byte) (driver.TransferAction, *TransferMetadata, error) {
+// transferActionWithMetadata deserializes the i-th transfer action and matches it against its metadata,
+// including binding any listed OwnerSigners to the action's resolved owner signers.
+func transferActionWithMetadata(ctx context.Context, ts driver.TransferService, meta *Metadata, i int, raw []byte) (driver.TransferAction, *TransferMetadata, error) {
 	transferAction, err := ts.DeserializeTransferAction(raw)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed deserializing transfer action [%d]: %w", i, err)
@@ -654,8 +658,36 @@ func transferActionWithMetadata(ts driver.TransferService, meta *Metadata, i int
 	if err := transferMeta.Match(&TransferAction{transferAction}); err != nil {
 		return nil, nil, fmt.Errorf("failed matching transfer action with its metadata [%d]: %w", i, err)
 	}
+	if len(transferMeta.OwnerSigners) != 0 {
+		if err := matchTransferOwnerSigners(ctx, ts, i, transferAction, transferMeta.OwnerSigners); err != nil {
+			return nil, nil, fmt.Errorf("failed matching transfer action owner signers [%d]: %w", i, err)
+		}
+	}
 
 	return transferAction, transferMeta, nil
+}
+
+// matchTransferOwnerSigners verifies that the metadata's OwnerSigners exactly match the
+// identities resolved from the signed transfer action by the transfer service.
+func matchTransferOwnerSigners(ctx context.Context, ts driver.TransferService, i int, action driver.TransferAction, listed []driver.AuditableIdentity) error {
+	resolver, ok := ts.(sameowner.OwnerSignersResolver)
+	if !ok {
+		return fmt.Errorf("transfer [%d] lists owner signers, but its driver does not support them", i)
+	}
+	expected, err := resolver.OwnerSigners(ctx, action)
+	if err != nil {
+		return fmt.Errorf("failed resolving owner signers of transfer [%d]: %w", i, err)
+	}
+	if len(listed) != len(expected) {
+		return fmt.Errorf("expected [%d] owner signers for transfer [%d] but got [%d]", len(expected), i, len(listed))
+	}
+	for k, exp := range expected {
+		if !listed[k].Identity.Equal(exp) {
+			return fmt.Errorf("owner signer [%d] of transfer [%d] does not match action owner signer", k, i)
+		}
+	}
+
+	return nil
 }
 
 // checkRecipient checks that a recipient of the j-th output of the i-th action matches its metadata.
@@ -764,11 +796,17 @@ func (r *Request) issueOutputsAt(ctx context.Context, i, j int, index uint64, ra
 		return []*Output{&base}, nil
 	}
 
+	deserializer := tms.Deserializer()
 	outputs := make([]*Output, 0, len(recipients))
 	for k, recipient := range recipients {
 		metaRecipient := outMeta.RecipientAt(k)
 		if err := checkRecipient(i, j, recipient, metaRecipient); err != nil {
 			return nil, err
+		}
+		if deserializer != nil {
+			if err := deserializer.MatchIdentity(ctx, recipient, metaRecipient.AuditInfo); err != nil {
+				return nil, fmt.Errorf("recipient audit info does not match identity [%d,%d]: %w", i, j, err)
+			}
 		}
 		eID, rID, err := tms.WalletService().GetEIDAndRH(ctx, recipient, metaRecipient.AuditInfo)
 		if err != nil {
@@ -914,6 +952,7 @@ func transferOwnerOutput(i, j int, base Output, ledgerOutput []byte, recipients 
 // transferRecipientOutputs returns one output per recipient. Redeem outputs (empty owner) carry
 // neither the ledger output nor the owner's audit info, enrollment ID, and revocation handle.
 func (r *Request) transferRecipientOutputs(ctx context.Context, i, j, recipientIndex int, base Output, ledgerOutput []byte, recipients []Identity, outMeta *driver.TransferOutputMetadata) ([]*Output, error) {
+	deserializer := r.TokenService.tms.Deserializer()
 	outputs := make([]*Output, 0, len(recipients))
 	for k, recipient := range recipients {
 		metaRecipient := outMeta.RecipientAt(k)
@@ -923,6 +962,11 @@ func (r *Request) transferRecipientOutputs(ctx context.Context, i, j, recipientI
 		out := base
 		out.Owner = recipient
 		if len(base.Token.Owner) != 0 {
+			if deserializer != nil {
+				if err := deserializer.MatchIdentity(ctx, recipient, metaRecipient.AuditInfo); err != nil {
+					return nil, fmt.Errorf("recipient audit info does not match identity [%d,%d]: %w", i, recipientIndex+k, err)
+				}
+			}
 			eID, rID, err := r.TokenService.tms.WalletService().GetEIDAndRH(ctx, recipient, metaRecipient.AuditInfo)
 			if err != nil {
 				return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", i, recipientIndex+k, err)
@@ -940,15 +984,21 @@ func (r *Request) transferRecipientOutputs(ctx context.Context, i, j, recipientI
 }
 
 // Inputs returns all token inputs consumed by this request's transfer actions.
+// It fails if any transfer action omits input sender metadata (or omits input token ID
+// metadata on a non-graph-hiding action) so that callers (such as co-owner spend checks)
+// never silently miss an input or receive a nil token ID.
 // Note: Type and Quantity are not included (use AuditRecord for full details).
 func (r *Request) Inputs(ctx context.Context) (*InputStream, error) {
-	return r.inputs(ctx, false)
+	return r.inputs(ctx, true)
 }
 
 func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream, error) {
 	tms := r.TokenService.tms
 	if tms.PublicParamsManager() == nil || tms.PublicParamsManager().PublicParameters() == nil {
 		return nil, errors.New("can't get inputs: invalid token service in request")
+	}
+	if err := checkActionMetadataCounts(r.Actions, r.Metadata); err != nil {
+		return nil, err
 	}
 	meta, err := r.GetMetadata()
 	if err != nil {
@@ -957,7 +1007,7 @@ func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream,
 	var inputs []*Input
 	ts := tms.TransferService()
 	for i, transfer := range r.Actions.GetTransfers() {
-		_, transferMeta, err := transferActionWithMetadata(ts, meta, i, transfer)
+		transferAction, transferMeta, err := transferActionWithMetadata(ctx, ts, meta, i, transfer)
 		if err != nil {
 			return nil, err
 		}
@@ -967,7 +1017,7 @@ func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream,
 			return nil, fmt.Errorf("missing token ids for transfer [%d]", i)
 		}
 
-		extractedInputs, err := r.extractTransferInputs(ctx, i, transferMeta, failOnMissing)
+		extractedInputs, err := r.extractTransferInputs(ctx, i, transferAction, transferMeta, failOnMissing)
 		if err != nil {
 			return nil, err
 		}
@@ -977,7 +1027,48 @@ func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream,
 	return NewInputStream(r.TokenService.Vault().NewQueryEngine(), inputs, tms.PublicParamsManager().PublicParameters().Precision()), nil
 }
 
-func (r *Request) extractIssueInputs(actionIndex int, metadata *IssueMetadata) ([]*Input, error) {
+func checkActionMetadataCounts(actions *driver.TokenRequest, meta *driver.TokenRequestMetadata) error {
+	if actions == nil {
+		return errors.New("invalid actions in request")
+	}
+	if meta == nil {
+		return errors.New("invalid metadata in request")
+	}
+	if meta.NumIssues() != actions.NumIssues() {
+		return fmt.Errorf("issue metadata count [%d] does not match issue actions count [%d]", meta.NumIssues(), actions.NumIssues())
+	}
+	if meta.NumTransfers() != actions.NumTransfers() {
+		return fmt.Errorf("transfer metadata count [%d] does not match transfer actions count [%d]", meta.NumTransfers(), actions.NumTransfers())
+	}
+	if len(meta.Actions) != len(actions.Actions) {
+		return fmt.Errorf("action metadata count [%d] does not match actions count [%d]", len(meta.Actions), len(actions.Actions))
+	}
+	for i := range actions.Actions {
+		act, md := actions.Actions[i], meta.Actions[i]
+		if act == nil {
+			return fmt.Errorf("action at index [%d] is nil", i)
+		}
+		if md == nil {
+			return fmt.Errorf("action metadata at index [%d] is nil", i)
+		}
+		switch act.Type {
+		case request.ActionType_ACTION_TYPE_ISSUE:
+			if md.IssueMetadata == nil || md.TransferMetadata != nil {
+				return fmt.Errorf("action metadata at index [%d] does not match issue action", i)
+			}
+		case request.ActionType_ACTION_TYPE_TRANSFER:
+			if md.TransferMetadata == nil || md.IssueMetadata != nil {
+				return fmt.Errorf("action metadata at index [%d] does not match transfer action", i)
+			}
+		default:
+			return fmt.Errorf("unsupported action type [%v] at index [%d]", act.Type, i)
+		}
+	}
+
+	return nil
+}
+
+func (r *Request) extractIssueInputs(actionIndex int, action driver.IssueAction, metadata *IssueMetadata, failOnMissing bool) ([]*Input, error) {
 	var inputs []*Input
 	for j, input := range metadata.Inputs {
 		// A nil entry carries no token ID, like a filtered copy.
@@ -985,34 +1076,48 @@ func (r *Request) extractIssueInputs(actionIndex int, metadata *IssueMetadata) (
 		if input != nil {
 			id = input.TokenID
 		}
+		if failOnMissing && !action.IsGraphHiding() && id == nil {
+			return nil, fmt.Errorf("missing input token ID metadata for issue [%d,%d]", actionIndex, j)
+		}
 		inputs = append(inputs, NewInput(request.ActionType_ACTION_TYPE_ISSUE, actionIndex, j, id))
 	}
 
 	return inputs, nil
 }
 
-func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, metadata *TransferMetadata, failOnMissing bool) ([]*Input, error) {
-	// Iterate over the metadata.SenderAuditInfos because we know that there will be at least one
-	// sender, but it might be that there are not token IDs due to filtering.
+func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, action driver.TransferAction, metadata *TransferMetadata, failOnMissing bool) ([]*Input, error) {
 	tms := r.TokenService.tms
+	deserializer := tms.Deserializer()
 	var inputs []*Input
 	for j, input := range metadata.Inputs {
-		// The recipient might be missing because it has been filtered out. Skip in this case
+		// Input senders may be absent on a filtered copy.
 		if metadata.IsInputAbsent(j) {
 			if failOnMissing {
-				return nil, fmt.Errorf("missing receiver for transfer [%d,%d]", actionIndex, j)
+				return nil, fmt.Errorf("missing input sender metadata for transfer [%d,%d]", actionIndex, j)
 			}
 
 			continue
 		}
+		tokenID := metadata.TokenIDAt(j)
+		if failOnMissing && !action.IsGraphHiding() && tokenID == nil {
+			return nil, fmt.Errorf("missing input token ID metadata for transfer [%d,%d]", actionIndex, j)
+		}
 
 		for _, sender := range input.Senders {
+			if sender == nil {
+				return nil, fmt.Errorf("nil input sender metadata for transfer [%d,%d]", actionIndex, j)
+			}
+			if deserializer != nil {
+				if err := deserializer.MatchIdentity(ctx, sender.Identity, sender.AuditInfo); err != nil {
+					return nil, fmt.Errorf("sender audit info does not match identity [%d,%d]: %w", actionIndex, j, err)
+				}
+			}
 			eID, rID, err := tms.WalletService().GetEIDAndRH(ctx, sender.Identity, sender.AuditInfo)
 			if err != nil {
 				return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", actionIndex, j, err)
 			}
 
-			in := NewInput(request.ActionType_ACTION_TYPE_TRANSFER, actionIndex, j, metadata.TokenIDAt(j))
+			in := NewInput(request.ActionType_ACTION_TYPE_TRANSFER, actionIndex, j, tokenID)
 			in.Owner = sender.Identity
 			in.OwnerAuditInfo = sender.AuditInfo
 			in.EnrollmentID = eID
@@ -1025,11 +1130,14 @@ func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, me
 }
 
 // InputsAndOutputs returns both inputs and outputs along with action metadata.
+// It silently skips inputs and outputs whose metadata is absent (for filtered copies);
+// do NOT use it for pre-endorsement authorization checks — use Request.Inputs or AuditRecord instead.
 func (r *Request) InputsAndOutputs(ctx context.Context) (*InputStream, *OutputStream, map[string][]byte, error) {
 	return r.inputsAndOutputs(ctx, false, false, false)
 }
 
 // InputsAndOutputsNoRecipients returns inputs and outputs without recipient identity information.
+// Like InputsAndOutputs, it silently skips absent metadata for filtered copies.
 func (r *Request) InputsAndOutputsNoRecipients(ctx context.Context) (*InputStream, *OutputStream, error) {
 	is, os, _, err := r.inputsAndOutputs(ctx, false, false, true)
 
@@ -1040,6 +1148,9 @@ func (r *Request) inputsAndOutputs(ctx context.Context, failOnMissing, verifyAct
 	tms := r.TokenService.tms
 	if tms.PublicParamsManager() == nil || tms.PublicParamsManager().PublicParameters() == nil {
 		return nil, nil, nil, errors.New("can't get inputs: invalid token service in request")
+	}
+	if err := checkActionMetadataCounts(r.Actions, r.Metadata); err != nil {
+		return nil, nil, nil, err
 	}
 	meta, err := r.GetMetadata()
 	if err != nil {
@@ -1100,7 +1211,7 @@ func (r *Request) collectIssue(ctx context.Context, c *ioCollector, is driver.Is
 		}
 	}
 
-	extractedInputs, err := r.extractIssueInputs(i, issueMeta)
+	extractedInputs, err := r.extractIssueInputs(i, issueAction, issueMeta, c.failOnMissing)
 	if err != nil {
 		return err
 	}
@@ -1118,7 +1229,7 @@ func (r *Request) collectIssue(ctx context.Context, c *ioCollector, is driver.Is
 
 // collectTransfer adds the inputs, outputs, and attributes of the i-th transfer action to c.
 func (r *Request) collectTransfer(ctx context.Context, c *ioCollector, ts driver.TransferService, meta *Metadata, i int, raw []byte) error {
-	transferAction, transferMeta, err := transferActionWithMetadata(ts, meta, i, raw)
+	transferAction, transferMeta, err := transferActionWithMetadata(ctx, ts, meta, i, raw)
 	if err != nil {
 		return err
 	}
@@ -1135,7 +1246,7 @@ func (r *Request) collectTransfer(ctx context.Context, c *ioCollector, ts driver
 		return fmt.Errorf("missing token ids for transfer [%d]", i)
 	}
 
-	extractedInputs, err := r.extractTransferInputs(ctx, i, transferMeta, c.failOnMissing)
+	extractedInputs, err := r.extractTransferInputs(ctx, i, transferAction, transferMeta, c.failOnMissing)
 	if err != nil {
 		return err
 	}
