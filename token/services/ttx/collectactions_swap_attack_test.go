@@ -14,9 +14,10 @@ import (
 	"sync"
 	"testing"
 
+	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
+	epmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	drivermock "github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	x509id "github.com/LFDT-Panurus/panurus/token/services/identity/x509"
 	x509crypto "github.com/LFDT-Panurus/panurus/token/services/identity/x509/crypto"
@@ -26,11 +27,10 @@ import (
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	sessionmock "github.com/LFDT-Panurus/panurus/token/services/utils/session/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
-	epmock "github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/metrics/disabled"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,24 +85,10 @@ func (c *swapViewContext) GetService(v any) (any, error) {
 	return nil, errors.Errorf("service [%s] not available in test", rt)
 }
 
-// addResolver calls endpoint.Service.AddResolver across FSC versions: v0.31.0 takes an
-// organization argument after the domain, v0.29.2 (used by panurus v0.29.0) does not.
 func addResolver(t *testing.T, es *endpoint.Service, name string, addresses map[string]string, id view.Identity) {
 	t.Helper()
-	m := reflect.ValueOf(es).MethodByName("AddResolver")
-	var args []reflect.Value
-	switch m.Type().NumIn() {
-	case 6:
-		args = []reflect.Value{reflect.ValueOf(name), reflect.ValueOf(""), reflect.ValueOf(""), reflect.ValueOf(addresses), reflect.ValueOf([]string(nil)), reflect.ValueOf([]byte(id))}
-	case 5:
-		args = []reflect.Value{reflect.ValueOf(name), reflect.ValueOf(""), reflect.ValueOf(addresses), reflect.ValueOf([]string(nil)), reflect.ValueOf([]byte(id))}
-	default:
-		t.Fatalf("unexpected AddResolver arity %d", m.Type().NumIn())
-	}
-	out := m.Call(args)
-	if errV := out[len(out)-1]; !errV.IsNil() {
-		require.NoError(t, errV.Interface().(error))
-	}
+	_, err := es.AddResolver(endpoint.ResolverSpec{Name: name, Addresses: addresses, ID: id})
+	require.NoError(t, err)
 }
 
 func swapEnvelope(t *testing.T, msgType string, body any) []byte {
@@ -140,8 +126,8 @@ func deriveX509AuditInfo(t *testing.T, id token.Identity) []byte {
 
 // swapScenario holds a swap between Alice (initiator) and a malicious Bob, over the fabtoken driver.
 type swapScenario struct {
-	drv                               *swapDrv
-	alice, aliceIssuer, bob, bobFresh *swapParty
+	drv                               *fxDrv
+	alice, aliceIssuer, bob, bobFresh *fxParty
 	ledger                            *memRWSet
 	idA, idB, idT                     *token2.ID
 	tx                                *ttx.Transaction
@@ -162,15 +148,15 @@ func (s *swapScenario) signedCount(cs *countingSigner) int {
 
 // newSwapSwap sets up the ledger, Alice's node, and Bob's node. Bob replies to the collect-actions
 // request with the requested leg and then whatever extra appends.
-func newSwapSwap(t *testing.T, drv *swapDrv, extra func(t *testing.T, s *swapScenario, req *token.Request, bob *swapNode)) *swapScenario {
+func newSwapSwap(t *testing.T, drv *fxDrv, extra func(t *testing.T, s *swapScenario, req *token.Request, bob *fxNode)) *swapScenario {
 	t.Helper()
 	s := &swapScenario{
 		drv:   drv,
-		alice: newSwapParty(t, "alice"), aliceIssuer: newSwapParty(t, "alice-issuer"),
-		bob: newSwapParty(t, "bob"), bobFresh: newSwapParty(t, "bob-fresh"),
+		alice: newFxParty(t, "alice"), aliceIssuer: newFxParty(t, "alice-issuer"),
+		bob: newFxParty(t, "bob"), bobFresh: newFxParty(t, "bob-fresh"),
 	}
 	auditInfos := map[string][]byte{}
-	for _, p := range []*swapParty{s.alice, s.aliceIssuer, s.bob, s.bobFresh} {
+	for _, p := range []*fxParty{s.alice, s.aliceIssuer, s.bob, s.bobFresh} {
 		auditInfos[p.id.UniqueID()] = p.auditInfo
 	}
 
@@ -219,10 +205,10 @@ func newSwapSwap(t *testing.T, drv *swapDrv, extra func(t *testing.T, s *swapSce
 	// Alice's node knows the openings of her tokens (A and T)
 	aliceNode := drv.newNode(t, aliceWS, aliceIP, s.ledger, []*token2.ID{s.idA, s.idT})
 	aliceMS := aliceNode.ms
-	aliceTTX := &swapTTXTMS{ms: aliceMS, ss: token.NewSignatureService(aliceNode.des, aliceIP), wm: token.NewWalletManager(aliceWS)}
+	aliceTTX := &fxTTXTMS{ms: aliceMS, ss: token.NewSignatureService(aliceNode.des, aliceIP), wm: token.NewWalletManager(aliceWS)}
 
-	tmsID := token.TMSID{Network: "swapnet", Channel: "swapch", Namespace: swapNS}
-	s.tx = ttx.SwapNewTransaction(tmsID, swapAnchor, token.NewRequest(aliceMS, swapAnchor), aliceTTX, swapGetNetwork)
+	tmsID := token.TMSID{Network: "fxnet", Channel: "fxch", Namespace: fxNS}
+	s.tx = ttx.SwapNewTransaction(tmsID, swapAnchor, token.NewRequest(aliceMS, swapAnchor), aliceTTX, fxGetNetwork)
 	// Alice adds her leg: 10 USD to Bob over her selected token idA (tx.Transfer equivalent).
 	aliceNode.transfer(t, s.tx.TokenRequest, []*token2.ID{s.idA}, []*token2.Token{{Owner: s.bob.id, Type: "USD", Quantity: "0xa"}})
 
@@ -272,7 +258,7 @@ func newSwapSwap(t *testing.T, drv *swapDrv, extra func(t *testing.T, s *swapSce
 			var at ttx.ActionTransfer
 			require.NoError(t, json.Unmarshal(body, &at))
 			// Bob deserializes what Alice sent, adds the requested leg, then the extra action(s).
-			p, err := ttx.SwapUnmarshal(swapGetNetwork, aliceTxRaw)
+			p, err := ttx.SwapUnmarshal(fxGetNetwork, aliceTxRaw)
 			require.NoError(t, err)
 			p.TokenRequest.SetTokenService(bobMS)
 			// the requested leg: 20 EUR from Bob to Alice
@@ -285,7 +271,7 @@ func newSwapSwap(t *testing.T, drv *swapDrv, extra func(t *testing.T, s *swapSce
 			// Bob signs for his own identity (he is the attacker).
 			var sr ttx.SignatureRequest
 			require.NoError(t, json.Unmarshal(body, &sr))
-			p, err := ttx.SwapUnmarshal(swapGetNetwork, sr.TX)
+			p, err := ttx.SwapUnmarshal(fxGetNetwork, sr.TX)
 			require.NoError(t, err)
 			msg, err := p.TokenRequest.MarshalToSign()
 			require.NoError(t, err)
@@ -423,7 +409,7 @@ func (s *swapScenario) run(t *testing.T) *swapOutcome {
 	}
 
 	// Step 5: Fabric RWSet translator: input existence check, spend, new outputs
-	tr := translator.New(swapAnchor, translator.NewRWSetWrapper(s.ledger, swapNS, swapAnchor), &keys.Translator{})
+	tr := translator.New(swapAnchor, translator.NewRWSetWrapper(s.ledger, fxNS, swapAnchor), &keys.Translator{})
 	for i, a := range validated {
 		if err := tr.Write(ctx, a); err != nil {
 			t.Logf("STEP5 [translator] action %d: %v", i, err)
@@ -442,9 +428,9 @@ func (s *swapScenario) run(t *testing.T) *swapOutcome {
 
 // runTheft: Bob appends a transfer that spends T, a 100 USD token Alice owns and never selected,
 // to a fresh identity of his, with the stock driver TransferService.
-func runTheft(t *testing.T, drv *swapDrv) {
+func runTheft(t *testing.T, drv *fxDrv) {
 	t.Helper()
-	s := newSwapSwap(t, drv, func(t *testing.T, s *swapScenario, req *token.Request, bob *swapNode) {
+	s := newSwapSwap(t, drv, func(t *testing.T, s *swapScenario, req *token.Request, bob *fxNode) {
 		t.Helper()
 		bob.transfer(t, req, []*token2.ID{s.idT}, []*token2.Token{{Owner: s.bobFresh.id, Type: "USD", Quantity: "0x64"}})
 	})
@@ -467,9 +453,9 @@ func runTheft(t *testing.T, drv *swapDrv) {
 
 // runIssue: Alice's node is also an issuer. Bob appends an issue of 1,000,000 USD to a fresh
 // identity of his, naming Alice's issuer identity (public, in the PP) as the issuer.
-func runIssue(t *testing.T, drv *swapDrv) {
+func runIssue(t *testing.T, drv *fxDrv) {
 	t.Helper()
-	s := newSwapSwap(t, drv, func(t *testing.T, s *swapScenario, req *token.Request, bob *swapNode) {
+	s := newSwapSwap(t, drv, func(t *testing.T, s *swapScenario, req *token.Request, bob *fxNode) {
 		t.Helper()
 		bob.issue(t, req, s.aliceIssuer.id, "USD", 1_000_000, s.bobFresh.id)
 	})
@@ -506,9 +492,9 @@ func TestCollectActions_CounterpartyAppendsIssue_Zkatdlog(t *testing.T) {
 
 // runHonest: Bob adds only the requested leg. The swap must still go through end to end:
 // the fix must not refuse a legitimate counterparty.
-func runHonest(t *testing.T, drv *swapDrv) {
+func runHonest(t *testing.T, drv *fxDrv) {
 	t.Helper()
-	s := newSwapSwap(t, drv, func(*testing.T, *swapScenario, *token.Request, *swapNode) {})
+	s := newSwapSwap(t, drv, func(*testing.T, *swapScenario, *token.Request, *fxNode) {})
 	o := s.run(t)
 	require.Empty(t, o.stoppedAt, "the honest swap must reach the ledger: %v", o.err)
 	assert.Nil(t, drv.outputOwner(t, o.ledger, s.idA.TxId, s.idA.Index), "Alice's leg is spent")

@@ -15,8 +15,8 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,9 +33,9 @@ func cutBack(r *token.Request, n int) *token.Request {
 // checkReply returns the result of the check that collectRemote runs on the reply of Bob. The
 // honest reply is merged first, then mutate changes the metadata of Bob's leg, which Request.IsValid
 // would refuse: the check must not depend on it. Alice's request is cut back to her own action.
-func checkReply(t *testing.T, d *swapDrv, mutate func(t *testing.T, s *swapScenario, m *driver.TransferMetadata)) error {
+func checkReply(t *testing.T, d *fxDrv, mutate func(t *testing.T, s *swapScenario, m *driver.TransferMetadata)) error {
 	t.Helper()
-	s := newSwapSwap(t, d, func(*testing.T, *swapScenario, *token.Request, *swapNode) {})
+	s := newSwapSwap(t, d, func(*testing.T, *swapScenario, *token.Request, *fxNode) {})
 	requested := &ttx.ActionTransfer{From: view.Identity(s.bob.id), Type: "EUR", Amount: 20, Recipient: view.Identity(s.alice.id)}
 	require.NoError(t, ttx.CollectRemoteForSwap(s.tx, s.vctx, requested))
 	incoming := s.tx.TokenRequest
@@ -104,7 +104,7 @@ func TestCollectActions_CheckRejectsLocalSigners(t *testing.T) {
 			s.aliceIP.IsMeReturns(false, errors.New("storage down"))
 		}, "storage down"},
 	}
-	for _, mk := range []func() *swapDrv{newFabtokenDrv, newZkatdlogDrv} {
+	for _, mk := range []func() *fxDrv{newFabtokenDrv, newZkatdlogDrv} {
 		for _, v := range variants {
 			d := mk()
 			t.Run(d.name+"/"+v.name, func(t *testing.T) {
@@ -129,7 +129,7 @@ func TestCollectActions_CheckAcceptsRemoteSigners(t *testing.T) {
 			m.OwnerSigners = []driver.AuditableIdentity{{Identity: id}}
 		},
 	}
-	for _, mk := range []func() *swapDrv{newFabtokenDrv, newZkatdlogDrv} {
+	for _, mk := range []func() *fxDrv{newFabtokenDrv, newZkatdlogDrv} {
 		for name, mutate := range variants {
 			d := mk()
 			t.Run(d.name+"/"+name, func(t *testing.T) {
@@ -141,10 +141,10 @@ func TestCollectActions_CheckAcceptsRemoteSigners(t *testing.T) {
 
 // Bob adds an issue action, by its type or by its metadata. The check refuses both.
 func TestCollectActions_CheckRejectsIssue(t *testing.T) {
-	for _, mk := range []func() *swapDrv{newFabtokenDrv, newZkatdlogDrv} {
+	for _, mk := range []func() *fxDrv{newFabtokenDrv, newZkatdlogDrv} {
 		d := mk()
 		t.Run(d.name+"/action", func(t *testing.T) {
-			s := newSwapSwap(t, d, func(t *testing.T, s *swapScenario, req *token.Request, bob *swapNode) {
+			s := newSwapSwap(t, d, func(t *testing.T, s *swapScenario, req *token.Request, bob *fxNode) {
 				t.Helper()
 				bob.issue(t, req, s.aliceIssuer.id, "USD", 1, s.bobFresh.id)
 			})
@@ -153,7 +153,7 @@ func TestCollectActions_CheckRejectsIssue(t *testing.T) {
 		})
 		d = mk()
 		t.Run(d.name+"/metadata only", func(t *testing.T) {
-			s := newSwapSwap(t, d, func(*testing.T, *swapScenario, *token.Request, *swapNode) {})
+			s := newSwapSwap(t, d, func(*testing.T, *swapScenario, *token.Request, *fxNode) {})
 			requested := &ttx.ActionTransfer{From: view.Identity(s.bob.id), Type: "EUR", Amount: 20, Recipient: view.Identity(s.alice.id)}
 			require.NoError(t, ttx.CollectRemoteForSwap(s.tx, s.vctx, requested))
 			incoming := s.tx.TokenRequest
@@ -166,10 +166,10 @@ func TestCollectActions_CheckRejectsIssue(t *testing.T) {
 
 // A reply that is shorter than the request is refused, and does not panic.
 func TestCollectActions_CheckRejectsShorterReply(t *testing.T) {
-	for _, mk := range []func() *swapDrv{newFabtokenDrv, newZkatdlogDrv} {
+	for _, mk := range []func() *fxDrv{newFabtokenDrv, newZkatdlogDrv} {
 		d := mk()
 		t.Run(d.name, func(t *testing.T) {
-			s := newSwapSwap(t, d, func(*testing.T, *swapScenario, *token.Request, *swapNode) {})
+			s := newSwapSwap(t, d, func(*testing.T, *swapScenario, *token.Request, *fxNode) {})
 			requested := &ttx.ActionTransfer{From: view.Identity(s.bob.id), Type: "EUR", Amount: 20, Recipient: view.Identity(s.alice.id)}
 			require.NoError(t, ttx.CollectRemoteForSwap(s.tx, s.vctx, requested))
 			short := cutBack(s.tx.TokenRequest, 1)
@@ -182,9 +182,9 @@ func TestCollectActions_CheckRejectsShorterReply(t *testing.T) {
 // Bob can claim the position of an existing action for the metadata of a new one, so that a
 // check that reads only the metadata of the new positions would skip it. The merge refuses it.
 func TestCollectActions_RejectsForgedActionID(t *testing.T) {
-	for _, d := range []*swapDrv{newFabtokenDrv(), newZkatdlogDrv()} {
+	for _, d := range []*fxDrv{newFabtokenDrv(), newZkatdlogDrv()} {
 		t.Run(d.name, func(t *testing.T) {
-			s := newSwapSwap(t, d, func(t *testing.T, s *swapScenario, req *token.Request, bob *swapNode) {
+			s := newSwapSwap(t, d, func(t *testing.T, s *swapScenario, req *token.Request, bob *fxNode) {
 				t.Helper()
 				bob.transfer(t, req, []*token2.ID{s.idT}, []*token2.Token{{Owner: s.bobFresh.id, Type: "USD", Quantity: "0x64"}})
 				entry := req.Metadata.Actions[len(req.Metadata.Actions)-1]

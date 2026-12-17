@@ -11,13 +11,13 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/common/utils/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // TCCQuery asks a node to send one read-only query to the token chaincode, as any member of the
-// channel can. It is how the specs for GHSA-85qc-cwp6-89j9 play the attacker.
+// channel can. It is used by the query-amplification integration spec.
 type TCCQuery struct {
 	// TMSID selects the TMS whose chaincode is queried. Nil selects the node's default TMS.
 	TMSID *token.TMSID
@@ -70,7 +70,7 @@ func (v *TCCQueryView) Call(context view.Context) (any, error) {
 		res.RequestBytes += len(a.([]byte))
 	}
 	// one attempt: a retry would be a second attack query the spec did not ask for
-	resp, err := channel.Chaincode(tmsID.Namespace).Query(v.Function, args...).WithNumRetries(1).Call()
+	resp, err := channel.Chaincode(tmsID.Namespace).Query(v.Function, args...).WithNumRetries(1).Call(context.Context())
 	if err != nil {
 		res.Error = err.Error()
 	}

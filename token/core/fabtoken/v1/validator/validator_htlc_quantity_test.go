@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/validator"
 	"github.com/LFDT-Panurus/panurus/token/driver"
-	"github.com/LFDT-Panurus/panurus/token/driver/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/x509"
@@ -28,7 +28,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,24 +46,24 @@ type htlcQuantityEnv struct {
 }
 
 // newHTLCQuantityEnv returns an environment whose script expires at deadline.
-func newHTLCQuantityEnv(t testing.TB, deadline time.Time) *htlcQuantityEnv {
-	t.Helper()
+func newHTLCQuantityEnv(tb testing.TB, deadline time.Time) *htlcQuantityEnv {
+	tb.Helper()
 	pp, err := setup.Setup(64)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	des := &mock.Deserializer{}
 	des.GetOwnerVerifierReturns(&mock.Verifier{}, nil)
 	des.GetIssuerVerifierReturns(&mock.Verifier{}, nil)
 	v := validator.NewValidator(logging.MustGetLogger("test"), pp, des, utils.DefaultResourceLimits(), nil, nil, nil)
 
 	alice, err := identity.WrapWithType(x509.IdentityType, []byte("alice"))
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	bob, err := identity.WrapWithType(x509.IdentityType, []byte("bob"))
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	preimage := []byte("the secret pre-image")
 	hi := htlc.HashInfo{HashFunc: crypto.SHA256, HashEncoding: encoding.Base64}
 	image, err := hi.Image(preimage)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	hi.Hash = image
 	scriptBytes, err := json.Marshal(&htlc.Script{
 		Sender:    view.Identity(alice),
@@ -71,32 +71,32 @@ func newHTLCQuantityEnv(t testing.TB, deadline time.Time) *htlcQuantityEnv {
 		Deadline:  deadline,
 		HashInfo:  hi,
 	})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	htlcOwner, err := identity.WrapWithType(htlc.ScriptType, scriptBytes)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	return &htlcQuantityEnv{pp: pp, v: v, alice: alice, bob: bob, preimage: preimage, image: image, htlcOwner: htlcOwner}
 }
 
-func (e *htlcQuantityEnv) verify(t testing.TB, ta *actions.TransferAction, sigs ...[]byte) error {
-	t.Helper()
+func (e *htlcQuantityEnv) verify(tb testing.TB, ta *actions.TransferAction, sigs ...[]byte) error {
+	tb.Helper()
 	raw, err := ta.Serialize()
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	tr := &driver.TokenRequest{Actions: []*driver.TypedAction{{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: raw}}}
 	for _, s := range sigs {
 		tr.Signatures = append(tr.Signatures, &driver.RequestSignature{Action: &driver.ActionSignature{Signature: s}})
 	}
 	rawTR, err := tr.Bytes()
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	_, _, err = e.v.VerifyTokenRequestFromRaw(context.Background(), nil, "an_anchor", rawTR)
 
 	return err
 }
 
-func (e *htlcQuantityEnv) claimSig(t testing.TB) []byte {
-	t.Helper()
+func (e *htlcQuantityEnv) claimSig(tb testing.TB) []byte {
+	tb.Helper()
 	b, err := json.Marshal(&htlc.ClaimSignature{Preimage: e.preimage, RecipientSignature: []byte("bob-sig")})
-	require.NoError(t, err)
+	require.NoError(tb, err)
 
 	return b
 }

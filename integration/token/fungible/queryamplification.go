@@ -156,7 +156,7 @@ func tccQuery(network *integration.Infrastructure, node *token3.NodeReference, q
 	return res, nil
 }
 
-// TestQueryAmplification is the network reproduction of GHSA-85qc-cwp6-89j9.
+// TestQueryAmplification verifies that repeating a key in a read-only chaincode query does not amplify response size or disrupt the peer.
 //
 // alice, an ordinary member of the channel, sends queryStates naming the setup key (where the
 // public parameters are stored) 4096 times. On a network with 64-bit parameters the response of

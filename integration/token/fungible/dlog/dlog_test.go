@@ -207,7 +207,7 @@ var _ = Describe("EndToEnd", func() {
 		})
 	})
 
-	// GHSA-85qc-cwp6-89j9: a read-only query that repeats a key must not crash the token chaincode
+	// A read-only query that repeats a key must not crash the token chaincode
 	// or stall the peer. It does not depend on the P2P communication type.
 	Describe("Token chaincode query amplification", integration2.WebSocketNoReplication.Label, func() {
 		ts, selector := newTestSuite(integration2.WebSocketNoReplication.CommType, Aries|Bits64|LogPeers, integration2.WebSocketNoReplication.ReplicationFactor, "", "alice", "bob", "charlie")

@@ -9,10 +9,10 @@ package ttx
 import (
 	"context"
 
+	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network"
-	"github.com/LFDT-Panurus/panurus/token/services/ttx/dep"
-	"github.com/hyperledger-labs/fabric-smart-client/platform/view/view"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 )
 
 // Test-only hooks for the swap tests in package ttx_test (collectactions_swap_*_test.go). Those tests cannot live

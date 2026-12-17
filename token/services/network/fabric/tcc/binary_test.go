@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package tcc_test
 
-// Regression test for GHSA-85qc-cwp6-89j9. A query that repeats one key up to the item cap used to
+// Regression test for read-only query response amplification. A query that repeats one key up to the item cap used to
 // make the chaincode build a response larger than the 100 MiB gRPC limit of the shim. The shim then
 // failed the send and, in classic launch mode, tcc/main panicked.
 //

@@ -61,7 +61,7 @@ configuration service wired, so it resolves the limits from the environment via
 Each variable is optional; an unset variable leaves the field at zero, which `WithDefaults` then
 replaces with the default. An unparseable value is a startup error, not a silent fallback.
 
-## The response budget (GHSA-85qc-cwp6-89j9)
+## The response budget
 
 The item and request-size limits bound the number of reads, not the size of the response. A request
 of 69,633 bytes that names the setup key (the public parameters of a 64-bit zkatdlog TMS, about 32 KB)

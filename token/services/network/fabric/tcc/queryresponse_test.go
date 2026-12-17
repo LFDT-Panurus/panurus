@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc"
-	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc/mock"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +21,7 @@ import (
 // response makes the shim's send fail, which ends the chaincode process in classic launch mode.
 const shimMaxMessage = 100 << 20
 
-// The two values of the advisory GHSA-85qc-cwp6-89j9: the zkatdlog public parameters stored under
+// Representative large ledger values: the zkatdlog public parameters stored under
 // the setup key (32 KB on a 64-bit network), and the largest fabtoken output a holder can store
 // (349,455 B).
 const (
@@ -34,7 +33,7 @@ type repeatCase struct {
 	name string
 	// requestKeys returns n requests for the same key (or id).
 	payload func(t *testing.T, n int) []byte
-	invoke  func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) (int32, string, []byte)
+	invoke  func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) (int32, string, []byte)
 }
 
 func repeatCases() []repeatCase {
@@ -50,7 +49,7 @@ func repeatCases() []repeatCase {
 
 				return mustMarshal(t, keys)
 			},
-			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) (int32, string, []byte) {
+			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) (int32, string, []byte) {
 				r := cc.QueryStates(raw, stub)
 
 				return r.Status, r.Message, r.Payload
@@ -67,7 +66,7 @@ func repeatCases() []repeatCase {
 
 				return mustMarshal(t, ids)
 			},
-			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) (int32, string, []byte) {
+			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) (int32, string, []byte) {
 				r := cc.QueryTokens(raw, stub)
 
 				return r.Status, r.Message, r.Payload
@@ -84,7 +83,7 @@ func repeatCases() []repeatCase {
 
 				return mustMarshal(t, keys)
 			},
-			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *mock.ChaincodeStubInterface) (int32, string, []byte) {
+			invoke: func(cc *tcc.TokenChaincode, raw []byte, stub *ChaincodeStubInterface) (int32, string, []byte) {
 				r := cc.AreTokensSpent(raw, stub)
 
 				return r.Status, r.Message, r.Payload
@@ -209,9 +208,9 @@ func TestQueryResponse_AcceptedResponseFitsTheShimLimit(t *testing.T) {
 	assert.Less(t, len(r.Payload), shimMaxMessage)
 }
 
-// A ledger read error on one key is still reported per key by queryStates (nil value), as before;
-// the budget changes nothing for it.
-func TestQueryStates_ReadErrorKeepsItsNilEntry(t *testing.T) {
+// A ledger read error on one key fails the queryStates call with status 500;
+// the budget does not mask it.
+func TestQueryStates_ReadErrorReturnsError(t *testing.T) {
 	cc, stub := newTestChaincode(t, tcc.DefaultQueryLimits())
 	stub.GetStateReturnsOnCall(0, []byte("a"), nil)
 	stub.GetStateReturnsOnCall(1, nil, assert.AnError)
@@ -219,8 +218,6 @@ func TestQueryStates_ReadErrorKeepsItsNilEntry(t *testing.T) {
 
 	r := cc.QueryStates(mustMarshal(t, stateKeys(3)), stub)
 
-	require.EqualValues(t, 200, r.Status, r.Message)
-	var got [][]byte
-	require.NoError(t, json.Unmarshal(r.Payload, &got))
-	assert.Equal(t, [][]byte{[]byte("a"), nil, []byte("c")}, got)
+	require.EqualValues(t, 500, r.Status)
+	assert.Contains(t, r.Message, assert.AnError.Error())
 }

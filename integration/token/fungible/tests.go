@@ -2141,7 +2141,7 @@ func TestRedeemUnauthorizedIssuer(network *integration.Infrastructure, sel *toke
 // TestSwapRefusesUnrequestedIssue runs a swap with an issuer node as the counterparty. The
 // counterparty answers the request for its leg, and also adds an issue action that the initiator
 // did not request (views.SwapIssuingResponderView). The sums that SwapInitiatorView checks are
-// right, so only CollectActionsView can refuse it: GHSA-g7p7-8638-644w.
+// right, so only CollectActionsView can refuse it.
 func TestSwapRefusesUnrequestedIssue(network *integration.Infrastructure, sel *token3.ReplicaSelector, opts ...TestOption) {
 	o := compileTestOptions(opts...)
 	auditor := sel.Get("auditor")

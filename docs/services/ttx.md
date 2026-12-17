@@ -518,7 +518,7 @@ A violation is treated as an error rather than silently accepted.
 Transient entries from the response are merged in; if a key is already set
 locally with a different value, the merge fails rather than silently picking one side.
 
-**What the initiator signs.** `CollectEndorsementsView` signs for every signer of the request that this node controls. Before it merges a response, `collectRemote` therefore refuses a response whose new actions would make the node sign for something it did not author (GHSA-g7p7-8638-644w):
+**What the initiator signs.** `CollectEndorsementsView` signs for every signer of the request that this node controls. Before it merges a response, `collectRemote` therefore refuses a response whose new actions would make the node sign for something it did not author:
 
 - A new issue action is refused, by its type or by its metadata. `ActionTransfer` requests a transfer only.
 - A new transfer is refused if any of its signers is controlled by this node: the owner signers (or the input senders), the issuer, and the extra signers. A multisig or policy identity is expanded first, within the node's identity nesting limits, so a local key in a component is found.
