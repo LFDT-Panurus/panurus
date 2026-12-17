@@ -1251,7 +1251,6 @@ github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.Chainc
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.ChannelProvider
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.DiscoveryEndorserSelector
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.DiscoveryProvider
-github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.EndorserService
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.InvokeFunction
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.NamespaceTxProcessor
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.NetworkDiscoveryProvider
@@ -1277,7 +1276,6 @@ github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.In
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NamespaceTxProcessor
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NewRequestApprovalView
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NewResponderView
-github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NewSetupPublicParamsView
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.OneOutNPolicy
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.PolicyType
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.PublicParamsSignature

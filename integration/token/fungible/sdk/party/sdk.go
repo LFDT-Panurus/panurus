@@ -12,6 +12,7 @@ import (
 
 	views1 "github.com/LFDT-Panurus/panurus/integration/token/common/views"
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/views"
+	"github.com/LFDT-Panurus/panurus/integration/token/fungible/views/ppsetup"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
@@ -55,6 +56,7 @@ func (p *SDK) Install(ctx context.Context) error {
 			registry.RegisterFactory("CheckPublicParamsMatch", &views.CheckPublicParamsMatchViewFactory{}),
 			registry.RegisterFactory("EndorserSelectionCheck", &views.EndorserSelectionCheckViewFactory{}),
 			registry.RegisterFactory("TCCQuery", &views.TCCQueryViewFactory{}),
+			registry.RegisterFactory("UnsignedSetupPublicParams", &ppsetup.UnsignedSetupPublicParamsViewFactory{}),
 			registry.RegisterFactory("CheckTTXDB", &views.CheckTTXDBViewFactory{}),
 			registry.RegisterFactory("SetTransactionOwnerStatus", &views.SetTransactionOwnerStatusViewFactory{}),
 			registry.RegisterFactory("PruneInvalidUnspentTokens", &views.PruneInvalidUnspentTokensViewFactory{}),

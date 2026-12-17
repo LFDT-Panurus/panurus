@@ -216,6 +216,20 @@ var _ = Describe("EndToEnd", func() {
 		It("succeeded", Label("T21"), func() { fungible.TestQueryAmplification(ts.II, selector) })
 	})
 
+	// FSC endorsers must fail closed when public parameters cannot be fetched from the ledger
+	// after a restart, refusing unsigned setup proposals rather than treating them as first-time setup.
+	Describe("Unsigned public params setup fails closed on fetch failure", integration2.WebSocketNoReplication.Label, func() {
+		ts, selector := newTestSuite(integration2.WebSocketNoReplication.CommType, Aries|WithEndorsers, integration2.WebSocketNoReplication.ReplicationFactor, "", "alice", "bob", "charlie")
+		BeforeEach(ts.Setup)
+		AfterEach(ts.TearDown)
+		It("refuses unsigned setup", Label("T24"), func() {
+			if !fungible.RestartEnabled {
+				Skip("T24 restarts endorser nodes")
+			}
+			fungible.TestUnsignedSetupFailsClosed(ts.II, selector)
+		})
+	})
+
 	// The key store growth benchmark does not depend on the P2P communication type.
 	Describe("Key store growth of a runtime owner wallet", integration2.WebSocketNoReplication.Label, func() {
 		ts, selector := newTestSuite(integration2.WebSocketNoReplication.CommType, Aries|KeystoreGrowth, integration2.WebSocketNoReplication.ReplicationFactor, "", "alice", "bob", "charlie", common.KeystoreGrowthNode)
