@@ -1888,6 +1888,63 @@ func TestForgedEscrowMetadataID(network *integration.Infrastructure, sel *token3
 	CheckCoOwnedBalance(network, charlie, "", "USD", 50)
 }
 
+// TestHiddenEscrowMetadata is a regression test for co-owner metadata-hiding attacks:
+// blanking Senders, blanking both TokenID and Senders, forging Senders to a non-co-owner
+// identity, or hiding a second escrow in a second transfer action with all-empty input
+// metadata must all be rejected by the stock MultiSigAcceptSpendView.
+func TestHiddenEscrowMetadata(network *integration.Infrastructure, sel *token3.ReplicaSelector) {
+	auditor := sel.Get("auditor")
+	issuer := sel.Get("issuer")
+	alice := sel.Get("alice")
+	bob := sel.Get("bob")
+	charlie := sel.Get("charlie")
+	manager := sel.Get("manager")
+	RegisterAuditor(network, auditor)
+
+	// give some time to the nodes to get the public parameters
+	time.Sleep(10 * time.Second)
+
+	SetKVSEntry(network, issuer, "auditor", auditor.Id())
+	CheckPublicParams(network, issuer, auditor, alice, bob, charlie, manager)
+
+	IssueCash(network, "", "USD", 110, alice, auditor, true, issuer)
+	// three escrows co-owned by bob and charlie, told apart by their amount:
+	// 10 for the control, 20 approved by bob, 30 never approved by bob
+	MultiSigLockCash(network, alice, "", "USD", 10, []*token3.NodeReference{bob, charlie}, auditor)
+	MultiSigLockCash(network, alice, "", "USD", 20, []*token3.NodeReference{bob, charlie}, auditor)
+	MultiSigLockCash(network, alice, "", "USD", 30, []*token3.NodeReference{bob, charlie}, auditor)
+	CheckCoOwnedBalance(network, bob, "", "USD", 60)
+	CheckCoOwnedBalance(network, charlie, "", "USD", 60)
+
+	// Control: bob approves the spend of one escrow, and it is spent.
+	gomega.Expect(forgedEscrowSpendCashWithMode(network, charlie, "USD", 10, 0, manager, auditor, "")).To(gomega.Succeed())
+	CheckBalance(network, manager, "", "USD", 10)
+	CheckCoOwnedBalance(network, bob, "", "USD", 50)
+	CheckCoOwnedBalance(network, charlie, "", "USD", 50)
+
+	// Attack 1: blank Inputs[1].Senders while keeping honest TokenID.
+	gomega.Expect(forgedEscrowSpendCashWithMode(network, charlie, "USD", 20, 30, manager, auditor, views.EscrowForgeModeStripSenders)).
+		To(gomega.MatchError(gomega.ContainSubstring("missing input senders")), "bob must reject stripped senders")
+
+	// Attack 2: blank both Inputs[1].Senders and Inputs[1].TokenID.
+	gomega.Expect(forgedEscrowSpendCashWithMode(network, charlie, "USD", 20, 30, manager, auditor, views.EscrowForgeModeStripInput)).
+		To(gomega.MatchError(gomega.ContainSubstring("missing token ID")), "bob must reject stripped input metadata")
+
+	// Attack 3: replace Inputs[1].Senders with charlie's own non-bob identity.
+	gomega.Expect(forgedEscrowSpendCashWithMode(network, charlie, "USD", 20, 30, manager, auditor, views.EscrowForgeModeForgeSender)).
+		To(gomega.MatchError(gomega.ContainSubstring("sender identity at index [1] does not match token owner")), "bob must reject forged sender identity")
+
+	// Attack 4: spend the unapproved escrow in a second transfer action with all-empty input metadata.
+	gomega.Expect(forgedEscrowSpendCashWithMode(network, charlie, "USD", 20, 30, manager, auditor, views.EscrowForgeModeHideSecondAction)).
+		To(gomega.MatchError(gomega.ContainSubstring("missing input sender metadata")), "bob must reject hidden second action")
+
+	CheckBalance(network, manager, "", "USD", 10)
+	CheckBalance(network, bob, "", "USD", 0)
+	CheckBalance(network, charlie, "", "USD", 0)
+	CheckCoOwnedBalance(network, bob, "", "USD", 50)
+	CheckCoOwnedBalance(network, charlie, "", "USD", 50)
+}
+
 // TestPolicyOR exercises a two-party OR policy ($0 OR $1): alice locks tokens under
 // the policy identity, then bob spends them alone without involving charlie.
 func TestPolicyOR(network *integration.Infrastructure, sel *token3.ReplicaSelector) {

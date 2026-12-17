@@ -17,11 +17,12 @@ import (
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	mock3 "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	driver2 "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
-	"github.com/LFDT-Panurus/panurus/token/services/internal/tokenapi"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
@@ -109,7 +110,7 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 	tokenSigner.SignReturns([]byte("a_token_sigma"), nil)
 	tokenIP.GetSignerReturns(tokenSigner, nil)
 	tms.SigServiceReturns(token.NewSignatureService(tokenDes, tokenIP))
-	tokenAPITMS := tokenapi.NewMockedManagementService(t, tmsID)
+	tokenAPITMS := newEndorseTestManagementService(t, tmsID, input.RequestIssuer)
 	tms.SetTokenManagementServiceStub = func(arg1 *token.Request) error {
 		arg1.SetTokenService(tokenAPITMS)
 
@@ -123,6 +124,9 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 	np.GetNetworkReturns(network, nil)
 
 	req := token.NewRequest(nil, "an_anchor")
+	req.Actions.Actions = []*driver.TypedAction{
+		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue")},
+	}
 	req.Metadata.Actions = []*driver.ActionMetadataEntry{
 		{
 			ActionID: 0,
@@ -134,6 +138,9 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 		},
 	}
 	if len(input.ExtraTransferSender) != 0 {
+		req.Actions.Actions = append(req.Actions.Actions, &driver.TypedAction{
+			Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer"),
+		})
 		req.Metadata.Actions = append(req.Metadata.Actions, &driver.ActionMetadataEntry{
 			ActionID: 1,
 			TransferMetadata: &driver.TransferMetadata{
@@ -267,6 +274,43 @@ func newTestEndorseViewContext(t *testing.T, input *TestEndorseViewContextInput)
 	}
 
 	return c
+}
+
+func newEndorseTestManagementService(t *testing.T, tmsID token.TMSID, issuer token.Identity) *token.ManagementService {
+	t.Helper()
+	drvTMS := &mock.TokenManagerService{}
+	pp := &mock.PublicParameters{}
+	ppm := &mock.PublicParamsManager{}
+	ppm.PublicParametersReturns(pp)
+	drvTMS.PublicParamsManagerReturns(ppm)
+
+	ia := &mock.IssueAction{}
+	ia.GetIssuerReturns(issuer)
+	is := &mock.IssueService{}
+	is.DeserializeIssueActionReturns(ia, nil)
+	drvTMS.IssueServiceReturns(is)
+
+	ta := &mock.TransferAction{}
+	ta.NumInputsReturns(1)
+	ta.IsGraphHidingReturns(true)
+	ts := &mock.TransferService{}
+	ts.DeserializeTransferActionReturns(ta, nil)
+	drvTMS.TransferServiceReturns(ts)
+
+	ws := &mock.WalletService{}
+	ws.GetEIDAndRHReturns("eid", "rh", nil)
+	drvTMS.WalletServiceReturns(ws)
+
+	vp := &mock3.VaultProvider{}
+	vault := &mock.Vault{}
+	qe := &mock.QueryEngine{}
+	vault.QueryEngineReturns(qe)
+	vp.VaultReturns(vault, nil)
+
+	res, err := token.NewManagementService(tmsID, drvTMS, nil, vp, nil, nil)
+	require.NoError(t, err)
+
+	return res
 }
 
 type endorseViewTestCase struct {

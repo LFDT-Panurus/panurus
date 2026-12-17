@@ -198,34 +198,8 @@ func (m *PolicyAcceptSpendView) Call(context view.Context) (any, error) {
 	tx, err := bptx.ReceiveSpendTx(context, request)
 	assert.NoError(err, "failed receiving policy spend transaction")
 
-	// Business-logic checks (the library does not enforce these):
-	//   1. the tx consumes the token named in SpendRequest;
-	//   2. the tx does not consume any other token owned by this node.
-	inputs, err := tx.Request().Inputs(context.Context())
-	assert.NoError(err, "failed reading inputs from received tx")
-	assert.True(inputs.Count() > 0, "received tx has no inputs")
-
-	tms, err := token2.GetManagementService(context, token2.WithTMSID(tx.TMSID()))
-	assert.NoError(err, "failed getting tms for received tx")
-	sigService := tms.SigService()
-
-	matched := false
-	for i := range inputs.Count() {
-		in := inputs.At(i)
-		if in.Id != nil && in.Id.Equal(request.Token.Id) {
-			matched = true
-
-			continue
-		}
-		if len(in.Owner) != 0 {
-			isMe, err := sigService.IsMe(context.Context(), in.Owner)
-			assert.NoError(err, "failed to check ownership of input [%s]", in.Id)
-			if isMe {
-				assert.Fail("received tx consumes additional token [%s] owned by this responder", in.Id)
-			}
-		}
-	}
-	assert.True(matched, "received tx does not consume the token named in SpendRequest")
+	// Business-logic checks (the library does not enforce these).
+	assertCoOwnerSpendAllowed(context, tx.Transaction, request.Token.Id)
 
 	_, err = context.RunView(ttx.NewEndorseView(tx.Transaction))
 	assert.NoError(err, "failed to endorse policy spend transaction")

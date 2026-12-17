@@ -213,6 +213,20 @@ func (t *TransferAction) GetIssuer() driver.Identity {
 	return t.Issuer
 }
 
+var _ driver.TransferInputOwnersProvider = (*TransferAction)(nil)
+
+// GetInputOwners returns the owner identity of each input token in this action.
+func (t *TransferAction) GetInputOwners() []driver.Identity {
+	owners := make([]driver.Identity, len(t.Inputs))
+	for i, in := range t.Inputs {
+		if in != nil && in.Input != nil {
+			owners[i] = in.Input.Owner
+		}
+	}
+
+	return owners
+}
+
 func (t *TransferAction) Validate() error {
 	if len(t.Inputs) == 0 {
 		return errors.Errorf("invalid number of token inputs, expected at least 1")

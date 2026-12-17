@@ -7,13 +7,20 @@ SPDX-License-Identifier: Apache-2.0
 package views
 
 import (
+	"context"
 	"encoding/json"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/identity"
+	idboolpolicy "github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
+	iddriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
+	idmultisig "github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx/multisig"
+	"github.com/LFDT-Panurus/panurus/token/services/utils"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/assert"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/id"
 )
@@ -185,36 +192,8 @@ func (m *MultiSigAcceptSpendView) Call(context view.Context) (any, error) {
 
 	// Business-logic checks live here. The library deliberately does not
 	// enforce a fixed policy; each application decides what its co-owners
-	// will sign. Two checks that make sense for most deployments:
-	//   1. the tx consumes the token named in SpendRequest;
-	//   2. the tx does not consume any other token owned by this node
-	//      (otherwise the initiator could piggy-back unauthorised inputs).
-	inputs, err := tx.Request().Inputs(context.Context())
-	assert.NoError(err, "failed reading inputs from received tx")
-	assert.True(inputs.Count() > 0, "received tx has no inputs")
-
-	tms, err := token2.GetManagementService(context, token2.WithTMSID(tx.TMSID()))
-	assert.NoError(err, "failed getting tms for received tx")
-	sigService := tms.SigService()
-
-	matched := false
-	for i := range inputs.Count() {
-		in := inputs.At(i)
-		if in.Id != nil && in.Id.Equal(request.Token.Id) {
-			matched = true
-
-			continue
-		}
-		// Any other input must NOT belong to this responder.
-		if len(in.Owner) != 0 {
-			isMe, err := sigService.IsMe(context.Context(), in.Owner)
-			assert.NoError(err, "failed to check ownership of input [%s]", in.Id)
-			if isMe {
-				assert.Fail("received tx consumes additional token [%s] owned by this responder", in.Id)
-			}
-		}
-	}
-	assert.True(matched, "received tx does not consume the token named in SpendRequest")
+	// will sign.
+	assertCoOwnerSpendAllowed(context, tx.Transaction, request.Token.Id)
 
 	// Checks passed — endorse explicitly.
 	_, err = context.RunView(ttx.NewEndorseView(tx.Transaction))
@@ -241,4 +220,124 @@ func (m *MultiSigAcceptSpendView) Call(context view.Context) (any, error) {
 	// AssertTokens(context, tx.Transaction, outputs, id)
 
 	return nil, nil
+}
+
+// assertCoOwnerSpendAllowed verifies that tx consumes expectedTokenID and does not ask this
+// responder to sign for any other input, issue signer, transfer issuer, extra signer, or owner signer.
+// Composite identities (multisig, boolpolicy) are recursively unwrapped to match EndorseView's
+// extractRequiredSigners, since sigService.IsMe alone returns false for unregistered composites.
+func assertCoOwnerSpendAllowed(viewCtx view.Context, tx *ttx.Transaction, expectedTokenID token.ID) {
+	ctx := viewCtx.Context()
+	limits := utils.DefaultResourceLimits()
+	ctx = iddriver.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents)
+
+	inputs, err := tx.Request().Inputs(ctx)
+	assert.NoError(err, "failed reading inputs from received tx")
+	assert.True(inputs.Count() > 0, "received tx has no inputs")
+
+	tms, err := token2.GetManagementService(viewCtx, token2.WithTMSID(tx.TMSID()))
+	assert.NoError(err, "failed getting tms for received tx")
+	sigService := tms.SigService()
+
+	matched := false
+	for i := range inputs.Count() {
+		in := inputs.At(i)
+		if in.Id != nil && in.Id.Equal(expectedTokenID) {
+			matched = true
+
+			continue
+		}
+		isMe, err := isMeOrComponent(ctx, sigService, in.Owner)
+		assert.NoError(err, "failed to check ownership of input [%s]", in.Id)
+		assert.False(isMe, "received tx consumes additional token [%s] owned by this responder", in.Id)
+	}
+	assert.True(matched, "received tx does not consume the token named in SpendRequest")
+
+	for _, signerID := range tx.Request().IssueSigners() {
+		isMe, err := isMeOrComponent(ctx, sigService, signerID)
+		assert.NoError(err, "failed to check issue signer ownership")
+		assert.False(isMe, "received tx requests an unexpected issue signature from this responder")
+	}
+	for _, tr := range tx.Request().Transfers() {
+		isMe, err := isMeOrComponent(ctx, sigService, tr.Issuer)
+		assert.NoError(err, "failed to check transfer issuer ownership")
+		assert.False(isMe, "received tx requests an unexpected transfer issuer signature from this responder")
+		for _, signerID := range tr.ExtraSigners {
+			isMe, err := isMeOrComponent(ctx, sigService, signerID)
+			assert.NoError(err, "failed to check transfer extra signer ownership")
+			assert.False(isMe, "received tx requests an unexpected extra signature from this responder")
+		}
+		for _, signerID := range tr.OwnerSigners {
+			isMe, err := isMeOrComponent(ctx, sigService, signerID)
+			assert.NoError(err, "failed to check transfer owner signer ownership")
+			assert.False(isMe, "received tx requests an unexpected owner signature from this responder")
+			// EndorseView also derives signers on the fly for same-owner combined identities
+			// (which are not registered in sigService.IsMe).
+			auditInfo, err := tx.Request().OwnerSignerAuditInfo(ctx, signerID)
+			assert.NoError(err, "failed resolving owner signer audit info")
+			if len(auditInfo) != 0 {
+				derived, derr := sigService.DeriveSigner(ctx, signerID, auditInfo)
+				assert.False(derr == nil && derived != nil, "received tx requests an unexpected derived owner signature from this responder")
+			}
+		}
+	}
+}
+
+// isMeOrComponent reports whether sigService holds a signer for id directly or for any
+// component inside a nested multisig or boolpolicy composite identity.
+func isMeOrComponent(ctx context.Context, sigService *token2.SignatureService, id token2.Identity) (bool, error) {
+	if len(id) == 0 {
+		return false, nil
+	}
+	isMe, err := sigService.IsMe(ctx, id)
+	if err != nil || isMe {
+		return isMe, err
+	}
+	idType, typed := typedIdentityType(id)
+	if !typed {
+		return false, nil
+	}
+	var components []token2.Identity
+	switch idType {
+	case idmultisig.Multisig:
+		components, _, err = idmultisig.Unwrap(id)
+		if err != nil {
+			return false, errors.Wrapf(err, "failed unwrapping multisig identity [%s]", id)
+		}
+	case idboolpolicy.Policy:
+		pi, _, err := idboolpolicy.Unwrap(id)
+		if err != nil {
+			return false, errors.Wrapf(err, "failed unwrapping policy identity [%s]", id)
+		}
+		components = make([]token2.Identity, len(pi.Identities))
+		for i, b := range pi.Identities {
+			components[i] = token2.Identity(b)
+		}
+	default:
+		return false, nil
+	}
+	if maxComponents := iddriver.MaxIdentityComponentsFrom(ctx); len(components) > maxComponents {
+		return false, errors.Wrapf(iddriver.ErrTooManyIdentityComponents, "composite identity [%s] has %d components, max is %d", id, len(components), maxComponents)
+	}
+	inner, err := iddriver.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return false, errors.Wrapf(err, "cannot expand composite identity [%s]", id)
+	}
+	for _, comp := range components {
+		found, err := isMeOrComponent(inner, sigService, comp)
+		if err != nil || found {
+			return found, err
+		}
+	}
+
+	return false, nil
+}
+
+func typedIdentityType(id token2.Identity) (identity.Type, bool) {
+	ti, err := identity.UnmarshalTypedIdentity(id)
+	if err != nil {
+		return 0, false
+	}
+
+	return ti.Type, true
 }

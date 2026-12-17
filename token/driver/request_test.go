@@ -2680,3 +2680,181 @@ func TestTransferMetadata_Match_PartialMissingSendersRejected(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing input senders at input [1]")
 }
+
+type stubInputOwnersTransferAction struct {
+	stubTransferAction
+	owners []Identity
+}
+
+func (s *stubInputOwnersTransferAction) GetInputOwners() []Identity {
+	return s.owners
+}
+
+func TestTransferMetadata_Match_InputOwners(t *testing.T) {
+	id0 := &token.ID{TxId: "tx0", Index: 0}
+	id1 := &token.ID{TxId: "tx1", Index: 0}
+	owner0 := Identity("owner0")
+	owner1 := Identity("owner1")
+	other := Identity("other")
+
+	action := &stubInputOwnersTransferAction{
+		inputs: []*token.ID{id0, id1}, numOutputs: 1,
+		owners: []Identity{owner0, owner1},
+	}
+
+	t.Run("honest senders match", func(t *testing.T) {
+		meta := &TransferMetadata{
+			Inputs: []*TransferInputMetadata{
+				{TokenID: id0, Senders: []*AuditableIdentity{{Identity: owner0}}},
+				{TokenID: id1, Senders: []*AuditableIdentity{{Identity: owner1}}},
+			},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.NoError(t, meta.Match(action))
+	})
+
+	t.Run("filtered copy with all absent senders accepted", func(t *testing.T) {
+		meta := &TransferMetadata{
+			Inputs:  []*TransferInputMetadata{{}, {}},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.NoError(t, meta.Match(action))
+	})
+
+	t.Run("forged sender rejected", func(t *testing.T) {
+		meta := &TransferMetadata{
+			Inputs: []*TransferInputMetadata{
+				{TokenID: id0, Senders: []*AuditableIdentity{{Identity: owner0}}},
+				{TokenID: id1, Senders: []*AuditableIdentity{{Identity: other}}},
+			},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.ErrorContains(t, meta.Match(action), "sender identity at index [1] does not match token owner")
+	})
+
+	t.Run("multiple senders rejected", func(t *testing.T) {
+		meta := &TransferMetadata{
+			Inputs: []*TransferInputMetadata{
+				{TokenID: id0, Senders: []*AuditableIdentity{{Identity: owner0}, {Identity: other}}},
+				{TokenID: id1, Senders: []*AuditableIdentity{{Identity: owner1}}},
+			},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.ErrorContains(t, meta.Match(action), "input metadata at index [0] must have exactly one sender, found [2]")
+	})
+
+	t.Run("nil sender entry rejected", func(t *testing.T) {
+		meta := &TransferMetadata{
+			Inputs: []*TransferInputMetadata{
+				{TokenID: id0, Senders: []*AuditableIdentity{nil}},
+				{TokenID: id1, Senders: []*AuditableIdentity{{Identity: owner1}}},
+			},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.ErrorContains(t, meta.Match(action), "sender at index [0] is nil")
+	})
+
+	t.Run("mismatched owner count rejected", func(t *testing.T) {
+		shortAction := &stubInputOwnersTransferAction{
+			inputs: []*token.ID{id0, id1}, numOutputs: 1,
+			owners: []Identity{owner0},
+		}
+		meta := &TransferMetadata{
+			Inputs: []*TransferInputMetadata{
+				{TokenID: id0, Senders: []*AuditableIdentity{{Identity: owner0}}},
+				{TokenID: id1, Senders: []*AuditableIdentity{{Identity: owner1}}},
+			},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.ErrorContains(t, meta.Match(shortAction), "expected [2] input owners but got [1]")
+	})
+
+	t.Run("empty action input owner rejected", func(t *testing.T) {
+		emptyOwnerAction := &stubInputOwnersTransferAction{
+			inputs: []*token.ID{id0}, numOutputs: 1,
+			owners: []Identity{nil},
+		}
+		meta := &TransferMetadata{
+			Inputs: []*TransferInputMetadata{
+				{TokenID: id0, Senders: []*AuditableIdentity{{Identity: owner0}}},
+			},
+			Outputs: []*TransferOutputMetadata{{}},
+		}
+		require.ErrorContains(t, meta.Match(emptyOwnerAction), "input at index [0] has empty owner")
+	})
+}
+
+func TestTokenRequestMetadata_NumIssuesTransfers_NilEntry(t *testing.T) {
+	im := &IssueMetadata{}
+	tm := &TransferMetadata{}
+	meta := &TokenRequestMetadata{
+		Actions: []*ActionMetadataEntry{
+			nil,
+			{IssueMetadata: im},
+			nil,
+			{TransferMetadata: tm},
+		},
+	}
+	assert.Equal(t, 1, meta.NumIssues())
+	assert.Equal(t, 1, meta.NumTransfers())
+
+	gotIM, err := meta.GetIssueMetadata(0)
+	require.NoError(t, err)
+	assert.Same(t, im, gotIM)
+	_, err = meta.GetIssueMetadata(1)
+	require.Error(t, err)
+
+	gotTM, err := meta.GetTransferMetadata(0)
+	require.NoError(t, err)
+	assert.Same(t, tm, gotTM)
+	_, err = meta.GetTransferMetadata(1)
+	require.Error(t, err)
+}
+
+type stubIssueAction struct {
+	IssueAction
+	issuer       Identity
+	extraSigners []Identity
+	numOutputs   int
+}
+
+func (s *stubIssueAction) Validate() error          { return nil }
+func (s *stubIssueAction) NumInputs() int           { return 0 }
+func (s *stubIssueAction) GetInputs() []*token.ID   { return nil }
+func (s *stubIssueAction) NumOutputs() int          { return s.numOutputs }
+func (s *stubIssueAction) ExtraSigners() []Identity { return s.extraSigners }
+func (s *stubIssueAction) GetIssuer() []byte        { return s.issuer }
+
+func TestIssueMetadata_Match_ExtraSigners(t *testing.T) {
+	issuer := Identity("issuer")
+	signerA := Identity("signerA")
+	signerB := Identity("signerB")
+
+	t.Run("exact match in any order accepted", func(t *testing.T) {
+		action := &stubIssueAction{
+			issuer:       issuer,
+			extraSigners: []Identity{signerA, signerB},
+			numOutputs:   1,
+		}
+		meta := &IssueMetadata{
+			Issuer:       AuditableIdentity{Identity: issuer},
+			Outputs:      []*IssueOutputMetadata{{}},
+			ExtraSigners: []AuditableIdentity{{Identity: signerB}, {Identity: signerA}},
+		}
+		require.NoError(t, meta.Match(action))
+	})
+
+	t.Run("duplicate action extra signer cannot mask injected metadata signer", func(t *testing.T) {
+		action := &stubIssueAction{
+			issuer:       issuer,
+			extraSigners: []Identity{signerA, signerA},
+			numOutputs:   1,
+		}
+		meta := &IssueMetadata{
+			Issuer:       AuditableIdentity{Identity: issuer},
+			Outputs:      []*IssueOutputMetadata{{}},
+			ExtraSigners: []AuditableIdentity{{Identity: signerA}, {Identity: signerB}},
+		}
+		require.ErrorContains(t, meta.Match(action), "extra signer")
+	})
+}

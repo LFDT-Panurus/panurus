@@ -380,8 +380,10 @@ func (t *Transaction) Outputs(ctx context.Context) (*token.OutputStream, error) 
 	return t.TokenRequest.Outputs(ctx)
 }
 
-// Inputs returns the inputs of this transaction over all the actions.
-// The input stream returned can by further filter via the methods it exposes.
+// Inputs returns the inputs of this transaction over all the transfer actions.
+// The input stream returned can be further filtered via the methods it exposes.
+// It fails if any transfer action omits input sender metadata (or input token ID metadata
+// on a non-graph-hiding action), so it rejects filtered copies.
 func (t *Transaction) Inputs(ctx context.Context) (*token.InputStream, error) {
 	return t.TokenRequest.Inputs(ctx)
 }
@@ -389,6 +391,8 @@ func (t *Transaction) Inputs(ctx context.Context) (*token.InputStream, error) {
 // InputsAndOutputs returns the inputs and outputs of this transaction over all the actions.
 // The input and output streams returned can by further filter via the methods they expose.
 // The map returned contains the application metadata for all the involved tokens.
+// Because it skips inputs and outputs whose metadata is absent (for filtered copies),
+// do NOT use it for pre-endorsement authorization checks — use Inputs or Request().AuditRecord instead.
 func (t *Transaction) InputsAndOutputs(ctx context.Context) (*token.InputStream, *token.OutputStream, token.ActionMetadata, error) {
 	return t.TokenRequest.InputsAndOutputs(ctx)
 }

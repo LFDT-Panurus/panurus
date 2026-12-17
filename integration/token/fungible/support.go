@@ -1862,13 +1862,24 @@ func forgedPaymentCash(network *integration.Infrastructure, sender *token3.NodeR
 // zero, with the attacker-only ForgedEscrowSpend view and returns its error. With forge, the
 // metadata sent to the other co-owner names the approved escrow for both inputs.
 func forgedEscrowSpendCash(network *integration.Infrastructure, sender *token3.NodeReference, typ token.Type, approvedAmount, targetAmount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference, forge bool) error {
+	mode := ""
+	if forge {
+		mode = views.EscrowForgeModeID
+	}
+
+	return forgedEscrowSpendCashWithMode(network, sender, typ, approvedAmount, targetAmount, receiver, auditor, mode)
+}
+
+// forgedEscrowSpendCashWithMode invokes ForgedEscrowSpend with an explicit ForgeMode
+// (e.g., stripSenders, stripInput, forgeSender, hideSecondAction) and returns its error.
+func forgedEscrowSpendCashWithMode(network *integration.Infrastructure, sender *token3.NodeReference, typ token.Type, approvedAmount, targetAmount uint64, receiver *token3.NodeReference, auditor *token3.NodeReference, mode string) error {
 	_, err := network.Client(sender.ReplicaName()).CallView(context.Background(), "ForgedEscrowSpend", common.JSONMarshall(&views.ForgedEscrowSpend{
 		Auditor:        auditor.Id(),
 		Type:           typ,
 		ApprovedAmount: approvedAmount,
 		TargetAmount:   targetAmount,
 		Recipient:      network.Identity(receiver.Id()),
-		Forge:          forge,
+		ForgeMode:      mode,
 	}))
 
 	return err

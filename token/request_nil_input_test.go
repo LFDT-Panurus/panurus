@@ -9,6 +9,7 @@ package token
 import (
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/stretchr/testify/assert"
@@ -26,7 +27,7 @@ func TestExtractIssueInputs_NilEntry(t *testing.T) {
 
 	var inputs []*Input
 	var err error
-	require.NotPanics(t, func() { inputs, err = req.extractIssueInputs(0, meta) })
+	require.NotPanics(t, func() { inputs, err = req.extractIssueInputs(0, &mock.IssueAction{}, meta, false) })
 	require.NoError(t, err)
 	require.Len(t, inputs, 2)
 	assert.Nil(t, inputs[0].Id)
