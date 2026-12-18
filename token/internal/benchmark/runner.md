@@ -55,7 +55,7 @@ package main
 import (
 "time"
 
-"github.com/hyperledger-labs/fabric-smart-client/pkg/utils/errors"
+"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 "your/package/benchmark" // Import the runner
 )
 

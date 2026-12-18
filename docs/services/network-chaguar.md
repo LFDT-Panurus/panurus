@@ -532,7 +532,7 @@ fsc:
   networks:
     chaguar-network:
       default: true
-      driver: fabricx
+      driver: chaguar
       # Fabric network connection details
       
 # Panurus Configuration
@@ -575,6 +575,9 @@ token:
               policy:
                 type: all  # or "1outn"
 ```
+
+The old driver name `fabricx` still works but logs a deprecation warning. See
+[FSC v0.31 to v0.32](../upgradability.md#fsc-v031-to-v032) for when to switch.
 
 ## Comparison: Fabric vs Chaguar
 
