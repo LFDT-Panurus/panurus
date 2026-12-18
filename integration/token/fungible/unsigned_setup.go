@@ -89,6 +89,7 @@ func TestUnsignedSetupFailsClosed(network *integration.Infrastructure, selector 
 
 	// 4. Confirm the genuine issuer still mints normally and the unsigned re-setup is still
 	// refused once parameters are readable again.
+	RegisterAuditor(network, auditor)
 	IssueCash(network, "", "USD", 50, alice, auditor, false, issuer)
 	CheckBalanceAndHolding(network, alice, "", "USD", 50, auditor)
 
