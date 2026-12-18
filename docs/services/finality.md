@@ -89,9 +89,9 @@ FSC fails a whole block when the mapper returns an error for one of its transact
   order one.
 - If it parses, it is reported as `Invalid`, as before.
 - A `VALID` transaction is parsed by FSC's `fabric.EndorserTransactionReadWriteSet`
-  (`platform/fabric/envelope.go` in FSC v0.32.0). A malformed chaincode invocation spec does not
-  fail the parse, because Fabric does not check it either. A `VALID` transaction that does not
-  parse is an error.
+  (`platform/fabric/envelope.go` in FSC v0.32.0, which delegates to `internal/fabric/rwset`). A
+  malformed chaincode invocation spec does not fail the parse, because Fabric does not check it
+  either. A `VALID` transaction that does not parse is an error.
 
 **One addition Panurus has that upstream doesn't:** resolving the scan's starting block
 (`Ledger.GetLedgerInfo().Height`) is now retried with exponential backoff —
