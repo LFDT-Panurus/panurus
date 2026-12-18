@@ -96,8 +96,11 @@ func NewSDK(registry driver.Registry) *SDK {
 }
 
 // NewFrom wraps an existing SDK with token platform capabilities: it installs, initializes and
-// stops the token platform through Module, and starts it in SDK.Start.
+// stops the token platform through Module, and starts it in SDK.Start. It registers the Panurus
+// schemas right away, because `node version --json` builds the SDK without installing it.
 func NewFrom(sdk driver.SDK) *SDK {
+	registerSchemas()
+
 	return &SDK{SDK: viewsdk.Wrap(sdk, &Module{})}
 }
 
