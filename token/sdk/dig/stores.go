@@ -28,9 +28,11 @@ import (
 	"go.uber.org/dig"
 )
 
+func init() { registerSchemas() }
+
 // registerSchemas makes `node version --json` report the schema steps of the Panurus SQL stores.
-// The SDK calls it when it is built, so a binary reports the stores of the SDKs it links even
-// before any SDK installs.
+// The package calls it from init, as FSC's SDK packages do, so a binary reports the stores of the
+// SDKs it links even before any SDK installs.
 func registerSchemas() {
 	migrate.RegisterSchemas("panurus", func() []migrate.Schema {
 		schemas := append(sqlite.Schemas(), postgres.Schemas()...)

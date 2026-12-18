@@ -96,17 +96,24 @@ func NewSDK(registry driver.Registry) *SDK {
 }
 
 // NewFrom wraps an existing SDK with token platform capabilities: it installs, initializes and
-// stops the token platform through Module, and starts it in SDK.Start. It registers the Panurus
-// schemas right away, because `node version --json` builds the SDK without installing it.
+// stops the token platform through Module, and starts it in SDK.Start, after the modules below
+// have started.
 func NewFrom(sdk driver.SDK) *SDK {
-	registerSchemas()
+	m := &Module{}
 
-	return &SDK{SDK: viewsdk.Wrap(sdk, &Module{})}
+	// Leave out Module.Start: viewsdk.Wrap would run it before the modules below start.
+	return &SDK{SDK: viewsdk.Wrap(sdk, struct {
+		driver.Module
+		driver.Initializer
+		driver.Stopper
+	}{m, m, m})}
 }
 
-// Module installs, initializes and stops the token platform. NewFrom wraps it around the SDK of
-// every node, and the wiring tests compose it with sdktest.DryRunWiring. It does not start the
-// token services: SDK.Start does, after the modules below it have started.
+// Module installs, initializes, starts and stops the token platform. NewFrom wraps it around the
+// SDK of every node but starts the token services in SDK.Start instead of Module.Start. The
+// dry-run wiring tests compose Module with sdktest.DryRunWiring, where Start resolves the
+// start-phase dependencies. Composed into a running node, Module.Start would run before the
+// modules below it start, so a node uses NewFrom.
 type Module struct {
 	enabled bool
 	c       *dig.Container
@@ -116,7 +123,6 @@ type Module struct {
 // before the Install of the modules below. It does nothing else if the token platform is
 // disabled in configuration.
 func (m *Module) Install(c *dig.Container, cfg driver.ConfigService) error {
-	registerSchemas()
 	m.enabled = cfg.GetBool("token.enabled")
 	m.c = c
 	if !m.enabled {
@@ -139,9 +145,19 @@ func (m *Module) Init(_ context.Context, c *dig.Container) error {
 	return initTokenServices(c)
 }
 
+// Start starts the token platform services. NewFrom leaves it out: nodes start the token
+// services in SDK.Start.
+func (m *Module) Start(_ context.Context, c *dig.Container) error {
+	if !m.enabled {
+		return nil
+	}
+
+	return startTokenServices(c)
+}
+
 // Stop stops the token platform services, including the background ledger
 // drift checks sweeps started as a side effect of building each TMS's check
-// service in Start, and the connection-pool metrics sampler. viewsdk.Wrap runs it
+// service in SDK.Start, and the connection-pool metrics sampler. viewsdk.Wrap runs it
 // before stopping the modules below.
 //
 // Without this, a running sweep - and on Postgres its dedicated advisory-lock
