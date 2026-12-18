@@ -11,13 +11,13 @@ require (
 	github.com/LFDT-Panurus/panurus/x/token/services/network/evm v0.27.0
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/gin-gonic/gin v1.12.0
-	github.com/hyperledger-labs/fabric-smart-client v0.32.0
-	github.com/hyperledger-labs/fabric-smart-client/integration v0.32.0
+	github.com/hyperledger-labs/fabric-smart-client v0.33.0
+	github.com/hyperledger-labs/fabric-smart-client/integration v0.33.0
 	github.com/hyperledger/fabric-lib-go v1.1.6
 	github.com/hyperledger/fabric-protos-go-apiv2 v0.3.7
 	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
-	github.com/onsi/ginkgo/v2 v2.36.0
+	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 	github.com/prometheus/common v0.74.0
 	github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8
@@ -34,7 +34,7 @@ require (
 require (
 	filippo.io/bigmod v0.1.1-0.20260103110540-f8a47775ebe5 // indirect
 	filippo.io/keygen v1.0.0 // indirect
-	github.com/Chaguar/common v0.2.18 // indirect
+	github.com/Chaguar/common v0.2.19 // indirect
 	github.com/DATA-DOG/go-sqlmock v1.5.2 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
@@ -92,8 +92,8 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/huin/goupnp v1.3.1 // indirect
-	github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/state/cc/query v0.32.0 // indirect
-	github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p v0.32.0 // indirect
+	github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/state/cc/query v0.33.0 // indirect
+	github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/host/libp2p v0.33.0 // indirect
 	github.com/hyperledger/fabric-amcl v0.0.0-20230602173724-9e02669dceb2 // indirect
 	github.com/hyperledger/fabric-chaincode-go/v2 v2.3.1-0.20260831054443-83a556592560 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
@@ -229,7 +229,7 @@ require (
 	golang.org/x/tools v0.53.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
-	google.golang.org/grpc v1.85.1 // indirect
+	google.golang.org/grpc v1.86.0 // indirect
 	lukechampine.com/blake3 v1.4.1 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

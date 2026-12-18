@@ -9,11 +9,10 @@ import (
 )
 
 type QueryServiceProvider struct {
-	GetStub        func(string, string) (queryservice.QueryService, error)
+	GetStub        func(string) (queryservice.QueryService, error)
 	getMutex       sync.RWMutex
 	getArgsForCall []struct {
 		arg1 string
-		arg2 string
 	}
 	getReturns struct {
 		result1 queryservice.QueryService
@@ -27,19 +26,18 @@ type QueryServiceProvider struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *QueryServiceProvider) Get(arg1 string, arg2 string) (queryservice.QueryService, error) {
+func (fake *QueryServiceProvider) Get(arg1 string) (queryservice.QueryService, error) {
 	fake.getMutex.Lock()
 	ret, specificReturn := fake.getReturnsOnCall[len(fake.getArgsForCall)]
 	fake.getArgsForCall = append(fake.getArgsForCall, struct {
 		arg1 string
-		arg2 string
-	}{arg1, arg2})
+	}{arg1})
 	stub := fake.GetStub
 	fakeReturns := fake.getReturns
-	fake.recordInvocation("Get", []interface{}{arg1, arg2})
+	fake.recordInvocation("Get", []interface{}{arg1})
 	fake.getMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -53,17 +51,17 @@ func (fake *QueryServiceProvider) GetCallCount() int {
 	return len(fake.getArgsForCall)
 }
 
-func (fake *QueryServiceProvider) GetCalls(stub func(string, string) (queryservice.QueryService, error)) {
+func (fake *QueryServiceProvider) GetCalls(stub func(string) (queryservice.QueryService, error)) {
 	fake.getMutex.Lock()
 	defer fake.getMutex.Unlock()
 	fake.GetStub = stub
 }
 
-func (fake *QueryServiceProvider) GetArgsForCall(i int) (string, string) {
+func (fake *QueryServiceProvider) GetArgsForCall(i int) string {
 	fake.getMutex.RLock()
 	defer fake.getMutex.RUnlock()
 	argsForCall := fake.getArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1
 }
 
 func (fake *QueryServiceProvider) GetReturns(result1 queryservice.QueryService, result2 error) {

@@ -36,6 +36,7 @@ func (testModule) Init(ctx context.Context, c *dig.Container) error {
 
 func TestAllWiring(t *testing.T) {
 	require.NoError(t, sdktest.DryRunWiring(
+		t.Context(),
 		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &tokensdk.Module{}, testModule{}},
 		sdktest.WithBool("token.enabled", true),
 	))

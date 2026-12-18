@@ -755,9 +755,8 @@ func TestNSListenerManagerProvider_NewManager(t *testing.T) {
 	assert.Equal(t, network, callNetwork)
 
 	assert.Equal(t, 1, mockQSP.GetCallCount())
-	callNetwork, callChannel := mockQSP.GetArgsForCall(0)
-	assert.Equal(t, network, callNetwork)
-	assert.Equal(t, channel, callChannel)
+	qsNetwork := mockQSP.GetArgsForCall(0)
+	assert.Equal(t, network, qsNetwork)
 }
 
 func TestNSListenerManagerProvider_NewManager_ListenerManagerError(t *testing.T) {

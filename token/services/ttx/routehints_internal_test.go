@@ -121,9 +121,9 @@ func newRoutingFixture(t *testing.T) *routingFixture {
 	var err error
 	f.es, err = endpoint.NewService(f.store)
 	require.NoError(t, err)
-	_, err = f.es.AddResolver(endpoint.ResolverSpec{Name: "mallory", ID: f.mallory})
+	_, err = f.es.AddResolver(t.Context(), endpoint.ResolverSpec{Name: "mallory", ID: f.mallory})
 	require.NoError(t, err)
-	_, err = f.es.AddResolver(endpoint.ResolverSpec{Name: "honest", ID: f.honest})
+	_, err = f.es.AddResolver(t.Context(), endpoint.ResolverSpec{Name: "honest", ID: f.honest})
 	require.NoError(t, err)
 
 	base := &fakeViewContext{t: t}

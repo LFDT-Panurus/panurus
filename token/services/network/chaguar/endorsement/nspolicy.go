@@ -87,7 +87,7 @@ func (s *QueryServiceEndorserSelector) SelectEndorsers(ctx context.Context, tmsI
 // namespacePolicy fetches, via the Chaguar query service's GetNamespacePolicies RPC, the
 // endorsement policy in effect for tmsID.Namespace.
 func (s *QueryServiceEndorserSelector) namespacePolicy(ctx context.Context, tmsID token2.TMSID) (*applicationpb.NamespacePolicy, error) {
-	qs, err := s.queryServiceProvider.Get(tmsID.Network, tmsID.Channel)
+	qs, err := s.queryServiceProvider.Get(tmsID.Network)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get query service for [%s:%s]", tmsID.Network, tmsID.Channel)
 	}

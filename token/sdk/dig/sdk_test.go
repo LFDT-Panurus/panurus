@@ -25,6 +25,7 @@ import (
 
 func TestFabricWiring(t *testing.T) {
 	require.NoError(t, sdktest.DryRunWiring(
+		t.Context(),
 		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &Module{}},
 		sdktest.WithBool("token.enabled", true),
 		sdktest.WithBool("fabric.enabled", true),
@@ -34,6 +35,7 @@ func TestFabricWiring(t *testing.T) {
 func TestFabricWiring_TokenDisabled(t *testing.T) {
 	// Test with token platform disabled
 	require.NoError(t, sdktest.DryRunWiring(
+		t.Context(),
 		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &Module{}},
 		sdktest.WithBool("token.enabled", false),
 		sdktest.WithBool("fabric.enabled", true),
@@ -66,6 +68,7 @@ func TestNewFromLifecycle(t *testing.T) {
 // must fail the wiring.
 func TestModuleStartResolvesNetworkDrivers(t *testing.T) {
 	err := sdktest.DryRunWiring(
+		t.Context(),
 		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &Module{}, brokenDriverModule{}},
 		sdktest.WithBool("token.enabled", true),
 		sdktest.WithBool("fabric.enabled", true),

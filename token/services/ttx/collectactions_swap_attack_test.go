@@ -86,7 +86,7 @@ func (c *swapViewContext) GetService(v any) (any, error) {
 
 func addResolver(t *testing.T, es *endpoint.Service, name string, addresses map[string]string, id view.Identity) {
 	t.Helper()
-	_, err := es.AddResolver(endpoint.ResolverSpec{Name: name, Addresses: addresses, ID: id})
+	_, err := es.AddResolver(t.Context(), endpoint.ResolverSpec{Name: name, Addresses: addresses, ID: id})
 	require.NoError(t, err)
 }
 

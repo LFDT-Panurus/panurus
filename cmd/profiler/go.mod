@@ -3,7 +3,7 @@ module github.com/LFDT-Panurus/panurus/cmd/profiler
 go 1.27.5
 
 require (
-	github.com/hyperledger-labs/fabric-smart-client v0.32.0
+	github.com/hyperledger-labs/fabric-smart-client v0.33.0
 	github.com/stretchr/testify v1.12.1
 )
 

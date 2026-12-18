@@ -38,6 +38,6 @@ type chaguarQueryServiceProvider struct {
 	service qe.QueryService
 }
 
-func (p *chaguarQueryServiceProvider) Get(string, string) (qe.QueryService, error) { //nolint:ireturn // implements qe.QueryServiceProvider
+func (p *chaguarQueryServiceProvider) Get(string) (qe.QueryService, error) { //nolint:ireturn // implements qe.QueryServiceProvider
 	return p.service, nil
 }
