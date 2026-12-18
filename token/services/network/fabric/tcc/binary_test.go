@@ -56,7 +56,7 @@ import (
 const (
 	mib = 1 << 20
 	// binFatOwnerBytes is the largest owner blob the real fabtoken validator accepts in a transfer
-	// output under DefaultResourceLimits (measured by TestPoC_FatOwnerOutputAccepted).
+	// output under DefaultResourceLimits.
 	binFatOwnerBytes = 262035
 	// binShimMaxMsg is the fabric-chaincode-go v2 shim's gRPC send and receive limit (100 MiB).
 	binShimMaxMsg = 100 * mib

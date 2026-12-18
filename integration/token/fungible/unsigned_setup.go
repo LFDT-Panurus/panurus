@@ -72,9 +72,10 @@ func TestUnsignedSetupFailsClosed(network *integration.Infrastructure, selector 
 		}
 	}()
 
-	// Send the same unsigned setup while the peer is down. Do not rely on the call's error text
-	// alone: assert on the actual ledger/node state after the peer returns.
-	_ = callUnsignedSetup(30 * time.Second)
+	// Send the same unsigned setup while the peer is down. Endorsers must fail closed and refuse
+	// endorsement, and we also verify the actual ledger/node state after the peer returns.
+	err = callUnsignedSetup(30 * time.Second)
+	gomega.Expect(err).To(gomega.HaveOccurred(), "unsigned setup must be refused by endorsers while peer is unreachable")
 
 	// 3. Bring the peer back and verify the ledger and every node still hold the genuine public
 	// parameters (never overwritten with attackerPP).

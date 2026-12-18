@@ -36,9 +36,11 @@ func (d *derivingIP) DeriveSigner(context.Context, driver.Identity, []byte) (dri
 type sigServiceTMS struct {
 	dep.TokenManagementServiceWithExtensions
 	ss *token.SignatureService
+	wm *token.WalletManager
 }
 
 func (f *sigServiceTMS) SigService() *token.SignatureService { return f.ss }
+func (f *sigServiceTMS) WalletManager() *token.WalletManager { return f.wm }
 
 // confirmingTS is a transfer service whose actions have the passed owner signers.
 type confirmingTS struct {
@@ -63,7 +65,9 @@ func newDerivedView(t *testing.T, ip driver.IdentityProvider, signers []driver.A
 	ts.DeserializeTransferActionReturns(&drivermock.TransferAction{}, nil)
 	tms := &drivermock.TokenManagerService{}
 	tms.TransferServiceReturns(ts)
-	tms.WalletServiceReturns(&drivermock.WalletService{})
+	ws := &drivermock.WalletService{}
+	ws.OwnerWalletReturns(nil, errors.New("no local wallet"))
+	tms.WalletServiceReturns(ws)
 	ppm := &drivermock.PublicParamsManager{}
 	ppm.PublicParametersReturns(&drivermock.PublicParameters{})
 	tms.PublicParamsManagerReturns(ppm)
@@ -82,7 +86,7 @@ func newDerivedView(t *testing.T, ip driver.IdentityProvider, signers []driver.A
 	}
 	tx := &Transaction{
 		Payload: &Payload{TokenRequest: req},
-		TMS:     &sigServiceTMS{ss: token.NewSignatureService(&drivermock.Deserializer{}, ip)},
+		TMS:     &sigServiceTMS{ss: token.NewSignatureService(&drivermock.Deserializer{}, ip), wm: ms.WalletManager()},
 	}
 
 	return &CollectEndorsementsView{tx: tx}, &fakeViewContext{t: t}
@@ -194,5 +198,64 @@ func TestExtractDerivedSigners(t *testing.T) {
 		v, _ := newDerivedView(t, ip, listed, token.Identity("other"))
 		_, err := (&EndorseView{tx: v.tx}).extractDerivedSigners(t.Context(), nil)
 		require.ErrorContains(t, err, "does not sign for the inputs")
+	})
+}
+
+func TestCheckNewActions_DerivedSigner(t *testing.T) {
+	id := token.Identity("derived-owner")
+	listed := []driver.AuditableIdentity{{Identity: id, AuditInfo: []byte("ai")}}
+
+	newCheck := func(ip driver.IdentityProvider, confirmed ...driver.Identity) (*collectActionsView, *fakeViewContext, *token.Request) {
+		ipMock, ok := ip.(*derivingIP)
+		if ok {
+			ipMock.GetSignerReturns(nil, errors.New("not registered"))
+		}
+		v, ctx := newDerivedView(t, ip, listed, confirmed...)
+		ctx.getService = func(any) (any, error) { return nil, errors.New("not registered") }
+		incoming := v.tx.TokenRequest
+		// Existing transaction has no actions yet; incoming appends the counterparty transfer.
+		existing := token.NewRequest(incoming.TokenService, incoming.Anchor)
+		existingTx := &Transaction{
+			Payload: &Payload{TokenRequest: existing},
+			TMS:     v.tx.TMS,
+		}
+
+		return &collectActionsView{tx: existingTx}, ctx, incoming
+	}
+
+	t.Run("rejects locally derivable owner signer", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
+		v, ctx, incoming := newCheck(ip)
+		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
+		require.ErrorContains(t, err, "requires the signature of the local identity")
+	})
+
+	t.Run("fails closed when owner signer is not confirmed by action", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
+		v, ctx, incoming := newCheck(ip, driver.Identity("other"))
+		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
+		require.ErrorContains(t, err, "does not sign for the inputs")
+	})
+
+	t.Run("accepts remote owner signer that cannot be derived locally", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no local key")}
+		v, ctx, incoming := newCheck(ip)
+		require.NoError(t, v.checkNewActions(ctx, view.Identity("bob"), incoming))
+	})
+
+	t.Run("rejects nil existing actions", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no local key")}
+		v, ctx, incoming := newCheck(ip)
+		v.tx.TokenRequest.Actions = nil
+		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
+		require.ErrorContains(t, err, "existing token request actions are nil")
+	})
+
+	t.Run("rejects unsupported action type", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no local key")}
+		v, ctx, incoming := newCheck(ip)
+		incoming.Actions.Actions[0].Type = request.ActionType_ACTION_TYPE_UNSPECIFIED
+		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
+		require.ErrorContains(t, err, "added an unsupported action type")
 	})
 }

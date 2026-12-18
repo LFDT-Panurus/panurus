@@ -79,8 +79,10 @@ one transfer, which makes the same request possible there with about 225 repeats
   nothing more. The work and the memory of a query are bounded by the budget, not by
   `MaxQueryItems` times the size of a value. Distinct keys with large values are bounded the same way.
 - The budget counts raw bytes. The JSON response is about 4/3 of it (base64), so the default of
-  32 MiB gives at most about 43 MiB, below the 100 MiB limit of the shim. Keep any override under
-  about 70 MiB, and keep in mind that the chaincode needs a few times the response size in memory.
+  32 MiB gives at most about 43 MiB, below the 100 MiB limit of the shim. Overrides are capped at
+  70 MiB (~93.3 MiB base64-encoded): `EnvQueryLimitsProvider` rejects larger values at startup, and
+  `WithDefaults` clamps programmatic values to 70 MiB. Keep in mind that the chaincode needs a few
+  times the response size in memory.
 - Repeated keys are not rejected: a caller that names an id twice still gets two entries.
 
 What this change does not do: it does not restrict `queryStates` to the key prefixes that clients
@@ -121,7 +123,7 @@ the larger batch no longer fits.
 - **Chaincode binary** (`binary_test.go`): the real `tcc/main` binary, in classic and in
   chaincode-as-a-service mode, against a fake peer. The attack query gets the budget error, the
   process stays up, and an ordinary query on the same stream is answered.
-- **Network** (`T19`, `make integration-tests-dlog-fabric-t19`): a Fabric 3.1.4 network with
+- **Network** (`T21`, `make integration-tests-dlog-fabric-t21`): a Fabric 3.1.4 network with
   64-bit zkatdlog parameters. A channel member sends the attack query repeatedly while the issuer
   issues, bob transfers and charlie reads the public parameters. Every attack query is rejected,
   the chaincode does not crash, and no honest operation fails.

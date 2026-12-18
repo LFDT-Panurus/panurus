@@ -180,3 +180,36 @@ func TestEnvQueryLimitsProvider_InvalidResponseBytes(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), EnvMaxQueryResponseBytes)
 }
+
+func TestQueryLimits_ResponseBytesUpperBound(t *testing.T) {
+	t.Run("WithDefaults clamps above maximum", func(t *testing.T) {
+		l := QueryLimits{MaxQueryResponseBytes: maxQueryResponseBytes + 1}.WithDefaults()
+		assert.Equal(t, maxQueryResponseBytes, l.MaxQueryResponseBytes)
+	})
+
+	t.Run("env provider accepts exact maximum", func(t *testing.T) {
+		p := &EnvQueryLimitsProvider{Getenv: func(key string) string {
+			if key == EnvMaxQueryResponseBytes {
+				return strconv.Itoa(maxQueryResponseBytes)
+			}
+
+			return ""
+		}}
+		limits, err := p.QueryLimits()
+		require.NoError(t, err)
+		assert.Equal(t, maxQueryResponseBytes, limits.MaxQueryResponseBytes)
+	})
+
+	t.Run("env provider rejects above maximum", func(t *testing.T) {
+		p := &EnvQueryLimitsProvider{Getenv: func(key string) string {
+			if key == EnvMaxQueryResponseBytes {
+				return strconv.Itoa(maxQueryResponseBytes + 1)
+			}
+
+			return ""
+		}}
+		_, err := p.QueryLimits()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), EnvMaxQueryResponseBytes)
+	})
+}

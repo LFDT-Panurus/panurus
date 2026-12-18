@@ -46,7 +46,7 @@ import (
 // (tx.IsValid, output sums by recipient), CollectEndorsementsView.Call (tryLocalSignature with a
 // real x509 signer), the driver services, the ledger validator and the RWSet translator.
 // Mocks: only plumbing (view context, session transport, wallet lookups, endpoint binding store).
-// Uses collectactions_swap_harness_test.go and the test hooks in collectactions_swap_export_test.go.
+// Uses metadata_ids_harness_test.go and the test hooks in collectactions_swap_export_test.go.
 // ---------------------------------------------------------------------------------------------
 
 const swapAnchor = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"

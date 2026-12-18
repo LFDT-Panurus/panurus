@@ -23,6 +23,12 @@ const (
 	EnvMaxQueryResponseBytes = "TOKEN_QUERY_MAX_RESPONSE_BYTES"
 )
 
+// maxQueryResponseBytes is the hard upper bound on MaxQueryResponseBytes (70 MiB).
+// Base64-encoded JSON expands raw bytes by ~4/3 (~93.3 MiB at 70 MiB), leaving headroom
+// below the fabric-chaincode-go shim's 100 MiB gRPC send limit so an operator override
+// cannot re-expose the classic-mode shim panic.
+const maxQueryResponseBytes = 70 << 20
+
 // Typed errors returned when a read-only query request exceeds a configured limit.
 var (
 	// ErrQueryRequestTooLarge is returned when a query's raw argument exceeds
@@ -95,6 +101,8 @@ func (l QueryLimits) WithDefaults() QueryLimits {
 	}
 	if l.MaxQueryResponseBytes <= 0 {
 		l.MaxQueryResponseBytes = d.MaxQueryResponseBytes
+	} else if l.MaxQueryResponseBytes > maxQueryResponseBytes {
+		l.MaxQueryResponseBytes = maxQueryResponseBytes
 	}
 
 	return l
@@ -161,6 +169,9 @@ func (p *EnvQueryLimitsProvider) QueryLimits() (QueryLimits, error) {
 			return QueryLimits{}, errors.Wrapf(err, "invalid value [%s] for environment variable [%s]", raw, f.env)
 		}
 		*f.dst = v
+	}
+	if l.MaxQueryResponseBytes > maxQueryResponseBytes {
+		return QueryLimits{}, errors.Errorf("value [%d] for environment variable [%s] exceeds maximum allowed [%d] bytes", l.MaxQueryResponseBytes, EnvMaxQueryResponseBytes, maxQueryResponseBytes)
 	}
 
 	return l.WithDefaults(), nil

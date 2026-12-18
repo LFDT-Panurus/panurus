@@ -214,8 +214,10 @@ func verifyCollectedActionTransfer(ctx context.Context, existing, incoming *toke
 // CollectEndorsementsView signs for every signer it controls, so the actions that the response
 // adds must be transfers whose signers, composite ones expanded, are all remote.
 // The check on the signers is done on the request metadata, the same data that signing uses.
-// It does not check that the new actions fulfil the requested ActionTransfer: callers still verify the outputs.
 func (c *collectActionsView) checkNewActions(context view.Context, party view.Identity, incoming *token.Request) error {
+	if c.tx.TokenRequest.Actions == nil {
+		return errors.New("existing token request actions are nil")
+	}
 	existing := len(c.tx.TokenRequest.Actions.Actions)
 	if incoming.Actions == nil || len(incoming.Actions.Actions) < existing {
 		return errors.Errorf("[%s] returned fewer actions than the request has", party)
@@ -223,6 +225,9 @@ func (c *collectActionsView) checkNewActions(context view.Context, party view.Id
 	for i, action := range incoming.Actions.Actions[existing:] {
 		if action.Type == request.ActionType_ACTION_TYPE_ISSUE {
 			return errors.Errorf("[%s] added an issue action at [%d], only transfers can be collected", party, existing+i)
+		}
+		if action.Type != request.ActionType_ACTION_TYPE_TRANSFER {
+			return errors.Errorf("[%s] added an unsupported action type [%s] at [%d], only transfers can be collected", party, action.Type, existing+i)
 		}
 	}
 
@@ -246,7 +251,7 @@ func (c *collectActionsView) checkNewActions(context view.Context, party view.Id
 		return errors.Wrapf(err, "failed expanding the signers of the actions added by [%s]", party)
 	}
 	for _, signer := range flat {
-		mine, err := c.isControlledLocally(context, signer)
+		mine, err := c.isControlledLocally(context, incoming, signer)
 		if err != nil {
 			return errors.Wrapf(err, "failed checking if signer [%s] added by [%s] is local", signer, party)
 		}
@@ -260,7 +265,7 @@ func (c *collectActionsView) checkNewActions(context view.Context, party view.Id
 
 // isControlledLocally returns true if this node can sign for id, as CollectEndorsementsView would.
 // An error means that this could not be determined: the caller must not treat it as "not local".
-func (c *collectActionsView) isControlledLocally(context view.Context, id token.Identity) (bool, error) {
+func (c *collectActionsView) isControlledLocally(context view.Context, incoming *token.Request, id token.Identity) (bool, error) {
 	if id.IsNone() {
 		return false, nil
 	}
@@ -274,6 +279,13 @@ func (c *collectActionsView) isControlledLocally(context view.Context, id token.
 		return true, nil
 	}
 	if _, err := ts.WalletManager().OwnerWallet(ctx, id); err == nil {
+		return true, nil
+	}
+	signer, err := deriveOwnerSigner(ctx, ts.SigService(), incoming, id)
+	if err != nil {
+		return false, err
+	}
+	if signer != nil {
 		return true, nil
 	}
 
