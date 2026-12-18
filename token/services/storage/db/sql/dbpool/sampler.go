@@ -180,7 +180,7 @@ func (s *Sampler) Start() error {
 }
 
 // Stop ends the sampling loop and waits for its goroutine to exit, so no
-// sampler outlives an in-process SDK restart - the same reason SDK.Stop
+// sampler outlives an in-process SDK restart - the same reason Module.Stop
 // already stops the ledger drift checks sweeps (token/sdk/dig/sdk.go).
 // Calling Stop before Start, or twice, is a no-op.
 func (s *Sampler) Stop() error {

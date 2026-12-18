@@ -95,51 +95,39 @@ func NewSDK(registry driver.Registry) *SDK {
 	return NewFrom(viewsdk.Compose(registry, &viewsdk.Module{}, &fabricsdk.Module{}))
 }
 
-// NewFrom wraps an existing SDK with token platform capabilities.
+// NewFrom wraps an existing SDK with token platform capabilities: it installs, initializes and
+// stops the token platform through Module, and starts it in SDK.Start.
 func NewFrom(sdk driver.SDK) *SDK {
-	registerSchemas()
-
-	return &SDK{SDK: sdk}
+	return &SDK{SDK: viewsdk.Wrap(sdk, &Module{})}
 }
 
-// Install registers all token platform dependencies in the DI container.
-// It skips installation if the token platform is disabled in configuration.
-func (p *SDK) Install(ctx context.Context) error {
-	if !p.TokenEnabled() {
-		logger.Infof("Token platform not enabled, skipping")
-
-		return p.SDK.Install(ctx)
-	}
-
-	logger.Infof("Token platform enabled, installing...")
-	if err := provideTokenServices(p.Container(), p.ConfigService()); err != nil {
-		return err
-	}
-
-	if err := p.SDK.Install(ctx); err != nil {
-		return errors.WithMessagef(err, "failed installing dig chain")
-	}
-
-	return initTokenServices(p.Container())
-}
-
-// Module implements driver.Module for composing the token platform in sdktest.DryRunWiring.
+// Module installs, initializes and stops the token platform. NewFrom wraps it around the SDK of
+// every node, and the wiring tests compose it with sdktest.DryRunWiring. It does not start the
+// token services: SDK.Start does, after the modules below it have started.
 type Module struct {
 	enabled bool
 	c       *dig.Container
 }
 
+// Install registers the token platform dependencies in the DI container. viewsdk.Wrap runs it
+// before the Install of the modules below. It does nothing else if the token platform is
+// disabled in configuration.
 func (m *Module) Install(c *dig.Container, cfg driver.ConfigService) error {
 	registerSchemas()
 	m.enabled = cfg.GetBool("token.enabled")
 	m.c = c
 	if !m.enabled {
+		logger.Infof("Token platform not enabled, skipping")
+
 		return nil
 	}
+	logger.Infof("Token platform enabled, installing...")
 
 	return provideTokenServices(c, cfg)
 }
 
+// Init registers the token platform services that need every module installed. viewsdk.Wrap
+// runs it after the Install of the modules below.
 func (m *Module) Init(_ context.Context, c *dig.Container) error {
 	if !m.enabled {
 		return nil
@@ -148,14 +136,15 @@ func (m *Module) Init(_ context.Context, c *dig.Container) error {
 	return initTokenServices(c)
 }
 
-func (m *Module) Start(_ context.Context, c *dig.Container) error {
-	if !m.enabled {
-		return nil
-	}
-
-	return startTokenServices(c)
-}
-
+// Stop stops the token platform services, including the background ledger
+// drift checks sweeps started as a side effect of building each TMS's check
+// service in Start, and the connection-pool metrics sampler. viewsdk.Wrap runs it
+// before stopping the modules below.
+//
+// Without this, a running sweep - and on Postgres its dedicated advisory-lock
+// connection - outlives an in-process SDK restart: the old sweep keeps
+// holding the lock and the new one never acquires leadership. The sampler's
+// goroutine would leak the same way.
 func (m *Module) Stop(_ context.Context) error {
 	if !m.enabled || m.c == nil {
 		return nil
@@ -377,8 +366,12 @@ func stopTokenServices(c *dig.Container) error {
 	return errors.Join(stopErrs...)
 }
 
-// Start initializes and starts the token platform services.
-// It skips startup if the token platform is disabled in configuration.
+// Start starts the SDK it wraps, then the token platform services.
+// It skips the token services if the token platform is disabled in configuration.
+//
+// The token services start here, not in Module, because viewsdk.Wrap starts a module before
+// the modules below it: connecting the token networks needs the Chaguar module's Start to have
+// initialized its finality provider, and must come before Fabric's PostStart starts delivery.
 func (p *SDK) Start(ctx context.Context) error {
 	if err := p.SDK.Start(ctx); err != nil {
 		return err
@@ -396,23 +389,6 @@ func (p *SDK) Start(ctx context.Context) error {
 	logger.Infof("Token platform enabled, starting...done")
 
 	return nil
-}
-
-// Stop stops the token platform services, including the background ledger
-// drift checks sweeps started as a side effect of building each TMS's check
-// service in Start, and the connection-pool metrics sampler, before stopping
-// the underlying SDK.
-//
-// Without this, a running sweep - and on Postgres its dedicated advisory-lock
-// connection - outlives an in-process SDK restart: the old sweep keeps
-// holding the lock and the new one never acquires leadership. The sampler's
-// goroutine would leak the same way.
-func (p *SDK) Stop(ctx context.Context) error {
-	if !p.TokenEnabled() {
-		return p.SDK.Stop(ctx)
-	}
-
-	return errors.Join(stopTokenServices(p.Container()), p.SDK.Stop(ctx))
 }
 
 // connectNetworks establishes connections to all configured networks.
