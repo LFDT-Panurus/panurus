@@ -34,18 +34,11 @@ func NewSDK(registry driver.Registry) *SDK {
 	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(tokensdk.NewFrom(base), libp2p.Module{}), &module{})}
 }
 
-func NewFrom(s driver.SDK) *SDK {
-	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(s, libp2p.Module{}), &module{})}
-}
-
-func (p *SDK) FabricEnabled() bool {
-	return p.ConfigService().GetBool("fabric.enabled")
-}
-
 type module struct{ enabled bool }
 
 func (m *module) Install(c *dig.Container, cfg driver.ConfigService) error {
-	m.enabled = cfg.GetBool("fabric.enabled")
+	// The Chaguar token services need the token platform's services, so they need both.
+	m.enabled = cfg.GetBool("fabric.enabled") && cfg.GetBool("token.enabled")
 	if !m.enabled {
 		return nil
 	}

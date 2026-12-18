@@ -46,8 +46,12 @@ func main() {
 	signal.Notify(ch, os.Interrupt)
 	<-ch
 
-	_ = n.Stop(context.Background())
+	if err := n.Stop(context.Background()); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "Failed to stop node: %v\n", err)
+	}
 
 	// cleanup generated data
-	_ = os.RemoveAll(testdataPath)
+	if err := os.RemoveAll(testdataPath); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "Failed to remove [%s]: %v\n", testdataPath, err)
+	}
 }

@@ -41,10 +41,12 @@ type querierResult struct {
 type fakeQuerier struct {
 	results map[sdriver.Namespace]querierResult
 	queried []sdriver.Namespace
+	ctxs    []context.Context
 }
 
-func (f *fakeQuerier) QueryStates(ns sdriver.Namespace, _ []byte) ([]byte, error) {
+func (f *fakeQuerier) QueryStates(ctx context.Context, ns sdriver.Namespace, _ []byte) ([]byte, error) {
 	f.queried = append(f.queried, ns)
+	f.ctxs = append(f.ctxs, ctx)
 	r, ok := f.results[ns]
 	if !ok {
 		return nil, errors.New("no stub for namespace " + ns)
@@ -134,6 +136,21 @@ func TestQueryByID_AllNamespacesResolve(t *testing.T) {
 		{Namespace: "ns2", Key: "k2", Value: []byte("v2")},
 	}, got)
 	assert.False(t, scanner.called, "no block scan should start when every key resolves")
+}
+
+type ctxKey struct{}
+
+// The chaincode query runs under the caller's context, so cancelling the lookup cancels it.
+func TestQueryByID_PassesContext(t *testing.T) {
+	querier := &fakeQuerier{results: map[sdriver.Namespace]querierResult{"ns1": {raw: values(t, []byte("v1"))}}}
+	ctx := context.WithValue(t.Context(), ctxKey{}, "caller")
+
+	ch, err := newQuery(querier, &fakeScanner{}).QueryByID(ctx, 100, evictedFor(map[sdriver.Namespace]sdriver.PKey{"ns1": "k1"}))
+	require.NoError(t, err)
+	drain(ch)
+
+	require.Len(t, querier.ctxs, 1)
+	assert.Equal(t, "caller", querier.ctxs[0].Value(ctxKey{}))
 }
 
 // Regression test for #1990. A namespace whose chaincode query fails must not take the rest

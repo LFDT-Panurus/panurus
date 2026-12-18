@@ -39,7 +39,7 @@ func (p *SDK) Install(ctx context.Context) error {
 			registry.RegisterFactory("FetchAndUpdatePublicParams", &views.UpdatePublicParamsViewFactory{}),
 		)
 	}); err != nil {
-		return errors.WithMessagef(err, "failed to install endorser's views")
+		return errors.WithMessagef(err, "failed to install custodian's views")
 	}
 
 	return nil

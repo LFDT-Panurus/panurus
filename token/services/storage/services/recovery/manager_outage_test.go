@@ -105,7 +105,7 @@ func (c *fakeChannel) Committer() fdriver.Committer { return nil }
 
 // newTTXHandler builds the real stack below the Manager:
 // finality.TTXRecoveryHandler -> chaguar ledger -> FSC fabric.Ledger -> FSC
-// fabricx ledger, which takes its committer client from newClient.
+// Chaguar ledger, which takes its committer client from newClient.
 func newTTXHandler(newClient func(skip *grpc.ClientConn) (committerpb.SidecarServiceClient, *grpc.ClientConn, error)) recovery2.Handler {
 	return newTTXHandlerWithQueryService(newClient, nil)
 }
@@ -150,7 +150,7 @@ func assertNotOrphan(t *testing.T, db *Storage) {
 // TestManager_CommitterUnavailableDoesNotPromoteOrphan asserts that an
 // unanswered ledger query (committer unavailable) does not mark an old
 // Pending tx Orphan, while a genuine NotFound still does. The handler returns
-// the errors the FSC fabricx ledger produces for these committer answers.
+// the errors the FSC Chaguar ledger produces for these committer answers.
 func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 	t.Run("unavailable must not promote", func(t *testing.T) {
 		h := &Handler{}
@@ -177,7 +177,7 @@ func TestManager_CommitterUnavailableDoesNotPromoteOrphan(t *testing.T) {
 
 // TestManager_ChaguarCommitterUnavailableEndToEnd drives the real stack:
 // Manager -> finality.TTXRecoveryHandler -> chaguar ledger -> FSC fabric.Ledger
-// -> FSC fabricx ledger -> a sidecar. A committer that does not answer must
+// -> FSC Chaguar ledger -> a sidecar. A committer that does not answer must
 // not mark the tx Orphan; a committer that answers NotFound must.
 func TestManager_ChaguarCommitterUnavailableEndToEnd(t *testing.T) {
 	t.Run("unavailable", func(t *testing.T) {

@@ -204,16 +204,10 @@ github.com/LFDT-Panurus/panurus/integration/token.Network
 github.com/LFDT-Panurus/panurus/integration/token.NewLocalTestSuite
 github.com/LFDT-Panurus/panurus/integration/token.NoReplication
 github.com/LFDT-Panurus/panurus/integration/token.ReplicationOptions
-github.com/LFDT-Panurus/panurus/integration/token/common/sdk/chaguardlog.NewFrom
-github.com/LFDT-Panurus/panurus/integration/token/common/sdk/evmdlog.NewFrom
 github.com/LFDT-Panurus/panurus/integration/token/common/sdk/evmdlog.NewSDK
-github.com/LFDT-Panurus/panurus/integration/token/common/sdk/evmfabtoken.NewFrom
 github.com/LFDT-Panurus/panurus/integration/token/common/sdk/evmfabtoken.NewSDK
-github.com/LFDT-Panurus/panurus/integration/token/common/sdk/fall.NewFrom
 github.com/LFDT-Panurus/panurus/integration/token/common/sdk/fall.NewSDK
-github.com/LFDT-Panurus/panurus/integration/token/common/sdk/fdlog.NewFrom
 github.com/LFDT-Panurus/panurus/integration/token/common/sdk/fdlog.NewSDK
-github.com/LFDT-Panurus/panurus/integration/token/common/sdk/ffabtoken.NewFrom
 github.com/LFDT-Panurus/panurus/integration/token/common/sdk/ffabtoken.NewSDK
 github.com/LFDT-Panurus/panurus/integration/token/common/sdk/identity.KVSStorageProvider
 github.com/LFDT-Panurus/panurus/integration/token/common/views.TxFinalityView

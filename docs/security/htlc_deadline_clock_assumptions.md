@@ -11,7 +11,7 @@ clock**, unless the deployment gives it another time source (see [The validation
 Nothing in a Panurus transaction carries a time that validation could use instead, so nodes agree
 on the verdict only insofar as their clocks agree.
 
-On Fabric the token chaincode validates at endorsement; on FabricX and EVM the endorsers do. Either
+On Fabric the token chaincode validates at endorsement; on Chaguar and EVM the endorsers do. Either
 way validation runs before ordering, so there is no block timestamp to fall back on. This applies to
 every time-dependent spending condition, not only HTLCs: a new expiring condition inherits it.
 

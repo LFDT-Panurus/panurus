@@ -236,7 +236,7 @@ func (p *Locker) Steps() []migrate.Step {
 // recording a version. Use migrate.CreateSchema, as New does, to version the table.
 func (p *Locker) CreateSchema(ctx context.Context) error {
 	for _, stmt := range append([]string{p.leaseTable()}, p.leaseIndexes()...) {
-		if _, err := p.db.Exec(stmt); err != nil {
+		if _, err := p.db.ExecContext(ctx, stmt); err != nil {
 			return errors.Wrap(err, "failed to create auditor eid lease table")
 		}
 	}

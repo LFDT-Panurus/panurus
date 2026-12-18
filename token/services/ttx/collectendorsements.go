@@ -575,6 +575,7 @@ func collectionContext(parent context.Context) (context.Context, context.CancelF
 func (c *CollectEndorsementsView) groupByNode(context view.Context, parties []view.Identity) [][]view.Identity {
 	resolver, err := endpoint.GetService(context)
 	if err != nil {
+		logger.DebugfContext(context.Context(), "endpoint service not available, ask every party on its own session: %s", err)
 		groups := make([][]view.Identity, len(parties))
 		for i, party := range parties {
 			groups[i] = []view.Identity{party}
@@ -612,10 +613,13 @@ func (c *CollectEndorsementsView) groupByNode(context view.Context, parties []vi
 // along with whether the route came from the trusted endpoint store (true) or only from
 // an unproven counterparty routing hint (false).
 func (c *CollectEndorsementsView) routeWithProof(context view.Context, party view.Identity) (view.Identity, bool) {
-	if es, err := endpoint.GetService(context); err == nil {
-		if longTerm, _, _, err := es.Resolve(context.Context(), party); err == nil && !longTerm.IsNone() {
-			return party, true
-		}
+	es, err := endpoint.GetService(context)
+	if err != nil {
+		logger.DebugfContext(context.Context(), "endpoint service not available, cannot prove the route of [%s]: %s", party, err)
+	} else if longTerm, _, _, err := es.Resolve(context.Context(), party); err != nil {
+		logger.DebugfContext(context.Context(), "cannot resolve [%s], fall back to its routing hint: %s", party, err)
+	} else if !longTerm.IsNone() {
+		return party, true
 	}
 	if node, ok := c.tx.hints.get(party); ok {
 		return node, false
