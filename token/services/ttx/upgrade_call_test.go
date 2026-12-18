@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
-	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -33,7 +32,7 @@ func upgradeEnvelope(t *testing.T, msgType string, body any) *view.Message {
 type upgradeResponderFixture struct {
 	ctx      *mock2.Context
 	ws       *driver_mock.WalletService
-	store    *endpointmock.BindingStore
+	store    *ttx.FakeBindingStore
 	verifier *driver_mock.Verifier
 }
 
@@ -45,7 +44,7 @@ func newUpgradeResponderFixture(t *testing.T, request *ttx.UpgradeTokensRequest,
 	des := &driver_mock.Deserializer{}
 	des.GetOwnerVerifierReturns(verifier, nil)
 	ws := &driver_mock.WalletService{}
-	store := &endpointmock.BindingStore{}
+	store := &ttx.FakeBindingStore{}
 	us := &driver_mock.TokensUpgradeService{}
 	us.NewUpgradeChallengeReturns(upgradeChallenge, nil)
 

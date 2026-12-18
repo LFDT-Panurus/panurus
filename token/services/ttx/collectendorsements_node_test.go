@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/internal/mock"
-	epmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -38,7 +37,7 @@ const ghostNode = "ghost_node"
 type remoteNodeHarness struct {
 	testCtx  *TestEndorseViewContext
 	view     *ttx.CollectEndorsementsView
-	bindings *epmock.BindingStore
+	bindings *ttx.FakeBindingStore
 
 	mu       sync.Mutex
 	sessions []*mock2.Session
@@ -59,7 +58,7 @@ func newRemoteNodeHarness(t *testing.T, node view.Identity, nodeOf ...func(view.
 	h.testCtx.tms.WalletManagerReturns(token.NewWalletManager(ws))
 
 	// every identity is bound to node
-	bs := &epmock.BindingStore{}
+	bs := &ttx.FakeBindingStore{}
 	bs.GetLongTermReturns(node, nil)
 	if len(nodeOf) != 0 {
 		bs.GetLongTermStub = func(_ context.Context, id view.Identity) (view.Identity, error) { return nodeOf[0](id) }
