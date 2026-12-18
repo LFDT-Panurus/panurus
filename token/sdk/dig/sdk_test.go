@@ -17,6 +17,8 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/sdktest"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/dig"
+
+	driver3 "github.com/LFDT-Panurus/panurus/token/services/network/driver"
 )
 
 func TestFabricWiring(t *testing.T) {
@@ -55,6 +57,27 @@ func TestNewFromLifecycle(t *testing.T) {
 			require.NoError(t, s.Stop(t.Context()))
 		})
 	}
+}
+
+// TestModuleStartResolvesNetworkDrivers checks that a dry-run wiring test that composes Module
+// reaches the start-phase dependencies: a network driver whose constructor needs a missing type
+// must fail the wiring.
+func TestModuleStartResolvesNetworkDrivers(t *testing.T) {
+	err := sdktest.DryRunWiring(
+		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &Module{}, brokenDriverModule{}},
+		sdktest.WithBool("token.enabled", true),
+		sdktest.WithBool("fabric.enabled", true),
+	)
+	require.ErrorContains(t, err, "missingDependency")
+}
+
+type missingDependency struct{}
+
+// brokenDriverModule provides a network driver that needs a type nobody provides.
+type brokenDriverModule struct{}
+
+func (brokenDriverModule) Install(c *dig.Container, _ driver.ConfigService) error {
+	return c.Provide(func(*missingDependency) driver3.Driver { return nil }, dig.Group("network-drivers"))
 }
 
 // staticConfig is a driver.ConfigService that returns the booleans it holds and zero values

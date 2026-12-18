@@ -21,35 +21,14 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/storage/ttxdb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/walletdb"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
-	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/sqlstore/migrate"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/dig"
 )
 
-// TestNewFromRegistersSchemas checks that building the SDK, without installing it, registers the
-// Panurus schemas: `node version --json` builds the SDK but never runs Install.
-func TestNewFromRegistersSchemas(t *testing.T) {
-	migrate.RegisterSchemas("panurus", func() []migrate.Schema { return nil })
-	t.Cleanup(registerSchemas)
-
-	registry := viewsdk.NewServiceRegistry()
-	require.NoError(t, registry.RegisterService(&staticConfig{}))
-	NewFrom(viewsdk.NewBase(dig.New(), registry))
-
-	found := false
-	for _, s := range migrate.Schemas() {
-		found = found || s.Store == "panurus-tokens"
-	}
-	assert.True(t, found, "NewFrom did not register the panurus-tokens schema")
-}
-
-// TestRegisterSchemas checks that building the SDK registers the schema steps of the Panurus SQL
-// stores, so that `node version --json` reports them without any configuration.
+// TestRegisterSchemas checks that loading the package registers the schema steps of the Panurus
+// SQL stores, so that `node version --json` reports them without any configuration.
 func TestRegisterSchemas(t *testing.T) {
-	registerSchemas()
-
 	byDialect := map[migrate.Dialect]map[string]int{migrate.SQLite: {}, migrate.Postgres: {}}
 	for _, s := range migrate.Schemas() {
 		if len(s.Store) > len("panurus-") && s.Store[:len("panurus-")] == "panurus-" {
