@@ -266,9 +266,7 @@ func TestQueryAmplification(network *integration.Infrastructure, sel *token3.Rep
 	baselineFails := issues.fail + transfers.fail + reads.fail
 
 	for range queryAmpAttackers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				select {
 				case <-attackStop:
@@ -292,7 +290,7 @@ func TestQueryAmplification(network *integration.Infrastructure, sel *token3.Rep
 					attacks.record(time.Since(start), errors.New("attack query not rejected"))
 				}
 			}
-		}()
+		})
 	}
 	time.Sleep(queryAmpAttack)
 	close(attackStop)

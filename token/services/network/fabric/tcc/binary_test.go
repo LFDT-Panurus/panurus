@@ -105,7 +105,7 @@ func binParseCases(tb testing.TB, env, def string) []binCase {
 		spec = def
 	}
 	var out []binCase
-	for _, c := range strings.Split(spec, ",") {
+	for c := range strings.SplitSeq(spec, ",") {
 		p := strings.Split(c, ":")
 		require.Len(tb, p, 3, "case %q", c)
 		n, err := strconv.Atoi(p[2])
@@ -348,7 +348,7 @@ func (p *binProc) report(t *testing.T, prefix string, timeout time.Duration) {
 		}
 	}
 	t.Logf("%s chaincode process: exit=%v, peak RSS %.1f MiB", prefix, p.err, float64(maxRSS)/1024)
-	for _, l := range strings.Split(p.out.String(), "\n") {
+	for l := range strings.SplitSeq(p.out.String(), "\n") {
 		if strings.HasPrefix(l, "panic:") {
 			t.Logf("%s chaincode stderr: %s", prefix, l)
 		}
