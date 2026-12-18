@@ -75,7 +75,7 @@ func mockNewRequestApprovalView(t *testing.T, overrideTMSID *token.TMSID) *MockN
 
 	view := fsc.NewRequestApprovalView(
 		tmsID,
-		driver.TxID{},
+		driver.TxID{Creator: []byte("a_creator"), Nonce: []byte("a_nonce")},
 		requestRaw,
 		nil,
 		nil,
@@ -177,6 +177,20 @@ func TestRequestApprovalView(t *testing.T) {
 			},
 			expectError:      true,
 			expectErrContain: "failed CollectEndorsements",
+		},
+		{
+			name: "empty creator",
+			setup: func() *MockNewRequestApprovalView {
+				m := mockNewRequestApprovalView(t, nil)
+				m.view.TxID = driver.TxID{Nonce: []byte("a_nonce")}
+
+				return m
+			},
+			verify: func(m *MockNewRequestApprovalView, _ any) {
+				assert.Equal(t, 0, m.es.NewTransactionCallCount())
+			},
+			expectError:      true,
+			expectErrContain: "transaction creator is empty",
 		},
 	}
 
