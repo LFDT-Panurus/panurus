@@ -98,7 +98,7 @@ func (v *unsignedSetupPublicParamsView) Call(ctx view.Context) (any, error) {
 		nil,
 		endorsers,
 		wrappedES,
-	))
+	), view.AsInitiator())
 	if err != nil {
 		return nil, err
 	}
