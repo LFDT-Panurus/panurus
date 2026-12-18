@@ -62,7 +62,7 @@ func NewSuiteExecutor(config UserProviderConfig) (*SuiteExecutor, error) {
 			return operations.NewMetricsProvider(o.Metrics)
 		}),
 		s.C.Provide(func(mp metrics.Provider) (trace.TracerProvider, error) {
-			tp, err := tracing.NewProviderFromConfig(tracing.Config{
+			tp, err := tracing.NewProviderFromConfig(context.Background(), tracing.Config{
 				Provider: config.Monitoring.TracerExporterType,
 				Otlp:     tracing.OtlpConfig{Address: config.Monitoring.TracerCollectorEndpoint},
 				File:     tracing.FileConfig{Path: config.Monitoring.TracerCollectorFile},

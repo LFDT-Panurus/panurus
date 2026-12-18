@@ -123,7 +123,7 @@ func fscNodeIdentity(t *testing.T, certPEM, keyPEM []byte) (driver.Identity, str
 
 	des := sig.NewMultiplexDeserializer()
 	sigService := sig.NewService(des, nil, nil)
-	idp, err := id.NewService(fscConfig{paths: map[string]string{
+	idp, err := id.NewService(t.Context(), fscConfig{paths: map[string]string{
 		"fsc.identity.cert.file": certFile,
 		"fsc.identity.key.file":  keyFile,
 	}}, sigService, nil, testFileKMSDriver{})
