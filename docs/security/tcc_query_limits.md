@@ -40,8 +40,9 @@ exists to reject a payload before decoding, including one made of few but enormo
 defaults are far above the batch sizes produced by any in-tree caller
 (`lookup.DeliveryScanQueryByID`, `tokenFetcher.QueryTokens`, `spentTokenFetcher.QuerySpentTokens`).
 
-Violations return a typed error — `tcc.ErrQueryRequestTooLarge` or `tcc.ErrTooManyQueryItems` —
-wrapping the effective limit, surfaced to the caller as a chaincode error response.
+Violations return a typed error — `tcc.ErrQueryRequestTooLarge`, `tcc.ErrTooManyQueryItems`, or
+`tcc.ErrQueryResponseTooLarge` — wrapping the effective limit, surfaced to the caller as a
+chaincode error response.
 
 `QueryLimits.WithDefaults()` overlays `DefaultQueryLimits()` onto any field that is not a positive
 value, and the chaincode applies it on every query. Consequently a `TokenChaincode` built without

@@ -258,4 +258,20 @@ func TestCheckNewActions_DerivedSigner(t *testing.T) {
 		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
 		require.ErrorContains(t, err, "added an unsupported action type")
 	})
+
+	t.Run("rejects nil incoming metadata", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no local key")}
+		v, ctx, incoming := newCheck(ip)
+		incoming.Metadata = nil
+		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
+		require.ErrorContains(t, err, "returned nil token request metadata")
+	})
+
+	t.Run("rejects nil incoming action", func(t *testing.T) {
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no local key")}
+		v, ctx, incoming := newCheck(ip)
+		incoming.Actions.Actions[0] = nil
+		err := v.checkNewActions(ctx, view.Identity("bob"), incoming)
+		require.ErrorContains(t, err, "added a nil action")
+	})
 }

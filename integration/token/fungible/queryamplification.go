@@ -22,6 +22,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/views"
 	"github.com/hyperledger-labs/fabric-smart-client/integration"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/common"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
 )
@@ -253,7 +254,7 @@ func TestQueryAmplification(network *integration.Infrastructure, sel *token3.Rep
 			return err
 		}
 		if res.Error != "" {
-			return fmt.Errorf("%s", res.Error)
+			return errors.New(res.Error)
 		}
 
 		return nil
@@ -288,7 +289,7 @@ func TestQueryAmplification(network *integration.Infrastructure, sel *token3.Rep
 					attackMu.Lock()
 					unexpected = append(unexpected, fmt.Sprintf("request=%dB response=%dB err=%q", res.RequestBytes, res.ResponseBytes, res.Error))
 					attackMu.Unlock()
-					attacks.record(time.Since(start), fmt.Errorf("attack query not rejected"))
+					attacks.record(time.Since(start), errors.New("attack query not rejected"))
 				}
 			}
 		}()

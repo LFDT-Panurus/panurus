@@ -246,7 +246,9 @@ func FuzzHTLCQuantityComparison(f *testing.F) {
 	}
 
 	pp := &setup.PublicParams{QuantityPrecision: 64}
-	env := newHTLCQuantityEnv(f, time.Now().Add(time.Hour))
+	now := time.Now()
+	ctx := htlc.WithValidationTime(context.Background(), now)
+	env := newHTLCQuantityEnv(f, now.Add(time.Hour))
 	f.Fuzz(func(t *testing.T, inQ, outQ string) {
 		ta := env.claim(env.locked(inQ), outQ)
 		c := &validator.Context{
@@ -256,7 +258,7 @@ func FuzzHTLCQuantityComparison(f *testing.F) {
 			Signatures:      [][]byte{env.claimSig(t)},
 			MetadataCounter: make(map[string]int),
 		}
-		err := validator.TransferHTLCValidate(context.Background(), c)
+		err := validator.TransferHTLCValidate(ctx, c)
 
 		a, aErr := token.ToQuantity(inQ, 64)
 		b, bErr := token.ToQuantity(outQ, 64)

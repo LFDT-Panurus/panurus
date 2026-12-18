@@ -181,9 +181,7 @@ func (t *Translator) QueryTokens(ctx context.Context, ids []*token.ID) ([][]byte
 		logger.DebugfContext(ctx, "query state [%s:%s]", id, outputID)
 		bytes, err := t.RWSet.GetState(outputID)
 		if err != nil {
-			errs = append(errs, errors.Wrapf(err, "failed getting output for [%s]", outputID))
-
-			continue
+			return nil, errors.Wrapf(err, "failed getting output for [%s]", outputID)
 		}
 		if len(bytes) == 0 {
 			// state does not exist: leave res[i] nil rather than erroring, so the caller can

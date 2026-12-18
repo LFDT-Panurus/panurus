@@ -222,7 +222,13 @@ func (c *collectActionsView) checkNewActions(context view.Context, party view.Id
 	if incoming.Actions == nil || len(incoming.Actions.Actions) < existing {
 		return errors.Errorf("[%s] returned fewer actions than the request has", party)
 	}
+	if incoming.Metadata == nil {
+		return errors.Errorf("[%s] returned nil token request metadata", party)
+	}
 	for i, action := range incoming.Actions.Actions[existing:] {
+		if action == nil {
+			return errors.Errorf("[%s] added a nil action at [%d]", party, existing+i)
+		}
 		if action.Type == request.ActionType_ACTION_TYPE_ISSUE {
 			return errors.Errorf("[%s] added an issue action at [%d], only transfers can be collected", party, existing+i)
 		}
