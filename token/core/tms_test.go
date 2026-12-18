@@ -24,6 +24,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/mock"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/pp"
+	"github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -284,11 +285,11 @@ func TestTMSProvider(t *testing.T) {
 		require.Error(t, provider.Update(driver.ServiceOptions{Network: "n", Namespace: "ns", PublicParams: nil}))
 	})
 
-	// Test case: ErrTMSNotFound is returned (and distinguishable via errors.Is) when no public
-	// parameters can be retrieved from any source, but not for unrelated input-validation errors.
+	// Test case: ErrTMSNotFound is returned (and distinguishable via errors.Is) when every source
+	// positively confirms absence, and NOT when a source fails to answer or for input-validation errors.
 	t.Run("ErrTMSNotFound", func(t *testing.T) {
-		pps.PublicParamsReturns(nil, errors.New("storage error"))
-		configService.ConfigurationForReturns(nil, errors.New("no config"))
+		pps.PublicParamsReturns(nil, nil)
+		configService.ConfigurationForReturns(nil, config.ErrConfigurationNotFound)
 
 		_, err = provider.GetTokenManagerService(driver.ServiceOptions{Network: "n6", Namespace: "ns6"})
 		require.Error(t, err)
@@ -297,6 +298,12 @@ func TestTMSProvider(t *testing.T) {
 		_, err = provider.NewTokenManagerService(driver.ServiceOptions{Network: "n6-new", Namespace: "ns6"})
 		require.Error(t, err)
 		require.ErrorIs(t, err, core.ErrTMSNotFound)
+
+		// A storage failure must fail closed (not ErrTMSNotFound).
+		pps.PublicParamsReturns(nil, errors.New("storage error"))
+		_, err = provider.GetTokenManagerService(driver.ServiceOptions{Network: "n6", Namespace: "ns6"})
+		require.Error(t, err)
+		require.NotErrorIs(t, err, core.ErrTMSNotFound)
 	})
 }
 
@@ -352,7 +359,7 @@ func newPPFallbackContext(t *testing.T) *ppFallbackContext {
 
 	// no source holds any public parameters, unless a test case says otherwise
 	c.storage.PublicParamsReturns(nil, nil)
-	c.config.ConfigurationForReturns(nil, errors.New("no configuration"))
+	c.config.ConfigurationForReturns(nil, config.ErrConfigurationNotFound)
 	c.fetcher.FetchReturns(nil, nil)
 
 	c.provider = core.NewTMSProvider(c.config, c.storage, core.NewTokenDriverService([]core.NamedFactory[driver.Driver]{
@@ -531,17 +538,15 @@ func TestTMSProviderPublicParamsFallback(t *testing.T) {
 		}
 	})
 
-	// Test case: no source holds any public parameters. The TMS has not been set up yet, so the
+	// Test case: every source confirms absence. The TMS has not been set up yet, so the
 	// error wraps ErrTMSNotFound and reports why each source came up empty.
 	t.Run("no source holds public params", func(t *testing.T) {
 		c := newPPFallbackContext(t)
-		c.storage.PublicParamsReturns(nil, errors.New("storage error"))
 
 		_, err := c.provider.NewTokenManagerService(newPPFallbackOpts(c, nil))
 		require.Error(t, err)
 		require.ErrorIs(t, err, core.ErrTMSNotFound)
 		assert.Contains(t, err.Error(), "cannot retrieve public params")
-		assert.Contains(t, err.Error(), "storage error")
 		for _, source := range []string{"options", "storage", "configuration", "fetcher"} {
 			assert.Contains(t, err.Error(), "from ["+source+"]", "error must report source [%s]", source)
 		}

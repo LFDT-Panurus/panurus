@@ -301,6 +301,8 @@ func validateHTLCInput(ctx *Context, i int, in *actions.Output, outputs []driver
 	if in.Type != tok.Type {
 		return errors.New("invalid transfer action: type of input does not match type of output")
 	}
+	// Compare the values, not the spellings: ToQuantity accepts several spellings of one value
+	// (e.g. "50", "0x32"), and the input's spelling is fixed by the ledger.
 	precision := uint64(64)
 	if ctx.PP != nil && ctx.PP.QuantityPrecision > 0 {
 		precision = ctx.PP.QuantityPrecision

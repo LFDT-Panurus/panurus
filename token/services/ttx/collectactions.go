@@ -11,6 +11,7 @@ import (
 	"math/big"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	token2 "github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
@@ -153,6 +154,9 @@ func (c *collectActionsView) collectRemote(context view.Context, actionTransfer 
 	if err := txPayload.TokenRequest.IsValid(context.Context()); err != nil {
 		return errors.Wrap(err, "failed verifying response")
 	}
+	if err := c.checkNewActions(context, party, txPayload.TokenRequest); err != nil {
+		return err
+	}
 	if err := verifyCollectedActionTransfer(context.Context(), c.tx.TokenRequest, txPayload.TokenRequest, actionTransfer); err != nil {
 		return errors.Wrap(err, "counterparty response did not fulfill requested transfer action")
 	}
@@ -204,6 +208,94 @@ func verifyCollectedActionTransfer(ctx context.Context, existing, incoming *toke
 	}
 
 	return nil
+}
+
+// checkNewActions rejects a response that would make this node sign for an action it did not author.
+// CollectEndorsementsView signs for every signer it controls, so the actions that the response
+// adds must be transfers whose signers, composite ones expanded, are all remote.
+// The check on the signers is done on the request metadata, the same data that signing uses.
+func (c *collectActionsView) checkNewActions(context view.Context, party view.Identity, incoming *token.Request) error {
+	if c.tx.TokenRequest.Actions == nil {
+		return errors.New("existing token request actions are nil")
+	}
+	existing := len(c.tx.TokenRequest.Actions.Actions)
+	if incoming.Actions == nil || len(incoming.Actions.Actions) < existing {
+		return errors.Errorf("[%s] returned fewer actions than the request has", party)
+	}
+	if incoming.Metadata == nil {
+		return errors.Errorf("[%s] returned nil token request metadata", party)
+	}
+	for i, action := range incoming.Actions.Actions[existing:] {
+		if action == nil {
+			return errors.Errorf("[%s] added a nil action at [%d]", party, existing+i)
+		}
+		if action.Type == request.ActionType_ACTION_TYPE_ISSUE {
+			return errors.Errorf("[%s] added an issue action at [%d], only transfers can be collected", party, existing+i)
+		}
+		if action.Type != request.ActionType_ACTION_TYPE_TRANSFER {
+			return errors.Errorf("[%s] added an unsupported action type [%s] at [%d], only transfers can be collected", party, action.Type, existing+i)
+		}
+	}
+
+	for _, s := range incoming.IssueSignersWithActions() {
+		if int(s.ActionID) >= existing {
+			return errors.Errorf("[%s] added an issue action at [%d], only transfers can be collected", party, s.ActionID)
+		}
+	}
+	var signers []token.Identity
+	for _, s := range incoming.TransferSignersWithActions() {
+		if int(s.ActionID) >= existing {
+			signers = append(signers, s.Signer)
+		}
+	}
+	nesting, err := withIdentityNestingLimits(context, context.Context())
+	if err != nil {
+		return err
+	}
+	var flat []token.Identity
+	if err := appendSignerGroup(nesting, &flat, signers); err != nil {
+		return errors.Wrapf(err, "failed expanding the signers of the actions added by [%s]", party)
+	}
+	for _, signer := range flat {
+		mine, err := c.isControlledLocally(context, incoming, signer)
+		if err != nil {
+			return errors.Wrapf(err, "failed checking if signer [%s] added by [%s] is local", signer, party)
+		}
+		if mine {
+			return errors.Errorf("[%s] added an action that requires the signature of the local identity [%s]", party, signer)
+		}
+	}
+
+	return nil
+}
+
+// isControlledLocally returns true if this node can sign for id, as CollectEndorsementsView would.
+// An error means that this could not be determined: the caller must not treat it as "not local".
+func (c *collectActionsView) isControlledLocally(context view.Context, incoming *token.Request, id token.Identity) (bool, error) {
+	if id.IsNone() {
+		return false, nil
+	}
+	ctx := context.Context()
+	ts := c.tx.TokenService()
+	mine, err := ts.SigService().IsMe(ctx, id)
+	if err != nil || mine {
+		return mine, err
+	}
+	if _, err := ts.SigService().GetSigner(ctx, id); err == nil {
+		return true, nil
+	}
+	if _, err := ts.WalletManager().OwnerWallet(ctx, id); err == nil {
+		return true, nil
+	}
+	signer, err := deriveOwnerSigner(ctx, ts.SigService(), incoming, id)
+	if err != nil {
+		return false, err
+	}
+	if signer != nil {
+		return true, nil
+	}
+
+	return false, nil
 }
 
 // appendResponse appends the response of party to the transaction.

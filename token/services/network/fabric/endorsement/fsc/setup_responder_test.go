@@ -421,6 +421,8 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			expectError: false,
 			verify: func(m *MockNewSetupPublicParamsResponderView, res any) {
 				assert.Equal(t, 1, m.rws.DoneCallCount())
+				assert.Equal(t, 1, m.translator.AddNoPublicParamsDependencyCallCount())
+				assert.Equal(t, 0, m.translator.AddPublicParamsDependencyCallCount())
 				assert.Equal(t, 1, m.translator.WriteCallCount())
 			},
 		},
@@ -500,6 +502,8 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			expectError: false,
 			verify: func(m *MockNewSetupPublicParamsResponderView, res any) {
 				assert.Equal(t, 1, m.rws.DoneCallCount())
+				assert.Equal(t, 0, m.translator.AddNoPublicParamsDependencyCallCount())
+				assert.Equal(t, 1, m.translator.AddPublicParamsDependencyCallCount())
 				assert.Equal(t, 1, m.translator.WriteCallCount())
 			},
 		},
@@ -628,6 +632,42 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			},
 		},
 		{
+			name: "failed to add no public params dependency on first-time setup",
+			setup: func() *MockNewSetupPublicParamsResponderView {
+				m := mockNewSetupPublicParamsResponderView(t, nil)
+				m.tmsp.GetManagementServiceReturns(nil, token.ErrTMSNotFound)
+				m.rws.GetStateReturns(nil, nil)
+				m.translator.AddNoPublicParamsDependencyReturns(errors.New("setup key already exists"))
+
+				return m
+			},
+			expectError:      true,
+			expectErrorType:  fsc.ErrEndorseProposal,
+			expectErrContain: "failed to add no public params dependency",
+			verify: func(m *MockNewSetupPublicParamsResponderView, res any) {
+				assert.Equal(t, 1, m.rws.DoneCallCount())
+				assert.Equal(t, 1, m.translator.AddNoPublicParamsDependencyCallCount())
+				assert.Equal(t, 0, m.translator.WriteCallCount())
+			},
+		},
+		{
+			name: "failed to add public params dependency on re-setup",
+			setup: func() *MockNewSetupPublicParamsResponderView {
+				m := mockNewSetupPublicParamsResponderView(t, nil)
+				m.translator.AddPublicParamsDependencyReturns(errors.New("missing setup hash key"))
+
+				return m
+			},
+			expectError:      true,
+			expectErrorType:  fsc.ErrEndorseProposal,
+			expectErrContain: "failed to add public params dependency",
+			verify: func(m *MockNewSetupPublicParamsResponderView, res any) {
+				assert.Equal(t, 1, m.rws.DoneCallCount())
+				assert.Equal(t, 1, m.translator.AddPublicParamsDependencyCallCount())
+				assert.Equal(t, 0, m.translator.WriteCallCount())
+			},
+		},
+		{
 			name: "failed to write setup action",
 			setup: func() *MockNewSetupPublicParamsResponderView {
 				m := mockNewSetupPublicParamsResponderView(t, nil)
@@ -667,6 +707,8 @@ func TestSetupPublicParamsResponderView(t *testing.T) {
 			expectError: false,
 			verify: func(m *MockNewSetupPublicParamsResponderView, res any) {
 				assert.Equal(t, 1, m.rws.DoneCallCount())
+				assert.Equal(t, 0, m.translator.AddNoPublicParamsDependencyCallCount())
+				assert.Equal(t, 1, m.translator.AddPublicParamsDependencyCallCount())
 				assert.Equal(t, 1, m.translator.WriteCallCount())
 				_, action := m.translator.WriteArgsForCall(0)
 				setupAction, ok := action.(interface {

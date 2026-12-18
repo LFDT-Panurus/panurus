@@ -2137,3 +2137,43 @@ func TestRedeemUnauthorizedIssuer(network *integration.Infrastructure, sel *toke
 	CheckBalance(network, issuer, "", o.tokenType, 100)
 	CheckHolding(network, issuer, "", o.tokenType, 100, auditor)
 }
+
+// TestSwapRefusesUnrequestedIssue runs a swap with an issuer node as the counterparty. The
+// counterparty answers the request for its leg, and also adds an issue action that the initiator
+// did not request (views.SwapIssuingResponderView). The sums that SwapInitiatorView checks are
+// right, so only CollectActionsView can refuse it.
+func TestSwapRefusesUnrequestedIssue(network *integration.Infrastructure, sel *token3.ReplicaSelector, opts ...TestOption) {
+	o := compileTestOptions(opts...)
+	auditor := sel.Get("auditor")
+	issuer := sel.Get("issuer")
+	alice := sel.Get("alice")
+	aliceType := o.tokenType
+	issuerType := token2.Type(string(o.tokenType) + "B")
+
+	RegisterAuditor(network, auditor)
+	SetKVSEntry(network, issuer, "auditor", auditor.Id())
+	CheckPublicParams(network, issuer, auditor, alice)
+	gomega.Eventually(DoesWalletExist).WithArguments(network, issuer, "", views.IssuerWallet).WithTimeout(1 * time.Minute).WithPolling(15 * time.Second).Should(gomega.BeTrue())
+
+	IssueCash(network, "", aliceType, 10, alice, auditor, true, issuer)
+	IssueCash(network, "", issuerType, 20, issuer, auditor, true, issuer)
+	CheckBalance(network, alice, "", aliceType, 10)
+	CheckBalance(network, issuer, "", issuerType, 20)
+
+	_, err := network.Client(alice.ReplicaName()).CallView(context.Background(), "swap", common.JSONMarshall(&views.Swap{
+		Auditor:         auditor.Id(),
+		FromAliceType:   aliceType,
+		FromAliceAmount: 10,
+		FromBobType:     issuerType,
+		FromBobAmount:   20,
+		Bob:             network.Identity(issuer.Id()),
+	}))
+	gomega.Expect(err).To(gomega.HaveOccurred(), "the swap with an unrequested issue must be refused")
+	gomega.Expect(err.Error()).To(gomega.ContainSubstring("added an issue action"))
+
+	// Nothing moved, and nothing was minted.
+	CheckBalanceAndHolding(network, alice, "", aliceType, 10, auditor)
+	CheckBalanceAndHolding(network, alice, "", issuerType, 0, auditor)
+	CheckBalanceAndHolding(network, issuer, "", issuerType, 20, auditor)
+	CheckBalanceAndHolding(network, issuer, "", views.UnrequestedMintType, 0, auditor)
+}

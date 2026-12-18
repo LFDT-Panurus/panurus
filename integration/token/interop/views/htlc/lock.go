@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	fabtokenactions "github.com/LFDT-Panurus/panurus/token/core/fabtoken/v1/actions"
+	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/encoding"
 	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
@@ -40,12 +42,17 @@ type Lock struct {
 	Hash []byte
 	// HashFunc is the hash function to use in the script
 	HashFunc crypto.Hash
+	// QuantitySpelling, if not empty, rewrites the quantity of the HTLC output to this spelling of
+	// Amount before the request is signed, as a modified client would. Fabtoken only.
+	QuantitySpelling string
 }
 
 type LockInfo struct {
 	TxID     string
 	PreImage []byte
 	Hash     []byte
+	// Quantity is the quantity of the HTLC output, spelled as in the committed request
+	Quantity string
 }
 
 type LockView struct {
@@ -103,6 +110,9 @@ func (hv *LockView) Call(context view.Context) (res any, err error) {
 		htlc.WithHashEncoding(encoding.None),
 	)
 	assert.NoError(err, "failed adding a lock operation")
+	if hv.QuantitySpelling != "" {
+		assert.NoError(respellLockOutput(tx, hv.Amount, hv.QuantitySpelling), "failed respelling the htlc output")
+	}
 
 	// The sender is ready to collect all the required signatures.
 	// In this case, the sender's and the auditor's signatures.
@@ -125,7 +135,47 @@ func (hv *LockView) Call(context view.Context) (res any, err error) {
 		TxID:     tx.ID(),
 		PreImage: preImage,
 		Hash:     outputs.ScriptAt(0).HashInfo.Hash,
+		Quantity: outputs.ByScript().At(0).Token.Quantity,
 	}, nil
+}
+
+// respellLockOutput rewrites the quantity of the htlc output of the last (fabtoken) transfer
+// action of tx to spelling, which must denote amount.
+func respellLockOutput(tx *htlc.Transaction, amount uint64, spelling string) error {
+	q, err := token2.ToQuantity(spelling, 64)
+	if err != nil {
+		return errors.Wrapf(err, "invalid spelling [%s]", spelling)
+	}
+	if q.ToBigInt().Uint64() != amount {
+		return errors.Errorf("spelling [%s] does not denote [%d]", spelling, amount)
+	}
+	acts := tx.TokenRequest.Actions.Actions
+	if len(acts) == 0 {
+		return errors.New("no action")
+	}
+	last := acts[len(acts)-1]
+	ta := &fabtokenactions.TransferAction{}
+	if err := ta.Deserialize(last.Raw); err != nil {
+		return errors.Wrap(err, "failed deserializing the transfer action")
+	}
+	found := 0
+	for _, o := range ta.Outputs {
+		owner, err := identity.UnmarshalTypedIdentity(o.Owner)
+		if err == nil && owner.Type == htlc.ScriptType {
+			o.Quantity = spelling
+			found++
+		}
+	}
+	if found != 1 {
+		return errors.Errorf("expected one htlc output, found [%d]", found)
+	}
+	raw, err := ta.Serialize()
+	if err != nil {
+		return errors.Wrap(err, "failed serializing the transfer action")
+	}
+	last.Raw = raw
+
+	return nil
 }
 
 type LockViewFactory struct{}

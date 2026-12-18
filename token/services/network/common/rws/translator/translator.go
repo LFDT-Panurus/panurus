@@ -133,6 +133,28 @@ func (t *Translator) AddPublicParamsDependency() error {
 	return nil
 }
 
+// AddNoPublicParamsDependency records must-not-exist read dependencies on both the setup key
+// and the setup-hash key, so MVCC rejects a first-time setup if either key already exists on
+// the ledger by commit time.
+func (t *Translator) AddNoPublicParamsDependency() error {
+	setupKey, err := t.KeyTranslator.CreateSetupKey()
+	if err != nil {
+		return errors.Wrapf(err, "failed to create setup key")
+	}
+	if err := t.RWSet.StateMustNotExist(setupKey); err != nil {
+		return errors.Wrapf(err, "failed to add no public params dependency on setup key")
+	}
+	setupHashKey, err := t.KeyTranslator.CreateSetupHashKey()
+	if err != nil {
+		return errors.Wrapf(err, "failed to create setup hash key")
+	}
+	if err := t.RWSet.StateMustNotExist(setupHashKey); err != nil {
+		return errors.Wrapf(err, "failed to add no public params dependency on setup hash key")
+	}
+
+	return nil
+}
+
 // QueryTokens returns the raw state of each of the passed token ids, one result per id at
 // the same position. An id whose state does not exist gets a nil entry, matching the Chaguar
 // backend's convention for reporting an absent token, so callers can tell "missing" apart from
@@ -159,9 +181,7 @@ func (t *Translator) QueryTokens(ctx context.Context, ids []*token.ID) ([][]byte
 		logger.DebugfContext(ctx, "query state [%s:%s]", id, outputID)
 		bytes, err := t.RWSet.GetState(outputID)
 		if err != nil {
-			errs = append(errs, errors.Wrapf(err, "failed getting output for [%s]", outputID))
-
-			continue
+			return nil, errors.Wrapf(err, "failed getting output for [%s]", outputID)
 		}
 		if len(bytes) == 0 {
 			// state does not exist: leave res[i] nil rather than erroring, so the caller can

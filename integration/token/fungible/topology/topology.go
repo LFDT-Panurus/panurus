@@ -38,6 +38,9 @@ func Topology(opts common.Opts) []api.Topology {
 	}
 
 	backendTopology, backendChannel := newBackendTopology(opts.Backend, orgs)
+	if ft, ok := backendTopology.(interface{ EnableLogPeersToFile() }); ok && opts.LogPeersToFile {
+		ft.EnableLogPeersToFile()
+	}
 
 	// FSC
 	fscTopology := fsc.NewTopology()

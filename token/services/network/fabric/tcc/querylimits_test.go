@@ -28,12 +28,12 @@ func TestQueryLimits_WithDefaults_PartialOverride(t *testing.T) {
 }
 
 func TestQueryLimits_WithDefaults_FullyOverridden(t *testing.T) {
-	l := QueryLimits{MaxQueryRequestBytes: 16, MaxQueryItems: 8}
+	l := QueryLimits{MaxQueryRequestBytes: 16, MaxQueryItems: 8, MaxQueryResponseBytes: 32}
 	assert.Equal(t, l, l.WithDefaults())
 }
 
 func TestQueryLimits_WithDefaults_NegativeValuesFallBackToDefault(t *testing.T) {
-	l := QueryLimits{MaxQueryRequestBytes: -1, MaxQueryItems: -1}
+	l := QueryLimits{MaxQueryRequestBytes: -1, MaxQueryItems: -1, MaxQueryResponseBytes: -1}
 	assert.Equal(t, DefaultQueryLimits(), l.WithDefaults())
 }
 
@@ -110,14 +110,15 @@ func TestEnvQueryLimitsProvider_PartialOverride(t *testing.T) {
 
 func TestEnvQueryLimitsProvider_AllOverridden(t *testing.T) {
 	env := map[string]string{
-		EnvMaxQueryRequestBytes: "1",
-		EnvMaxQueryItems:        "2",
+		EnvMaxQueryRequestBytes:  "1",
+		EnvMaxQueryItems:         "2",
+		EnvMaxQueryResponseBytes: "3",
 	}
 	p := &EnvQueryLimitsProvider{Getenv: func(key string) string { return env[key] }}
 
 	limits, err := p.QueryLimits()
 	require.NoError(t, err)
-	assert.Equal(t, QueryLimits{MaxQueryRequestBytes: 1, MaxQueryItems: 2}, limits)
+	assert.Equal(t, QueryLimits{MaxQueryRequestBytes: 1, MaxQueryItems: 2, MaxQueryResponseBytes: 3}, limits)
 }
 
 func TestEnvQueryLimitsProvider_InvalidValue(t *testing.T) {
@@ -154,5 +155,61 @@ func TestTokenChaincode_EffectiveQueryLimits(t *testing.T) {
 		cc := &TokenChaincode{QueryLimits: QueryLimits{MaxQueryItems: 2}}
 		assert.Equal(t, 2, cc.effectiveQueryLimits().MaxQueryItems)
 		assert.Equal(t, DefaultQueryLimits().MaxQueryRequestBytes, cc.effectiveQueryLimits().MaxQueryRequestBytes)
+	})
+}
+
+func TestDefaultQueryLimits_ResponseBudgetStaysBelowShimLimit(t *testing.T) {
+	const shimMaxMessage = 100 << 20
+	l := DefaultQueryLimits()
+
+	// the JSON response base64-encodes every value (4/3), plus separators and quotes
+	worst := l.MaxQueryResponseBytes/3*4 + 4*l.MaxQueryItems + 2
+	assert.Less(t, worst, shimMaxMessage)
+}
+
+func TestEnvQueryLimitsProvider_InvalidResponseBytes(t *testing.T) {
+	p := &EnvQueryLimitsProvider{Getenv: func(key string) string {
+		if key == EnvMaxQueryResponseBytes {
+			return "lots"
+		}
+
+		return ""
+	}}
+
+	_, err := p.QueryLimits()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), EnvMaxQueryResponseBytes)
+}
+
+func TestQueryLimits_ResponseBytesUpperBound(t *testing.T) {
+	t.Run("WithDefaults clamps above maximum", func(t *testing.T) {
+		l := QueryLimits{MaxQueryResponseBytes: maxQueryResponseBytes + 1}.WithDefaults()
+		assert.Equal(t, maxQueryResponseBytes, l.MaxQueryResponseBytes)
+	})
+
+	t.Run("env provider accepts exact maximum", func(t *testing.T) {
+		p := &EnvQueryLimitsProvider{Getenv: func(key string) string {
+			if key == EnvMaxQueryResponseBytes {
+				return strconv.Itoa(maxQueryResponseBytes)
+			}
+
+			return ""
+		}}
+		limits, err := p.QueryLimits()
+		require.NoError(t, err)
+		assert.Equal(t, maxQueryResponseBytes, limits.MaxQueryResponseBytes)
+	})
+
+	t.Run("env provider rejects above maximum", func(t *testing.T) {
+		p := &EnvQueryLimitsProvider{Getenv: func(key string) string {
+			if key == EnvMaxQueryResponseBytes {
+				return strconv.Itoa(maxQueryResponseBytes + 1)
+			}
+
+			return ""
+		}}
+		_, err := p.QueryLimits()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), EnvMaxQueryResponseBytes)
 	})
 }

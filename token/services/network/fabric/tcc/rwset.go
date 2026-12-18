@@ -12,6 +12,8 @@ import (
 
 type rwsWrapper struct {
 	stub shim.ChaincodeStubInterface
+	// reader, when set, serves the reads: used by the read-only queries to bound their response.
+	reader *boundedReader
 }
 
 func (rwset *rwsWrapper) SetState(namespace string, key string, value []byte) error {
@@ -19,6 +21,10 @@ func (rwset *rwsWrapper) SetState(namespace string, key string, value []byte) er
 }
 
 func (rwset *rwsWrapper) GetState(namespace string, key string) ([]byte, error) {
+	if rwset.reader != nil {
+		return rwset.reader.Get(key)
+	}
+
 	return rwset.stub.GetState(key)
 }
 

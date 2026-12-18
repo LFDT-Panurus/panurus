@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 )
@@ -270,6 +271,12 @@ func (m *TMSProvider) getTokenManagerService(opts driver.ServiceOptions, sources
 
 const fetcherSourceName = "fetcher"
 
+// errPublicParamsAbsent marks a ppSource retrieval error that positively confirmed the source
+// holds no public parameters (empty options, empty storage, no configured path, or a successful
+// fetch returning empty bytes). Any I/O, storage, configuration, or network error must NOT wrap
+// this sentinel so newTMS fails closed instead of classifying an unreadable source as ErrTMSNotFound.
+var errPublicParamsAbsent = errors.New("public parameters absent")
+
 // ppSource is a named source of public parameters. newTMS walks the sources in priority
 // order, giving each one the chance to produce public parameters the driver accepts.
 type ppSource struct {
@@ -329,8 +336,10 @@ func (m *TMSProvider) updatePublicParamsSources() []ppSource {
 // a silent failure rather than a recovery.
 //
 // On failure, the returned error aggregates the failure of every source, so that the offending
-// source can be identified. It wraps ErrTMSNotFound if, and only if, no source produced any
-// public parameters at all, which signals that the TMS has not been set up yet.
+// source can be identified. It wraps ErrTMSNotFound if, and only if, every source positively
+// confirmed that no public parameters are present and none failed to answer, which signals that
+// the TMS has not been set up yet. If any source failed to answer (e.g., storage, config, or
+// fetch error), newTMS fails closed and returns a plain aggregated error without ErrTMSNotFound.
 func (m *TMSProvider) newTMS(opts *driver.ServiceOptions, sources []ppSource) (driver.TokenManagerService, error) {
 	tmsID := driver.TMSID{Network: opts.Network, Channel: opts.Channel, Namespace: opts.Namespace}
 	// public parameters already tried, indexed by digest, to not pay the driver deserialization
@@ -340,13 +349,22 @@ func (m *TMSProvider) newTMS(opts *driver.ServiceOptions, sources []ppSource) (d
 	// separates "the TMS is not set up yet" from "the TMS is set up with public parameters this
 	// node cannot use", and it is counted rather than inferred from the errors collected below.
 	produced := 0
+	// unreadable counts the sources that failed to answer (as opposed to positively confirming
+	// absence via errPublicParamsAbsent). If any source was unreadable, we cannot safely conclude
+	// the TMS does not exist.
+	unreadable := 0
 	var retrievalErrs, instantiationErrs []error
 
 	for _, source := range sources {
 		ppRaw, err := source.retrieve(opts)
 		switch {
 		case err != nil:
-			logger.Warnf("failed to retrieve public params for [%s] from [%s]: [%s]", opts, source.name, err)
+			if !errors.Is(err, errPublicParamsAbsent) {
+				unreadable++
+				logger.Warnf("failed to retrieve public params for [%s] from [%s]: [%s]", opts, source.name, err)
+			} else {
+				logger.Debugf("no public params for [%s] from [%s]: [%s]", opts, source.name, err)
+			}
 			retrievalErrs = append(retrievalErrs, errors.WithMessagef(err, "cannot retrieve public params from [%s]", source.name))
 
 			continue
@@ -392,10 +410,14 @@ func (m *TMSProvider) newTMS(opts *driver.ServiceOptions, sources []ppSource) (d
 	}
 
 	if produced == 0 {
-		// no source produced any public parameters: the TMS does not exist, yet.
 		logger.Errorf("cannot retrieve public params for [%s]: [%s]", opts, string(debug.Stack()))
+		if unreadable == 0 {
+			// every source positively confirmed absence: the TMS does not exist yet.
+			return nil, errors.Join(append([]error{errors.Errorf("cannot retrieve public params for [%s]", opts), ErrTMSNotFound}, retrievalErrs...)...)
+		}
 
-		return nil, errors.Join(append([]error{errors.Errorf("cannot retrieve public params for [%s]", opts), ErrTMSNotFound}, retrievalErrs...)...)
+		// at least one source failed to answer: fail closed without wrapping ErrTMSNotFound.
+		return nil, errors.Join(append([]error{errors.Errorf("cannot retrieve public params for [%s]", opts)}, retrievalErrs...)...)
 	}
 
 	// at least one source produced public parameters, but none of them was usable.
@@ -439,19 +461,19 @@ func (m *TMSProvider) ppFromOpts(opts *driver.ServiceOptions) ([]byte, error) {
 		return opts.PublicParams, nil
 	}
 
-	return nil, errors.Errorf("public parameter not found in options")
+	return nil, errors.Wrap(errPublicParamsAbsent, "public parameter not found in options")
 }
 
 func (m *TMSProvider) ppFromStorage(opts *driver.ServiceOptions) ([]byte, error) {
 	if m.publicParametersStorage == nil {
-		return nil, errors.Errorf("no publicParametersStorage available")
+		return nil, errors.Wrap(errPublicParamsAbsent, "no publicParametersStorage available")
 	}
 	ppRaw, err := m.publicParametersStorage.PublicParams(context.Background(), opts.Network, opts.Channel, opts.Namespace)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to load public params from the publicParametersStorage")
 	}
 	if len(ppRaw) == 0 {
-		return nil, errors.Errorf("no public params found in publicParametersStorage")
+		return nil, errors.Wrap(errPublicParamsAbsent, "no public params found in publicParametersStorage")
 	}
 
 	return ppRaw, nil
@@ -460,10 +482,14 @@ func (m *TMSProvider) ppFromStorage(opts *driver.ServiceOptions) ([]byte, error)
 func (m *TMSProvider) ppFromConfig(opts *driver.ServiceOptions) ([]byte, error) {
 	tmsConfig, err := m.configService.ConfigurationFor(opts.Network, opts.Channel, opts.Namespace)
 	if err != nil {
+		if errors.Is(err, config.ErrConfigurationNotFound) {
+			return nil, errors.Join(errPublicParamsAbsent, errors.WithMessagef(err, "failed to load the configuration of [%s]", opts))
+		}
+
 		return nil, errors.WithMessagef(err, "failed to load the configuration of [%s]", opts)
 	}
 	if tmsConfig == nil {
-		return nil, errors.Errorf("no configuration found for [%s]", opts)
+		return nil, errors.Wrapf(errPublicParamsAbsent, "no configuration found for [%s]", opts)
 	}
 	cPP := &PublicParameters{}
 	if err := tmsConfig.UnmarshalKey("publicParameters", cPP); err != nil {
@@ -475,16 +501,19 @@ func (m *TMSProvider) ppFromConfig(opts *driver.ServiceOptions) ([]byte, error) 
 		if err != nil {
 			return nil, errors.Errorf("failed to load public parameters from [%s]: [%s]", cPP.Path, err)
 		}
+		if len(ppRaw) == 0 {
+			return nil, errors.Errorf("public parameters file [%s] is empty", cPP.Path)
+		}
 
 		return ppRaw, nil
 	}
 
-	return nil, errors.Errorf("no public params found in configuration")
+	return nil, errors.Wrap(errPublicParamsAbsent, "no public params found in configuration")
 }
 
 func (m *TMSProvider) ppFromFetcher(opts *driver.ServiceOptions) ([]byte, error) {
 	if opts.PublicParamsFetcher == nil {
-		return nil, errors.Errorf("no PublicParamsFetcher configured")
+		return nil, errors.Wrap(errPublicParamsAbsent, "no PublicParamsFetcher configured")
 	}
 	// The ledger is asked before the local storage. An unreachable peer must not hold the start
 	// beyond fetchTimeout: the storage is the fallback for that case.
@@ -506,7 +535,7 @@ func (m *TMSProvider) ppFromFetcher(opts *driver.ServiceOptions) ([]byte, error)
 			return nil, errors.WithMessagef(r.err, "failed fetching public parameters")
 		}
 		if len(r.raw) == 0 {
-			return nil, errors.Errorf("no public params fetched")
+			return nil, errors.Wrap(errPublicParamsAbsent, "no public params fetched")
 		}
 
 		return r.raw, nil

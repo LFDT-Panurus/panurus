@@ -29,6 +29,11 @@ const (
 	WithEndorsers
 	OwnOrgEndorsers
 	KeystoreGrowth
+	// Bits64 generates 64-bit public parameters, the tokengen default, instead of the 16-bit
+	// ones of the other specs.
+	Bits64
+	// LogPeers makes the Fabric peers log to files the spec can read.
+	LogPeers
 )
 
 // keystoreGrowthCacheSize is the owner wallet cache size of the T18 node, as in the reported scenario.
@@ -67,6 +72,9 @@ var _ = Describe("EndToEnd", func() {
 			It("succeeded", Label("T1"), func() { fungible.TestAll(ts.II, "auditor", nil, true, selector) })
 			It("Test redeem rejected with unauthorized issuer", Label("T17"), func() {
 				fungible.TestRedeemUnauthorizedIssuer(ts.II, selector, "default", fungible.WithTokenType("USDt17"))
+			})
+			It("Test swap refuses an unrequested issue", Label("T20"), func() {
+				fungible.TestSwapRefusesUnrequestedIssue(ts.II, selector, fungible.WithTokenType("USDt20"))
 			})
 			It("Test Remote Wallet (GRPC)", Label("T4"), func() {
 				fungible.TestRemoteOwnerWallet(ts.II, "auditor", selector, false, fungible.WithTokenType("USDt4"))
@@ -199,6 +207,29 @@ var _ = Describe("EndToEnd", func() {
 		})
 	})
 
+	// A read-only query that repeats a key must not crash the token chaincode
+	// or stall the peer. It does not depend on the P2P communication type.
+	Describe("Token chaincode query amplification", integration2.WebSocketNoReplication.Label, func() {
+		ts, selector := newTestSuite(integration2.WebSocketNoReplication.CommType, Aries|Bits64|LogPeers, integration2.WebSocketNoReplication.ReplicationFactor, "", "alice", "bob", "charlie")
+		BeforeEach(ts.Setup)
+		AfterEach(ts.TearDown)
+		It("succeeded", Label("T21"), func() { fungible.TestQueryAmplification(ts.II, selector) })
+	})
+
+	// FSC endorsers must fail closed when public parameters cannot be fetched from the ledger
+	// after a restart, refusing unsigned setup proposals rather than treating them as first-time setup.
+	Describe("Unsigned public params setup fails closed on fetch failure", integration2.WebSocketNoReplication.Label, func() {
+		ts, selector := newTestSuite(integration2.WebSocketNoReplication.CommType, Aries|WithEndorsers, integration2.WebSocketNoReplication.ReplicationFactor, "", "alice", "bob", "charlie")
+		BeforeEach(ts.Setup)
+		AfterEach(ts.TearDown)
+		It("refuses unsigned setup", Label("T24"), func() {
+			if !fungible.RestartEnabled {
+				Skip("T24 restarts endorser nodes")
+			}
+			fungible.TestUnsignedSetupFailsClosed(ts.II, selector)
+		})
+	})
+
 	// The key store growth benchmark does not depend on the P2P communication type.
 	Describe("Key store growth of a runtime owner wallet", integration2.WebSocketNoReplication.Label, func() {
 		ts, selector := newTestSuite(integration2.WebSocketNoReplication.CommType, Aries|KeystoreGrowth, integration2.WebSocketNoReplication.ReplicationFactor, "", "alice", "bob", "charlie", common.KeystoreGrowthNode)
@@ -239,6 +270,10 @@ func newTestSuite(commType fsc.P2PCommunicationType, mask int, factor int, token
 		FSCLogSpec:          "info",
 		TokenSelector:       tokenSelector,
 	}
+	if mask&Bits64 > 0 {
+		tmsOpts.DefaultTMSOpts.PublicParamsGenArgs = []string{"64"}
+	}
+	tmsOpts.LogPeersToFile = mask&LogPeers > 0
 	if mask&KeystoreGrowth > 0 {
 		tmsOpts.KeystoreGrowthCacheSize = keystoreGrowthCacheSize
 	}

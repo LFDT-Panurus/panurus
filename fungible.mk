@@ -134,6 +134,14 @@ integration-tests-dlog-fabric-t18:
 integration-tests-dlog-fabric-t19:
 	make integration-tests-dlog-fabric TEST_FILTER="T19"
 
+.PHONY: integration-tests-dlog-fabric-t21
+integration-tests-dlog-fabric-t21:
+	make integration-tests-dlog-fabric TEST_FILTER="T21"
+
+.PHONY: integration-tests-dlog-fabric-t24
+integration-tests-dlog-fabric-t24:
+	make integration-tests-dlog-fabric TEST_FILTER="T24"
+
 # T1, T17, T4, T5, T3, T2.1 and T2 share one network per infrastructure type (see the
 # "T1 Fungible with Auditor ne Issuer and extras" container in
 # integration/token/fungible/dlog), and T6 and T7 another one (the "Fungible with

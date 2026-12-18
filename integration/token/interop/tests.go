@@ -218,6 +218,51 @@ func TestHTLCTwoNetworks(network *integration.Infrastructure, sel *token2.Replic
 	HTLCCheckExistenceReceivedExpiredByHash(network, alpha, alice, "alice.id1", h, false)
 }
 
+// TestHTLCQuantitySpelling runs an atomic swap and a reclaim on fabtoken networks where the
+// locker spells the quantity of its htlc output differently from the SDK (decimal and binary
+// instead of hex). The claim and the reclaim, built by the stock SDK, must still be valid.
+func TestHTLCQuantitySpelling(network *integration.Infrastructure, sel *token2.ReplicaSelector) {
+	issuer := sel.Get("issuer")
+	alice := sel.Get("alice")
+	bob := sel.Get("bob")
+	auditor := sel.Get("auditor")
+
+	// give some time to the nodes to get the public parameters
+	time.Sleep(10 * time.Second)
+
+	alpha := token.TMSID{Network: "alpha"}
+	beta := token.TMSID{Network: "beta"}
+
+	RegisterAuditor(network, token.WithTMSID(alpha))
+	RegisterAuditor(network, token.WithTMSID(beta))
+
+	IssueCashWithTMS(network, alpha, issuer, "", EUR, 50, alice, auditor)
+	CheckBalanceAndHolding(network, alice, "", EUR, 50, token.WithTMSID(alpha))
+	IssueCashWithTMS(network, beta, issuer, "", USD, 30, bob, auditor)
+	CheckBalanceAndHolding(network, bob, "", USD, 30, token.WithTMSID(beta))
+
+	// the swap: alice locks 50 EUR spelled "50" (the SDK writes "0x32"), bob answers with the same hash
+	_, preImage, hash, spelled := htlcLock(network, alpha, alice, "", EUR, 50, bob, auditor, 1*time.Hour, nil, 0, "50")
+	gomega.Expect(spelled).To(gomega.Equal("50"), "the committed htlc output must carry the respelled quantity")
+	HTLCLock(network, beta, bob, "", USD, 30, alice, auditor, 1*time.Hour, hash, 0)
+	htlcClaim(network, beta, alice, "", preImage, auditor)
+	htlcClaim(network, alpha, bob, "", preImage, auditor)
+
+	CheckBalanceWithLockedAndHolding(network, alice, "", EUR, 0, 0, 0, -1, token.WithTMSID(alpha))
+	CheckBalanceWithLockedAndHolding(network, bob, "", EUR, 50, 0, 0, -1, token.WithTMSID(alpha))
+	CheckBalanceWithLockedAndHolding(network, alice, "", USD, 30, 0, 0, -1, token.WithTMSID(beta))
+	CheckBalanceWithLockedAndHolding(network, bob, "", USD, 0, 0, 0, -1, token.WithTMSID(beta))
+
+	// the reclaim: alice locks 50 EUR spelled in binary, the deadline expires, alice reclaims
+	IssueCashWithTMS(network, alpha, issuer, "", EUR, 50, alice, auditor)
+	_, _, h, spelled := htlcLock(network, alpha, alice, "", EUR, 50, bob, auditor, 10*time.Second, nil, 0, "0b110010")
+	gomega.Expect(spelled).To(gomega.Equal("0b110010"))
+	time.Sleep(10 * time.Second)
+	HTLCReclaimByHash(network, alpha, alice, "", h)
+	CheckBalanceWithLockedAndHolding(network, alice, "", EUR, 50, 0, 0, -1, token.WithTMSID(alpha))
+	CheckBalanceWithLockedAndHolding(network, bob, "", EUR, 50, 0, 0, -1, token.WithTMSID(alpha))
+}
+
 func TestHTLCNoCrossClaimTwoNetworks(network *integration.Infrastructure, sel *token2.ReplicaSelector) {
 	issuer := sel.Get("issuer")
 	alice := sel.Get("alice")

@@ -108,6 +108,9 @@ jobs:
           - name: fabtoken-transfer-htlc-validate
             pkg: ./token/core/fabtoken/v1/validator
             func: FuzzTransferHTLCValidateNoPanic
+          - name: fabtoken-htlc-quantity-comparison
+            pkg: ./token/core/fabtoken/v1/validator
+            func: FuzzHTLCQuantityComparison
           - name: fabtoken-transfer-validation-steps
             pkg: ./token/core/fabtoken/v1/validator
             func: FuzzTransferValidationStepsNoPanic

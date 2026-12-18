@@ -76,7 +76,9 @@ that is valid under one driver is valid under the other:
     single unspent token.
 *   **Per-input checks**: the type, quantity, and owner script of the input being spent are
     checked against the single output; every input is validated on its own terms, never against
-    a fixed index.
+    a fixed index. The quantities are compared by **value**, not by spelling: a lock written as
+    `"50"`, `"062"` or `"0b110010"` is claimed and reclaimed with the SDK's `"0x32"` output.
+    A quantity that does not parse at the network's precision is rejected.
 *   **No redeem**: the output corresponding to an HTLC spending must not be a redeem
     (nil owner).
 *   **Deadline**: on a claim the script's deadline must not yet have passed; after the deadline

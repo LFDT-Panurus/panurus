@@ -32,6 +32,7 @@ type TokenManagementSystemProvider interface {
 //go:generate counterfeiter -o mock/translator.go -fake-name Translator . Translator
 type Translator interface {
 	AddPublicParamsDependency() error
+	AddNoPublicParamsDependency() error
 	CommitTokenRequest(raw []byte, storeHash bool) ([]byte, error)
 	Write(ctx context.Context, action any) error
 }

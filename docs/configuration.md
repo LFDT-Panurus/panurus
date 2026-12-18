@@ -753,8 +753,9 @@ in the FSC node's configuration file, and are read from the environment:
 | --- | --- | --- |
 | `TOKEN_QUERY_MAX_REQUEST_BYTES` | 1048576 (1 MiB) | Raw size of the query argument, checked before it is decoded |
 | `TOKEN_QUERY_MAX_ITEMS` | 4096 | Number of elements, checked before the first ledger read |
+| `TOKEN_QUERY_MAX_RESPONSE_BYTES` | 33554432 (32 MiB) | Total size of the values a query returns (a repeated key is counted every time), checked while reading |
 
-Both are optional; an unset variable resolves to its default, and an unparseable value is a startup
+All three are optional; an unset variable resolves to its default, and an unparseable value is a startup
 error. Unlike `token.validation.limits` these values are **not** consensus-relevant — the query path
 performs no writes and is not an endorsement boundary — so they do not need to match across peers.
 See [Token Chaincode Query Limits](security/tcc_query_limits.md).

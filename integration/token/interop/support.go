@@ -293,6 +293,32 @@ func HTLCLock(
 	[]byte,
 	[]byte,
 ) {
+	txID, preImage, h, _ := htlcLock(network, tmsID, id, wallet, typ, amount, receiver, auditor, deadline, hash, hashFunc, "", errorMsgs...)
+
+	return txID, preImage, h
+}
+
+// htlcLock is HTLCLock with a quantity spelling for the htlc output. If spelling is not empty, the
+// locker rewrites the output's quantity before signing. It also returns the quantity of the
+// committed htlc output, as spelled.
+func htlcLock(
+	network *integration.Infrastructure,
+	tmsID token.TMSID,
+	id *token3.NodeReference,
+	wallet string,
+	typ token2.Type,
+	amount uint64,
+	receiver *token3.NodeReference,
+	auditor *token3.NodeReference,
+	deadline time.Duration,
+	hash []byte,
+	hashFunc crypto.Hash,
+	spelling string,
+	errorMsgs ...string) (string,
+	[]byte,
+	[]byte,
+	string,
+) {
 	result, err := network.Client(id.ReplicaName()).CallView(context.Background(), "htlc.lock", common.JSONMarshall(&htlc.Lock{
 		TMSID:               tmsID,
 		ReclamationDeadline: deadline,
@@ -302,6 +328,7 @@ func HTLCLock(
 		Recipient:           network.Identity(receiver.Id()),
 		Hash:                hash,
 		HashFunc:            hashFunc,
+		QuantitySpelling:    spelling,
 	}))
 	if len(errorMsgs) == 0 {
 		gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -319,7 +346,7 @@ func HTLCLock(
 			gomega.Expect(lockResult.Hash).To(gomega.BeEquivalentTo(hash))
 		}
 
-		return lockResult.TxID, lockResult.PreImage, lockResult.Hash
+		return lockResult.TxID, lockResult.PreImage, lockResult.Hash, lockResult.Quantity
 	} else {
 		gomega.Expect(err).To(gomega.HaveOccurred())
 		for _, msg := range errorMsgs {
@@ -336,7 +363,7 @@ func HTLCLock(
 		}
 		fmt.Printf("Got error message, extracted tx id [%s]\n", txID)
 
-		return txID, nil, nil
+		return txID, nil, nil, ""
 	}
 }
 

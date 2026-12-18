@@ -214,6 +214,18 @@ if err != nil {
     return nil, err
 }
 
+// Verify any application-level swap terms before endorsing. CollectActionsView
+// refuses actions that would make this node sign for tokens it did not select
+// (or any non-transfer action) and verifies that each remote reply appends one
+// transfer increasing outputs to ActionTransfer.Recipient by at least Amount,
+// but callers should still validate any higher-level invariants (e.g. exact
+// amounts or absence of unexpected extra outputs).
+outputs, err := tx.Outputs(context.Context())
+if err != nil {
+    return nil, err
+}
+// ... compare the sums of outputs.ByRecipient(other) and outputs.ByRecipient(me) with the swap terms.
+
 // 5. Endorse & Submit
 _, err = context.RunView(ttx.NewCollectEndorsementsView(tx))
 if err != nil {

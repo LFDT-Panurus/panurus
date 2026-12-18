@@ -904,6 +904,7 @@ func TestTransferBalanceValidate(t *testing.T) {
 
 func TestTransferHTLCValidate(t *testing.T) {
 	ctx := context.Background()
+	pp := &setup.PublicParams{QuantityPrecision: 64}
 
 	t.Run("NoHTLC", func(t *testing.T) {
 		owner1, _ := identity.WrapWithType(x509.IdentityType, []byte("owner1"))
@@ -912,6 +913,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			Outputs: []*actions.Output{{Owner: owner1}},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: owner2}},
 		}
@@ -948,6 +950,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 			Signatures:      [][]byte{[]byte("sig")},
@@ -1040,6 +1043,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 			Signatures:      [][]byte{claimSigBytes},
@@ -1082,6 +1086,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{{Owner: sender, Type: "ABC", Quantity: "100"}},
 			MetadataCounter: make(map[string]int),
@@ -1097,6 +1102,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			Outputs: []*actions.Output{{Owner: []byte("rec")}},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: htlcOwner}},
 		}
@@ -1127,6 +1133,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "150"}},
 		}
@@ -1156,6 +1163,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 		}
@@ -1185,6 +1193,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 		}
@@ -1214,6 +1223,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 		}
@@ -1243,6 +1253,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens:    []*actions.Output{{Owner: sender, Type: "ABC", Quantity: "100"}},
 		}
@@ -1304,6 +1315,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens: []*actions.Output{
 				{Owner: htlcOwner0, Type: "ABC", Quantity: "100"},
@@ -1352,6 +1364,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens: []*actions.Output{
 				{Owner: htlcOwner, Type: "ABC", Quantity: "100"},
@@ -1391,6 +1404,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens: []*actions.Output{
 				{Owner: sender, Type: "ABC", Quantity: "50"},
@@ -1414,6 +1428,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			},
 		}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 			Signatures:      nil,
@@ -1439,6 +1454,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 		// signature of the second input is ever looked up. Either way it must be an
 		// error rather than an index past the end of ctx.Signatures.
 		c := &validator.Context{
+			PP:             pp,
 			TransferAction: ta,
 			InputTokens: []*actions.Output{
 				{Owner: htlcOwner, Type: "ABC", Quantity: "100"},
@@ -1460,6 +1476,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 			Outputs: []*actions.Output{{Owner: owner1, Type: "ABC", Quantity: "100"}},
 		}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{nil},
 			MetadataCounter: make(map[string]int),
@@ -1492,6 +1509,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 		// but the single output is nil
 		ta := &actions.TransferAction{Outputs: []*actions.Output{nil}}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{{Owner: htlcOwner, Type: "ABC", Quantity: "100"}},
 			Signatures:      [][]byte{[]byte("sig0")},
@@ -1511,6 +1529,7 @@ func TestTransferHTLCValidate(t *testing.T) {
 
 		ta := &actions.TransferAction{Outputs: []*actions.Output{nil}}
 		c := &validator.Context{
+			PP:              pp,
 			TransferAction:  ta,
 			InputTokens:     []*actions.Output{{Owner: sender, Type: "ABC", Quantity: "100"}},
 			Signatures:      [][]byte{[]byte("sig0")},

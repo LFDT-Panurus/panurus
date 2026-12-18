@@ -19,7 +19,15 @@ import (
 const (
 	EnvMaxQueryRequestBytes = "TOKEN_QUERY_MAX_REQUEST_BYTES"
 	EnvMaxQueryItems        = "TOKEN_QUERY_MAX_ITEMS"
+	// EnvMaxQueryResponseBytes overrides QueryLimits.MaxQueryResponseBytes.
+	EnvMaxQueryResponseBytes = "TOKEN_QUERY_MAX_RESPONSE_BYTES"
 )
+
+// maxQueryResponseBytes is the hard upper bound on MaxQueryResponseBytes (70 MiB).
+// Base64-encoded JSON expands raw bytes by ~4/3 (~93.3 MiB at 70 MiB), leaving headroom
+// below the fabric-chaincode-go shim's 100 MiB gRPC send limit so an operator override
+// cannot re-expose the classic-mode shim panic.
+const maxQueryResponseBytes = 70 << 20
 
 // Typed errors returned when a read-only query request exceeds a configured limit.
 var (
@@ -29,6 +37,9 @@ var (
 	// ErrTooManyQueryItems is returned when a query asks for more elements than
 	// QueryLimits.MaxQueryItems.
 	ErrTooManyQueryItems = errors.New("query request exceeds maximum allowed number of items")
+	// ErrQueryResponseTooLarge is returned when the values a query reads add up to more than
+	// QueryLimits.MaxQueryResponseBytes.
+	ErrQueryResponseTooLarge = errors.New("query response exceeds maximum allowed size")
 )
 
 // QueryLimits bounds the work a single read-only query on the token chaincode may perform.
@@ -50,6 +61,13 @@ type QueryLimits struct {
 	// query, checked after the decode and before the first ledger read. It is the effective cap on
 	// how many reads one query invocation can perform.
 	MaxQueryItems int
+	// MaxQueryResponseBytes bounds the total size of the ledger values a single query returns,
+	// counted once per requested position (a repeated key is charged every time). The query fails
+	// with ErrQueryResponseTooLarge as soon as the sum passes it. The JSON response is about 4/3 of
+	// this value (base64), and it must stay below the 100 MiB gRPC message limit of the chaincode
+	// shim: a larger response makes the shim fail the send, which ends the chaincode process in
+	// classic launch mode.
+	MaxQueryResponseBytes int
 }
 
 // DefaultQueryLimits returns the query limits enforced when no override is configured.
@@ -63,6 +81,8 @@ func DefaultQueryLimits() QueryLimits {
 	return QueryLimits{
 		MaxQueryRequestBytes: 1 << 20, // 1 MiB
 		MaxQueryItems:        4096,
+		// about 43 MiB once base64-encoded, well below the 100 MiB shim limit
+		MaxQueryResponseBytes: 32 << 20,
 	}
 }
 
@@ -78,6 +98,11 @@ func (l QueryLimits) WithDefaults() QueryLimits {
 	}
 	if l.MaxQueryItems <= 0 {
 		l.MaxQueryItems = d.MaxQueryItems
+	}
+	if l.MaxQueryResponseBytes <= 0 {
+		l.MaxQueryResponseBytes = d.MaxQueryResponseBytes
+	} else if l.MaxQueryResponseBytes > maxQueryResponseBytes {
+		l.MaxQueryResponseBytes = maxQueryResponseBytes
 	}
 
 	return l
@@ -132,6 +157,7 @@ func (p *EnvQueryLimitsProvider) QueryLimits() (QueryLimits, error) {
 	}{
 		{EnvMaxQueryRequestBytes, &l.MaxQueryRequestBytes},
 		{EnvMaxQueryItems, &l.MaxQueryItems},
+		{EnvMaxQueryResponseBytes, &l.MaxQueryResponseBytes},
 	}
 	for _, f := range fields {
 		raw := getenv(f.env)
@@ -143,6 +169,9 @@ func (p *EnvQueryLimitsProvider) QueryLimits() (QueryLimits, error) {
 			return QueryLimits{}, errors.Wrapf(err, "invalid value [%s] for environment variable [%s]", raw, f.env)
 		}
 		*f.dst = v
+	}
+	if l.MaxQueryResponseBytes > maxQueryResponseBytes {
+		return QueryLimits{}, errors.Errorf("value [%d] for environment variable [%s] exceeds maximum allowed [%d] bytes", l.MaxQueryResponseBytes, EnvMaxQueryResponseBytes, maxQueryResponseBytes)
 	}
 
 	return l.WithDefaults(), nil

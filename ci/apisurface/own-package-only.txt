@@ -395,11 +395,13 @@ github.com/LFDT-Panurus/panurus/integration/token/fungible/views.SetKVSEntryView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.SetSpendableFlagView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.SetTransactionAuditStatusView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.SetTransactionOwnerStatusView
+github.com/LFDT-Panurus/panurus/integration/token/fungible/views.TCCQueryView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.TokenSelectorUnlockView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.TokenTransactionDB
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.TransactionInfoView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.TxOpts
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.TxStatusView
+github.com/LFDT-Panurus/panurus/integration/token/fungible/views.UnrequestedMintAmount
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.UpdatePublicParams
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.UpdatePublicParamsView
 github.com/LFDT-Panurus/panurus/integration/token/fungible/views.WhoDeletedTokenView
@@ -1249,7 +1251,6 @@ github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.Chainc
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.ChannelProvider
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.DiscoveryEndorserSelector
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.DiscoveryProvider
-github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.EndorserService
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.InvokeFunction
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.NamespaceTxProcessor
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement.NetworkDiscoveryProvider
@@ -1275,7 +1276,6 @@ github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.In
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NamespaceTxProcessor
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NewRequestApprovalView
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NewResponderView
-github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.NewSetupPublicParamsView
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.OneOutNPolicy
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.PolicyType
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc.PublicParamsSignature
@@ -1327,12 +1327,14 @@ github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxOutputs
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxProofBytes
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxQueryItems
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxQueryRequestBytes
+github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxQueryResponseBytes
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxRequestBytes
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxSignatureBytes
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvMaxSignatures
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvQueryLimitsProvider
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.EnvResourceLimitsProvider
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.ErrQueryRequestTooLarge
+github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.ErrQueryResponseTooLarge
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.ErrTooManyQueryItems
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.GetTokenView
 github.com/LFDT-Panurus/panurus/token/services/network/fabric/tcc.InvokeFunction

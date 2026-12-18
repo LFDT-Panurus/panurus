@@ -36,6 +36,7 @@ var _ = Describe("FabToken end to end", func() {
 			BeforeEach(ts.Setup)
 			It("Performed an htlc based atomic swap", Label("T3"), func() { interop.TestHTLCTwoNetworks(ts.II, selector) })
 			It("Performed a fast exchange", Label("T4"), func() { interop.TestFastExchange(ts.II, selector) })
+			It("Performed an htlc swap and a reclaim on respelled quantities", Label("T3"), func() { interop.TestHTLCQuantitySpelling(ts.II, selector) })
 		})
 
 		Describe("HTLC No Cross Claim Two Fabric Networks", t.Label, func() {

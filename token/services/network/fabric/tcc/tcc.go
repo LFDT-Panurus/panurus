@@ -302,7 +302,11 @@ func (cc *TokenChaincode) QueryPublicParams(stub shim.ChaincodeStubInterface) *p
 		return shim.Error("failed to retrieve public parameters: " + err.Error())
 	}
 	if len(raw) == 0 {
-		return shim.Error("need to initialize public parameters")
+		// Return success with an empty payload so callers can distinguish a confirmed-uninitialized
+		// namespace from a peer or chaincode read failure.
+		logger.Debugf("public parameters not initialized yet")
+
+		return shim.Success(nil)
 	}
 
 	logger.Debugf("query public params, size [%d]", len(raw))
@@ -356,12 +360,16 @@ func (cc *TokenChaincode) QueryTokens(idsRaw []byte, stub shim.ChaincodeStubInte
 
 	logger.Debugf("query tokens [%v]...", ids)
 
+	reader := newBoundedReader(stub, limits.MaxQueryResponseBytes)
 	w := translator.New(
 		stub.GetTxID(),
-		translator.NewRWSetWrapper(&rwsWrapper{stub: stub}, "", stub.GetTxID()),
+		translator.NewRWSetWrapper(&rwsWrapper{stub: stub, reader: reader}, "", stub.GetTxID()),
 		&keys.Translator{},
 	)
 	res, err := w.QueryTokens(context.Background(), ids)
+	if reader.Exceeded() {
+		return rejectResponseTooLarge("query tokens", limits)
+	}
 	if err != nil {
 		logger.Errorf("failed query tokens [%v]: [%s]", ids, err)
 
@@ -415,8 +423,12 @@ func (cc *TokenChaincode) AreTokensSpent(idsRaw []byte, stub shim.ChaincodeStubI
 
 	logger.Debugf("check if tokens are spent [%v]...", ids)
 
-	w := translator.New(stub.GetTxID(), translator.NewRWSetWrapper(&rwsWrapper{stub: stub}, "", stub.GetTxID()), &keys.Translator{})
+	reader := newBoundedReader(stub, limits.MaxQueryResponseBytes)
+	w := translator.New(stub.GetTxID(), translator.NewRWSetWrapper(&rwsWrapper{stub: stub, reader: reader}, "", stub.GetTxID()), &keys.Translator{})
 	res, err := w.AreTokensSpent(context.Background(), ids, cc.PublicParameters.GraphHiding())
+	if reader.Exceeded() {
+		return rejectResponseTooLarge("are-tokens-spent", limits)
+	}
 	if err != nil {
 		logger.Errorf("failed to check if tokens are spent [%v]: [%s]", ids, err)
 
@@ -453,9 +465,13 @@ func (cc *TokenChaincode) QueryStates(idsRaw []byte, stub shim.ChaincodeStubInte
 	}
 
 	logger.Debugf("query state for keys [%v]...", keys)
+	reader := newBoundedReader(stub, limits.MaxQueryResponseBytes)
 	values := make([][]byte, 0, len(keys))
 	for _, key := range keys {
-		value, err := stub.GetState(key)
+		value, err := reader.Get(key)
+		if reader.Exceeded() {
+			return rejectResponseTooLarge("query states", limits)
+		}
 		if err != nil {
 			logger.Errorf("failed querying state [%s]: [%s]", key, err)
 
@@ -471,6 +487,15 @@ func (cc *TokenChaincode) QueryStates(idsRaw []byte, stub shim.ChaincodeStubInte
 	}
 
 	return shim.Success(raw)
+}
+
+// rejectResponseTooLarge logs and returns the error response for a query whose values passed
+// the response budget.
+func rejectResponseTooLarge(query string, limits QueryLimits) *pb.Response {
+	err := errors.Wrapf(ErrQueryResponseTooLarge, "limit [%d] bytes", limits.MaxQueryResponseBytes)
+	logger.Errorf("rejecting %s request: [%s]", query, err)
+
+	return shim.Error(err.Error())
 }
 
 type ledger struct {
