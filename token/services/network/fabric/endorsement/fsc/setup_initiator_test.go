@@ -65,7 +65,7 @@ func mockNewSetupPublicParamsView(t *testing.T, overrideTMSID *token.TMSID, ppSi
 
 	view := fsc.NewSetupPublicParamsView(
 		tmsID,
-		driver.TxID{},
+		driver.TxID{Creator: []byte("a_creator"), Nonce: []byte("a_nonce")},
 		publicParamsRaw,
 		ppSig,
 		nil,
@@ -171,6 +171,20 @@ func TestSetupPublicParamsView(t *testing.T) {
 			},
 			expectError:      true,
 			expectErrContain: "failed CollectEndorsements",
+		},
+		{
+			name: "empty creator",
+			setup: func() *MockNewSetupPublicParamsView {
+				m := mockNewSetupPublicParamsView(t, nil, nil)
+				m.view.TxID = driver.TxID{Nonce: []byte("a_nonce")}
+
+				return m
+			},
+			verify: func(m *MockNewSetupPublicParamsView, _ any) {
+				assert.Equal(t, 0, m.es.NewTransactionCallCount())
+			},
+			expectError:      true,
+			expectErrContain: "transaction creator is empty",
 		},
 	}
 

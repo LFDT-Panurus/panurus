@@ -245,7 +245,7 @@ func TestInitiators_PassTMSNetworkToNetworkAwareEndorserService(t *testing.T) {
 	t.Run("RequestApprovalView passes TMSID.Network", func(t *testing.T) {
 		t.Parallel()
 		es := &networkAwareEndorserService{EndorserService: &mock.EndorserService{}}
-		v := fsc.NewRequestApprovalView(tmsID, driver.TxID{}, []byte("req"), nil, nil, es, nil)
+		v := fsc.NewRequestApprovalView(tmsID, driver.TxID{Creator: []byte("a_creator"), Nonce: []byte("a_nonce")}, []byte("req"), nil, nil, es, nil)
 		_, err := v.Call(ctx)
 		require.Error(t, err)
 		assert.Equal(t, "non-default-net", es.capturedNetwork)
@@ -255,7 +255,7 @@ func TestInitiators_PassTMSNetworkToNetworkAwareEndorserService(t *testing.T) {
 	t.Run("SetupPublicParamsView passes TMSID.Network", func(t *testing.T) {
 		t.Parallel()
 		es := &networkAwareEndorserService{EndorserService: &mock.EndorserService{}}
-		v := fsc.NewSetupPublicParamsView(tmsID, driver.TxID{}, []byte("pp"), nil, nil, es)
+		v := fsc.NewSetupPublicParamsView(tmsID, driver.TxID{Creator: []byte("a_creator"), Nonce: []byte("a_nonce")}, []byte("pp"), nil, nil, es)
 		_, err := v.Call(ctx)
 		require.Error(t, err)
 		assert.Equal(t, "non-default-net", es.capturedNetwork)
