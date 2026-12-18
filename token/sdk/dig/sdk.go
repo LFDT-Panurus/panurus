@@ -101,19 +101,20 @@ func NewSDK(registry driver.Registry) *SDK {
 func NewFrom(sdk driver.SDK) *SDK {
 	m := &Module{}
 
-	// Leave out Module.Start: viewsdk.Wrap would run it before the modules below start.
-	return &SDK{SDK: viewsdk.Wrap(sdk, struct {
-		driver.Module
-		driver.Initializer
-		driver.Stopper
-	}{m, m, m})}
+	return &SDK{SDK: viewsdk.Wrap(sdk, nodeModule{m, m, m})}
 }
 
-// Module installs, initializes, starts and stops the token platform. NewFrom wraps it around the
-// SDK of every node but starts the token services in SDK.Start instead of Module.Start. The
-// dry-run wiring tests compose Module with sdktest.DryRunWiring, where Start resolves the
-// start-phase dependencies. Composed into a running node, Module.Start would run before the
-// modules below it start, so a node uses NewFrom.
+// nodeModule is a Module without its Start: viewsdk.Wrap would run Module.Start before the
+// modules below start, and SDK.Start starts the token services after them.
+type nodeModule struct {
+	driver.Module
+	driver.Initializer
+	driver.Stopper
+}
+
+// Module installs, initializes, starts and stops the token platform. The dry-run wiring tests
+// compose it with sdktest.DryRunWiring; a node uses NewFrom, which starts the token services in
+// SDK.Start instead.
 type Module struct {
 	enabled bool
 	c       *dig.Container

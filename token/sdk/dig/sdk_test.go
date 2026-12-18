@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package sdk
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/driver"
 	viewsdk "github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/sdk/sdktest"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/dig"
 
@@ -98,8 +100,29 @@ func (*staticConfig) TranslatePath(string) string              { return "" }
 func (*staticConfig) RawSubtree(string) (map[string]any, bool) { return nil, false }
 func (*staticConfig) RawSubtrees(string) []map[string]any      { return nil }
 
-func TestHelperFunctionsExist(t *testing.T) {
-	// Verify helper functions exist and can be referenced
-	require.NotNil(t, connectNetworks)
-	require.NotNil(t, registerNetworkDrivers)
+// TestNewFromStartsTokenServicesAfterParent checks that the SDK NewFrom builds starts the token
+// services only after the modules below have started: the parent must start before the token
+// start fails on a network driver with a missing dependency.
+func TestNewFromStartsTokenServicesAfterParent(t *testing.T) {
+	registry := viewsdk.NewServiceRegistry()
+	require.NoError(t, registry.RegisterService(&staticConfig{bools: map[string]bool{"token.enabled": true, "fabric.enabled": true}}))
+	base := viewsdk.NewBase(dig.New(dig.DryRun(true)), registry)
+	parent := &startRecorder{SDK: viewsdk.Wrap(viewsdk.Wrap(viewsdk.Wrap(base, &viewsdk.Module{}), &fabricsdk.Module{}), brokenDriverModule{})}
+	s := NewFrom(parent)
+
+	require.NoError(t, s.Install(t.Context()))
+	require.ErrorContains(t, s.Start(t.Context()), "missingDependency")
+	assert.True(t, parent.started, "the token services started before the modules below")
+}
+
+// startRecorder records that the SDK it wraps has started.
+type startRecorder struct {
+	driver.SDK
+	started bool
+}
+
+func (r *startRecorder) Start(ctx context.Context) error {
+	r.started = true
+
+	return r.SDK.Start(ctx)
 }
