@@ -1037,9 +1037,9 @@ See FSC's
   drain and teardown waits.
 - **Empty transaction creator.** `RequestApprovalView` and `SetupPublicParamsView` fail with
   `transaction creator is empty` when `TxID.Creator` is empty. When the TMS ID names no network,
-  FSC v0.32's `endorser.NewTransaction` substitutes the default identity; when it names one, the
-  network-specific path keeps the creator empty. In both cases the transaction ID would differ
-  from the one the caller computed.
+  FSC v0.32's `endorser.NewTransaction` substitutes the default identity; when it names one,
+  Panurus's `EndorserService.NewTransactionForNetwork` keeps the creator empty. In both cases the
+  transaction ID would differ from the one the caller computed.
 
 See FSC's
 [v0.31 to v0.32 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.32.0/docs/upgrade/v0.31-to-v0.32.md).
