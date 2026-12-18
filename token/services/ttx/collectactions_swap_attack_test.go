@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
-	epmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
@@ -132,7 +131,7 @@ type swapScenario struct {
 	idA, idB, idT                     *token2.ID
 	tx                                *ttx.Transaction
 	vctx                              *swapViewContext
-	bs                                *epmock.BindingStore
+	bs                                *ttx.FakeBindingStore
 	aliceOwnerSigner, aliceIssSigner  *countingSigner
 	aliceIP                           *drivermock.IdentityProvider
 	received                          []string
@@ -287,7 +286,7 @@ func newSwapSwap(t *testing.T, drv *fxDrv, extra func(t *testing.T, s *swapScena
 	// to his node by the recipient exchange that precedes the swap
 	var bindMu sync.Mutex
 	bindings := map[string]view.Identity{view.Identity(s.bob.id).UniqueID(): bobNodeID}
-	s.bs = &epmock.BindingStore{}
+	s.bs = &ttx.FakeBindingStore{}
 	s.bs.PutBindingsStub = func(_ context.Context, lt view.Identity, eph ...view.Identity) error {
 		bindMu.Lock()
 		defer bindMu.Unlock()
