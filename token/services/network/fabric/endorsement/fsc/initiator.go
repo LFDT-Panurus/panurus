@@ -71,8 +71,9 @@ type networkTransactionService interface {
 }
 
 // newTransactionForTMS creates the endorser transaction of txID on the network of tmsID. The
-// creator must be the one txID was computed from, so an empty creator is an error: FSC would
-// otherwise substitute the default identity or keep it empty, depending on the network, and the
+// creator must be the one txID was computed from, so an empty creator is an error. Without a
+// network in tmsID, FSC's endorser.NewTransaction would substitute the default identity; with
+// one, EndorserService.NewTransactionForNetwork would keep the creator empty. Either way the
 // transaction would get an ID other than the one the caller tracks.
 func newTransactionForTMS(ctx view.Context, es EndorserService, tmsID token.TMSID, txID driver.TxID) (*endorser.Transaction, error) {
 	if len(txID.Creator) == 0 {

@@ -241,7 +241,7 @@ The notifier does not install it at the first subscription any more.
 ### Where the steps are reported
 
 * `sqlite.Schemas`, `postgres.Schemas` and the `Schemas` of the locker build the stores without a database.
-  The SDK registers them with `migrate.RegisterSchemas` when it is built, so that `node version --json` lists them.
+  The token SDK package registers them with `migrate.RegisterSchemas` from `init`, so that `node version --json` lists them.
 * The tests check them against `testdata/steps/<dialect>-<store>.steps`, one line per step: version, hash and name.
   A recorded line that changes fails the test.
   The hash covers the SQL of a step, and not its Go function, so the fixtures test the functions.
