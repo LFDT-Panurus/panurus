@@ -16,10 +16,12 @@ package ttx_test
 // a local copy of FSC's file KMS driver, which FSC v0.32 made internal.
 //
 // The ack is then checked by oracleViewServiceServer and oracleCheckAccessControl, a copy of
-// FSC v0.32's view service command handling (internal/view/viewservice/grpc/server/ac.go and
-// marshal.go), because FSC v0.32 made the real view service internal. The copy accepts only the
-// node's default identity as creator, while FSC also accepts the identities in
-// fsc.view.remote.clients. A change to FSC's real checks does not show up in these tests.
+// FSC v0.32's view service command handling (internal/view/viewservice/grpc/server: ac.go,
+// marshal.go, the header checks of server.go and the TLS binding of tls.go), because FSC v0.32
+// made the real view service internal. The copy is simpler than FSC: for example, it accepts
+// only the node's default identity as creator, while FSC also accepts the identities in
+// fsc.view.remote.clients, and it has no replay guard. A change to FSC's real checks does not
+// show up in these tests.
 //
 // Each test ends with the assertion that the registered view must NOT run.
 // TestAckHarnessControl shows that the same harness does run the view when the node signs the
