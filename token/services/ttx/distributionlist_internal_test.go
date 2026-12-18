@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
-	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -29,6 +28,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+//go:generate counterfeiter -o fake_binding_store_test.go -fake-name FakeBindingStore github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/driver.BindingStore
 
 // viewContext names the embedded interface so that it does not clash with the Context method.
 type viewContext = view.Context
@@ -147,7 +148,7 @@ func newDistributionListTestContext(t *testing.T, longTerm view.Identity) *distr
 	c.ms = ms
 	tms := &fakeTMS{wm: ms.WalletManager(), ss: ms.SigService()}
 
-	bindings := &endpointmock.BindingStore{}
+	bindings := &FakeBindingStore{}
 	bindings.GetLongTermReturns(longTerm, nil)
 	es, err := endpoint.NewService(bindings)
 	require.NoError(t, err)

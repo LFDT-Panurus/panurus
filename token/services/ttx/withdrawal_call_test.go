@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
-	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -86,7 +85,7 @@ func newStubbedWithdrawalTMS(walletService driver.WalletService, deserializer dr
 type withdrawalCallTestInput struct {
 	WalletService    driver.WalletService
 	Deserializer     driver.Deserializer
-	BindingStore     *endpointmock.BindingStore
+	BindingStore     *ttx.FakeBindingStore
 	UpgradeService   *driver_mock.TokensUpgradeService
 	CancelledContext bool
 	TMSProviderErr   error
@@ -103,7 +102,7 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	t.Helper()
 
 	if input.BindingStore == nil {
-		input.BindingStore = &endpointmock.BindingStore{}
+		input.BindingStore = &ttx.FakeBindingStore{}
 	}
 	endpointSvc, err := endpoint.NewService(input.BindingStore)
 	require.NoError(t, err)
@@ -413,7 +412,7 @@ func TestReceiveWithdrawalRequestView_Call(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		ws := &driver_mock.WalletService{}
 		ws.RegisterRecipientIdentityReturns(nil)
-		bindingStore := &endpointmock.BindingStore{}
+		bindingStore := &ttx.FakeBindingStore{}
 		bindingStore.PutBindingsReturns(nil)
 
 		ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{
@@ -582,7 +581,7 @@ func TestReceiveWithdrawalRequestView_Call(t *testing.T) {
 
 	t.Run("attestation binds direction, signer and verifier node", func(t *testing.T) {
 		ws := &driver_mock.WalletService{}
-		bindingStore := &endpointmock.BindingStore{}
+		bindingStore := &ttx.FakeBindingStore{}
 		des := &driver_mock.Deserializer{}
 		verifier := &driver_mock.Verifier{}
 		des.GetOwnerVerifierReturns(verifier, nil)
@@ -622,7 +621,7 @@ func TestReceiveWithdrawalRequestView_Call(t *testing.T) {
 	t.Run("bind fails", func(t *testing.T) {
 		ws := &driver_mock.WalletService{}
 		ws.RegisterRecipientIdentityReturns(nil)
-		bindingStore := &endpointmock.BindingStore{}
+		bindingStore := &ttx.FakeBindingStore{}
 		bindingStore.ReplaceBindingReturns(errors.New("kvs down"))
 
 		ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{
@@ -740,7 +739,7 @@ func TestReceiveWithdrawalRequest(t *testing.T) {
 
 	ws := &driver_mock.WalletService{}
 	ws.RegisterRecipientIdentityReturns(nil)
-	bindingStore := &endpointmock.BindingStore{}
+	bindingStore := &ttx.FakeBindingStore{}
 	bindingStore.PutBindingsReturns(nil)
 
 	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{

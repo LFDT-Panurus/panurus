@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
-	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	mock2 "github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/mock"
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -29,7 +28,7 @@ func TestExchangeRecipientIdentitiesView_Remote(t *testing.T) {
 	localIdentity := driver.Identity("local-identity")
 	remoteIdentity := driver.Identity("remote-identity")
 
-	run := func(t *testing.T, reply driver.Identity) (*driver_mock.Signer, *driver_mock.Verifier, *endpointmock.BindingStore, *mock2.Session, error) {
+	run := func(t *testing.T, reply driver.Identity) (*driver_mock.Signer, *driver_mock.Verifier, *ttx.FakeBindingStore, *mock2.Session, error) {
 		t.Helper()
 
 		wallet := &driver_mock.OwnerWallet{}
@@ -49,7 +48,7 @@ func TestExchangeRecipientIdentitiesView_Remote(t *testing.T) {
 		verifier := &driver_mock.Verifier{}
 		des := &driver_mock.Deserializer{}
 		des.GetOwnerVerifierReturns(verifier, nil)
-		store := &endpointmock.BindingStore{}
+		store := &ttx.FakeBindingStore{}
 
 		ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des, BindingStore: store})
 		ch := make(chan *view.Message, 1)
@@ -124,7 +123,7 @@ func TestRespondExchangeRecipientIdentitiesView_ScopeAndBindProven(t *testing.T)
 	verifier := &driver_mock.Verifier{}
 	des := &driver_mock.Deserializer{}
 	des.GetOwnerVerifierReturns(verifier, nil)
-	store := &endpointmock.BindingStore{}
+	store := &ttx.FakeBindingStore{}
 
 	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des, BindingStore: store})
 	ch := make(chan *view.Message, 1)
@@ -171,7 +170,7 @@ func TestRespondExchangeRecipientIdentitiesView_ScopeAndBindProven(t *testing.T)
 func TestRequestRecipientIdentityView_BindProvenOnlyWhenSigned(t *testing.T) {
 	remoteID := driver.Identity("remote-recipient-id")
 
-	run := func(t *testing.T, echoData *ttx.RecipientData, respSig []byte) (*driver_mock.Verifier, *endpointmock.BindingStore, *mock2.Session, error) {
+	run := func(t *testing.T, echoData *ttx.RecipientData, respSig []byte) (*driver_mock.Verifier, *ttx.FakeBindingStore, *mock2.Session, error) {
 		t.Helper()
 
 		ws := &driver_mock.WalletService{}
@@ -179,7 +178,7 @@ func TestRequestRecipientIdentityView_BindProvenOnlyWhenSigned(t *testing.T) {
 		verifier := &driver_mock.Verifier{}
 		des := &driver_mock.Deserializer{}
 		des.GetOwnerVerifierReturns(verifier, nil)
-		store := &endpointmock.BindingStore{}
+		store := &ttx.FakeBindingStore{}
 
 		ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des, BindingStore: store})
 		ch := make(chan *view.Message, 1)
@@ -257,7 +256,7 @@ func TestRespondRequestRecipientIdentityView_SignsTagRequestReplyScope(t *testin
 	wallet.GetSignerReturns(signer, nil)
 	ws := &driver_mock.WalletService{}
 	ws.OwnerWalletReturns(wallet, nil)
-	store := &endpointmock.BindingStore{}
+	store := &ttx.FakeBindingStore{}
 
 	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, BindingStore: store})
 	ch := make(chan *view.Message, 1)
@@ -283,7 +282,7 @@ func TestRespondRequestRecipientIdentityView_SignsTagRequestReplyScope(t *testin
 }
 
 func TestPeerNode(t *testing.T) {
-	es, err := endpoint.NewService(&endpointmock.BindingStore{})
+	es, err := endpoint.NewService(&ttx.FakeBindingStore{})
 	require.NoError(t, err)
 	_, err = es.AddResolver(endpoint.ResolverSpec{Name: "peer-pkid", ID: []byte("peer-node-id")})
 	require.NoError(t, err)

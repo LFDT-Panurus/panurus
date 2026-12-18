@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	endpointmock "github.com/LFDT-Panurus/panurus/internal/mock/fsc/storage/driver"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep/db"
 	"github.com/LFDT-Panurus/panurus/token"
@@ -273,7 +272,7 @@ func TestAddPartyToDistributionList_DoesNotMergeUnprovenHintEID(t *testing.T) {
 	c.eIDs["victim-eph"] = "victim-eid"
 
 	// Endpoint service only knows mallory-lt, NOT victim-eph, so victim-eph is unproven.
-	bindings := &endpointmock.BindingStore{}
+	bindings := &FakeBindingStore{}
 	bindings.GetLongTermCalls(func(_ context.Context, id view.Identity) (view.Identity, error) {
 		if id.Equal(longTerm) {
 			return longTerm, nil
