@@ -109,8 +109,9 @@ func (testFileKMSDriver) Load(_ context.Context, c kmsdriver.Config) (*kmsdriver
 	}, nil
 }
 
-// fscNodeIdentity loads an id.Service exactly as the FSC SDK does, and returns its default
-// identity: the one whose signature the remote view API accepts as a command.
+// fscNodeIdentity loads an id.Service the way the FSC SDK does, with testFileKMSDriver, a local
+// copy of FSC's file KMS driver, and returns its default identity: the one whose signature the
+// remote view API accepts as a command.
 func fscNodeIdentity(t *testing.T, certPEM, keyPEM []byte) (driver.Identity, string, string) {
 	t.Helper()
 

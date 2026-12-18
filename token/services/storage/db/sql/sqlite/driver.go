@@ -28,8 +28,9 @@ var logger = logging.MustGetLogger()
 
 type configProvider interface {
 	GetOpts(name driver2.PersistenceName, params ...string) (*fscSqlite.Config, error)
-	// MigrateOptions returns the options of the schema migration of a persistence: the node id,
-	// the lock timeout and, with skipCreateTable, WithCheckOnly.
+	// MigrateOptions returns the options of the schema migration of a persistence: the node id
+	// and the lock timeout. prepareSchema adds WithCheckOnly when the persistence skips table
+	// creation.
 	MigrateOptions() ([]migrate.Option, error)
 	// SchemaManagementError is the error of an invalid schema management setting, or nil. The stores
 	// fail to open while it is set.
