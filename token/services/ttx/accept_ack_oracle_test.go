@@ -12,11 +12,18 @@ package ttx_test
 // The tests run the real Panurus recipient code (ReceiveTransaction -> IsValid -> the
 // AcceptCashView output check -> AcceptView / EndorseView) on a byte string that is at the same
 // time a DER TransactionSer and a protobuf FSC protos.Command. The node identity, its signer and
-// verifier are the real FSC ones (file KMS driver, sig.Service, id.Provider). The ack is then
-// submitted to the real FSC view service (AccessControlChecker, Server.ProcessCommand,
-// InstallViewHandler, view.Manager, view.Registry). Each test ends with the assertion that the
-// registered view must NOT run. TestAckHarnessControl shows that the same harness does run the
-// view when the node signs the raw polyglot bytes, so a passing test is not vacuous.
+// verifier come from FSC's id.Service and sig.Service; the key is loaded by oracleFileKMSDriver,
+// a local copy of FSC's file KMS driver, which FSC v0.32 made internal.
+//
+// The ack is then checked by oracleViewServiceServer and oracleCheckAccessControl, a copy of
+// FSC v0.32's view service command handling (internal/view/viewservice/grpc/server/ac.go and
+// marshal.go), because FSC v0.32 made the real view service internal. The copy accepts only the
+// node's default identity as creator, while FSC also accepts the identities in
+// fsc.view.remote.clients. A change to FSC's real checks does not show up in these tests.
+//
+// Each test ends with the assertion that the registered view must NOT run.
+// TestAckHarnessControl shows that the same harness does run the view when the node signs the
+// raw polyglot bytes, so a passing test is not vacuous.
 //
 // Derived from the proof of concept in the advisory.
 
@@ -211,7 +218,7 @@ type oracleRecipientCtx struct {
 	recipient token.Identity
 }
 
-// newOracleRecipientCtx returns the victim's responder context: real FSC id.Provider and
+// newOracleRecipientCtx returns the victim's responder context: the node's FSC id.Service and
 // sig.Service (used by AcceptView.ack and EndorseView.ack), ttx mocks for the rest.
 func newOracleRecipientCtx(t *testing.T, node *oracleNode) *oracleRecipientCtx {
 	t.Helper()
@@ -914,7 +921,7 @@ func distribute(t *testing.T, recipientCtx view.Context, ctx view.Context, s vie
 	return ttx.DistributeTxToParty(ctx, s, longTerm, tx.TMSID(), tx.ID(), raw)
 }
 
-// newSenderCtx returns the initiator's context for distributeTxToParty: the real FSC sig service
+// newSenderCtx returns the initiator's context for distributeTxToParty: the FSC sig.Service
 // of the node that verifies the ack, and a session that delivers ack to the sender.
 func newSenderCtx(t *testing.T, node *oracleNode, ack []byte) (*mock2.Context, *mock2.Session) {
 	t.Helper()
