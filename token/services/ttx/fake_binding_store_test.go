@@ -12,8 +12,11 @@ import (
 type FakeBindingStore struct {
 	GetLongTermStub        func(context.Context, view.Identity) (view.Identity, error)
 	getLongTermMutex       sync.RWMutex
-	getLongTermArgsForCall []FakeBindingStoreGetLongTermArgs
-	getLongTermReturns     struct {
+	getLongTermArgsForCall []struct {
+		arg1 context.Context
+		arg2 view.Identity
+	}
+	getLongTermReturns struct {
 		result1 view.Identity
 		result2 error
 	}
@@ -23,8 +26,12 @@ type FakeBindingStore struct {
 	}
 	HaveSameBindingStub        func(context.Context, view.Identity, view.Identity) (bool, error)
 	haveSameBindingMutex       sync.RWMutex
-	haveSameBindingArgsForCall []FakeBindingStoreHaveSameBindingArgs
-	haveSameBindingReturns     struct {
+	haveSameBindingArgsForCall []struct {
+		arg1 context.Context
+		arg2 view.Identity
+		arg3 view.Identity
+	}
+	haveSameBindingReturns struct {
 		result1 bool
 		result2 error
 	}
@@ -34,8 +41,12 @@ type FakeBindingStore struct {
 	}
 	PutBindingsStub        func(context.Context, view.Identity, ...view.Identity) error
 	putBindingsMutex       sync.RWMutex
-	putBindingsArgsForCall []FakeBindingStorePutBindingsArgs
-	putBindingsReturns     struct {
+	putBindingsArgsForCall []struct {
+		arg1 context.Context
+		arg2 view.Identity
+		arg3 []view.Identity
+	}
+	putBindingsReturns struct {
 		result1 error
 	}
 	putBindingsReturnsOnCall map[int]struct {
@@ -43,43 +54,19 @@ type FakeBindingStore struct {
 	}
 	ReplaceBindingStub        func(context.Context, view.Identity, view.Identity) error
 	replaceBindingMutex       sync.RWMutex
-	replaceBindingArgsForCall []FakeBindingStoreReplaceBindingArgs
-	replaceBindingReturns     struct {
+	replaceBindingArgsForCall []struct {
+		arg1 context.Context
+		arg2 view.Identity
+		arg3 view.Identity
+	}
+	replaceBindingReturns struct {
 		result1 error
 	}
 	replaceBindingReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
-	callOrder        []string
 	invocationsMutex sync.RWMutex
-}
-
-// FakeBindingStoreGetLongTermArgs holds the arguments of one call to GetLongTerm.
-type FakeBindingStoreGetLongTermArgs struct {
-	Arg1 context.Context
-	Arg2 view.Identity
-}
-
-// FakeBindingStoreHaveSameBindingArgs holds the arguments of one call to HaveSameBinding.
-type FakeBindingStoreHaveSameBindingArgs struct {
-	Arg1 context.Context
-	Arg2 view.Identity
-	Arg3 view.Identity
-}
-
-// FakeBindingStorePutBindingsArgs holds the arguments of one call to PutBindings.
-type FakeBindingStorePutBindingsArgs struct {
-	Arg1 context.Context
-	Arg2 view.Identity
-	Arg3 []view.Identity
-}
-
-// FakeBindingStoreReplaceBindingArgs holds the arguments of one call to ReplaceBinding.
-type FakeBindingStoreReplaceBindingArgs struct {
-	Arg1 context.Context
-	Arg2 view.Identity
-	Arg3 view.Identity
 }
 
 func (fake *FakeBindingStore) GetLongTerm(arg1 context.Context, arg2 view.Identity) (view.Identity, error) {
@@ -90,7 +77,10 @@ func (fake *FakeBindingStore) GetLongTerm(arg1 context.Context, arg2 view.Identi
 	}
 	fake.getLongTermMutex.Lock()
 	ret, specificReturn := fake.getLongTermReturnsOnCall[len(fake.getLongTermArgsForCall)]
-	fake.getLongTermArgsForCall = append(fake.getLongTermArgsForCall, FakeBindingStoreGetLongTermArgs{arg1, arg2Copy})
+	fake.getLongTermArgsForCall = append(fake.getLongTermArgsForCall, struct {
+		arg1 context.Context
+		arg2 view.Identity
+	}{arg1, arg2Copy})
 	stub := fake.GetLongTermStub
 	fakeReturns := fake.getLongTermReturns
 	fake.recordInvocation("GetLongTerm", []interface{}{arg1, arg2Copy})
@@ -120,15 +110,7 @@ func (fake *FakeBindingStore) GetLongTermArgsForCall(i int) (context.Context, vi
 	fake.getLongTermMutex.RLock()
 	defer fake.getLongTermMutex.RUnlock()
 	argsForCall := fake.getLongTermArgsForCall[i]
-	return argsForCall.Arg1, argsForCall.Arg2
-}
-
-func (fake *FakeBindingStore) GetLongTermArgs() []FakeBindingStoreGetLongTermArgs {
-	fake.getLongTermMutex.RLock()
-	defer fake.getLongTermMutex.RUnlock()
-	args := make([]FakeBindingStoreGetLongTermArgs, len(fake.getLongTermArgsForCall))
-	copy(args, fake.getLongTermArgsForCall)
-	return args
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *FakeBindingStore) GetLongTermReturns(result1 view.Identity, result2 error) {
@@ -170,7 +152,11 @@ func (fake *FakeBindingStore) HaveSameBinding(arg1 context.Context, arg2 view.Id
 	}
 	fake.haveSameBindingMutex.Lock()
 	ret, specificReturn := fake.haveSameBindingReturnsOnCall[len(fake.haveSameBindingArgsForCall)]
-	fake.haveSameBindingArgsForCall = append(fake.haveSameBindingArgsForCall, FakeBindingStoreHaveSameBindingArgs{arg1, arg2Copy, arg3Copy})
+	fake.haveSameBindingArgsForCall = append(fake.haveSameBindingArgsForCall, struct {
+		arg1 context.Context
+		arg2 view.Identity
+		arg3 view.Identity
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.HaveSameBindingStub
 	fakeReturns := fake.haveSameBindingReturns
 	fake.recordInvocation("HaveSameBinding", []interface{}{arg1, arg2Copy, arg3Copy})
@@ -200,15 +186,7 @@ func (fake *FakeBindingStore) HaveSameBindingArgsForCall(i int) (context.Context
 	fake.haveSameBindingMutex.RLock()
 	defer fake.haveSameBindingMutex.RUnlock()
 	argsForCall := fake.haveSameBindingArgsForCall[i]
-	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
-}
-
-func (fake *FakeBindingStore) HaveSameBindingArgs() []FakeBindingStoreHaveSameBindingArgs {
-	fake.haveSameBindingMutex.RLock()
-	defer fake.haveSameBindingMutex.RUnlock()
-	args := make([]FakeBindingStoreHaveSameBindingArgs, len(fake.haveSameBindingArgsForCall))
-	copy(args, fake.haveSameBindingArgsForCall)
-	return args
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *FakeBindingStore) HaveSameBindingReturns(result1 bool, result2 error) {
@@ -250,7 +228,11 @@ func (fake *FakeBindingStore) PutBindings(arg1 context.Context, arg2 view.Identi
 	}
 	fake.putBindingsMutex.Lock()
 	ret, specificReturn := fake.putBindingsReturnsOnCall[len(fake.putBindingsArgsForCall)]
-	fake.putBindingsArgsForCall = append(fake.putBindingsArgsForCall, FakeBindingStorePutBindingsArgs{arg1, arg2Copy, arg3Copy})
+	fake.putBindingsArgsForCall = append(fake.putBindingsArgsForCall, struct {
+		arg1 context.Context
+		arg2 view.Identity
+		arg3 []view.Identity
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.PutBindingsStub
 	fakeReturns := fake.putBindingsReturns
 	fake.recordInvocation("PutBindings", []interface{}{arg1, arg2Copy, arg3Copy})
@@ -280,15 +262,7 @@ func (fake *FakeBindingStore) PutBindingsArgsForCall(i int) (context.Context, vi
 	fake.putBindingsMutex.RLock()
 	defer fake.putBindingsMutex.RUnlock()
 	argsForCall := fake.putBindingsArgsForCall[i]
-	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
-}
-
-func (fake *FakeBindingStore) PutBindingsArgs() []FakeBindingStorePutBindingsArgs {
-	fake.putBindingsMutex.RLock()
-	defer fake.putBindingsMutex.RUnlock()
-	args := make([]FakeBindingStorePutBindingsArgs, len(fake.putBindingsArgsForCall))
-	copy(args, fake.putBindingsArgsForCall)
-	return args
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *FakeBindingStore) PutBindingsReturns(result1 error) {
@@ -327,7 +301,11 @@ func (fake *FakeBindingStore) ReplaceBinding(arg1 context.Context, arg2 view.Ide
 	}
 	fake.replaceBindingMutex.Lock()
 	ret, specificReturn := fake.replaceBindingReturnsOnCall[len(fake.replaceBindingArgsForCall)]
-	fake.replaceBindingArgsForCall = append(fake.replaceBindingArgsForCall, FakeBindingStoreReplaceBindingArgs{arg1, arg2Copy, arg3Copy})
+	fake.replaceBindingArgsForCall = append(fake.replaceBindingArgsForCall, struct {
+		arg1 context.Context
+		arg2 view.Identity
+		arg3 view.Identity
+	}{arg1, arg2Copy, arg3Copy})
 	stub := fake.ReplaceBindingStub
 	fakeReturns := fake.replaceBindingReturns
 	fake.recordInvocation("ReplaceBinding", []interface{}{arg1, arg2Copy, arg3Copy})
@@ -357,15 +335,7 @@ func (fake *FakeBindingStore) ReplaceBindingArgsForCall(i int) (context.Context,
 	fake.replaceBindingMutex.RLock()
 	defer fake.replaceBindingMutex.RUnlock()
 	argsForCall := fake.replaceBindingArgsForCall[i]
-	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
-}
-
-func (fake *FakeBindingStore) ReplaceBindingArgs() []FakeBindingStoreReplaceBindingArgs {
-	fake.replaceBindingMutex.RLock()
-	defer fake.replaceBindingMutex.RUnlock()
-	args := make([]FakeBindingStoreReplaceBindingArgs, len(fake.replaceBindingArgsForCall))
-	copy(args, fake.replaceBindingArgsForCall)
-	return args
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *FakeBindingStore) ReplaceBindingReturns(result1 error) {
@@ -401,18 +371,9 @@ func (fake *FakeBindingStore) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
-func (fake *FakeBindingStore) CallOrder() []string {
-	fake.invocationsMutex.RLock()
-	defer fake.invocationsMutex.RUnlock()
-	order := make([]string, len(fake.callOrder))
-	copy(order, fake.callOrder)
-	return order
-}
-
 func (fake *FakeBindingStore) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
-	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}
