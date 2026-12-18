@@ -21,6 +21,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/comm/session"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/endpoint"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/viewservice"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
@@ -91,14 +92,19 @@ func (v *unsignedSetupPublicParamsView) Call(ctx view.Context) (any, error) {
 		timeout:         v.Timeout,
 	}
 
-	envBoxed, err := ctx.RunView(fsc.NewSetupPublicParamsView(
+	vm, err := viewservice.GetManager(ctx)
+	if err != nil {
+		return nil, errors.WithMessage(err, "failed getting view manager")
+	}
+
+	envBoxed, err := vm.InitiateView(ctx.Context(), fsc.NewSetupPublicParamsView(
 		tmsID,
 		txID,
 		v.PublicParamsRaw,
 		nil,
 		endorsers,
 		wrappedES,
-	), view.AsInitiator())
+	))
 	if err != nil {
 		return nil, err
 	}
