@@ -1040,6 +1040,12 @@ See FSC's
   FSC v0.32's `endorser.NewTransaction` substitutes the default identity; when it names one,
   Panurus's `EndorserService.NewTransactionForNetwork` keeps the creator empty. In both cases the
   transaction ID would differ from the one the caller computed.
+- **State queries take a context.** `lookup.ChannelStateQuerier.QueryStates` takes a
+  `context.Context` as its first argument and runs the chaincode query under it, so cancelling a
+  lookup cancels its query.
+- **Composing a node.** Wrap the composed FSC modules with `tokensdk.NewFrom` and put application
+  modules on top; do not pass `tokensdk.Module` to `viewsdk.Compose` or NWO's `AddModules`. See
+  [Building a node](tokensdk.md#building-a-node).
 
 See FSC's
 [v0.31 to v0.32 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.32.0/docs/upgrade/v0.31-to-v0.32.md).

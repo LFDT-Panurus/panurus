@@ -122,7 +122,7 @@ type multiNSQuerier struct {
 	errs map[cdriver.Namespace]error
 }
 
-func (m *multiNSQuerier) QueryStates(ns cdriver.Namespace, _ []byte) ([]byte, error) {
+func (m *multiNSQuerier) QueryStates(_ context.Context, ns cdriver.Namespace, _ []byte) ([]byte, error) {
 	if err := m.errs[ns]; err != nil {
 		return nil, err
 	}

@@ -82,6 +82,77 @@ func (brokenDriverModule) Install(c *dig.Container, _ driver.ConfigService) erro
 	return c.Provide(func(*missingDependency) driver3.Driver { return nil }, dig.Group("network-drivers"))
 }
 
+// enabledModule returns a Module installed on a container that has none of FSC's types, so that
+// invoking its start or stop dependencies fails.
+func enabledModule(t *testing.T) *Module {
+	t.Helper()
+	m := &Module{}
+	require.NoError(t, m.Install(dig.New(), &staticConfig{bools: map[string]bool{"token.enabled": true}}))
+
+	return m
+}
+
+// TestModuleStopWithoutStartDoesNothing checks that Stop does nothing for a module that never
+// started, as FSC's Stopper contract asks.
+func TestModuleStopWithoutStartDoesNothing(t *testing.T) {
+	require.NoError(t, enabledModule(t).Stop(t.Context()))
+}
+
+// TestModuleStopAfterFailedStartStops checks that Stop still stops what a failed Start may have
+// started: startTokenServices runs every step even when one fails.
+func TestModuleStopAfterFailedStartStops(t *testing.T) {
+	m := enabledModule(t)
+	require.Error(t, m.Start(t.Context(), m.c))
+	stops := 0
+	m.stop = func(*dig.Container) error {
+		stops++
+
+		return nil
+	}
+
+	require.NoError(t, m.Stop(t.Context()))
+	assert.Equal(t, 1, stops)
+	require.NoError(t, m.Stop(t.Context()))
+	assert.Equal(t, 1, stops, "a second Stop must not stop again")
+}
+
+// TestModuleStopReturnsWhenContextIsDone checks that Stop returns once ctx is done, even if the
+// token services do not stop, so that the modules below can still stop.
+func TestModuleStopReturnsWhenContextIsDone(t *testing.T) {
+	m := enabledModule(t)
+	require.Error(t, m.Start(t.Context(), m.c))
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	m.stop = func(*dig.Container) error {
+		<-release
+
+		return nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	done := make(chan error, 1)
+	go func() { done <- m.Stop(ctx) }()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("Stop did not return after ctx was done")
+	}
+}
+
+// TestSDKStartWithoutNewFrom checks that an SDK built by hand, without NewFrom, reports an
+// error before it starts the SDK it wraps.
+func TestSDKStartWithoutNewFrom(t *testing.T) {
+	registry := viewsdk.NewServiceRegistry()
+	require.NoError(t, registry.RegisterService(&staticConfig{}))
+	base := &startRecorder{SDK: viewsdk.NewBase(dig.New(dig.DryRun(true)), registry)}
+	s := &SDK{SDK: base}
+
+	require.ErrorContains(t, s.Start(t.Context()), "not built with NewFrom")
+	require.False(t, base.started, "the wrapped SDK must not start")
+}
+
 // staticConfig is a driver.ConfigService that returns the booleans it holds and zero values
 // for everything else, like the unexported configuration of sdktest.DryRunWiring.
 type staticConfig struct {

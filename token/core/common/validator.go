@@ -105,7 +105,7 @@ type Validator[P driver.PublicParameters, T driver.Input, TA driver.TransferActi
 	// evaluated at. It is read once per token request, and every check in that request sees the same
 	// instant. Nil means the local wall clock.
 	//
-	// Validators that run before ordering (endorsers on FabricX and EVM) have no block timestamp to
+	// Validators that run before ordering (endorsers on Chaguar and EVM) have no block timestamp to
 	// use, so by default they rely on the nodes' clocks being synchronised. A deployment with a
 	// better shared time source injects it here with SetClock.
 	Clock func() time.Time

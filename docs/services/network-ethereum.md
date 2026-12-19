@@ -639,7 +639,7 @@ ever discover success**. There is no failure event to find, because the failed t
 (every party receives them in the envelope) can land it later. An absent anchor is therefore never a
 verdict: the finality listener reports an error at the timeout, and the record stays `Pending` until the
 anchor lands or there is evidence it never can (see "Condemning on evidence" below). This is how Fabric and
-FabricX treat a transaction they have not seen yet.
+Chaguar treat a transaction they have not seen yet.
 
 ### Smart Contract Interface
 

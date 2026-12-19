@@ -83,6 +83,34 @@ graph LR
 - **Logging**: The project relies on FSC's logging infrastructure for unified output, level control, and context-aware logs.
 - **Monitoring**: Integrated project-wide with FSC's metrics (Prometheus) and tracing (OpenTelemetry) providers.
 
+### Building a node
+
+A Panurus node composes the FSC platform modules first and then wraps them with the token SDK of
+`token/sdk/dig`. Application modules (network and token drivers, views) go on top:
+
+```go
+base := viewsdk.Compose(n, &viewsdk.Module{}, &fabricsdk.Module{}, &chaguarsdk.Module{})
+sdk := viewsdk.Wrap(tokensdk.NewFrom(base), &appModule{})
+if err := n.InstallSDK(sdk); err != nil {
+	return err
+}
+```
+
+Here `viewsdk`, `fabricsdk`, `chaguarsdk` and `tokensdk` are FSC's `platform/view/sdk`,
+`platform/fabric/sdk` and `platform/chaguar/sdk`, and Panurus's `token/sdk/dig`.
+[`chaguardlog/sdk.go`](../integration/token/common/sdk/chaguardlog/sdk.go) is a complete example;
+the other SDKs under `integration/token/common/sdk` build their stacks the same way.
+
+Panurus supports only this shape: do not pass `tokensdk.Module` to `viewsdk.Compose` or to NWO's
+`AddModules`. FSC starts a module before the modules below it, but the token services can only
+connect their networks after the Chaguar module's `Start` has set up finality, and before Fabric's
+`PostStart` starts delivery. The `SDK` that `tokensdk.NewFrom` returns starts them at that point.
+Composed on top of the Chaguar module, the token module starts too early and the node fails to
+start.
+
+The view module opens its listeners in its own `Start`, before the token networks connect. A
+request that arrives in that window finds no connected token network.
+
 ---
 
 ## Token Lifecycle

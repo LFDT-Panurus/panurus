@@ -33,7 +33,7 @@ const (
 // stateQuerier is the subset of the Fabric channel used to ask the token chaincode for the
 // current value of a set of state keys in a single namespace.
 type stateQuerier interface {
-	QueryStates(ns sdriver.Namespace, arg []byte) ([]byte, error)
+	QueryStates(ctx context.Context, ns sdriver.Namespace, arg []byte) ([]byte, error)
 }
 
 // rwsetInspector is the subset of the Fabric vault used to read the writes of a scanned
@@ -61,8 +61,8 @@ func NewChannelStateQuerier(network string, channel *fabric.Channel, selectionPr
 	return &ChannelStateQuerier{channel: channel, network: network, selectionProvider: selectionProvider}
 }
 
-// QueryStates invokes QueryStates on the token chaincode deployed under ns.
-func (c *ChannelStateQuerier) QueryStates(ns sdriver.Namespace, arg []byte) ([]byte, error) {
+// QueryStates invokes QueryStates on the token chaincode deployed under ns, under ctx.
+func (c *ChannelStateQuerier) QueryStates(ctx context.Context, ns sdriver.Namespace, arg []byte) ([]byte, error) {
 	selection, err := config.SelectionFor(c.selectionProvider, c.network, c.channel.Name(), ns)
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (c *ChannelStateQuerier) QueryStates(ns sdriver.Namespace, arg []byte) ([]b
 
 	return config.RestrictedQuery(
 		c.channel.Chaincode(ns).Query(QueryStates, arg), selection,
-		func(q *fabric.ChaincodeQuery) ([]byte, error) { return q.Query(context.Background()) },
+		func(q *fabric.ChaincodeQuery) ([]byte, error) { return q.Query(ctx) },
 		"query states in ["+c.network+":"+c.channel.Name()+":"+ns+"]",
 		"failed to query states of ["+ns+"]")
 }
@@ -164,7 +164,7 @@ func (q *DeliveryScanQueryByID) queryNamespace(ctx context.Context, ns sdriver.N
 	}
 
 	logger.DebugfContext(ctx, "querying chaincode [%s] for the states of ids [%v]", ns, keys)
-	res, err := q.Querier.QueryStates(ns, arg)
+	res, err := q.Querier.QueryStates(ctx, ns, arg)
 	if err != nil {
 		logger.Errorf("failed querying by ids [%v]: [%s], falling back to block scan", keys, err)
 

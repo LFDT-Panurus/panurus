@@ -205,7 +205,7 @@ func NewNotifier(
 		ready:              make(chan struct{}),
 		listenReadyTimeout: defaultListenReadyTimeout,
 	}
-	n.ensureSchema = func() error { return n.CreateSchema(context.Background()) }
+	n.ensureSchema = func() error { return n.CreateSchema(n.ctx) }
 
 	// pgxlisten calls LogError for non-fatal errors (a dropped connection is
 	// non-fatal: it reconnects). Log it and, best-effort, surface it on

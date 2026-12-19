@@ -28,10 +28,6 @@ func NewSDK(registry driver.Registry) *SDK {
 	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(tokensdk.NewSDK(registry), libp2p.Module{}), module{})}
 }
 
-func NewFrom(s driver.SDK) *SDK {
-	return &SDK{SDK: viewsdk.Wrap(viewsdk.Wrap(s, libp2p.Module{}), module{})}
-}
-
 type module struct{}
 
 func (module) Install(c *dig.Container, _ driver.ConfigService) error {

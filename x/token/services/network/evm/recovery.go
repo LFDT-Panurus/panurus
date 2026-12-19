@@ -203,7 +203,7 @@ type spentReader interface {
 // be mined: it may be waiting in a mempool, and applyStateDelta does not check who submits it, so any
 // party holding the endorsed delta can land it later. Condemning it on age would mark Deleted a
 // transfer the chain then applies, and recovery only sweeps Pending rows, so nothing would correct it.
-// An absent transaction therefore stays Unknown and Pending, as on Fabric and FabricX; the lease
+// An absent transaction therefore stays Unknown and Pending, as on Fabric and Chaguar; the lease
 // sweep frees the tokens it reserved.
 //
 // Evidence is what licenses the verdict. An anchor absent from the chain plus an input already spent

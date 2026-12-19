@@ -69,14 +69,21 @@ type submitter struct {
 func (s *submitter) Submit(network, channel string, tx *applicationpb.Tx) error {
 	logger.Debugf("Submitting to [%s,%s] following %d namespaces: [%v]", network, channel, len(tx.GetNamespaces()), tx.GetNamespaces())
 
+	// FSC returns no signing identity and no identity until the node has loaded its default one.
 	signer, err := s.signingIdentityProvider.DefaultSigningIdentity(network, channel)
 	if err != nil {
 		return err
+	}
+	if signer == nil {
+		return errors.Errorf("no default signing identity for [%s:%s]", network, channel)
 	}
 
 	serializedCreator, err := s.signingIdentityProvider.DefaultIdentity(network, channel)
 	if err != nil {
 		return err
+	}
+	if serializedCreator.IsNone() {
+		return errors.Errorf("no default identity for [%s:%s]", network, channel)
 	}
 
 	identity := &msppb.Identity{}

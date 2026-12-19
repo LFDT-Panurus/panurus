@@ -108,7 +108,7 @@ func (f *PublicParametersService) FetchSetupHashVersion(network string, channel 
 // FetchNamespaceVersion retrieves the current namespace policy version from the
 // ledger using qs.GetState(context.Background(), committerpb.MetaNamespaceID, namespace). This queries the same
 // committerpb.MetaNamespaceID key and chaguar.UnmarshalVersion protobuf varint decoding
-// used by the Chaguar vault marshaller (platform/fabricx/core/vault/marshal.go) to derive
+// used by the Chaguar vault marshaller (FSC internal/chaguar/vault/marshal.go) to derive
 // NsVersion for ordinary token transactions.
 //
 // If the namespace has no entry in committerpb.MetaNamespaceID on the ledger or has an empty
