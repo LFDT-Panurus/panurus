@@ -64,6 +64,11 @@ func SelectNonExpired(tok *token.UnspentToken, script *Script) (bool, error) {
 	return script.Deadline.After(now), nil
 }
 
+// SelectAll selects all htlc-tokens regardless of deadline expiration
+func SelectAll(tok *token.UnspentToken, script *Script) (bool, error) {
+	return true, nil
+}
+
 // ExpiredAndHashSelector selects expired htlc-tokens with a specific hash
 type ExpiredAndHashSelector struct {
 	Hash []byte

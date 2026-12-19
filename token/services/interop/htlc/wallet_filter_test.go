@@ -224,3 +224,12 @@ func TestIsScriptNilSender(t *testing.T) {
 	predicate := IsScript(SelectNonExpired)
 	require.False(t, predicate(tok))
 }
+
+func TestIsScriptSelectAllIncludesExpiredAndNonExpired(t *testing.T) {
+	active := makeFilterToken(t, &Script{Sender: []byte("s"), Recipient: []byte("r"), Deadline: time.Now().Add(time.Hour)})
+	expired := makeFilterToken(t, &Script{Sender: []byte("s"), Recipient: []byte("r"), Deadline: time.Now().Add(-time.Hour)})
+
+	predicate := IsScript(SelectAll)
+	require.True(t, predicate(active))
+	require.True(t, predicate(expired))
+}
