@@ -35,9 +35,8 @@ func TestFetchSetupHashVersion(t *testing.T) {
 		assert.True(t, found)
 		assert.Equal(t, uint64(3), version)
 
-		network, channel := qsp.GetArgsForCall(0)
+		network := qsp.GetArgsForCall(0)
 		assert.Equal(t, "net", network)
-		assert.Equal(t, "ch", channel)
 
 		// the version must be read for the key the endorser adds the versioned
 		// read dependency for, that is, the setup hash key

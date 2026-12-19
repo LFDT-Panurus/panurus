@@ -21,6 +21,7 @@ import (
 
 func TestChaguarWiring(t *testing.T) {
 	require.NoError(t, sdktest.DryRunWiring(
+		t.Context(),
 		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &chaguarsdk.Module{}, &tokensdk.Module{}, libp2p.Module{}, &module{}},
 		sdktest.WithBool("token.enabled", true),
 		sdktest.WithBool("fabric.enabled", true),

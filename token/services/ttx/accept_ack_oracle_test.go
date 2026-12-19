@@ -157,7 +157,7 @@ func newOracleNode(t *testing.T) *oracleNode {
 	require.NoError(t, os.WriteFile(keyFile, keyPEM, 0o600))
 	des := sig.NewMultiplexDeserializer()
 	sigService := sig.NewService(des, nil, nil)
-	idp, err := id.NewService(oracleFSCConfig{paths: map[string]string{
+	idp, err := id.NewService(t.Context(), oracleFSCConfig{paths: map[string]string{
 		"fsc.identity.cert.file": certFile,
 		"fsc.identity.key.file":  keyFile,
 	}}, sigService, nil, oracleFileKMSDriver{})

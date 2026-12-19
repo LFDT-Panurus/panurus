@@ -234,7 +234,7 @@ func NewCronNSListenerManagerProvider(queryServiceProvider QueryServiceProvider,
 // NewManager creates a new CronListenerManager for the specified network
 // and channel by retrieving the appropriate query service.
 func (n *CronNSListenerManagerProvider) NewManager(network, channel string) (lookup.ListenerManager, error) {
-	qs, err := n.QueryServiceProvider.Get(network, channel)
+	qs, err := n.QueryServiceProvider.Get(network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting query service")
 	}
