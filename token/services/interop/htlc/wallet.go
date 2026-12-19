@@ -177,16 +177,35 @@ func (w *OwnerWallet) DeleteExpiredReceivedTokens(context view.Context, opts ...
 	})
 }
 
-// DeleteClaimedSentTokens removes the claimed htlc-tokens whose sender id is in this wallet
+// DeleteClaimedSentTokens removes the claimed htlc-tokens whose sender id is in this wallet.
+// A claim happens before the deadline, but the cleanup may run after it, so every sent htlc-token
+// is considered, expired or not. Only the tokens the network reports as spent are removed: an
+// expired token nobody claimed stays in the vault, to be reclaimed.
 func (w *OwnerWallet) DeleteClaimedSentTokens(context view.Context, opts ...token.ListTokensOption) error {
-	it, err := w.ListTokensAsSender(context.Context(), opts...)
+	it, err := w.sentTokensIterator(context.Context(), opts...)
 	if err != nil {
-		return errors.WithMessagef(err, "failed to get an iterator of expired received tokens")
+		return errors.WithMessagef(err, "failed to get an iterator of sent tokens")
 	}
 
 	return iterators.ForEach(iterators.Batch(it, w.bufferSize), func(buffer *[]*token2.UnspentToken) error {
 		return w.deleteTokens(context, *buffer)
 	})
+}
+
+// sentTokensIterator returns an iterator of the htlc-tokens whose sender id is in this wallet,
+// expired or not.
+func (w *OwnerWallet) sentTokensIterator(ctx context.Context, opts ...token.ListTokensOption) (iterators.Iterator[*token2.UnspentToken], error) {
+	compiledOpts, err := token.CompileListTokensOption(opts...)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to compile options")
+	}
+
+	return w.filterIterator(ctx, compiledOpts.TokenType, true, selectAny)
+}
+
+// selectAny selects every htlc-token, whatever its deadline.
+func selectAny(*token2.UnspentToken, *Script) (bool, error) {
+	return true, nil
 }
 
 func (w *OwnerWallet) deleteTokens(context view.Context, tokens []*token2.UnspentToken) error {
