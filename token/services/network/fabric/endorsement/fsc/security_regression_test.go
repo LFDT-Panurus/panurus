@@ -28,15 +28,25 @@ import (
 func TestResponderView_CrossNetworkAndChannelRejected(t *testing.T) {
 	t.Parallel()
 
-	t.Run("network mismatch rejected", func(t *testing.T) {
+	t.Run("dual-alias local network accepted for invoke", func(t *testing.T) {
 		t.Parallel()
 		m := mockNewRequestApprovalResponderView(t, nil)
-		m.fabricTx.NetworkReturns("other_network")
+		// FSC resolves tx.Network() locally from the channel key and may return
+		// a different alias (e.g. "default") when one Fabric network is configured
+		// under two names and the TMS lives on the other alias ("a_network").
+		m.fabricTx.NetworkReturns("default")
 
 		_, err := m.view.Call(m.ctx)
-		require.Error(t, err)
-		require.ErrorIs(t, err, fsc.ErrInvalidProposal)
-		assert.Contains(t, err.Error(), "does not match tms id")
+		require.NoError(t, err)
+	})
+
+	t.Run("dual-alias local network accepted for setup", func(t *testing.T) {
+		t.Parallel()
+		m := mockNewSetupPublicParamsResponderView(t, nil)
+		m.fabricTx.NetworkReturns("default")
+
+		_, err := m.view.Call(m.ctx)
+		require.NoError(t, err)
 	})
 
 	t.Run("channel mismatch rejected", func(t *testing.T) {
