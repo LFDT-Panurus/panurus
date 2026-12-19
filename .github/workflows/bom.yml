@@ -59,7 +59,7 @@ jobs:
 
       - name: Scan Go sources for cryptography
         id: cbom
-        uses: cbomkit/cbomkit-action@34a3d960625ae7f7f1b59455eff93a96df090eb7 # v2.3.0
+        uses: cbomkit/cbomkit-action@17adf71b991c3a3c7634f1050749430c2c665608 # v2.4.0
         env:
           CBOMKIT_LANGUAGES: go
           # Shipped code only: tests are not part of the inventory.
