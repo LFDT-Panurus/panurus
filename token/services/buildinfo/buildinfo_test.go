@@ -28,29 +28,29 @@ func TestModuleVersion(t *testing.T) {
 		bi   *debug.BuildInfo
 		want string
 	}{
-		{name: "no build info", bi: nil, want: Unknown},
-		{name: "not linked", bi: &debug.BuildInfo{Deps: []*debug.Module{{Path: "other", Version: "v1.0.0"}}}, want: Unknown},
+		{name: "no build info", bi: nil, want: unknown},
+		{name: "not linked", bi: &debug.BuildInfo{Deps: []*debug.Module{{Path: "other", Version: "v1.0.0"}}}, want: unknown},
 		{
 			name: "dependency",
-			bi:   &debug.BuildInfo{Deps: []*debug.Module{{Path: ModulePath, Version: "v0.29.0"}}},
+			bi:   &debug.BuildInfo{Deps: []*debug.Module{{Path: modulePath, Version: "v0.29.0"}}},
 			want: "v0.29.0",
 		},
 		{
 			name: "dependency replaced by a local directory",
 			bi: &debug.BuildInfo{Deps: []*debug.Module{{
-				Path: ModulePath, Version: "v0.28.0", Replace: &debug.Module{Path: "./../../"},
+				Path: modulePath, Version: "v0.28.0", Replace: &debug.Module{Path: "./../../"},
 			}}},
-			want: Devel,
+			want: devel,
 		},
 		{
 			name: "dependency replaced by a version",
 			bi: &debug.BuildInfo{Deps: []*debug.Module{{
-				Path: ModulePath, Version: "v0.28.0", Replace: &debug.Module{Path: "example.com/fork", Version: "v0.30.0"},
+				Path: modulePath, Version: "v0.28.0", Replace: &debug.Module{Path: "example.com/fork", Version: "v0.30.0"},
 			}}},
 			want: "v0.30.0",
 		},
-		{name: "main module", bi: &debug.BuildInfo{Main: debug.Module{Path: ModulePath, Version: "v0.29.1"}}, want: "v0.29.1"},
-		{name: "main module without version", bi: &debug.BuildInfo{Main: debug.Module{Path: ModulePath}}, want: Devel},
+		{name: "main module", bi: &debug.BuildInfo{Main: debug.Module{Path: modulePath, Version: "v0.29.1"}}, want: "v0.29.1"},
+		{name: "main module without version", bi: &debug.BuildInfo{Main: debug.Module{Path: modulePath}}, want: devel},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestGet(t *testing.T) {
 func TestDriversMatchFactories(t *testing.T) {
 	t.Parallel()
 
-	got := Drivers()
+	got := drivers()
 	assert.Contains(t, got, string(fabdriver.NewPPMFactory().Name))
 	assert.Contains(t, got, string(zkdriver.NewPPMFactory().Name))
 	assert.Len(t, got, 2)
