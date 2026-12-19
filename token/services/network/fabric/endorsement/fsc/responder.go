@@ -295,8 +295,13 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	if len(tmsID.Network) == 0 || len(tmsID.Channel) == 0 || len(tmsID.Namespace) == 0 {
 		return nil, nil, errors.Wrapf(ErrInvalidTransient, "invalid tms id [%s]", tmsID)
 	}
-	if tx.Network() != tmsID.Network || tx.Channel() != tmsID.Channel {
-		return nil, nil, errors.Wrapf(ErrInvalidProposal, "tx network/channel [%s:%s] does not match tms id [%s]", tx.Network(), tx.Channel(), tmsID)
+	// Only compare the channel, not tx.Network(): on the responder, FSC resolves
+	// tx.Network() locally from the channel key and returns the default network
+	// when a single Fabric network is configured under multiple aliases.
+	// Network-level authorization is enforced by r.tmsEnabled(tmsID) below and
+	// by validateProposal's MSP/ACL checks against (tmsID.Network, tmsID.Channel).
+	if tx.Channel() != tmsID.Channel {
+		return nil, nil, errors.Wrapf(ErrInvalidProposal, "tx channel [%s] does not match tms id [%s]", tx.Channel(), tmsID)
 	}
 	if r.tmsEnabled != nil && !r.tmsEnabled(tmsID) {
 		return nil, nil, errors.Wrapf(ErrInvalidProposal, "this node is not an endorser for tms [%s]", tmsID)
