@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/crypto"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,7 +68,7 @@ func TestSignTxGoldenVector(t *testing.T) {
 	rawTx, err := SignTx(tx, testKey(1))
 	require.NoError(t, err)
 	assert.Equal(t, wantRawTx, hex.EncodeToString(rawTx), "raw transaction diverges from the golden vector")
-	assert.Equal(t, wantTxHash, TxHash(rawTx).Hex())
+	assert.Equal(t, wantTxHash, Hash(crypto.Keccak256Hash(rawTx)).Hex())
 }
 
 // TestSignTxIsDeterministic pins RFC 6979 determinism: the same key and transaction always produce

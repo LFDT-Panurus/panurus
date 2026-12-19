@@ -18,10 +18,10 @@ import (
 )
 
 const (
-	// SignatureLength is the length in bytes of an endorsement signature: r (32) || s (32) || v (1).
-	SignatureLength = 65
-	// PrivateKeyLength is the length in bytes of a secp256k1 private-key scalar.
-	PrivateKeyLength = 32
+	// signatureLength is the length in bytes of an endorsement signature: r (32) || s (32) || v (1).
+	signatureLength = 65
+	// privateKeyLength is the length in bytes of a secp256k1 private-key scalar.
+	privateKeyLength = 32
 
 	// vOffset is the value added to the recovery id to obtain v, per the Ethereum convention.
 	vOffset = 27
@@ -54,9 +54,9 @@ type Signer struct {
 	address client.Address
 }
 
-// NewSigner returns a Signer over the given in-memory private key. Prefer NewSignerFromLoader in
+// newSigner returns a Signer over the given in-memory private key. Prefer NewSignerFromLoader in
 // production so private keys are loaded on demand and zeroed after each signature rather than cached.
-func NewSigner(key *secp256k1.PrivateKey) *Signer {
+func newSigner(key *secp256k1.PrivateKey) *Signer {
 	return &Signer{key: key, address: PubKeyToAddress(key.PubKey())}
 }
 
@@ -79,15 +79,15 @@ func NewSignerFromLoader(address client.Address, loader KeyLoader) (*Signer, err
 // above the curve order: secp256k1.PrivKeyFromBytes would silently reduce such a value modulo the
 // order rather than erroring, producing a signer for a different key than the raw bytes represent.
 func NewSignerFromBytes(raw []byte) (*Signer, error) {
-	if len(raw) != PrivateKeyLength {
-		return nil, errors.Errorf("invalid private key length: expected %d bytes, got %d", PrivateKeyLength, len(raw))
+	if len(raw) != privateKeyLength {
+		return nil, errors.Errorf("invalid private key length: expected %d bytes, got %d", privateKeyLength, len(raw))
 	}
 	key, err := DecodePrivateKeyScalar(raw)
 	if err != nil {
 		return nil, err
 	}
 
-	return NewSigner(key), nil
+	return newSigner(key), nil
 }
 
 // DecodePrivateKeyScalar parses raw as a private-key scalar, rejecting the zero scalar and anything
@@ -134,11 +134,11 @@ func (s *Signer) Sign(digest [32]byte) ([]byte, error) {
 	// SignCompact returns {v, r, s} with v = 27 + recovery id (+4 if the compressed-pubkey
 	// convention were requested; it never is here, keeping v in {27,28}).
 	compact := ecdsa.SignCompact(key, digest[:], false)
-	if len(compact) != SignatureLength {
+	if len(compact) != signatureLength {
 		return nil, errors.Errorf("unexpected compact signature length %d", len(compact))
 	}
 
-	sig := make([]byte, SignatureLength)
+	sig := make([]byte, signatureLength)
 	copy(sig[:64], compact[1:])
 	sig[64] = compact[0]
 
@@ -167,7 +167,7 @@ func RecoverAddress(digest [32]byte, sig []byte) (client.Address, error) {
 	}
 
 	// RecoverCompact expects decred's {v, r, s} layout.
-	compact := make([]byte, SignatureLength)
+	compact := make([]byte, signatureLength)
 	compact[0] = sig[64]
 	copy(compact[1:], sig[:64])
 
@@ -181,8 +181,8 @@ func RecoverAddress(digest [32]byte, sig []byte) (client.Address, error) {
 
 // checkSignatureFormat enforces the contract's signature rules: 65 bytes, v in {27,28}, low-s.
 func checkSignatureFormat(sig []byte) error {
-	if len(sig) != SignatureLength {
-		return errors.Errorf("invalid signature length: expected %d bytes, got %d", SignatureLength, len(sig))
+	if len(sig) != signatureLength {
+		return errors.Errorf("invalid signature length: expected %d bytes, got %d", signatureLength, len(sig))
 	}
 	if v := sig[64]; v != vOffset && v != vOffset+1 {
 		return errors.Errorf("invalid signature v: expected 27 or 28, got %d", sig[64])

@@ -73,7 +73,7 @@ func TestStopAllToleratesNothingToStop(t *testing.T) {
 func TestRecoveryConfigFallsBackToDefaults(t *testing.T) {
 	// fakeResolver's ConfigurationFor always reports no configuration, which is the case every
 	// deployment that has not opted into custom recovery settings hits.
-	d := &Driver{resolver: fakeResolver{evm: map[string]bool{"evm-net|": true}}}
+	d := &evmDriver{resolver: fakeResolver{evm: map[string]bool{"evm-net|": true}}}
 
 	cfg := d.recoveryConfig(testTMSID())
 	assert.Equal(t, recovery.DefaultConfig(), cfg)
@@ -96,7 +96,7 @@ func TestSettledNetworkLeavesAnAbsentAnchorUnknown(t *testing.T) {
 		n := testNetwork(t, evm, nil)
 
 		return settledNetwork{
-			Network: n,
+			network: n,
 			store:   &fakeRecoveryStore{},
 			timeout: time.Minute,
 		}, n.ComputeTxID(&driver.TxID{Creator: []byte("creator")})
@@ -161,7 +161,7 @@ func TestSettledNetworkCondemnsASpentInput(t *testing.T) {
 		n := testNetwork(t, evm, nil)
 
 		return settledNetwork{
-			Network:   n,
+			network:   n,
 			store:     &fakeRecoveryStore{tokenRequest: []byte("raw")},
 			timeout:   timeout,
 			grace:     grace,
@@ -330,7 +330,7 @@ func TestSettledNetworkCondemnsASpentInput(t *testing.T) {
 		// under one anchor and then look it up under a different, unrelated one.
 		txID := n.ComputeTxID(&driver.TxID{Creator: []byte("creator")})
 		settled := settledNetwork{
-			Network: n,
+			network: n,
 			store:   &fakeRecoveryStore{tokenRequest: []byte("raw")},
 			timeout: timeout,
 			grace:   grace,
@@ -631,10 +631,10 @@ func (s *fakeRecoveryStore) GetTokenRequest(_ context.Context, _ string) ([]byte
 	return s.tokenRequest, s.tokenRequestErr
 }
 
-// newRecoveryDriver returns a Driver with the recovery bookkeeping initialized and no stores, which
+// newRecoveryDriver returns an evmDriver with the recovery bookkeeping initialized and no stores, which
 // is what NewDriver produces before anything binds to it.
-func newRecoveryDriver() *Driver {
-	return &Driver{
+func newRecoveryDriver() *evmDriver {
+	return &evmDriver{
 		resolver:   fakeResolver{evm: map[string]bool{"evm-net|": true}},
 		recoveries: map[string][]*recovery.Manager{},
 	}

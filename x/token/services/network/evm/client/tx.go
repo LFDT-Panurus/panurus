@@ -138,12 +138,6 @@ func SignTx(tx *DynamicFeeTx, key *secp256k1.PrivateKey) ([]byte, error) {
 	return append([]byte{TxTypeDynamicFee}, rlpList(buf)...), nil
 }
 
-// TxHash returns the hash of a raw, signed transaction: keccak256 over the full encoded bytes
-// (including the type byte). This is the hash the node reports and the driver tracks for finality.
-func TxHash(rawTx []byte) Hash {
-	return crypto.Keccak256Hash(rawTx)
-}
-
 // secp256k1HalfOrder is N/2, the upper bound for a canonical (non-malleable) s value (EIP-2).
 var secp256k1HalfOrder = new(big.Int).SetBytes([]byte{
 	0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,

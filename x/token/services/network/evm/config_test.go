@@ -159,18 +159,18 @@ func TestLoadConfigAppliesDefaults(t *testing.T) {
 	c, err := LoadConfig(newYAMLConfiguration(t, minimalConfigYAML))
 	require.NoError(t, err)
 
-	assert.Equal(t, DefaultBlockTag, c.Finality.BlockTag)
-	assert.Equal(t, DefaultPollInterval, c.Finality.PollInterval)
-	assert.Equal(t, DefaultFinalityTimeout, c.Finality.Timeout)
-	assert.Equal(t, DefaultConflictGrace, c.Finality.ConflictGrace,
+	assert.Equal(t, defaultBlockTag, c.Finality.BlockTag)
+	assert.Equal(t, defaultPollInterval, c.Finality.PollInterval)
+	assert.Equal(t, defaultFinalityTimeout, c.Finality.Timeout)
+	assert.Equal(t, defaultConflictGrace, c.Finality.ConflictGrace,
 		"the default timeout is far above the default grace, so nothing should clamp it here")
-	assert.Equal(t, DefaultGasStrategy, c.Gas.Strategy)
-	assert.InEpsilon(t, DefaultGasMultiplier, c.Gas.Multiplier, 1e-9)
+	assert.Equal(t, defaultGasStrategy, c.Gas.Strategy)
+	assert.InEpsilon(t, defaultGasMultiplier, c.Gas.Multiplier, 1e-9)
 }
 
 // TestConflictGraceDefaultsAndValidation pins FinalityConfig.ConflictGrace's own defaulting rule,
 // separately from the general defaults test above: it is the one field in this struct whose default
-// is not a fixed constant but min(DefaultConflictGrace, Finality.Timeout), specifically so that a
+// is not a fixed constant but min(defaultConflictGrace, Finality.Timeout), specifically so that a
 // deployment or test configuring a short timeout (there are several in this file well under 30s) gets
 // a grace no longer than that timeout instead of a default Validate would then have to reject.
 func TestConflictGraceDefaultsAndValidation(t *testing.T) {
@@ -183,7 +183,7 @@ func TestConflictGraceDefaultsAndValidation(t *testing.T) {
 	t.Run("an unset value defaults to DefaultConflictGrace when the timeout is long enough", func(t *testing.T) {
 		c := &Config{Finality: FinalityConfig{Timeout: time.Hour}}
 		c.applyDefaults()
-		assert.Equal(t, DefaultConflictGrace, c.Finality.ConflictGrace)
+		assert.Equal(t, defaultConflictGrace, c.Finality.ConflictGrace)
 	})
 
 	t.Run("an unset value clamps to a shorter configured timeout", func(t *testing.T) {
@@ -205,7 +205,7 @@ func TestConflictGraceDefaultsAndValidation(t *testing.T) {
 
 // TestConfigKeyIsSetOnRealYAML settles the Week-1 review question: whether IsSet on the parent key
 // (services.network.evm) actually distinguishes an EVM TMS from a non-EVM one, since that is what
-// Driver.New routes on. It is checked here against real YAML, with both a leaf and the parent key.
+// evmDriver.New routes on. It is checked here against real YAML, with both a leaf and the parent key.
 func TestConfigKeyIsSetOnRealYAML(t *testing.T) {
 	evmTMS := newYAMLConfiguration(t, fullConfigYAML)
 	assert.True(t, evmTMS.IsSet(EVMConfigKey), "an evm TMS must be detected by the parent key")
@@ -239,7 +239,7 @@ func TestConfigValidationRejectsBadDocuments(t *testing.T) {
 		"unsupported block tag": func(c *Config) { c.Finality.BlockTag = "pending" },
 		"finalized timeout shorter than real finality": func(c *Config) {
 			c.Finality.BlockTag = client.BlockTagFinalized
-			c.Finality.Timeout = MinFinalizedTagTimeout - time.Second
+			c.Finality.Timeout = minFinalizedTagTimeout - time.Second
 		},
 		// A watch never polls before its first tick, so a poll interval at or above the timeout means
 		// the timeout always fires first: the watch times out without ever reading the chain, and a
@@ -251,7 +251,7 @@ func TestConfigValidationRejectsBadDocuments(t *testing.T) {
 		},
 		"unknown gas strategy":    func(c *Config) { c.Gas.Strategy = "guess" },
 		"multiplier below one":    func(c *Config) { c.Gas.Multiplier = 0.5 },
-		"fixed gas without limit": func(c *Config) { c.Gas.Strategy = GasStrategyFixed; c.Gas.Limit = 0 },
+		"fixed gas without limit": func(c *Config) { c.Gas.Strategy = gasStrategyFixed; c.Gas.Limit = 0 },
 		"no endorsers":            func(c *Config) { c.Endorsement.Endorsers = nil },
 		"zero threshold":          func(c *Config) { c.Endorsement.Threshold = 0 },
 		"threshold above set": func(c *Config) {
@@ -297,7 +297,7 @@ func TestConfigValidationRejectsBadDocuments(t *testing.T) {
 func TestFixedGasStrategyIsValid(t *testing.T) {
 	c, err := LoadConfig(newYAMLConfiguration(t, fullConfigYAML))
 	require.NoError(t, err)
-	c.Gas.Strategy = GasStrategyFixed
+	c.Gas.Strategy = gasStrategyFixed
 	c.Gas.Limit = 500_000
 	require.NoError(t, c.Validate())
 }
@@ -312,10 +312,10 @@ func TestFinalizedTagRequiresLongEnoughTimeout(t *testing.T) {
 	require.NoError(t, err)
 
 	c.Finality.BlockTag = client.BlockTagFinalized
-	c.Finality.Timeout = MinFinalizedTagTimeout - time.Second
+	c.Finality.Timeout = minFinalizedTagTimeout - time.Second
 	require.Error(t, c.Validate())
 
-	c.Finality.Timeout = MinFinalizedTagTimeout
+	c.Finality.Timeout = minFinalizedTagTimeout
 	require.NoError(t, c.Validate(), "the floor itself must be accepted")
 
 	c.Finality.BlockTag = client.BlockTagLatest
@@ -325,9 +325,9 @@ func TestFinalizedTagRequiresLongEnoughTimeout(t *testing.T) {
 }
 
 // TestDefaultFinalityTimeoutClearsItsOwnFloor checks the shipped default is internally consistent: it
-// must satisfy MinFinalizedTagTimeout, since DefaultBlockTag is finalized.
+// must satisfy minFinalizedTagTimeout, since defaultBlockTag is finalized.
 func TestDefaultFinalityTimeoutClearsItsOwnFloor(t *testing.T) {
-	assert.GreaterOrEqual(t, DefaultFinalityTimeout, MinFinalizedTagTimeout)
+	assert.GreaterOrEqual(t, defaultFinalityTimeout, minFinalizedTagTimeout)
 }
 
 // TestThresholdEqualToSetSizeIsValid checks the boundary: an N-of-N policy is legitimate.
@@ -434,21 +434,21 @@ func TestValidateGasSafetyChecks(t *testing.T) {
 
 	t.Run("NaN multiplier is rejected", func(t *testing.T) {
 		c := baseCfg(t)
-		c.Gas.Strategy = GasStrategyEstimate
+		c.Gas.Strategy = gasStrategyEstimate
 		c.Gas.Multiplier = math.NaN()
 		require.Error(t, c.Validate())
 	})
 
 	t.Run("Inf multiplier is rejected", func(t *testing.T) {
 		c := baseCfg(t)
-		c.Gas.Strategy = GasStrategyEstimate
+		c.Gas.Strategy = gasStrategyEstimate
 		c.Gas.Multiplier = math.Inf(1)
 		require.Error(t, c.Validate())
 	})
 
 	t.Run("fixed limit exceeding maxGasLimit is rejected", func(t *testing.T) {
 		c := baseCfg(t)
-		c.Gas.Strategy = GasStrategyFixed
+		c.Gas.Strategy = gasStrategyFixed
 		c.Gas.Limit = 500_000
 		c.Gas.MaxGasLimit = 300_000
 		require.Error(t, c.Validate())

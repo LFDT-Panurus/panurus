@@ -40,10 +40,10 @@ func viewCtx(t *testing.T) testViewContext {
 	return testViewContext{c: t.Context()}
 }
 
-// setupHarness is a Network whose chain holds currentPP, with an endorser stub and a recording
+// setupHarness is a network whose chain holds currentPP, with an endorser stub and a recording
 // authorizer.
 type setupHarness struct {
-	n          *Network
+	n          *network
 	endorser   *stubEndorser
 	evm        *mock.EVMClient
 	authorizer *recordingAuthorizer
@@ -82,7 +82,7 @@ func newSetupHarness(t *testing.T, currentPP []byte) *setupHarness {
 		},
 		tmsID: token2.TMSID{Network: "evm", Namespace: testNamespace},
 	}
-	n.SetEndorsementFactoryByID(func(token2.TMSID) (EndorsementService, error) { return h.endorser, nil })
+	n.SetEndorsementFactoryByID(func(token2.TMSID) (endorsementService, error) { return h.endorser, nil })
 
 	return h
 }
