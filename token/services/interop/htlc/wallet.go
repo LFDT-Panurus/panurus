@@ -179,9 +179,14 @@ func (w *OwnerWallet) DeleteExpiredReceivedTokens(context view.Context, opts ...
 
 // DeleteClaimedSentTokens removes the claimed htlc-tokens whose sender id is in this wallet
 func (w *OwnerWallet) DeleteClaimedSentTokens(context view.Context, opts ...token.ListTokensOption) error {
-	it, err := w.ListTokensAsSender(context.Context(), opts...)
+	compiledOpts, err := token.CompileListTokensOption(opts...)
 	if err != nil {
-		return errors.WithMessagef(err, "failed to get an iterator of expired received tokens")
+		return errors.Wrapf(err, "failed to compile options")
+	}
+
+	it, err := w.filterIterator(context.Context(), compiledOpts.TokenType, true, SelectAll)
+	if err != nil {
+		return errors.WithMessagef(err, "failed to get an iterator of sent tokens")
 	}
 
 	return iterators.ForEach(iterators.Batch(it, w.bufferSize), func(buffer *[]*token2.UnspentToken) error {
