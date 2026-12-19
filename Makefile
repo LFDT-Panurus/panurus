@@ -118,9 +118,9 @@ fabric-docker-images:
 monitoring-docker-images:
 	docker pull ghcr.io/hyperledger-labs/explorer-db:2.0.0
 	docker pull ghcr.io/hyperledger-labs/explorer:2.0.0
-	docker pull ghcr.io/prometheus/prometheus:v3.15.1
-	docker pull grafana/grafana:13.3.0
-	docker pull cr.jaegertracing.io/jaegertracing/jaeger:2.12.0
+	docker pull ghcr.io/prometheus/prometheus:v3.17.0
+	docker pull grafana/grafana:13.4.0
+	docker pull cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
 
 .PHONY: integration-tests-nft-dlog
 # run nft integration tests with idemix
