@@ -32,6 +32,7 @@ func TestChaguarWiring(t *testing.T) {
 // installs: the Chaguar token services need the token module, which is off.
 func TestChaguarWiringTokenDisabled(t *testing.T) {
 	require.NoError(t, sdktest.DryRunWiring(
+		t.Context(),
 		[]driver.Module{&viewsdk.Module{}, &fabricsdk.Module{}, &chaguarsdk.Module{}, &tokensdk.Module{}, libp2p.Module{}, &module{}},
 		sdktest.WithBool("fabric.enabled", true),
 	))
