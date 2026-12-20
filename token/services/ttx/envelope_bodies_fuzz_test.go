@@ -31,6 +31,8 @@ type bodyCase struct {
 // bodyCases lists every peer-facing ttx message type and its body.
 func bodyCases() []bodyCase {
 	rd := &ttx.RecipientData{Identity: token.Identity("id"), AuditInfo: []byte("audit"), TokenMetadata: []byte("meta"), TokenMetadataAuditInfo: []byte("mai")}
+	proofs := []ttx.SlotProof{{Local: true, WalletID: []byte("w"), Nonce: []byte("n"), SessionID: "s", Signature: []byte("sig")}}
+	nodes, recipients := []view.Identity{[]byte("n")}, []token.Identity{[]byte("r")}
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
 	unspent := &token2.UnspentToken{Id: token2.ID{TxId: "tx", Index: 1}, Owner: token.Identity("o"), Type: "TOK", Quantity: "0x10"}
 
@@ -45,8 +47,8 @@ func bodyCases() []bodyCase {
 		{ttx.TypeRecipientResponse, func() any { return &ttx.RecipientResponse{} }, &ttx.RecipientResponse{RecipientData: rd, Signature: []byte("sig")}},
 		{ttx.TypeExchangeRecipientRequest, func() any { return &ttx.ExchangeRecipientRequest{} }, &ttx.ExchangeRecipientRequest{TMSID: tmsID, WalletID: []byte("w"), RecipientData: rd, Nonce: []byte("n"), Signature: []byte("sig")}},
 		{ttx.TypeExchangeRecipientResp, func() any { return &ttx.ExchangeRecipientResponse{} }, &ttx.ExchangeRecipientResponse{RecipientData: rd, Signature: []byte("sig")}},
-		{ttx.TypeMultisigRecipientData, func() any { return &ttx.MultisigRecipientData{} }, &ttx.MultisigRecipientData{RecipientData: rd, Nodes: []view.Identity{[]byte("n")}, Recipients: []token.Identity{[]byte("r")}}},
-		{ttx.TypePolicyRecipientData, func() any { return &ttx.PolicyRecipientData{} }, &ttx.PolicyRecipientData{RecipientData: rd, Nodes: []view.Identity{[]byte("n")}, Recipients: []token.Identity{[]byte("r")}, Policy: "$0 OR $1"}},
+		{ttx.TypeMultisigRecipientData, func() any { return &ttx.MultisigRecipientData{} }, &ttx.MultisigRecipientData{RecipientData: rd, Nodes: nodes, Recipients: recipients, Proofs: proofs}},
+		{ttx.TypePolicyRecipientData, func() any { return &ttx.PolicyRecipientData{} }, &ttx.PolicyRecipientData{RecipientData: rd, Nodes: nodes, Recipients: recipients, Policy: "$0 OR $1", Proofs: proofs}},
 		{ttx.TypeWithdrawalRequest, func() any { return &ttx.WithdrawalRequest{} }, &ttx.WithdrawalRequest{TMSID: tmsID, RecipientData: *rd, TokenType: "TOK", Amount: 5, NotAnonymous: true}},
 		{ttx.TypeWithdrawalChallenge, func() any { return &ttx.WithdrawalChallenge{} }, &ttx.WithdrawalChallenge{Nonce: []byte("n")}},
 		{ttx.TypeWithdrawalResponse, func() any { return &ttx.WithdrawalResponse{} }, &ttx.WithdrawalResponse{Signature: []byte("sig")}},

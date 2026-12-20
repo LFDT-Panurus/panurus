@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	"bytes"
 	"context"
 	"encoding/asn1"
 	"time"
@@ -25,18 +26,47 @@ import (
 
 type RecipientData = token.RecipientData
 
+// MultisigRecipientData carries the composite multisig identity back to each co-owner.
+// Nodes[i] is the node that holds Recipients[i]; Proofs[i] proves it (see SlotProof).
 type MultisigRecipientData struct {
 	RecipientData *token.RecipientData
 	Nodes         []view.Identity
 	Recipients    []token.Identity
+	Proofs        []SlotProof
 }
 
 // PolicyRecipientData carries the composite policy identity back to each co-owner.
+// Nodes[i] is the node that holds Recipients[i]; Proofs[i] proves it (see SlotProof).
 type PolicyRecipientData struct {
 	RecipientData *token.RecipientData
 	Nodes         []view.Identity
 	Recipients    []token.Identity
 	Policy        string
+	Proofs        []SlotProof
+}
+
+// SlotProof lets a co-owner check that the node of one composite slot holds its key.
+// It carries the attestation the slot's key signed for the initiator, and every field
+// the co-owner needs to rebuild the signed message that it cannot derive itself.
+// For a slot held by a remote node it is that node's request-reply attestation;
+// for a slot held by the initiator (Local) the initiator signs one for itself.
+// An empty Signature means the slot's key could not sign (a remote wallet):
+// the co-owner then does not bind the slot.
+type SlotProof struct {
+	Local     bool
+	WalletID  []byte
+	Nonce     []byte
+	SessionID string
+	Signature []byte
+}
+
+// recipientSlot is one resolved component of a composite identity: the identity,
+// the node that holds it, and the proof of that.
+type recipientSlot struct {
+	Identity token.Identity
+	Node     view.Identity
+	Local    bool
+	Proof    SlotProof
 }
 
 type ExchangeRecipientRequest struct {
@@ -244,38 +274,93 @@ func RequestPolicyIdentity(context view.Context, policy string, ids []view.Ident
 	return asTokenIdentity(pseudonymBoxed)
 }
 
-// resolveRecipientIdentity resolves the identity for a single requested recipient: if there's no
+// resolveRecipientSlot resolves the identity for a single requested recipient: if there's no
 // local wallet for it, it requests the identity remotely; otherwise it uses the recipient's
 // already-known RecipientData, or fetches a fresh identity from the local wallet. It also
-// reports whether the recipient turned out to be local.
-func (f *RequestRecipientIdentityView) resolveRecipientIdentity(context view.Context, tms *token.ManagementService, recipient Recipient, multiSig bool) (token.Identity, bool, error) {
+// reports whether the recipient turned out to be local, the node that holds the identity and,
+// for a composite identity, the proof of that for the co-owners.
+func (f *RequestRecipientIdentityView) resolveRecipientSlot(context view.Context, tms *token.ManagementService, recipient Recipient, composite bool) (*recipientSlot, error) {
 	w, err := tms.WalletManager().OwnerWallet(context.Context(), recipient.Identity)
 	if err != nil {
 		w = nil
 	}
 
 	if isSameNode := w != nil; !isSameNode {
-		identity, err := f.callWithRecipientData(context, &recipient, multiSig, f.Policy)
+		slot, err := f.callWithRecipientData(context, &recipient, composite, f.Policy)
 		if err != nil {
-			return nil, false, errors.Wrapf(err, "failed to get recipient identity")
+			return nil, errors.Wrapf(err, "failed to get recipient identity")
 		}
 
-		return identity, false, nil
+		return slot, nil
 	}
 
-	if isRemoteRecipient := recipient.RecipientData != nil; isRemoteRecipient {
+	var identity token.Identity
+	fresh := recipient.RecipientData == nil
+	if fresh {
+		identity, err = w.GetRecipientIdentity(context.Context())
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to get recipient identity")
+		}
+	} else {
 		if err := w.RegisterRecipient(context.Context(), recipient.RecipientData); err != nil {
-			return nil, true, errors.Wrapf(err, "failed to register local recipient data")
+			return nil, errors.Wrapf(err, "failed to register local recipient data")
 		}
-
-		return recipient.RecipientData.Identity, true, nil
+		identity = recipient.RecipientData.Identity
 	}
-	identity, err := w.GetRecipientIdentity(context.Context())
+	slot := &recipientSlot{Identity: identity, Node: context.Me(), Local: true}
+	if !composite {
+		return slot, nil
+	}
+	slot.Proof, err = f.localSlotProof(context, w, recipient, identity, fresh)
 	if err != nil {
-		return nil, true, errors.Wrapf(err, "failed to get recipient identity")
+		return nil, err
 	}
 
-	return identity, true, nil
+	return slot, nil
+}
+
+// localSlotProof signs the proof that this node holds identity, a composite slot
+// it fills itself. A fresh identity signs when the wallet is local; a remote wallet
+// or supplied recipient data may belong to a key this node cannot sign with, in which
+// case the proof has no signature and co-owners do not bind the slot.
+func (f *RequestRecipientIdentityView) localSlotProof(context view.Context, w *token.OwnerWallet, recipient Recipient, identity token.Identity, fresh bool) (SlotProof, error) {
+	if !fresh || w.Remote() {
+		return SlotProof{Local: true}, nil
+	}
+	nonce, err := GetRandomNonce()
+	if err != nil {
+		return SlotProof{}, errors.Wrap(err, "failed to generate nonce for slot proof")
+	}
+	proof := SlotProof{
+		Local:    true,
+		WalletID: recipientWalletID(recipient),
+		Nonce:    nonce,
+	}
+	me := context.Me()
+	scope := attestationScope{Tag: tagCompositeLocal, SignerNode: me, VerifierNode: me}
+	message, err := buildAttestationMessage(scope, f.TMSID, proof.WalletID, identity, f.Policy == "", f.Policy, proof.Nonce, localSlotSessionID, context.ID())
+	if err != nil {
+		return SlotProof{}, errors.Wrap(err, "failed to build slot proof message")
+	}
+	proof.Signature, err = signRecipientAttestation(context.Context(), w, message, identity, false)
+	if err != nil {
+		return SlotProof{}, errors.Wrap(err, "failed to sign slot proof")
+	}
+
+	return proof, nil
+}
+
+// localSlotSessionID stands in for the session id in the proof of a slot the initiator holds:
+// no session carries it, the nonce makes it unique.
+const localSlotSessionID = "composite-local"
+
+// recipientWalletID returns the wallet id the initiator asks recipient for.
+func recipientWalletID(recipient Recipient) []byte {
+	if len(recipient.WalletID) != 0 {
+		return []byte(recipient.WalletID)
+	}
+
+	return recipient.Identity
 }
 
 // Call resolves recipient identities for f.Recipients and, when composite, aggregates and distributes them.
@@ -288,28 +373,26 @@ func (f *RequestRecipientIdentityView) Call(context view.Context) (any, error) {
 			return nil, errors.Wrapf(err, "invalid policy expression [%s]", f.Policy)
 		}
 	}
-	results := make([]token.Identity, len(f.Recipients))
-	local := make([]bool, len(f.Recipients))
+	slots := make([]*recipientSlot, len(f.Recipients))
 	tms, err := token.GetManagementService(context, token.WithTMSID(f.TMSID))
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting token management service [%s]", f.TMSID)
 	}
 	composite := len(f.Recipients) > 1 || f.Policy != ""
 	for i, recipient := range f.Recipients {
-		identity, isLocal, err := f.resolveRecipientIdentity(context, tms, recipient, composite)
+		slot, err := f.resolveRecipientSlot(context, tms, recipient, composite)
 		if err != nil {
 			return nil, err
 		}
-		results[i] = identity
-		local[i] = isLocal
+		slots[i] = slot
 	}
 	if !composite {
-		return results[0], nil
+		return slots[0].Identity, nil
 	}
 
 	if f.Policy != "" {
 		// aggregate the results as a policy identity, then distribute to all participants
-		policyIdentity, err := f.aggregateAndDistributePolicy(context, tms, results, local)
+		policyIdentity, err := f.aggregateAndDistributePolicy(context, tms, slots)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to aggregate policy recipient identities")
 		}
@@ -318,7 +401,7 @@ func (f *RequestRecipientIdentityView) Call(context view.Context) (any, error) {
 	}
 
 	// aggregate the results as multisig identity, then distribute the aggregate results to all the participants
-	multisigIdentity, err := f.aggregateAndDistribute(context, tms, results, local)
+	multisigIdentity, err := f.aggregateAndDistribute(context, tms, slots)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to aggregate recipient identities")
 	}
@@ -326,17 +409,16 @@ func (f *RequestRecipientIdentityView) Call(context view.Context) (any, error) {
 	return multisigIdentity, nil
 }
 
-func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Context, recipient *Recipient, multiSig bool, policy string) (token.Identity, error) {
+// callWithRecipientData asks recipient for its recipient identity and verifies the attestation.
+// The returned slot carries the attestation, so co-owners of a composite identity can check it too.
+func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Context, recipient *Recipient, multiSig bool, policy string) (*recipientSlot, error) {
 	logger.DebugfContext(context.Context(), "request recipient [%s] is not registered", recipient.Identity)
 	session, err := session2.NewTypedSessionToParty(context, recipient.Identity)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to get session with [%s]", recipient.Identity)
 	}
 
-	wID := []byte(recipient.WalletID)
-	if len(wID) == 0 {
-		wID = recipient.Identity
-	}
+	wID := recipientWalletID(*recipient)
 	nonce, err := GetRandomNonce()
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to generate nonce for recipient request")
@@ -411,10 +493,34 @@ func (f *RequestRecipientIdentityView) callWithRecipientData(context view.Contex
 		return nil, errors.Wrapf(err, "failed binding [%s] to [%s]", recipientData.Identity, peer)
 	}
 
-	return recipientData.Identity, nil
+	return &recipientSlot{
+		Identity: recipientData.Identity,
+		Node:     peer,
+		Proof: SlotProof{
+			WalletID:  recipientRequest.WalletID,
+			Nonce:     recipientRequest.Nonce,
+			SessionID: session.Info().ID,
+			Signature: resp.Signature,
+		},
+	}, nil
 }
 
-func (f *RequestRecipientIdentityView) aggregateAndDistribute(context view.Context, tms *token.ManagementService, recipients []token.Identity, local []bool) (token.Identity, error) {
+// splitSlots returns the identities, nodes and proofs of slots, in order.
+func splitSlots(slots []*recipientSlot) ([]token.Identity, []view.Identity, []SlotProof) {
+	identities := make([]token.Identity, len(slots))
+	nodes := make([]view.Identity, len(slots))
+	proofs := make([]SlotProof, len(slots))
+	for i, slot := range slots {
+		identities[i] = slot.Identity
+		nodes[i] = slot.Node
+		proofs[i] = slot.Proof
+	}
+
+	return identities, nodes, proofs
+}
+
+func (f *RequestRecipientIdentityView) aggregateAndDistribute(context view.Context, tms *token.ManagementService, slots []*recipientSlot) (token.Identity, error) {
+	recipients, nodes, proofs := splitSlots(slots)
 	// prepare identity
 	multisigIdentity, err := multisig.WrapIdentities(recipients...)
 	if err != nil {
@@ -444,12 +550,13 @@ func (f *RequestRecipientIdentityView) aggregateAndDistribute(context view.Conte
 	// distribute recipient identity and its audit info to all the participants
 	mrd := &MultisigRecipientData{
 		RecipientData: recipientData,
-		Nodes:         f.Recipients.Identities(),
+		Nodes:         nodes,
 		Recipients:    recipients,
+		Proofs:        proofs,
 	}
 	sigService := tms.SigService()
 	for i, recipient := range f.Recipients {
-		if local[i] {
+		if slots[i].Local {
 			if signer, err := sigService.GetSigner(context.Context(), recipients[i]); err == nil && signer != nil {
 				// the row makes IsMe true; GetSigner on the composite does not resolve, see docs/upgradability.md
 				if err := sigService.RegisterSigner(context.Context(), multisigIdentity, signer, nil); err != nil {
@@ -472,7 +579,8 @@ func (f *RequestRecipientIdentityView) aggregateAndDistribute(context view.Conte
 	return multisigIdentity, nil
 }
 
-func (f *RequestRecipientIdentityView) aggregateAndDistributePolicy(context view.Context, tms *token.ManagementService, recipients []token.Identity, local []bool) (token.Identity, error) {
+func (f *RequestRecipientIdentityView) aggregateAndDistributePolicy(context view.Context, tms *token.ManagementService, slots []*recipientSlot) (token.Identity, error) {
+	recipients, nodes, proofs := splitSlots(slots)
 	// prepare policy identity
 	policyIdentity, err := boolpolicy.WrapPolicyIdentity(f.Policy, recipients...)
 	if err != nil {
@@ -501,13 +609,14 @@ func (f *RequestRecipientIdentityView) aggregateAndDistributePolicy(context view
 	// distribute back to all remote participants
 	prd := &PolicyRecipientData{
 		RecipientData: recipientData,
-		Nodes:         f.Recipients.Identities(),
+		Nodes:         nodes,
 		Recipients:    recipients,
 		Policy:        f.Policy,
+		Proofs:        proofs,
 	}
 	sigService := tms.SigService()
 	for i, recipient := range f.Recipients {
-		if local[i] {
+		if slots[i].Local {
 			if signer, err := sigService.GetSigner(context.Context(), recipients[i]); err == nil && signer != nil {
 				// the row makes IsMe true; GetSigner on the composite does not resolve, see docs/upgradability.md
 				if err := sigService.RegisterSigner(context.Context(), policyIdentity, signer, nil); err != nil {
@@ -713,6 +822,14 @@ func (s *RespondRequestRecipientIdentityView) handleMultisig(
 	if err != nil {
 		return err
 	}
+	proven, err := verifySlotProofs(context.Context(), tms, session.Info().Caller, context.ID(), recipientRequest, multisigRecipientData.Nodes, multisigRecipientData.Recipients, multisigRecipientData.Proofs, recipientIdentity)
+	if err != nil {
+		return errors.Wrap(err, "invalid multisig recipient data")
+	}
+	bindings, err := resolveCompositeNodes(context, tms, multisigRecipientData.Nodes, multisigRecipientData.Recipients, recipientIdentity, proven)
+	if err != nil {
+		return err
+	}
 
 	// register the multisig recipient identity
 	wm := tms.WalletManager()
@@ -740,41 +857,76 @@ func (s *RespondRequestRecipientIdentityView) handleMultisig(
 		return err
 	}
 
-	return bindCompositeNodes(context, multisigRecipientData.Nodes, multisigRecipientData.Recipients, recipientIdentity)
+	return bindCompositeNodes(context, bindings)
 }
 
-// bindCompositeNodes updates the endpoint resolver for composite identity participants.
-// The responder's own identity is already bound to context.Me() before sending the reply,
-// so its slot is verified rather than overwritten; other nodes must resolve in the endpoint
-// service before binding so an unverified/unknown node cannot poison the store.
-func bindCompositeNodes(context view.Context, nodes []view.Identity, recipients []token.Identity, selfRecipient token.Identity) error {
+type resolvedSlotBinding struct {
+	node      view.Identity
+	recipient token.Identity
+}
+
+// resolveCompositeNodes validates every composite node and resolves each proven foreign slot
+// before the responder mutates local state. The responder's own identity is already bound to
+// context.Me() before sending the reply, so its slot is verified rather than overwritten.
+// A foreign slot is bound only if its proof verified (see verifySlotProofs): its node must
+// resolve in the endpoint service and must not be the local node, unless another local wallet
+// on this node holds that slot's key (in which case it was already bound in phase one and is
+// skipped). A slot without a proof is not bound.
+func resolveCompositeNodes(context view.Context, tms *token.ManagementService, nodes []view.Identity, recipients []token.Identity, selfRecipient token.Identity, proven []int) ([]resolvedSlotBinding, error) {
 	resolver, err := endpoint.GetService(context)
 	if err != nil {
-		return errors.Wrap(err, "failed getting endpoint service")
+		return nil, errors.Wrap(err, "failed getting endpoint service")
 	}
 	me := context.Me()
 	for i, node := range nodes {
 		if node.IsNone() {
-			return errors.Errorf("composite node at index [%d] is empty", i)
+			return nil, errors.Errorf("composite node at index [%d] is empty", i)
 		}
-		if recipients[i].Equal(selfRecipient) {
-			if !me.IsNone() && !node.Equal(me) {
-				resolved, _, _, err := resolver.Resolve(context.Context(), node)
-				if err != nil || resolved.IsNone() || !resolved.Equal(me) {
-					return errors.Errorf("composite node [%s] for responder identity does not match local node [%s]", node, me)
-				}
-			}
-
+		if !recipients[i].Equal(selfRecipient) {
 			continue
 		}
-		resolved, _, _, err := resolver.Resolve(context.Context(), node)
+		if !me.IsNone() && !sameCanonicalIdentity(node, me) {
+			resolved, _, _, err := resolver.Resolve(context.Context(), node)
+			if err != nil || resolved.IsNone() || !sameCanonicalIdentity(resolved, me) {
+				return nil, errors.Errorf("composite node [%s] for responder identity does not match local node [%s]", node, me)
+			}
+		}
+	}
+	bindings := make([]resolvedSlotBinding, 0, len(proven))
+	for _, i := range proven {
+		resolved, _, _, err := resolver.Resolve(context.Context(), nodes[i])
 		if err != nil || resolved.IsNone() {
-			return errors.Errorf("composite node [%s] at index [%d] is not a known endpoint", node, i)
+			return nil, errors.Errorf("composite node [%s] at index [%d] is not a known endpoint", nodes[i], i)
 		}
-		if !me.IsNone() && resolved.Equal(me) {
-			return errors.Errorf("composite node [%s] for foreign recipient at index [%d] resolves to local node", node, i)
+		if !me.IsNone() && sameCanonicalIdentity(resolved, me) {
+			isMe, err := tms.SigService().IsMe(context.Context(), recipients[i])
+			if err != nil {
+				return nil, errors.Wrapf(err, "failed checking local ownership of recipient at index [%d]", i)
+			}
+			if isMe {
+				continue
+			}
+
+			return nil, errors.Errorf("composite node [%s] for foreign recipient at index [%d] resolves to local node", nodes[i], i)
 		}
-		if err := resolver.Bind(context.Context(), resolved, view.Identity(recipients[i])); err != nil {
+		bindings = append(bindings, resolvedSlotBinding{node: resolved, recipient: recipients[i]})
+	}
+
+	return bindings, nil
+}
+
+// bindCompositeNodes updates the endpoint resolver for already-resolved proven composite slots.
+// The proof is the key's own statement of its node, so BindProven replaces a row planted earlier.
+func bindCompositeNodes(context view.Context, bindings []resolvedSlotBinding) error {
+	if len(bindings) == 0 {
+		return nil
+	}
+	resolver, err := endpoint.GetService(context)
+	if err != nil {
+		return errors.Wrap(err, "failed getting endpoint service")
+	}
+	for _, b := range bindings {
+		if err := resolver.BindProven(context.Context(), b.node, view.Identity(b.recipient)); err != nil {
 			return errors.Wrapf(err, "failed to bind node identity to recipient identity")
 		}
 	}
@@ -804,6 +956,71 @@ func registerMultisigAuditInfos(context view.Context, wm *token.WalletManager, m
 	}
 
 	return nil
+}
+
+// verifySlotProofs checks the proof of every slot of a composite identity except the
+// responder's own, before the responder changes any state. It returns the indexes of the slots
+// whose node is proven to hold the slot's key. A slot without a signature is not proven, but
+// not rejected: its key may sit in a remote wallet. A signature that does not verify rejects
+// the whole composite.
+//
+// The message is rebuilt from local state where it can be: the TMS, flags and policy of this
+// node's own request, this node's own context id, the caller as the verifier node, and
+// Nodes[i] as the signer node. So the signature proves that the key of Recipients[i] named
+// Nodes[i] as its node in this view context.
+// A slot the initiator holds itself (Local) is signed with the initiator as both signer
+// and verifier and localSlotSessionID as session id, so it verifies only if Nodes[i] is the caller.
+func verifySlotProofs(
+	ctx context.Context,
+	tms *token.ManagementService,
+	caller view.Identity,
+	contextID string,
+	request *RecipientRequest,
+	nodes []view.Identity,
+	recipients []token.Identity,
+	proofs []SlotProof,
+	recipientIdentity token.Identity,
+) ([]int, error) {
+	if len(nodes) != len(recipients) {
+		return nil, errors.Errorf("recipient/node count mismatch [%d]!=[%d]", len(recipients), len(nodes))
+	}
+	if len(proofs) != len(recipients) {
+		return nil, errors.Errorf("recipient/proof count mismatch [%d]!=[%d]", len(recipients), len(proofs))
+	}
+	var proven []int
+	for i, proof := range proofs {
+		if recipients[i].Equal(recipientIdentity) {
+			continue
+		}
+		if len(proof.Signature) == 0 {
+			logger.DebugfContext(ctx, "slot [%d] of the composite identity has no proof, do not bind it", i)
+
+			continue
+		}
+		sessionID := proof.SessionID
+		scope := attestationScope{Tag: tagRequestReply, SignerNode: nodes[i], VerifierNode: caller}
+		if proof.Local {
+			if !sameCanonicalIdentity(nodes[i], caller) {
+				return nil, errors.Errorf("proof of slot [%d] failed: local slot node [%s] does not match caller [%s]", i, nodes[i], caller)
+			}
+			scope.Tag = tagCompositeLocal
+			sessionID = localSlotSessionID
+		}
+		message, err := buildAttestationMessage(scope, request.TMSID, proof.WalletID, recipients[i], request.MultiSig, request.Policy, proof.Nonce, sessionID, contextID)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to build proof message of slot [%d]", i)
+		}
+		verifier, err := tms.SigService().OwnerVerifier(ctx, recipients[i])
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to get verifier of slot [%d]", i)
+		}
+		if err := verifier.Verify(message, proof.Signature); err != nil {
+			return nil, errors.Wrapf(err, "proof of slot [%d] failed", i)
+		}
+		proven = append(proven, i)
+	}
+
+	return proven, nil
 }
 
 func validateMultisigRecipientData(data *MultisigRecipientData, recipientIdentity token.Identity) ([]token.Identity, [][]byte, error) {
@@ -851,6 +1068,14 @@ func (s *RespondRequestRecipientIdentityView) handlePolicy(
 	if err != nil {
 		return err
 	}
+	proven, err := verifySlotProofs(context.Context(), tms, session.Info().Caller, context.ID(), recipientRequest, prd.Nodes, prd.Recipients, prd.Proofs, recipientIdentity)
+	if err != nil {
+		return errors.Wrap(err, "invalid policy recipient data")
+	}
+	bindings, err := resolveCompositeNodes(context, tms, prd.Nodes, prd.Recipients, recipientIdentity, proven)
+	if err != nil {
+		return err
+	}
 
 	// register the composite policy identity
 	wm := tms.WalletManager()
@@ -886,7 +1111,7 @@ func (s *RespondRequestRecipientIdentityView) handlePolicy(
 	}
 
 	// bind endpoint resolver for all participants
-	return bindCompositeNodes(context, prd.Nodes, prd.Recipients, recipientIdentity)
+	return bindCompositeNodes(context, bindings)
 }
 
 func validatePolicyRecipientData(data *PolicyRecipientData, expectedPolicy string, recipientIdentity token.Identity) (*boolpolicy.PolicyIdentity, [][]byte, error) {
@@ -1288,6 +1513,8 @@ const (
 	tagWithdrawal attestationTag = "panurus/ttx/withdrawal/v1/request"
 	// tagUpgrade tags the requester's proof in the token upgrade.
 	tagUpgrade attestationTag = "panurus/ttx/upgrade/v1/request"
+	// tagCompositeLocal tags the initiator's proof for a composite slot it holds itself.
+	tagCompositeLocal attestationTag = "panurus/ttx/recipient/v1/composite-local"
 )
 
 // attestationScope names who signs and who verifies an attestation.
@@ -1297,6 +1524,11 @@ type attestationScope struct {
 	Tag          attestationTag
 	SignerNode   view.Identity
 	VerifierNode view.Identity
+}
+
+// sameCanonicalIdentity reports whether a and b represent the same identity after PEM canonicalization.
+func sameCanonicalIdentity(a, b view.Identity) bool {
+	return bytes.Equal(fscid.CanonicalIdentity(a), fscid.CanonicalIdentity(b))
 }
 
 // buildAttestationMessage assembles the DER-encoded bytes a responder signs (and
