@@ -7,11 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 package ttx
 
 import (
+	"context"
 	"testing"
 
+	driver_mock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/driver"
+	token_mock "github.com/LFDT-Panurus/panurus/token/mock"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/multisig"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -158,6 +163,31 @@ func FuzzCompositeRecipientValidationNeverPanics(f *testing.F) {
 	f.Add([]byte(multiIdentity), multiAuditInfo, []byte(identities[1]), uint8(2), uint8(2), "$0 AND $1")
 	f.Add([]byte("not-an-identity"), []byte("not-audit-info"), []byte("local"), uint8(1), uint8(0), "")
 
+	des := &driver_mock.Deserializer{}
+	verifier := &driver_mock.Verifier{}
+	verifier.VerifyReturns(errors.New("invalid"))
+	des.GetOwnerVerifierStub = func(_ context.Context, _ driver.Identity) (driver.Verifier, error) {
+		return verifier, nil
+	}
+	dtms := &driver_mock.TokenManagerService{}
+	dtms.DeserializerReturns(des)
+	dtms.WalletServiceReturns(&driver_mock.WalletService{})
+	dtms.IdentityProviderReturns(&driver_mock.IdentityProvider{})
+	dtms.ValidatorReturns(&driver_mock.Validator{}, nil)
+	dtms.AuthorizationReturns(&driver_mock.Authorization{})
+	dtms.ConfigurationReturns(&driver_mock.Configuration{})
+	dtms.TokensServiceReturns(&driver_mock.TokensService{})
+	dtms.TokensUpgradeServiceReturns(&driver_mock.TokensUpgradeService{})
+	ppm := &driver_mock.PublicParamsManager{}
+	ppm.PublicParametersReturns(&driver_mock.PublicParameters{})
+	dtms.PublicParamsManagerReturns(ppm)
+	vp := &token_mock.VaultProvider{}
+	vp.VaultReturns(&driver_mock.Vault{}, nil)
+	tms, err := token.NewManagementService(token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}, dtms, nil, vp, nil, nil)
+	if err != nil {
+		f.Fatalf("failed preparing stub tms: %v", err)
+	}
+
 	f.Fuzz(func(t *testing.T, identityRaw, auditRaw, localRaw []byte, nodeCount, recipientCount uint8, expectedPolicy string) {
 		nodes := make([]view.Identity, int(nodeCount%8))
 		for i := range nodes {
@@ -167,17 +197,36 @@ func FuzzCompositeRecipientValidationNeverPanics(f *testing.F) {
 		for i := range recipients {
 			recipients[i] = token.Identity{byte(i)}
 		}
+		proofs := make([]SlotProof, len(recipients))
+		for i := range proofs {
+			proofs[i] = SlotProof{
+				Local:     i%2 == 0,
+				WalletID:  identityRaw,
+				Nonce:     auditRaw,
+				SessionID: expectedPolicy,
+				Signature: localRaw,
+			}
+		}
 		rd := &RecipientData{Identity: identityRaw, AuditInfo: auditRaw}
 		_, _, _ = validateMultisigRecipientData(&MultisigRecipientData{
 			RecipientData: rd,
 			Nodes:         nodes,
 			Recipients:    recipients,
+			Proofs:        proofs,
 		}, localRaw)
 		_, _, _ = validatePolicyRecipientData(&PolicyRecipientData{
 			RecipientData: rd,
 			Nodes:         nodes,
 			Recipients:    recipients,
 			Policy:        expectedPolicy,
+			Proofs:        proofs,
 		}, expectedPolicy, localRaw)
+		req := &RecipientRequest{
+			TMSID:    token.TMSID{Network: "n", Channel: "c", Namespace: "ns"},
+			MultiSig: expectedPolicy == "",
+			Policy:   expectedPolicy,
+			Nonce:    auditRaw,
+		}
+		_, _ = verifySlotProofs(t.Context(), tms, view.Identity(localRaw), expectedPolicy, req, nodes, recipients, proofs, token.Identity(localRaw))
 	})
 }

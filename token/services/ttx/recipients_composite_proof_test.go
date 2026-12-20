@@ -460,68 +460,82 @@ func TestCompositeInitiator_ProofsVerifyAtCoOwner(t *testing.T) {
 	}
 }
 
-// Supplied recipient data for a local slot produces an unsigned local proof; co-owners skip binding it.
-func TestCompositeInitiator_SuppliedLocalSlotEmitsUnsignedProof(t *testing.T) {
+// Supplied recipient data or a remote local wallet produces an unsigned local proof (no nonce/wallet metadata);
+// co-owners skip binding it.
+func TestCompositeInitiator_UnsignedLocalSlotEmitsBareLocalProof(t *testing.T) {
 	initiator := view.Identity("me_node")
 	coOwner := view.Identity("issuer_node")
 
-	aliceWallet := &driver_mock.OwnerWallet{}
-	ws := &driver_mock.WalletService{}
-	ws.OwnerWalletStub = func(_ context.Context, id driver.WalletLookupID) (driver.OwnerWallet, error) {
-		if v, ok := id.(view.Identity); ok && string(v) == "alice-wallet" {
-			return aliceWallet, nil
-		}
-
-		return nil, errors.New("not found")
+	cases := map[string]struct {
+		remote        bool
+		recipientData *ttx.RecipientData
+	}{
+		"supplied recipient data": {recipientData: &ttx.RecipientData{Identity: alice}},
+		"remote local wallet":     {remote: true},
 	}
-	des := &driver_mock.Deserializer{}
-	des.GetOwnerVerifierStub = func(_ context.Context, id driver.Identity) (driver.Verifier, error) {
-		return &keyVerifier{identity: id}, nil
-	}
-	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des})
-	ctx.IDReturns(compositeContextID)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			aliceWallet := &driver_mock.OwnerWallet{}
+			aliceWallet.RemoteReturns(tc.remote)
+			aliceWallet.GetRecipientIdentityReturns(alice, nil)
+			ws := &driver_mock.WalletService{}
+			ws.OwnerWalletStub = func(_ context.Context, id driver.WalletLookupID) (driver.OwnerWallet, error) {
+				if v, ok := id.(view.Identity); ok && string(v) == "alice-wallet" {
+					return aliceWallet, nil
+				}
 
-	replies := make(chan *view.Message, 2)
-	session.ReceiveReturns(replies)
-	var req *ttx.RecipientRequest
-	var mrd *ttx.MultisigRecipientData
-	session.SendStub = func(_ context.Context, raw []byte) error {
-		if env, err := jsession.UnwrapEnvelope(raw, ttx.TypeRecipientRequest); err == nil {
-			req = &ttx.RecipientRequest{}
-			require.NoError(t, json.Unmarshal(env.Body, req))
-			msg, err := ttx.BuildAttestationMessage(ttx.RequestReplyAttestationScope(coOwner, initiator), req.TMSID, req.WalletID, bob, req.MultiSig, req.Policy, req.Nonce, "a_session", ctx.ID())
+				return nil, errors.New("not found")
+			}
+			des := &driver_mock.Deserializer{}
+			des.GetOwnerVerifierStub = func(_ context.Context, id driver.Identity) (driver.Verifier, error) {
+				return &keyVerifier{identity: id}, nil
+			}
+			ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des})
+			ctx.IDReturns(compositeContextID)
+
+			replies := make(chan *view.Message, 2)
+			session.ReceiveReturns(replies)
+			var req *ttx.RecipientRequest
+			var mrd *ttx.MultisigRecipientData
+			session.SendStub = func(_ context.Context, raw []byte) error {
+				if env, err := jsession.UnwrapEnvelope(raw, ttx.TypeRecipientRequest); err == nil {
+					req = &ttx.RecipientRequest{}
+					require.NoError(t, json.Unmarshal(env.Body, req))
+					msg, err := ttx.BuildAttestationMessage(ttx.RequestReplyAttestationScope(coOwner, initiator), req.TMSID, req.WalletID, bob, req.MultiSig, req.Policy, req.Nonce, "a_session", ctx.ID())
+					require.NoError(t, err)
+					replies <- withdrawalEnvelope(t, ttx.TypeRecipientResponse, &ttx.RecipientResponse{
+						RecipientData: &ttx.RecipientData{Identity: bob},
+						Signature:     keySign(bob, msg),
+					})
+
+					return nil
+				}
+				env, err := jsession.UnwrapEnvelope(raw, ttx.TypeMultisigRecipientData)
+				require.NoError(t, err)
+				mrd = &ttx.MultisigRecipientData{}
+				require.NoError(t, json.Unmarshal(env.Body, mrd))
+
+				return nil
+			}
+
+			_, err := (&ttx.RequestRecipientIdentityView{
+				TMSID: compositeTMSID,
+				Recipients: []ttx.Recipient{
+					{Identity: view.Identity("alice-wallet"), RecipientData: tc.recipientData},
+					{Identity: view.Identity("issuer")},
+				},
+			}).Call(ctx)
 			require.NoError(t, err)
-			replies <- withdrawalEnvelope(t, ttx.TypeRecipientResponse, &ttx.RecipientResponse{
-				RecipientData: &ttx.RecipientData{Identity: bob},
-				Signature:     keySign(bob, msg),
-			})
 
-			return nil
-		}
-		env, err := jsession.UnwrapEnvelope(raw, ttx.TypeMultisigRecipientData)
-		require.NoError(t, err)
-		mrd = &ttx.MultisigRecipientData{}
-		require.NoError(t, json.Unmarshal(env.Body, mrd))
+			require.NotNil(t, mrd)
+			require.Len(t, mrd.Proofs, 2)
+			assert.Equal(t, ttx.SlotProof{Local: true}, mrd.Proofs[0])
 
-		return nil
+			tms, err := token.GetManagementService(ctx, token.WithTMSID(compositeTMSID))
+			require.NoError(t, err)
+			proven, err := ttx.VerifySlotProofs(t.Context(), tms, initiator, ctx.ID(), req, mrd.Nodes, mrd.Recipients, mrd.Proofs, bob)
+			require.NoError(t, err)
+			assert.Empty(t, proven)
+		})
 	}
-
-	_, err := (&ttx.RequestRecipientIdentityView{
-		TMSID: compositeTMSID,
-		Recipients: []ttx.Recipient{
-			{Identity: view.Identity("alice-wallet"), RecipientData: &ttx.RecipientData{Identity: alice}},
-			{Identity: view.Identity("issuer")},
-		},
-	}).Call(ctx)
-	require.NoError(t, err)
-
-	require.NotNil(t, mrd)
-	require.Len(t, mrd.Proofs, 2)
-	assert.Equal(t, ttx.SlotProof{Local: true}, mrd.Proofs[0])
-
-	tms, err := token.GetManagementService(ctx, token.WithTMSID(compositeTMSID))
-	require.NoError(t, err)
-	proven, err := ttx.VerifySlotProofs(t.Context(), tms, initiator, ctx.ID(), req, mrd.Nodes, mrd.Recipients, mrd.Proofs, bob)
-	require.NoError(t, err)
-	assert.Empty(t, proven)
 }

@@ -324,7 +324,7 @@ func (f *RequestRecipientIdentityView) resolveRecipientSlot(context view.Context
 // or supplied recipient data may belong to a key this node cannot sign with, in which
 // case the proof has no signature and co-owners do not bind the slot.
 func (f *RequestRecipientIdentityView) localSlotProof(context view.Context, w *token.OwnerWallet, recipient Recipient, identity token.Identity, fresh bool) (SlotProof, error) {
-	if !fresh {
+	if !fresh || w.Remote() {
 		return SlotProof{Local: true}, nil
 	}
 	nonce, err := GetRandomNonce()
@@ -885,9 +885,9 @@ func resolveCompositeNodes(context view.Context, tms *token.ManagementService, n
 		if !recipients[i].Equal(selfRecipient) {
 			continue
 		}
-		if !me.IsNone() && !node.Equal(me) {
+		if !me.IsNone() && !sameCanonicalIdentity(node, me) {
 			resolved, _, _, err := resolver.Resolve(context.Context(), node)
-			if err != nil || resolved.IsNone() || !resolved.Equal(me) {
+			if err != nil || resolved.IsNone() || !sameCanonicalIdentity(resolved, me) {
 				return nil, errors.Errorf("composite node [%s] for responder identity does not match local node [%s]", node, me)
 			}
 		}
@@ -898,7 +898,7 @@ func resolveCompositeNodes(context view.Context, tms *token.ManagementService, n
 		if err != nil || resolved.IsNone() {
 			return nil, errors.Errorf("composite node [%s] at index [%d] is not a known endpoint", nodes[i], i)
 		}
-		if !me.IsNone() && resolved.Equal(me) {
+		if !me.IsNone() && sameCanonicalIdentity(resolved, me) {
 			isMe, err := tms.SigService().IsMe(context.Context(), recipients[i])
 			if err != nil {
 				return nil, errors.Wrapf(err, "failed checking local ownership of recipient at index [%d]", i)
@@ -1000,7 +1000,7 @@ func verifySlotProofs(
 		sessionID := proof.SessionID
 		scope := attestationScope{Tag: tagRequestReply, SignerNode: nodes[i], VerifierNode: caller}
 		if proof.Local {
-			if !bytes.Equal(fscid.CanonicalIdentity(nodes[i]), fscid.CanonicalIdentity(caller)) {
+			if !sameCanonicalIdentity(nodes[i], caller) {
 				return nil, errors.Errorf("proof of slot [%d] failed: local slot node [%s] does not match caller [%s]", i, nodes[i], caller)
 			}
 			scope.Tag = tagCompositeLocal
@@ -1524,6 +1524,11 @@ type attestationScope struct {
 	Tag          attestationTag
 	SignerNode   view.Identity
 	VerifierNode view.Identity
+}
+
+// sameCanonicalIdentity reports whether a and b represent the same identity after PEM canonicalization.
+func sameCanonicalIdentity(a, b view.Identity) bool {
+	return bytes.Equal(fscid.CanonicalIdentity(a), fscid.CanonicalIdentity(b))
 }
 
 // buildAttestationMessage assembles the DER-encoded bytes a responder signs (and
