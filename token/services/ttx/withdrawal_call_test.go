@@ -108,7 +108,7 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	require.NoError(t, err)
 
 	// The issuer node the session reaches; peerNode resolves it from RemotePKID.
-	_, err = endpointSvc.AddResolver(endpoint.ResolverSpec{Name: "issuer", ID: []byte("issuer_node")})
+	_, err = endpointSvc.AddResolver(t.Context(), endpoint.ResolverSpec{Name: "issuer", ID: []byte("issuer_node")})
 	require.NoError(t, err)
 
 	mockVaultProvider := &token_mock.VaultProvider{}

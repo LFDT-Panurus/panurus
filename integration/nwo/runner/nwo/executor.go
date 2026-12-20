@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package nwo
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -43,7 +44,7 @@ func NewSuiteExecutor(nw *integration.Infrastructure, auditor, issuer model.User
 	err = errors.Join(
 		s.C.Provide(func() *integration.Infrastructure { return nw }),
 		s.C.Provide(func() (trace.TracerProvider, error) {
-			return tracing.NewProviderFromConfig(tracing.Config{
+			return tracing.NewProviderFromConfig(context.Background(), tracing.Config{
 				Provider: tracing.Otlp,
 				Otlp:     tracing.OtlpConfig{Address: fmt.Sprintf(":%d", otlp.JaegerCollectorPort)},
 			})

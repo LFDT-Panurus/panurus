@@ -687,7 +687,7 @@ func (n *NSListenerManagerProvider) NewManager(network, channel string) (finalit
 		return nil, errors.Wrapf(err, "failed creating finality manager")
 	}
 
-	qs, err := n.QueryServiceProvider.Get(network, channel)
+	qs, err := n.QueryServiceProvider.Get(network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting query service")
 	}

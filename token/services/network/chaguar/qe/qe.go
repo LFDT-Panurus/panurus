@@ -132,7 +132,7 @@ func (e *Executor) QueryTokens(ctx context.Context, namespace sdriver.Namespace,
 		return tokens, nil
 	}
 
-	qs, err := e.qsProvider.Get(e.network, e.channel)
+	qs, err := e.qsProvider.Get(e.network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
@@ -187,7 +187,7 @@ func (e *Executor) QuerySpentTokens(ctx context.Context, namespace sdriver.Names
 		return spentFlags, nil
 	}
 
-	qs, err := e.qsProvider.Get(e.network, e.channel)
+	qs, err := e.qsProvider.Get(e.network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}
@@ -217,7 +217,7 @@ func (e *Executor) QueryStates(ctx context.Context, namespace sdriver.Namespace,
 		return nil, nil
 	}
 
-	qs, err := e.qsProvider.Get(e.network, e.channel)
+	qs, err := e.qsProvider.Get(e.network)
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed getting qs [%s:%s]", e.network, e.channel)
 	}

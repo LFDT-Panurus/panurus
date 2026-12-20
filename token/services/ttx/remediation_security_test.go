@@ -282,7 +282,7 @@ func TestAddPartyToDistributionList_DoesNotMergeUnprovenHintEID(t *testing.T) {
 	})
 	es, err := endpoint.NewService(bindings)
 	require.NoError(t, err)
-	_, err = es.AddResolver(endpoint.ResolverSpec{Name: "remote-node", ID: longTerm})
+	_, err = es.AddResolver(t.Context(), endpoint.ResolverSpec{Name: "remote-node", ID: longTerm})
 	require.NoError(t, err)
 	c.ctx.getService = func(v any) (any, error) {
 		rt, ok := v.(reflect.Type)

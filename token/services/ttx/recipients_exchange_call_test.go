@@ -284,7 +284,7 @@ func TestRespondRequestRecipientIdentityView_SignsTagRequestReplyScope(t *testin
 func TestPeerNode(t *testing.T) {
 	es, err := endpoint.NewService(&ttx.FakeBindingStore{})
 	require.NoError(t, err)
-	_, err = es.AddResolver(endpoint.ResolverSpec{Name: "peer-pkid", ID: []byte("peer-node-id")})
+	_, err = es.AddResolver(t.Context(), endpoint.ResolverSpec{Name: "peer-pkid", ID: []byte("peer-node-id")})
 	require.NoError(t, err)
 
 	ctx := &mock2.Context{}
