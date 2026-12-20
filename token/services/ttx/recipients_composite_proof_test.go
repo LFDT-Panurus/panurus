@@ -29,14 +29,15 @@ import (
 // The composite fixture: the initiator (a_caller) holds alice itself, the responder (me_node)
 // holds bob, and carol-node holds carol.
 var (
-	compositeTMSID = token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}
-	initiatorNode  = view.Identity("a_caller")
-	responderNode  = view.Identity("me_node")
-	carolNode      = view.Identity("carol-node")
-	malloryNode    = view.Identity("mallory-node")
-	alice          = token.Identity("alice")
-	bob            = token.Identity("bob")
-	carol          = token.Identity("carol")
+	compositeTMSID     = token.TMSID{Network: "n", Channel: "c", Namespace: "ns"}
+	compositeContextID = "ctx"
+	initiatorNode      = view.Identity("a_caller")
+	responderNode      = view.Identity("me_node")
+	carolNode          = view.Identity("carol-node")
+	malloryNode        = view.Identity("mallory-node")
+	alice              = token.Identity("alice")
+	bob                = token.Identity("bob")
+	carol              = token.Identity("carol")
 )
 
 // keySign is the signature of identity's key over message, as keyVerifier checks it.
@@ -73,8 +74,8 @@ var (
 // remoteProof is the request-reply attestation identity's key signs at signer for the initiator.
 func (c compositeCase) remoteProof(t *testing.T, identity token.Identity, signer view.Identity) ttx.SlotProof {
 	t.Helper()
-	p := ttx.SlotProof{WalletID: []byte("w-" + string(identity)), Nonce: []byte("nonce-" + string(identity)), SessionID: "s-" + string(identity), ContextID: "ctx"}
-	msg, err := ttx.BuildAttestationMessage(ttx.RequestReplyAttestationScope(signer, initiatorNode), compositeTMSID, p.WalletID, identity, c.multiSig, c.policy, p.Nonce, p.SessionID, p.ContextID)
+	p := ttx.SlotProof{WalletID: []byte("w-" + string(identity)), Nonce: []byte("nonce-" + string(identity)), SessionID: "s-" + string(identity)}
+	msg, err := ttx.BuildAttestationMessage(ttx.RequestReplyAttestationScope(signer, initiatorNode), compositeTMSID, p.WalletID, identity, c.multiSig, c.policy, p.Nonce, p.SessionID, compositeContextID)
 	require.NoError(t, err)
 	p.Signature = keySign(identity, msg)
 
@@ -84,8 +85,8 @@ func (c compositeCase) remoteProof(t *testing.T, identity token.Identity, signer
 // localProof is the proof the initiator signs for a slot it holds itself.
 func (c compositeCase) localProof(t *testing.T, identity token.Identity, node view.Identity) ttx.SlotProof {
 	t.Helper()
-	p := ttx.SlotProof{Local: true, WalletID: []byte("w-" + string(identity)), Nonce: []byte("nonce-" + string(identity)), SessionID: "composite-local", ContextID: "ctx"}
-	msg, err := ttx.BuildAttestationMessage(ttx.CompositeLocalAttestationScope(node, node), compositeTMSID, p.WalletID, identity, c.multiSig, c.policy, p.Nonce, p.SessionID, p.ContextID)
+	p := ttx.SlotProof{Local: true, WalletID: []byte("w-" + string(identity)), Nonce: []byte("nonce-" + string(identity))}
+	msg, err := ttx.BuildAttestationMessage(ttx.CompositeLocalAttestationScope(node, node), compositeTMSID, p.WalletID, identity, c.multiSig, c.policy, p.Nonce, "composite-local", compositeContextID)
 	require.NoError(t, err)
 	p.Signature = keySign(identity, msg)
 
@@ -139,6 +140,13 @@ func (c compositeCase) respond(t *testing.T, followUp *view.Message) (map[string
 // respondKnowing is respond with known as the endpoints bob knows.
 func (c compositeCase) respondKnowing(t *testing.T, followUp *view.Message, known ...view.Identity) (map[string]view.Identity, *driver_mock.WalletService, error) {
 	t.Helper()
+
+	return c.respondWith(t, followUp, nil, known...)
+}
+
+// respondWith is respondKnowing with an optional IdentityProvider (e.g. for additional local slots).
+func (c compositeCase) respondWith(t *testing.T, followUp *view.Message, ip driver.IdentityProvider, known ...view.Identity) (map[string]view.Identity, *driver_mock.WalletService, error) {
+	t.Helper()
 	signer := &driver_mock.Signer{}
 	signer.SignReturns([]byte("bob-sig"), nil)
 	wallet := &driver_mock.OwnerWallet{}
@@ -153,8 +161,9 @@ func (c compositeCase) respondKnowing(t *testing.T, followUp *view.Message, know
 	store := &ttx.FakeBindingStore{}
 
 	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{
-		WalletService: ws, Deserializer: des, BindingStore: store, KnownNodes: known,
+		WalletService: ws, Deserializer: des, IdentityProvider: ip, BindingStore: store, KnownNodes: known,
 	})
+	ctx.IDReturns(compositeContextID)
 	ch := make(chan *view.Message, 2)
 	ch <- withdrawalEnvelope(t, ttx.TypeRecipientRequest, &ttx.RecipientRequest{
 		TMSID: compositeTMSID, WalletID: []byte("w-bob"), MultiSig: c.multiSig, Policy: c.policy, Nonce: []byte("nonce-bob"),
@@ -212,7 +221,7 @@ func TestCompositeFollowUp_RejectsUnprovenNode(t *testing.T) {
 				"local slot re-signed for another node": func(nodes []view.Identity, proofs []ttx.SlotProof) {
 					nodes[0] = carolNode
 					p := proofs[0]
-					msg, err := ttx.BuildAttestationMessage(ttx.CompositeLocalAttestationScope(carolNode, initiatorNode), compositeTMSID, p.WalletID, alice, c.multiSig, c.policy, p.Nonce, p.SessionID, p.ContextID)
+					msg, err := ttx.BuildAttestationMessage(ttx.CompositeLocalAttestationScope(carolNode, initiatorNode), compositeTMSID, p.WalletID, alice, c.multiSig, c.policy, p.Nonce, "composite-local", compositeContextID)
 					require.NoError(t, err)
 					proofs[0].Signature = keySign(alice, msg)
 				},
@@ -220,6 +229,22 @@ func TestCompositeFollowUp_RejectsUnprovenNode(t *testing.T) {
 				"remote slot claimed as local": func(nodes []view.Identity, proofs []ttx.SlotProof) {
 					nodes[2] = initiatorNode
 					proofs[2].Local = true
+				},
+				// a valid proof from an earlier view context cannot be replayed into this context
+				"replayed from another context": func(_ []view.Identity, proofs []ttx.SlotProof) {
+					p := proofs[2]
+					msg, err := ttx.BuildAttestationMessage(ttx.RequestReplyAttestationScope(carolNode, initiatorNode), compositeTMSID, p.WalletID, carol, c.multiSig, c.policy, p.Nonce, p.SessionID, "other-ctx")
+					require.NoError(t, err)
+					proofs[2].Signature = keySign(carol, msg)
+				},
+				// a local proof must be signed over the fixed composite-local session id
+				"local proof signed with wrong session id": func(_ []view.Identity, proofs []ttx.SlotProof) {
+					p := proofs[0]
+					p.SessionID = "custom-session"
+					msg, err := ttx.BuildAttestationMessage(ttx.CompositeLocalAttestationScope(initiatorNode, initiatorNode), compositeTMSID, p.WalletID, alice, c.multiSig, c.policy, p.Nonce, p.SessionID, compositeContextID)
+					require.NoError(t, err)
+					p.Signature = keySign(alice, msg)
+					proofs[0] = p
 				},
 				"forged signature": func(_ []view.Identity, proofs []ttx.SlotProof) { proofs[2].Signature = []byte("forged") },
 				"replayed nonce":   func(_ []view.Identity, proofs []ttx.SlotProof) { proofs[2].Nonce = []byte("other") },
@@ -276,6 +301,51 @@ func TestCompositeFollowUp_SkipsSlotWithoutSignature(t *testing.T) {
 	}
 }
 
+// Two slots held by different wallets on the same responder node succeed: the other local
+// slot is skipped instead of rejected or re-bound.
+func TestCompositeFollowUp_TwoSlotsOnSameResponderNode(t *testing.T) {
+	for name, c := range compositeCases {
+		t.Run(name, func(t *testing.T) {
+			nodes := []view.Identity{initiatorNode, responderNode, responderNode}
+			proofs := []ttx.SlotProof{
+				c.localProof(t, alice, initiatorNode),
+				{},
+				c.remoteProof(t, carol, responderNode),
+			}
+			ip := &driver_mock.IdentityProvider{}
+			ip.IsMeStub = func(_ context.Context, id driver.Identity) (bool, error) {
+				return id.Equal(carol), nil
+			}
+
+			proven, _, err := c.respondWith(t, c.followUp(t, nodes, proofs), ip, initiatorNode, responderNode)
+
+			require.NoError(t, err)
+			assert.Equal(t, map[string]view.Identity{string(alice): initiatorNode}, proven)
+		})
+	}
+}
+
+// A foreign key (not local to the responder) whose proof names the responder's own node is rejected.
+func TestCompositeFollowUp_RejectsForeignKeyClaimingLocalNode(t *testing.T) {
+	for name, c := range compositeCases {
+		t.Run(name, func(t *testing.T) {
+			nodes := []view.Identity{initiatorNode, responderNode, responderNode}
+			proofs := []ttx.SlotProof{
+				c.localProof(t, alice, initiatorNode),
+				{},
+				c.remoteProof(t, carol, responderNode),
+			}
+
+			proven, ws, err := c.respondKnowing(t, c.followUp(t, nodes, proofs), initiatorNode, responderNode)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "resolves to local node")
+			assert.Empty(t, proven)
+			assert.Equal(t, 0, ws.RegisterRecipientIdentityCallCount())
+		})
+	}
+}
+
 // An initiator that sends no proofs (an older version) is rejected.
 func TestCompositeFollowUp_RejectsMissingProofs(t *testing.T) {
 	for name, c := range compositeCases {
@@ -318,6 +388,7 @@ func TestCompositeInitiator_ProofsVerifyAtCoOwner(t *testing.T) {
 				return &keyVerifier{identity: id}, nil
 			}
 			ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des})
+			ctx.IDReturns(compositeContextID)
 
 			// the co-owner node answers each recipient request with the next identity, signed for the initiator
 			replies := make(chan *view.Message, 4)
@@ -382,7 +453,7 @@ func TestCompositeInitiator_ProofsVerifyAtCoOwner(t *testing.T) {
 			// the co-owner holding bob verifies the other slots against its own request
 			tms, err := token.GetManagementService(ctx, token.WithTMSID(compositeTMSID))
 			require.NoError(t, err)
-			proven, err := ttx.VerifySlotProofs(t.Context(), tms, initiator, requests[0], followUpNodes[0], followUpRecipients[0], followUpProofs[0], bob)
+			proven, err := ttx.VerifySlotProofs(t.Context(), tms, initiator, ctx.ID(), requests[0], followUpNodes[0], followUpRecipients[0], followUpProofs[0], bob)
 			require.NoError(t, err)
 			assert.Equal(t, []int{0, 2}, proven)
 		})
@@ -408,6 +479,7 @@ func TestCompositeInitiator_SuppliedLocalSlotEmitsUnsignedProof(t *testing.T) {
 		return &keyVerifier{identity: id}, nil
 	}
 	ctx, session := newWithdrawalCallTestContext(t, withdrawalCallTestInput{WalletService: ws, Deserializer: des})
+	ctx.IDReturns(compositeContextID)
 
 	replies := make(chan *view.Message, 2)
 	session.ReceiveReturns(replies)
@@ -449,7 +521,7 @@ func TestCompositeInitiator_SuppliedLocalSlotEmitsUnsignedProof(t *testing.T) {
 
 	tms, err := token.GetManagementService(ctx, token.WithTMSID(compositeTMSID))
 	require.NoError(t, err)
-	proven, err := ttx.VerifySlotProofs(t.Context(), tms, initiator, req, mrd.Nodes, mrd.Recipients, mrd.Proofs, bob)
+	proven, err := ttx.VerifySlotProofs(t.Context(), tms, initiator, ctx.ID(), req, mrd.Nodes, mrd.Recipients, mrd.Proofs, bob)
 	require.NoError(t, err)
 	assert.Empty(t, proven)
 }

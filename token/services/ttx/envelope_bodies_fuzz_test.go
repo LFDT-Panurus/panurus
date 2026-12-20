@@ -31,7 +31,7 @@ type bodyCase struct {
 // bodyCases lists every peer-facing ttx message type and its body.
 func bodyCases() []bodyCase {
 	rd := &ttx.RecipientData{Identity: token.Identity("id"), AuditInfo: []byte("audit"), TokenMetadata: []byte("meta"), TokenMetadataAuditInfo: []byte("mai")}
-	proofs := []ttx.SlotProof{{Local: true, WalletID: []byte("w"), Nonce: []byte("n"), SessionID: "s", ContextID: "c", Signature: []byte("sig")}}
+	proofs := []ttx.SlotProof{{Local: true, WalletID: []byte("w"), Nonce: []byte("n"), SessionID: "s", Signature: []byte("sig")}}
 	nodes, recipients := []view.Identity{[]byte("n")}, []token.Identity{[]byte("r")}
 	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "ns"}
 	unspent := &token2.UnspentToken{Id: token2.ID{TxId: "tx", Index: 1}, Owner: token.Identity("o"), Type: "TOK", Quantity: "0x10"}
