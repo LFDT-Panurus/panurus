@@ -65,6 +65,13 @@ updates:
           - "minor"
           - "patch"
     open-pull-requests-limit: 5
+    # cbomkit-action v2.4.0 (standalone Sonar Cryptography library) produces no
+    # cbom/cbom.json in our bom.yml job, so the CBOM check fails. Stay on 2.3.x
+    # until the action is verified against bom.yml, then remove this rule.
+    ignore:
+      - dependency-name: "cbomkit/cbomkit-action"
+        versions:
+          - ">= 2.4.0"
     # Match the repo's conventional-commit style.
     commit-message:
       prefix: "ci"
