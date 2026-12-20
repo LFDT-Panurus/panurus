@@ -114,7 +114,7 @@ func newWithdrawalCallTestContext(t *testing.T, input withdrawalCallTestInput) (
 	_, err = endpointSvc.AddResolver(t.Context(), endpoint.ResolverSpec{Name: "issuer", ID: []byte("issuer_node")})
 	require.NoError(t, err)
 	for _, node := range input.KnownNodes {
-		_, err = endpointSvc.AddResolver(endpoint.ResolverSpec{Name: string(node), ID: node})
+		_, err = endpointSvc.AddResolver(context.Background(), endpoint.ResolverSpec{Name: string(node), ID: node})
 		require.NoError(t, err)
 	}
 
