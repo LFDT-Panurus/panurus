@@ -193,7 +193,7 @@ func (m *MultiSigAcceptSpendView) Call(context view.Context) (any, error) {
 	// Business-logic checks live here. The library deliberately does not
 	// enforce a fixed policy; each application decides what its co-owners
 	// will sign.
-	assertCoOwnerSpendAllowed(context, tx.Transaction, request.Token.Id)
+	assertCoOwnerSpendAllowed(context, tx.Transaction, request.Token)
 
 	// Checks passed — endorse explicitly.
 	_, err = context.RunView(ttx.NewEndorseView(tx.Transaction))
@@ -222,11 +222,15 @@ func (m *MultiSigAcceptSpendView) Call(context view.Context) (any, error) {
 	return nil, nil
 }
 
-// assertCoOwnerSpendAllowed verifies that tx consumes expectedTokenID and does not ask this
-// responder to sign for any other input, issue signer, transfer issuer, extra signer, or owner signer.
+// assertCoOwnerSpendAllowed verifies that tx consumes expectedToken (matching both ID and owner)
+// and does not ask this responder to sign for any other input, issue signer, transfer issuer,
+// extra signer, or owner signer.
 // Composite identities (multisig, boolpolicy) are recursively unwrapped to match EndorseView's
 // extractRequiredSigners, since sigService.IsMe alone returns false for unregistered composites.
-func assertCoOwnerSpendAllowed(viewCtx view.Context, tx *ttx.Transaction, expectedTokenID token.ID) {
+func assertCoOwnerSpendAllowed(viewCtx view.Context, tx *ttx.Transaction, expectedToken *token.UnspentToken) {
+	assert.NotNil(expectedToken, "expected token is nil")
+	assert.True(len(expectedToken.Owner) > 0, "expected token owner is empty")
+
 	ctx := viewCtx.Context()
 	limits := utils.DefaultResourceLimits()
 	ctx = iddriver.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents)
@@ -242,7 +246,7 @@ func assertCoOwnerSpendAllowed(viewCtx view.Context, tx *ttx.Transaction, expect
 	matched := false
 	for i := range inputs.Count() {
 		in := inputs.At(i)
-		if in.Id != nil && in.Id.Equal(expectedTokenID) {
+		if !matched && in.Id != nil && in.Id.Equal(expectedToken.Id) && in.Owner.Equal(expectedToken.Owner) {
 			matched = true
 
 			continue
