@@ -224,5 +224,6 @@ func TestGoBenchmarkAndParallel(t *testing.T) {
 
 func TestSanitizeProfileName(t *testing.T) {
 	assert.Equal(t, "TestFoo_bar_baz", sanitizeProfileName("TestFoo/bar baz"))
+	assert.Equal(t, "TestFoo_bar_baz", sanitizeProfileName(`TestFoo\bar:baz`))
 	assert.Equal(t, "cpu", sanitizeProfileName(""))
 }

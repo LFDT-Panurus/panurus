@@ -122,7 +122,7 @@ func (r *Result) printBlockingSummary(w io.Writer) {
 		if stat.BlockedTime > 0 {
 			maxReason, maxDur := "", time.Duration(0)
 			for r, d := range stat.BlockReasons {
-				if d > maxDur {
+				if d > maxDur || (d == maxDur && (maxReason == "" || r < maxReason)) {
 					maxDur, maxReason = d, r
 				}
 			}
@@ -130,7 +130,13 @@ func (r *Result) printBlockingSummary(w io.Writer) {
 		}
 	}
 
-	sort.Slice(blockedList, func(i, j int) bool { return blockedList[i].Duration > blockedList[j].Duration })
+	sort.Slice(blockedList, func(i, j int) bool {
+		if blockedList[i].Duration != blockedList[j].Duration {
+			return blockedList[i].Duration > blockedList[j].Duration
+		}
+
+		return blockedList[i].ID < blockedList[j].ID
+	})
 
 	_, _ = fmt.Fprintln(w, "\nTop 5 Most Blocked Goroutines:")
 	if len(blockedList) == 0 {
@@ -203,7 +209,13 @@ func (r *Result) printCPUSummary(w io.Writer) {
 		}
 	}
 
-	sort.Slice(cpuList, func(i, j int) bool { return cpuList[i].CPUTime > cpuList[j].CPUTime })
+	sort.Slice(cpuList, func(i, j int) bool {
+		if cpuList[i].CPUTime != cpuList[j].CPUTime {
+			return cpuList[i].CPUTime > cpuList[j].CPUTime
+		}
+
+		return cpuList[i].ID < cpuList[j].ID
+	})
 
 	printTopCPUEntries(w, cpuList)
 }

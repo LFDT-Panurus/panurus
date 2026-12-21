@@ -61,7 +61,7 @@ func NewTest[T any](testCases []TestCase) *Test[T] {
 }
 
 func sanitizeProfileName(name string) string {
-	r := strings.NewReplacer("/", "_", " ", "_", ":", "_")
+	r := strings.NewReplacer("/", "_", "\\", "_", " ", "_", ":", "_")
 	s := r.Replace(name)
 	if s == "" {
 		return "cpu"

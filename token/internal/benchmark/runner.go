@@ -1020,7 +1020,7 @@ func calcHistogramImproved(latencies []time.Duration, minVal, maxVal time.Durati
 	// Avoid degenerate case
 	if factor <= 1.0 {
 		return []Bucket{{
-			LowBound:  minVal,
+			LowBound:  origMin,
 			HighBound: maxVal,
 			Count:     len(latencies),
 		}}
