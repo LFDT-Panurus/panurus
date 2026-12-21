@@ -15,6 +15,7 @@ import (
 
 	math "github.com/IBM/mathlib"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/common/crypto/math"
+	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"golang.org/x/exp/constraints"
 )
 
@@ -22,9 +23,9 @@ var (
 	bits         = flag.String("bits", "", "a comma-separated list of bit sizes (32, 64,...)")
 	duration     = flag.Duration("duration", 1*time.Second, "test duration (1s, 1m, 1h,...)")
 	curves       = flag.String("curves", "", "comma-separated list of curves. Supported curves are: BN254, BLS12_381_BBS_GURVY, BLS12_381_BBS_GURVY_FAST_RNG")
-	numInputs    = flag.String("num_inputs", "", "a comma-separate list of number of inputs (1,2,3,...)")
-	numOutputs   = flag.String("num_outputs", "", "a comma-separate list of number of outputs (1,2,3,...)")
-	workers      = flag.String("workers", "", "a comma-separate list of workers (1,2,3,...,NumCPU), where NumCPU is converted to the number of available CPUs")
+	numInputs    = flag.String("num_inputs", "", "a comma-separated list of number of inputs (1,2,3,...)")
+	numOutputs   = flag.String("num_outputs", "", "a comma-separated list of number of outputs (1,2,3,...)")
+	workers      = flag.String("workers", "", "a comma-separated list of workers (1,2,3,...,NumCPU), where NumCPU is converted to the number of available CPUs")
 	profile      = flag.Bool("profile", false, "write pprof profiles to file")
 	setupSamples = flag.Uint("setup_samples", 0, "number of setup samples, 0 disables it")
 )
@@ -37,10 +38,10 @@ func Bits(defaults ...uint64) ([]uint64, error) {
 }
 
 // Duration returns the parsed package-level `-duration` flag as a time.Duration.
-// If the flag is zero, Duration returns 1 second as a sane default.
+// If the flag is zero or negative, Duration returns 1 second as a sane default.
 func Duration() time.Duration {
 	d := *duration
-	if d == 0 {
+	if d <= 0 {
 		return 1 * time.Second
 	}
 
@@ -107,6 +108,9 @@ func Workers(defaults ...int) ([]int, error) {
 				return nil, err
 			}
 		}
+		if v <= 0 {
+			return nil, errors.Errorf("workers must be positive, got %d", v)
+		}
 		values = append(values, v)
 	}
 
@@ -126,11 +130,15 @@ func Integers[T constraints.Integer](str string, defaults ...T) ([]T, error) {
 	values := make([]T, 0, len(components))
 	for _, s := range components {
 		s = strings.TrimSpace(s)
-		v, err := strconv.ParseUint(s, 10, 32)
+		v, err := strconv.ParseUint(s, 10, 64)
 		if err != nil {
 			return nil, err
 		}
-		values = append(values, T(v))
+		converted := T(v)
+		if converted < 0 || uint64(converted) != v {
+			return nil, errors.Errorf("value %q overflows target integer type", s)
+		}
+		values = append(values, converted)
 	}
 
 	return values, nil

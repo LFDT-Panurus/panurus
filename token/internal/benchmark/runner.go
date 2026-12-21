@@ -9,6 +9,7 @@ package benchmark
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"runtime"
@@ -159,8 +160,12 @@ func computeRateLimitInterval(cfg Config) time.Duration {
 	if ratePerWorker <= 0 {
 		return 0
 	}
+	interval := time.Duration(float64(time.Second) / ratePerWorker)
+	if interval <= 0 {
+		return time.Nanosecond
+	}
 
-	return time.Duration(float64(time.Second) / ratePerWorker)
+	return interval
 }
 
 // RunBenchmark executes the benchmark.
@@ -212,24 +217,35 @@ func RunBenchmark[T any](
 	var memBefore, memAfter runtime.MemStats
 	runtime.ReadMemStats(&memBefore)
 
-	st.startGlobal = time.Now()
-	st.recording.Store(true)
-
 	// Timeline Monitor
 	timeline := make([]TimePoint, 0, int(cfg.Duration.Seconds())+1)
 
 	var monitorWg sync.WaitGroup
 	monitorWg.Add(1)
-
-	// Baseline goroutine count: workers + monitor + main + any framework goroutines.
-	// Captured just before recording so executor goroutines are not yet active.
-	goroutineBaseline := int64(runtime.NumGoroutine())
-	st.peakGoroutines.Store(goroutineBaseline)
+	monitorStarted := make(chan struct{})
+	baselineReady := make(chan struct{})
 
 	go func() {
 		defer monitorWg.Done()
+		close(monitorStarted)
+		select {
+		case <-ctx.Done():
+			return
+		case <-baselineReady:
+		}
 		monitorTimeline(ctx, st, &timeline)
 	}()
+	<-monitorStarted
+
+	// Baseline goroutine count: workers + monitor + main + any framework goroutines.
+	// Captured after spawning the monitor goroutine and just before recording starts
+	// so the monitor itself is not counted as a goroutine created by work().
+	goroutineBaseline := int64(runtime.NumGoroutine())
+	st.peakGoroutines.Store(goroutineBaseline)
+
+	st.startGlobal = time.Now()
+	st.recording.Store(true)
+	close(baselineReady)
 
 	time.Sleep(cfg.Duration)
 
@@ -417,7 +433,7 @@ type chunkAggregate struct {
 }
 
 // aggregateWorkerChunks walks one worker's linked list of latency chunks, appending
-// every recorded (non-zero) latency onto allLatencies and returning that worker's op
+// every recorded latency onto allLatencies and returning that worker's op
 // count, total latency time, and jitter sum/count alongside the extended slice.
 func aggregateWorkerChunks(head *chunk, allLatencies []time.Duration) (chunkAggregate, []time.Duration) {
 	var agg chunkAggregate
@@ -430,10 +446,6 @@ func aggregateWorkerChunks(head *chunk, allLatencies []time.Duration) (chunkAggr
 		agg.totalOps += uint64(limit) // #nosec G115
 		for k := range limit {
 			lat := curr.data[k]
-			if lat == 0 {
-				continue
-			}
-
 			agg.totalTimeNs += int64(lat)
 			allLatencies = append(allLatencies, lat)
 
@@ -484,7 +496,13 @@ func aggregateWorkerLatencies(workers []workerStats, estimatedOps uint64) (total
 // computeLatencyStats sorts allLatencies in place and derives throughput, percentile,
 // spread and variability metrics from it.
 func computeLatencyStats(cfg Config, allLatencies []time.Duration, totalOps uint64, totalTimeNs int64, duration time.Duration) latencyStats {
-	opsPerSecReal := float64(totalOps) / duration.Seconds()
+	if len(allLatencies) == 0 || totalOps == 0 {
+		return latencyStats{}
+	}
+	opsPerSecReal := 0.0
+	if duration > 0 {
+		opsPerSecReal = float64(totalOps) / duration.Seconds()
+	}
 	avgLatency := time.Duration(totalTimeNs / int64(totalOps)) // #nosec G115
 	opsPerSecPure := 0.0
 	if avgLatency > 0 {
@@ -546,8 +564,12 @@ func computeLatencyStats(cfg Config, allLatencies []time.Duration, totalOps uint
 func computeGCStats(mStart, mEnd runtime.MemStats, duration time.Duration) gcStats {
 	numGC := mEnd.NumGC - mStart.NumGC
 	pauseNs := mEnd.PauseTotalNs - mStart.PauseTotalNs
-	gcOverhead := (float64(pauseNs) / float64(duration.Nanoseconds())) * 100
-	allocRate := (float64(mEnd.TotalAlloc-mStart.TotalAlloc) / 1024 / 1024) / duration.Seconds()
+	gcOverhead := 0.0
+	allocRate := 0.0
+	if duration > 0 {
+		gcOverhead = (float64(pauseNs) / float64(duration.Nanoseconds())) * 100
+		allocRate = (float64(mEnd.TotalAlloc-mStart.TotalAlloc) / 1024 / 1024) / duration.Seconds()
+	}
 
 	return gcStats{
 		numGC:      numGC,
@@ -616,7 +638,12 @@ func analyzeResults(
 // -----------------------------------------------------------------------------
 
 func (r Result) Print() {
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	r.Fprint(os.Stdout)
+}
+
+// Fprint writes the formatted benchmark report to out.
+func (r Result) Fprint(out io.Writer) {
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 
 	// Print Header info
 	if r.Config.RateLimit > 0 {
@@ -686,6 +713,7 @@ func (r Result) printMainMetrics(w *tabwriter.Writer) (cvPct float64, tailRatio 
 
 	// Add new high-precision metrics seamlessly
 	writef(w, " P99.9\t%v\t\n", r.P999Latency)
+	writef(w, " P99.99\t%v\t\n", r.P9999Latency)
 
 	// Tail Latency Check.
 	tailRatio = 0.0
@@ -808,12 +836,7 @@ func printHeatmapBucket(w *tabwriter.Writer, b Bucket, maxCount int, opsTotal ui
 	// Heat Color Logic (RESTORED)
 	color := heatmapColor(ratio)
 
-	bar := ""
-	var barSb619 strings.Builder
-	for range barLen {
-		_, _ = barSb619.WriteString("█")
-	}
-	bar += barSb619.String()
+	bar := strings.Repeat("█", barLen)
 
 	// 2. Format Label
 	label := fmt.Sprintf("%v-%v", b.LowBound, b.HighBound)
@@ -913,32 +936,47 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 	return time.Duration(valLower + fraction*(valUpper-valLower))
 }
 
-func calcHistogramImproved(latencies []time.Duration, min, max time.Duration, buckets int) []Bucket {
-	if len(latencies) == 0 {
+func calcHistogramImproved(latencies []time.Duration, minVal, maxVal time.Duration, buckets int) []Bucket {
+	if len(latencies) == 0 || buckets <= 0 {
 		return nil
 	}
-	if min <= 0 {
-		min = 1
+	if maxVal <= minVal {
+		return []Bucket{{
+			LowBound:  minVal,
+			HighBound: maxVal,
+			Count:     len(latencies),
+		}}
 	}
-	if max < min {
-		max = min
+	if minVal <= 0 {
+		minVal = 1
+	}
+	if maxVal <= minVal {
+		return []Bucket{{
+			LowBound:  minVal,
+			HighBound: maxVal,
+			Count:     len(latencies),
+		}}
 	}
 
 	res := make([]Bucket, buckets)
 
-	// Geometric series: min * factor^N = max
-	factor := math.Pow(float64(max)/float64(min), 1.0/float64(buckets))
+	// Geometric series: minVal * factor^N = maxVal
+	factor := math.Pow(float64(maxVal)/float64(minVal), 1.0/float64(buckets))
 
 	// Avoid degenerate case
 	if factor <= 1.0 {
-		factor = 1.00001
+		return []Bucket{{
+			LowBound:  minVal,
+			HighBound: maxVal,
+			Count:     len(latencies),
+		}}
 	}
 
-	currLower := float64(min)
+	currLower := float64(minVal)
 	for i := range buckets {
 		currUpper := currLower * factor
 		if i == buckets-1 {
-			currUpper = float64(max)
+			currUpper = float64(maxVal)
 		}
 		res[i] = Bucket{
 			LowBound:  time.Duration(currLower),
@@ -947,12 +985,12 @@ func calcHistogramImproved(latencies []time.Duration, min, max time.Duration, bu
 		currLower = currUpper
 	}
 
-	logMin := math.Log(float64(min))
+	logMin := math.Log(float64(minVal))
 	logFactor := math.Log(factor)
 
 	for _, lat := range latencies {
 		val := float64(lat)
-		if val < float64(min) {
+		if val < float64(minVal) {
 			res[0].Count++
 
 			continue
@@ -984,7 +1022,7 @@ func printSparkline(w *tabwriter.Writer, timeline []TimePoint) {
 	}
 
 	blocks := []string{" ", "▂", "▃", "▄", "▅", "▆", "▇", "█"}
-	_, _ = fmt.Print("Timeline: [")
+	writef(w, "Timeline: [")
 	for _, p := range timeline {
 		if maxOps == 0 {
 			writef(w, " ")

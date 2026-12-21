@@ -68,27 +68,28 @@ func (r *Result) Print() {
 }
 
 func (r *Result) printLeakSummary() {
-	activeCount := 0
-	var activeGoroutines []string
+	var active []*GoroutineStats
 	for _, stat := range r.GoroutineStats {
 		if stat.IsRunning {
-			activeCount++
-			if len(activeGoroutines) < 5 {
-				activeGoroutines = append(activeGoroutines, fmt.Sprintf("  [LEAK?] G%d created at: %s", stat.ID, stat.CreationStack))
-			}
+			active = append(active, stat)
 		}
 	}
+	sort.Slice(active, func(i, j int) bool { return active[i].ID < active[j].ID })
 
 	fmt.Println("Suspiciously Active Goroutines (Potential Leaks):")
-	if activeCount == 0 {
+	if len(active) == 0 {
 		fmt.Println("  None detected.")
-	} else {
-		for _, line := range activeGoroutines {
-			fmt.Println(line)
-		}
-		if activeCount > len(activeGoroutines) {
-			fmt.Printf("  ... and %d more.\n", activeCount-len(activeGoroutines))
-		}
+
+		return
+	}
+
+	limit := min(len(active), 5)
+	for i := range limit {
+		stat := active[i]
+		fmt.Printf("  [LEAK?] G%d created at: %s\n", stat.ID, stat.CreationStack)
+	}
+	if len(active) > limit {
+		fmt.Printf("  ... and %d more.\n", len(active)-limit)
 	}
 }
 
@@ -223,7 +224,7 @@ type analysisState struct {
 func analyze(r io.Reader, opts AnalysisOptions) (*Result, error) {
 	traceReader, err := trace.NewReader(r)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create trace reader: %w", err)
+		return nil, errors.Wrap(err, "failed to create trace reader")
 	}
 
 	state := &analysisState{
@@ -244,13 +245,14 @@ func analyze(r io.Reader, opts AnalysisOptions) (*Result, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("failed to read event: %w", err)
+			return nil, errors.Wrap(err, "failed to read event")
 		}
 		processEvent(ev, state)
 	}
 
 	// Finalize any open intervals at the end of the trace.
 	finalizeCPUAccounting(state)
+	finalizeBlockingAccounting(state)
 
 	return &Result{
 		GoroutineStats: state.stats,
@@ -403,6 +405,31 @@ func finalizeCPUAccounting(state *analysisState) {
 			gs.RunningTime += dur
 		case trace.GoSyscall:
 			gs.SyscallTime += dur
+		}
+	}
+}
+
+// finalizeBlockingAccounting accounts for goroutines still blocked at the end of the trace.
+func finalizeBlockingAccounting(state *analysisState) {
+	if state.lastEventTime == 0 {
+		return
+	}
+	for id, blockInfo := range state.blocked {
+		gs, ok := state.stats[id]
+		if !ok || blockInfo.Time == 0 {
+			continue
+		}
+		blockDuration := state.lastEventTime.Sub(blockInfo.Time)
+		if blockDuration <= 0 {
+			continue
+		}
+		gs.BlockedTime += blockDuration
+		gs.BlockReasons[blockInfo.Reason] += blockDuration
+
+		isSyncBlock := strings.Contains(blockInfo.Reason, "Sync") || strings.Contains(blockInfo.Reason, "Mutex") || strings.Contains(blockInfo.Reason, "chan")
+		if isSyncBlock && blockDuration > state.opts.BlockThreshold {
+			fmt.Printf("[CONTENTION] G%d blocked for %v on %s (still blocked at trace end).\n  Blocked at: %s\n",
+				id, blockDuration, blockInfo.Reason, formatStack(blockInfo.Stack))
 		}
 	}
 }

@@ -13,7 +13,7 @@ It orchestrates the execution of this work across multiple goroutines, captures 
 *   **Concurrent Execution**: Runs the benchmark across a user-defined number of workers (goroutines).
 *   **Open-Loop & Closed-Loop Modes**:
     *   **Closed-Loop**: Workers run as fast as possible (standard benchmark).
-    *   **Open-Loop**: Workers are rate-limited to simulate real-world arrival rates (fixes "Coordinated Omission" biases).
+    *   **Open-Loop (Rate-Limited)**: Workers pace operations to a target total ops/sec rate. Note: latency is measured per `work()` call rather than from scheduled arrival time, so queueing delay under saturation (Coordinated Omission) is not accumulated.
 *   **Time Series Visualization**: Generates a "Sparkline" graph of throughput over time to detect performance degradation or cold starts.
 *   **Two-Phase Measurement**:
     *   **Phase 1 (Memory)**: Runs serially in isolation to accurately measure heap allocations per operation without concurrency noise.
@@ -42,7 +42,7 @@ RateLimit      float64       // Total Ops/Sec limit (0 = Unlimited/Closed-Loop)
 // T is the type of data created by setup() and passed to work().
 func RunBenchmark[T any](
 cfg Config,                   // Configuration object
-setup func() T,               // Function to prepare data for each op
+setup func() T,               // Function to prepare per-worker state once before the loop
 work func(T) error,           // The function to benchmark
 ) Result
 ```
@@ -151,10 +151,10 @@ The runner retains **every** latency sample in memory to provide precise percent
 *   **Impact**: It consumes approximately **80MB of RAM per 10 million operations**.
 *   **Constraint**: Running long "soak tests" (e.g., billions of operations) may trigger an Out-Of-Memory (OOM) crash.
 
-### 2. "Setup" Function Blocking
-The `setup()` function runs sequentially *inside* the worker loop.
-*   **Impact**: While `setup()` time is excluded from *Latency* metrics, it is included in the *Real Throughput* calculation.
-*   **Constraint**: If your `setup()` is slow (e.g., creates a complex object), you may see confusing results: low Latency (fast work) but low Throughput (slow loop).
+### 2. Per-Worker "Setup" Function
+The `setup()` function runs once per worker goroutine after the start barrier and before the worker loop begins.
+*   **Impact**: If `setup()` is slower than `WarmupDuration` (or `WarmupDuration == 0`), workers may still be initializing when recording begins, reducing measured `Real Throughput`.
+*   **Constraint**: Use a `WarmupDuration` longer than `setup()` when `setup()` is expensive, and ensure `work(d)` does not rely on fresh state per call unless it resets or allocates it itself.
 
 ### 3. Nanosecond Precision
 The runner uses standard `time.Now()` and `time.Since()`.
