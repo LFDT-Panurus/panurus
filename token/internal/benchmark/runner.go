@@ -138,7 +138,11 @@ type runState struct {
 	endWg          sync.WaitGroup
 	startGlobal    time.Time
 	peakGoroutines atomic.Int64
+	setupErrOnce   sync.Once
+	setupErr       error
 }
+
+const defaultMonitorTick = 1 * time.Second
 
 // applyDefaults fills in sane defaults for unset Config fields.
 func applyDefaults(cfg *Config) {
@@ -174,12 +178,34 @@ func RunBenchmark[T any](
 	setup func() T,
 	work func(T) error,
 ) Result {
+	res, _ := runBenchmark(
+		cfg,
+		defaultMonitorTick,
+		func() (T, error) { return setup(), nil },
+		work,
+	)
+
+	return res
+}
+
+func runBenchmark[T any](
+	cfg Config,
+	monitorTick time.Duration,
+	setup func() (T, error),
+	work func(T) error,
+) (Result, error) {
 	applyDefaults(&cfg)
+	if monitorTick <= 0 {
+		monitorTick = defaultMonitorTick
+	}
 
 	// ---------------------------------------------------------
 	// PHASE 1: Memory Analysis (Serial & Isolated)
 	// ---------------------------------------------------------
-	memBytes, memAllocs := measureMemory(setup, work)
+	memBytes, memAllocs, err := measureMemory(setup, work)
+	if err != nil {
+		return Result{}, err
+	}
 
 	// ---------------------------------------------------------
 	// PHASE 2: Throughput & Latency (Concurrent)
@@ -204,14 +230,24 @@ func RunBenchmark[T any](
 		workerID := i
 		go func() {
 			defer st.endWg.Done()
-			runWorker(workerID, setup, work, intervalPerOp, st, workerResults)
+			runWorker(workerID, cancel, setup, work, intervalPerOp, st, workerResults)
 		}()
 	}
 
 	st.startWg.Wait()
 
 	if cfg.WarmupDuration > 0 {
-		time.Sleep(cfg.WarmupDuration)
+		select {
+		case <-ctx.Done():
+		case <-time.After(cfg.WarmupDuration):
+		}
+	}
+
+	if ctx.Err() != nil {
+		st.running.Store(false)
+		st.endWg.Wait()
+
+		return Result{}, st.setupErr
 	}
 
 	var memBefore, memAfter runtime.MemStats
@@ -233,7 +269,7 @@ func RunBenchmark[T any](
 			return
 		case <-baselineReady:
 		}
-		monitorTimeline(ctx, st, &timeline)
+		monitorTimeline(ctx, monitorTick, st, &timeline)
 	}()
 	<-monitorStarted
 
@@ -247,7 +283,10 @@ func RunBenchmark[T any](
 	st.recording.Store(true)
 	close(baselineReady)
 
-	time.Sleep(cfg.Duration)
+	select {
+	case <-ctx.Done():
+	case <-time.After(cfg.Duration):
+	}
 
 	st.running.Store(false)
 	st.endWg.Wait()
@@ -256,18 +295,22 @@ func RunBenchmark[T any](
 	globalDuration := time.Since(st.startGlobal)
 	monitorWg.Wait() // BLOCK here until monitor goroutine returns
 
+	if st.setupErr != nil {
+		return Result{}, st.setupErr
+	}
+
 	runtime.ReadMemStats(&memAfter)
 
 	goroutinesCreated := max(st.peakGoroutines.Load()-goroutineBaseline, 0)
 
-	return analyzeResults(cfg, workerResults, memBytes, memAllocs, memBefore, memAfter, globalDuration, timeline, goroutinesCreated)
+	return analyzeResults(cfg, workerResults, memBytes, memAllocs, memBefore, memAfter, globalDuration, timeline, goroutinesCreated), nil
 }
 
 // runWorker is one benchmark worker's full lifecycle: it waits at the start barrier,
 // then repeatedly calls work(d) until st.running goes false, recording latencies (via
 // recordLatency) for operations that both start after recording began and observe
 // st.recording == true. Its result is stored into results[workerID].
-func runWorker[T any](workerID int, setup func() T, work func(T) error, intervalPerOp time.Duration, st *runState, results []workerStats) {
+func runWorker[T any](workerID int, cancel context.CancelFunc, setup func() (T, error), work func(T) error, intervalPerOp time.Duration, st *runState, results []workerStats) {
 	currentChunk := &chunk{}
 	headChunk := currentChunk
 	var localErrors uint64
@@ -282,7 +325,14 @@ func runWorker[T any](workerID int, setup func() T, work func(T) error, interval
 	st.startWg.Done()
 	st.startWg.Wait()
 
-	d := setup()
+	d, err := setup()
+	if err != nil {
+		st.setupErrOnce.Do(func() { st.setupErr = err })
+		st.running.Store(false)
+		cancel()
+
+		return
+	}
 
 	for st.running.Load() {
 		nextTick = applyThrottle(nextTick, intervalPerOp)
@@ -338,10 +388,10 @@ func recordLatency(currentChunk *chunk, dur time.Duration) *chunk {
 	return currentChunk
 }
 
-// monitorTimeline samples throughput and peak goroutine count once per second,
+// monitorTimeline samples throughput and peak goroutine count on each tick,
 // appending TimePoints to *timeline, until ctx is cancelled or st.running goes false.
-func monitorTimeline(ctx context.Context, st *runState, timeline *[]TimePoint) {
-	ticker := time.NewTicker(1 * time.Second)
+func monitorTimeline(ctx context.Context, tickInterval time.Duration, st *runState, timeline *[]TimePoint) {
+	ticker := time.NewTicker(tickInterval)
 	defer ticker.Stop()
 	var prevOps uint64
 	startTime := time.Now()
@@ -382,10 +432,13 @@ func updatePeakGoroutines(st *runState) {
 	}
 }
 
-func measureMemory[T any](setup func() T, work func(T) error) (bytes, allocs uint64) {
+func measureMemory[T any](setup func() (T, error), work func(T) error) (bytes, allocs uint64, err error) {
 	var totalAllocs, totalBytes uint64
 	const samples = 5
-	data := setup()
+	data, err := setup()
+	if err != nil {
+		return 0, 0, err
+	}
 
 	for range samples {
 		runtime.GC()
@@ -398,7 +451,7 @@ func measureMemory[T any](setup func() T, work func(T) error) (bytes, allocs uin
 		totalBytes += m2.TotalAlloc - m1.TotalAlloc
 	}
 
-	return totalBytes / samples, totalAllocs / samples
+	return totalBytes / samples, totalAllocs / samples, nil
 }
 
 // latencyStats holds the derived throughput/latency/distribution metrics computed
@@ -940,9 +993,10 @@ func calcHistogramImproved(latencies []time.Duration, minVal, maxVal time.Durati
 	if len(latencies) == 0 || buckets <= 0 {
 		return nil
 	}
+	origMin := minVal
 	if maxVal <= minVal {
 		return []Bucket{{
-			LowBound:  minVal,
+			LowBound:  origMin,
 			HighBound: maxVal,
 			Count:     len(latencies),
 		}}
@@ -952,7 +1006,7 @@ func calcHistogramImproved(latencies []time.Duration, minVal, maxVal time.Durati
 	}
 	if maxVal <= minVal {
 		return []Bucket{{
-			LowBound:  minVal,
+			LowBound:  origMin,
 			HighBound: maxVal,
 			Count:     len(latencies),
 		}}

@@ -58,16 +58,21 @@ type Result struct {
 
 // Print displays the full summary report from the analysis results.
 func (r *Result) Print() {
-	fmt.Println("---------------------------------------------------")
-	fmt.Println("SUMMARY REPORT")
-	fmt.Println("---------------------------------------------------")
-	r.printLeakSummary()
-	r.printLatencySummary()
-	r.printBlockingSummary()
-	r.printCPUSummary()
+	r.Fprint(os.Stdout)
 }
 
-func (r *Result) printLeakSummary() {
+// Fprint writes the full summary report to w.
+func (r *Result) Fprint(w io.Writer) {
+	_, _ = fmt.Fprintln(w, "---------------------------------------------------")
+	_, _ = fmt.Fprintln(w, "SUMMARY REPORT")
+	_, _ = fmt.Fprintln(w, "---------------------------------------------------")
+	r.printLeakSummary(w)
+	r.printLatencySummary(w)
+	r.printBlockingSummary(w)
+	r.printCPUSummary(w)
+}
+
+func (r *Result) printLeakSummary(w io.Writer) {
 	var active []*GoroutineStats
 	for _, stat := range r.GoroutineStats {
 		if stat.IsRunning {
@@ -76,9 +81,9 @@ func (r *Result) printLeakSummary() {
 	}
 	sort.Slice(active, func(i, j int) bool { return active[i].ID < active[j].ID })
 
-	fmt.Println("Suspiciously Active Goroutines (Potential Leaks):")
+	_, _ = fmt.Fprintln(w, "Suspiciously Active Goroutines (Potential Leaks):")
 	if len(active) == 0 {
-		fmt.Println("  None detected.")
+		_, _ = fmt.Fprintln(w, "  None detected.")
 
 		return
 	}
@@ -86,25 +91,25 @@ func (r *Result) printLeakSummary() {
 	limit := min(len(active), 5)
 	for i := range limit {
 		stat := active[i]
-		fmt.Printf("  [LEAK?] G%d created at: %s\n", stat.ID, stat.CreationStack)
+		_, _ = fmt.Fprintf(w, "  [LEAK?] G%d created at: %s\n", stat.ID, stat.CreationStack)
 	}
 	if len(active) > limit {
-		fmt.Printf("  ... and %d more.\n", len(active)-limit)
+		_, _ = fmt.Fprintf(w, "  ... and %d more.\n", len(active)-limit)
 	}
 }
 
-func (r *Result) printLatencySummary() {
-	fmt.Println()
+func (r *Result) printLatencySummary(w io.Writer) {
+	_, _ = fmt.Fprintln(w)
 	if r.LatencyCount > 0 {
 		avgLatency := r.TotalLatency / time.Duration(r.LatencyCount)
-		fmt.Printf("Avg Scheduler Latency: %v over %d transitions\n", avgLatency, r.LatencyCount)
-		fmt.Printf("Max Scheduler Latency: %v\n", r.MaxLatency)
+		_, _ = fmt.Fprintf(w, "Avg Scheduler Latency: %v over %d transitions\n", avgLatency, r.LatencyCount)
+		_, _ = fmt.Fprintf(w, "Max Scheduler Latency: %v\n", r.MaxLatency)
 	} else {
-		fmt.Println("No runnable->running transitions observed.")
+		_, _ = fmt.Fprintln(w, "No runnable->running transitions observed.")
 	}
 }
 
-func (r *Result) printBlockingSummary() {
+func (r *Result) printBlockingSummary(w io.Writer) {
 	type blockEntry struct {
 		ID       trace.GoID
 		Duration time.Duration
@@ -127,14 +132,14 @@ func (r *Result) printBlockingSummary() {
 
 	sort.Slice(blockedList, func(i, j int) bool { return blockedList[i].Duration > blockedList[j].Duration })
 
-	fmt.Println("\nTop 5 Most Blocked Goroutines:")
+	_, _ = fmt.Fprintln(w, "\nTop 5 Most Blocked Goroutines:")
 	if len(blockedList) == 0 {
-		fmt.Println("  None with measurable blocking.")
+		_, _ = fmt.Fprintln(w, "  None with measurable blocking.")
 	} else {
 		limit := min(len(blockedList), 5)
 		for i := range limit {
 			e := blockedList[i]
-			fmt.Printf("  G%d: %v blocked (most time on: %s)\n    Created at: %s\n", e.ID, e.Duration, e.Reason, e.Stack)
+			_, _ = fmt.Fprintf(w, "  G%d: %v blocked (most time on: %s)\n    Created at: %s\n", e.ID, e.Duration, e.Reason, e.Stack)
 		}
 	}
 }
@@ -175,22 +180,22 @@ func buildCPUEntry(stat *GoroutineStats, traceEndTime trace.Time) (entry cpuEntr
 }
 
 // printTopCPUEntries prints the top-5 (by CPU time) entries of cpuList.
-func printTopCPUEntries(cpuList []cpuEntry) {
-	fmt.Println("\nTop 5 CPU-Heavy Goroutines:")
+func printTopCPUEntries(w io.Writer, cpuList []cpuEntry) {
+	_, _ = fmt.Fprintln(w, "\nTop 5 CPU-Heavy Goroutines:")
 	if len(cpuList) == 0 {
-		fmt.Println("  No goroutines with measurable CPU time.")
+		_, _ = fmt.Fprintln(w, "  No goroutines with measurable CPU time.")
 
 		return
 	}
 	limit := min(len(cpuList), 5)
 	for i := range limit {
 		e := cpuList[i]
-		fmt.Printf("  G%d: CPU=%v (run=%v, sys=%v), lifetime≈%v, avg run-q wait≈%v\n    Created at: %s\n",
+		_, _ = fmt.Fprintf(w, "  G%d: CPU=%v (run=%v, sys=%v), lifetime≈%v, avg run-q wait≈%v\n    Created at: %s\n",
 			e.ID, e.CPUTime, e.RunningTime, e.SyscallTime, e.Lifetime, e.AvgRunnableWait, e.CreationStack)
 	}
 }
 
-func (r *Result) printCPUSummary() {
+func (r *Result) printCPUSummary(w io.Writer) {
 	var cpuList []cpuEntry
 	for _, stat := range r.GoroutineStats {
 		if entry, ok := buildCPUEntry(stat, r.TraceEndTime); ok {
@@ -200,7 +205,7 @@ func (r *Result) printCPUSummary() {
 
 	sort.Slice(cpuList, func(i, j int) bool { return cpuList[i].CPUTime > cpuList[j].CPUTime })
 
-	printTopCPUEntries(cpuList)
+	printTopCPUEntries(w, cpuList)
 }
 
 // analysisState holds the live state during the analysis of the trace.
@@ -365,6 +370,10 @@ func analyzeSchedulerLatency(ev trace.Event, st trace.StateTransition, id trace.
 	}
 }
 
+func isSyncBlockReason(reason string) bool {
+	return strings.Contains(reason, "Sync") || strings.Contains(reason, "Mutex") || strings.Contains(reason, "chan")
+}
+
 // analyzeBlocking measures the time a goroutine spends in a blocked state.
 func analyzeBlocking(ev trace.Event, st trace.StateTransition, id trace.GoID, from, to trace.GoState, gs *GoroutineStats, state *analysisState) {
 	if to == trace.GoWaiting {
@@ -381,8 +390,7 @@ func analyzeBlocking(ev trace.Event, st trace.StateTransition, id trace.GoID, fr
 			gs.BlockedTime += blockDuration
 			gs.BlockReasons[blockInfo.Reason] += blockDuration
 
-			isSyncBlock := strings.Contains(blockInfo.Reason, "Sync") || strings.Contains(blockInfo.Reason, "Mutex") || strings.Contains(blockInfo.Reason, "chan")
-			if isSyncBlock && blockDuration > state.opts.BlockThreshold {
+			if isSyncBlockReason(blockInfo.Reason) && blockDuration > state.opts.BlockThreshold {
 				fmt.Printf("[CONTENTION] G%d blocked for %v on %s.\n  Blocked at: %s\n",
 					id, blockDuration, blockInfo.Reason, formatStack(blockInfo.Stack))
 			}
@@ -414,7 +422,14 @@ func finalizeBlockingAccounting(state *analysisState) {
 	if state.lastEventTime == 0 {
 		return
 	}
-	for id, blockInfo := range state.blocked {
+	ids := make([]trace.GoID, 0, len(state.blocked))
+	for id := range state.blocked {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+
+	for _, id := range ids {
+		blockInfo := state.blocked[id]
 		gs, ok := state.stats[id]
 		if !ok || blockInfo.Time == 0 {
 			continue
@@ -426,8 +441,7 @@ func finalizeBlockingAccounting(state *analysisState) {
 		gs.BlockedTime += blockDuration
 		gs.BlockReasons[blockInfo.Reason] += blockDuration
 
-		isSyncBlock := strings.Contains(blockInfo.Reason, "Sync") || strings.Contains(blockInfo.Reason, "Mutex") || strings.Contains(blockInfo.Reason, "chan")
-		if isSyncBlock && blockDuration > state.opts.BlockThreshold {
+		if isSyncBlockReason(blockInfo.Reason) && blockDuration > state.opts.BlockThreshold {
 			fmt.Printf("[CONTENTION] G%d blocked for %v on %s (still blocked at trace end).\n  Blocked at: %s\n",
 				id, blockDuration, blockInfo.Reason, formatStack(blockInfo.Stack))
 		}

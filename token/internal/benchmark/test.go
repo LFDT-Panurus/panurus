@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"runtime/pprof"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -134,6 +133,22 @@ func (test *Test[T]) GoBenchmark(b *testing.B, newEnv func(*Case) (T, error), wo
 	}
 }
 
+func runParallelCase[T any](b *testing.B, tc TestCase, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
+	b.Helper()
+	envs := prepareEnvs(b, tc, newEnv)
+	b.ResetTimer()
+
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if err := work(b.Context(), pickEnv(envs)); err != nil {
+				b.Error(err)
+
+				return
+			}
+		}
+	})
+}
+
 // GoBenchmarkParallel runs the provided work function in parallel using
 // b.RunParallel. For each TestCase it runs a sub-benchmark, prepares
 // environments via newEnv, resets the timer so setup cost is excluded, and
@@ -147,25 +162,9 @@ func (test *Test[T]) GoBenchmarkParallel(b *testing.B, newEnv func(*Case) (T, er
 
 	for _, tc := range test.TestCases {
 		b.Run(tc.Name, func(b *testing.B) {
-			envs := prepareEnvs(b, tc, newEnv)
-			b.ResetTimer()
-
-			b.RunParallel(func(pb *testing.PB) {
-				for pb.Next() {
-					if err := work(b.Context(), pickEnv(envs)); err != nil {
-						b.Error(err)
-
-						return
-					}
-				}
-			})
+			runParallelCase(b, tc, newEnv, work)
 		})
 	}
-}
-
-type workerEnv[T any] struct {
-	env T
-	err error
 }
 
 // RunBenchmark runs the provided work function using the RunBenchmark harness
@@ -191,38 +190,24 @@ func (test *Test[T]) RunBenchmark(t *testing.T, newEnv func(*Case) (T, error), w
 				}
 			}
 
-			var (
-				setupErrOnce sync.Once
-				setupErr     error
-			)
-
-			r := RunBenchmark(
+			r, err := runBenchmark(
 				NewConfig(
 					tc.BenchmarkCase.Workers,
 					Duration(),
 					3*time.Second),
-				func() workerEnv[T] {
+				defaultMonitorTick,
+				func() (T, error) {
 					if len(envs) > 0 {
-						return workerEnv[T]{env: pickEnv(envs)}
-					}
-					e, err := newEnv(tc.BenchmarkCase)
-					if err != nil {
-						setupErrOnce.Do(func() { setupErr = err })
-
-						return workerEnv[T]{err: err}
+						return pickEnv(envs), nil
 					}
 
-					return workerEnv[T]{env: e}
+					return newEnv(tc.BenchmarkCase)
 				},
-				func(we workerEnv[T]) error {
-					if we.err != nil {
-						return we.err
-					}
-
-					return work(t.Context(), we.env)
+				func(env T) error {
+					return work(t.Context(), env)
 				},
 			)
-			require.NoError(t, setupErr)
+			require.NoError(t, err)
 			r.Print()
 		})
 	}

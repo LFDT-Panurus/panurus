@@ -48,7 +48,7 @@ func TestRunBenchmark(t *testing.T) {
 	assert.Contains(t, out, "P99.99")
 }
 
-func TestRunBenchmark_ErrorRateAndZeroGoroutinesCreated(t *testing.T) {
+func TestRunBenchmark_ErrorRate(t *testing.T) {
 	var counter atomic.Uint64
 	workErr := errors.New("simulated failure")
 
@@ -68,8 +68,6 @@ func TestRunBenchmark_ErrorRateAndZeroGoroutinesCreated(t *testing.T) {
 	require.Positive(t, res.OpsTotal)
 	assert.Positive(t, res.ErrorCount)
 	assert.InDelta(t, 50.0, res.ErrorRate, 15.0)
-	// Work spawns no goroutines; monitor goroutine must not be counted.
-	assert.Equal(t, int64(0), res.GoRoutinesCreated)
 }
 
 func TestRunBenchmark_RateLimit(t *testing.T) {

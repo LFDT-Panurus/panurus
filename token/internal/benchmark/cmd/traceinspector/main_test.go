@@ -9,6 +9,7 @@ package main
 import (
 	"bytes"
 	"runtime/trace"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +64,17 @@ func TestResult_PrintDeterministic(t *testing.T) {
 			2: {ID: 2, IsRunning: true, CreationStack: "a.go:2", BlockReasons: map[string]time.Duration{}},
 		},
 	}
-	// Smoke-test Print does not panic on synthetic Result.
-	res.Print()
+
+	var buf bytes.Buffer
+	res.Fprint(&buf)
+	out := buf.String()
+
+	idx1 := strings.Index(out, "[LEAK?] G1 created at: a.go:1")
+	idx2 := strings.Index(out, "[LEAK?] G2 created at: a.go:2")
+	idx3 := strings.Index(out, "[LEAK?] G3 created at: a.go:3")
+	require.NotEqual(t, -1, idx1)
+	require.NotEqual(t, -1, idx2)
+	require.NotEqual(t, -1, idx3)
+	assert.Less(t, idx1, idx2)
+	assert.Less(t, idx2, idx3)
 }
