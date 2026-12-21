@@ -141,8 +141,8 @@ Practical implications for debugging:
   path FSC maps back to it (`packagerPath` in
   `integration/nwo/token/fabric/cc/packagepath.go`). Without this, FSC reads
   `<before "github.">/github.com/LFDT-Panurus/panurus/...`, the sibling
-  checkout, whatever the working directory. The mapping mirrors FSC v0.31.0
-  and must be revisited when FSC changes `moduleInfo`. Run the tests from
+  checkout, whatever the working directory. The mapping mirrors `moduleInfo` of
+  FSC's `integration/nwo/fabric/packager/golang` and must be revisited when FSC changes it. Run the tests from
   inside the checkout under test.
 - **`tokengen` still needs a GOPATH-style path.** The integration harness
   does not (see above), but `tokengen`'s chaincode packaging

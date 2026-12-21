@@ -14,6 +14,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/integration/token/fungible/views/ppsetup"
 	"github.com/hyperledger-labs/fabric-smart-client/integration"
 	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/common"
+	"github.com/hyperledger-labs/fabric-smart-client/integration/nwo/fabric"
 	"github.com/onsi/gomega"
 )
 
@@ -81,6 +82,11 @@ func TestUnsignedSetupFailsClosed(network *integration.Infrastructure, selector 
 	// parameters (never overwritten with attackerPP).
 	network.StartPeer("Org1_peer_0")
 	peerRestarted = true
+
+	// StartPeer returns once the peer runs, not once gossip sees it again. Until then discovery
+	// reports no endorser of its organization, and FSC caches that answer for discovery.ttl.
+	fabricNet := fabric.Network(network.NWOCtx, tms.Network).Network
+	fabricNet.VerifyMembership(fabricNet.PeersWithChannel(tms.Channel), tms.Channel)
 
 	gomega.Consistently(func(g gomega.Gomega) {
 		g.Expect(GetPublicParams(network, issuer)).To(gomega.Equal(genuine), "issuer must still hold genuine public parameters")

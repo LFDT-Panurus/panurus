@@ -87,9 +87,8 @@ FSC fails a whole block when the mapper returns an error for one of its transact
 
 - If a transaction that is not `VALID` does not parse, it is skipped. Any channel writer can
   order one.
-- If it parses, it is reported as `Invalid`, as before.
-- A `VALID` transaction is parsed by FSC's `fabric.EndorserTransactionReadWriteSet`
-  (`platform/fabric/envelope.go` in FSC v0.32.0, which delegates to `internal/fabric/rwset`). A
+- If it parses, it is reported as `Invalid`.
+- A `VALID` transaction is parsed by FSC's `fabric.EndorserTransactionReadWriteSet`. A
   malformed chaincode invocation spec does not fail the parse, because Fabric does not check it
   either. A `VALID` transaction that does not parse is an error.
 

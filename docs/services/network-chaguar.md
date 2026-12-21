@@ -576,8 +576,8 @@ token:
                 type: all  # or "1outn"
 ```
 
-The old driver name `fabricx` still works but logs a deprecation warning. See
-[FSC v0.31 to v0.32](../upgradability.md#fsc-v031-to-v032) for when to switch.
+Set `driver: chaguar` on every Chaguar network. A network without a `driver` key gets the Fabric
+driver.
 
 ## Comparison: Fabric vs Chaguar
 
