@@ -16,7 +16,7 @@ import (
 
 const (
 	// fscGithubMarker and fscDirName are the literals the FSC chaincode packager
-	// (integration/nwo/fabric/packager/golang.moduleInfo, FSC v0.31.0) cuts paths at.
+	// (integration/nwo/fabric/packager/golang.moduleInfo) cuts paths at.
 	fscGithubMarker = "github."
 	fscDirName      = "fabric-smart-client"
 )

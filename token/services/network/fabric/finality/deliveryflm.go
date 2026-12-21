@@ -61,9 +61,8 @@ func (e *listenerEntry) Equals(other events.ListenerEntry[TxInfo]) bool {
 // use errors.Is instead of fragile substring matching.
 //
 // This adapter lives in the wiring layer so that deliveryqs.go stays free of
-// FSC error-format knowledge. FSC v0.32 defines driver.ErrTxNotFound, but only the
-// Chaguar ledger returns it; the Fabric ledger still returns the qscc error text,
-// so this wrapper is still needed.
+// FSC error-format knowledge. Only FSC's Chaguar ledger returns driver.ErrTxNotFound;
+// the Fabric ledger returns the qscc error text, which this wrapper matches.
 type normalizedLedger struct {
 	inner txLedger
 }

@@ -878,7 +878,8 @@ A node logs the same values at info level each time it builds a token management
 
 Panurus nodes run on [Fabric Smart Client](https://github.com/hyperledger-labs/fabric-smart-client)
 (FSC), so an FSC bump can change how a node starts and stores data. This section lists only what
-affects operators; FSC's own upgrade guides have the full details.
+affects operators; FSC's own upgrade guides have the full details. Each section covers one FSC
+minor release. To upgrade across several, follow the sections in order.
 
 ### FSC v0.26 to v0.27
 
@@ -1027,7 +1028,7 @@ See FSC's
   good.
 - **Endorse-tx contract step 3.** On an existing SQL endorse-tx store, step 3 stays pending while
   v0.31 replicas run. Once no replica runs v0.31, run `node migrate --contract` with v0.32 (with
-  `--forget-opener <fsc.id>` for retired v0.31 replicas) before upgrading to FSC v1.0.0.
+  `--forget-opener <fsc.id>` for retired v0.31 replicas).
 - **Renamed loggers, metrics, and tracers.** Update `logging.spec` entries, dashboards, and alerts
   for the moved view, Fabric, and Chaguar packages (for example `fsc.platform.fabricx` →
   `fsc.platform.chaguar`, `fabricx_notification` / `fabricx_query` → `chaguar_notification` /
@@ -1049,6 +1050,36 @@ See FSC's
 
 See FSC's
 [v0.31 to v0.32 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.32.0/docs/upgrade/v0.31-to-v0.32.md).
+
+### FSC v0.32 to v0.33
+
+- **Reach v0.33 through v0.32.** v0.32 and v0.33 nodes work together, so nodes can be upgraded
+  one at a time. A v0.31 node cannot talk to a v0.33 node.
+- **Endorse-tx contract step 3 first.** v0.33 refuses to open a SQL endorse-tx store on which step
+  3 has not run. Run `node migrate --contract` with v0.32 before the first replica of a node runs
+  v0.33 (see [FSC v0.31 to v0.32](#fsc-v031-to-v032)).
+- **Endorse-tx contract step 4.** v0.33 writes `fabric` instead of `generic` as the Fabric platform
+  name, and its step 4 renames the stored `generic` rows. On an existing store the step stays
+  pending while v0.32 replicas run. Once none runs, run `node migrate --contract` with v0.33. A
+  store that v0.33 creates cannot be opened by v0.32, so rolling back means restoring a backup.
+- **`driver: fabricx` is refused.** A node whose `core.yaml` names it fails to start. Set `driver:
+  chaguar` while the node still runs v0.32.
+- **Chaguar networks need a `driver` key.** A network without one gets the Fabric driver: a node
+  with only the Chaguar driver fails to start, and a node with both runs the network as Fabric.
+  Set `driver: chaguar`.
+- **Channels open at start.** The node opens every configured channel when it starts. A channel
+  that fails to open fails the start, and `/healthz` does not answer until the vault migrations
+  are done.
+- **Discovery cache.** Discovery results stay cached for `discovery.ttl` (default 5 minutes),
+  which `discovery.timeout` no longer sets. A cached answer can miss a peer that just
+  restarted until it expires. Set `discovery.ttl` where results must expire sooner.
+- **Chaguar query metrics.** The `chaguar_query` series of `fsc_connection_state` and related
+  metrics have an empty `channel` label. Drop `channel` from their selectors and alerts.
+- **Duplicate driver names.** A node that registers two storage, KMS or Fabric platform drivers
+  under one name fails to start. This affects custom node builds that add their own drivers.
+
+See FSC's
+[v0.32 to v0.33 upgrade guide](https://github.com/hyperledger-labs/fabric-smart-client/blob/v0.33.0/docs/upgrade/v0.32-to-v0.33.md).
 
 ---
 

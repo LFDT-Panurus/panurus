@@ -18,8 +18,7 @@ import (
 )
 
 // TestGetACLProvider checks that only a Chaguar network gets the channel's ACL checker. FSC
-// canonicalizes the configured driver name, so a network configured as "fabricx" reports
-// chaguar.DriverName here.
+// canonicalizes the configured driver name, so the test uses the canonical names.
 func TestGetACLProvider(t *testing.T) {
 	for _, tc := range []struct {
 		driver  string
