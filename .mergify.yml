@@ -39,7 +39,6 @@ shared:
     - check-success=Analyze
 
 merge_queue:
-  mode: serial
   max_parallel_checks: 1
 
 queue_rules:
