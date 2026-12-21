@@ -26,7 +26,7 @@ var (
 	numInputs    = flag.String("num_inputs", "", "a comma-separated list of number of inputs (1,2,3,...)")
 	numOutputs   = flag.String("num_outputs", "", "a comma-separated list of number of outputs (1,2,3,...)")
 	workers      = flag.String("workers", "", "a comma-separated list of workers (1,2,3,...,NumCPU), where NumCPU is converted to the number of available CPUs")
-	profile      = flag.Bool("profile", false, "write pprof profiles to file")
+	profile      = flag.Bool("profile", false, "write pprof profiles (cpu, heap, mutex, block, goroutine) and execution trace to ./profile")
 	setupSamples = flag.Uint("setup_samples", 0, "number of setup samples, 0 disables it")
 )
 

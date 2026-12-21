@@ -113,11 +113,19 @@ Measures how consistent the system is.
 *   **Jitter**: The average change in latency between consecutive operations on the same worker.
 *   **CV (Coefficient of Variation)**: `StdDev / Mean`. Used to grade stability (e.g., <5% is "Excellent").
 
-### 4. Memory & GC
+### 4. Memory, GC & Runtime Health
 *   **Memory**: Bytes allocated per operation (Phase 1).
 *   **Allocs**: Number of heap allocations per operation (Phase 1).
 *   **Alloc Rate**: Total memory pressure on the system in MB/s.
-*   **GC Overhead**: Percentage of wall-clock time lost to Stop-The-World GC pauses.
+*   **Heap Inuse Delta**: Net change in `HeapInuse` bytes across the recorded window.
+*   **GC Overhead & Pause**: Percentage of wall-clock time lost to Stop-The-World GC pauses, total STW pause time, and max single STW pause.
+*   **GC CPU**: Total GC CPU share (STW + concurrent mark/assist) via `runtime/metrics`.
+*   **CPU Utilization**: Active percentage of available `GOMAXPROCS` CPU time via `runtime/metrics`.
+*   **Mutex Wait & Sched Wait P99**: Cumulative goroutine mutex wait time and P99 runnable-queue latency via `runtime/metrics` (always-on, zero hot-path overhead).
+*   **Goroutines Created / Leaked**: Peak net goroutines above baseline during recording, and net goroutines still running after workers exit.
+*   **Worker Ops (Min/Max)**: Fewest and most operations completed by any single worker (shown when `Workers > 1`).
+
+> **Opt-in Profiling (`-profile`)**: Running tests/benchmarks with `-profile` captures `cpu.pprof`, `heap.pprof`, `mutex.pprof`, `block.pprof`, `goroutine.pprof`, and `trace.out` under `./profile/` for root-cause attribution (compatible with `cmd/memcheck` and `cmd/traceinspector`).
 
 ### 5. Latency Heatmap
 An ASCII bar chart visualizing the distribution of latencies. It uses color coding (Green/Yellow/Red) to indicate frequency density.

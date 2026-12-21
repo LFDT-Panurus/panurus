@@ -41,9 +41,14 @@ type Result struct {
 	// baseline during the recording window. It reflects scheduler pressure
 	// caused by the executor strategy (serial≈0, unbounded=n, pool=fixed).
 	GoRoutinesCreated int64
+	// GoRoutinesLeaked is the net number of goroutines remaining above the
+	// pre-spawn baseline after all workers and the monitor have exited.
+	GoRoutinesLeaked int64
 
 	// Throughput
 	OpsTotal      uint64
+	WorkerMinOps  uint64 // Fewest ops completed by a single worker
+	WorkerMaxOps  uint64 // Most ops completed by a single worker
 	Duration      time.Duration
 	OpsPerSecReal float64 // Wall-clock throughput
 	OpsPerSecPure float64 // Theoretical concurrency / avg_latency
@@ -68,12 +73,20 @@ type Result struct {
 	Timeline []TimePoint
 
 	// Memory & GC Stats
-	BytesPerOp    uint64
-	AllocsPerOp   uint64
-	AllocRateMBPS float64       // Allocations in MB per second
-	NumGC         uint32        // Number of GC cycles during the recorded phase
-	GCPauseTotal  time.Duration // Total time the world was stopped for GC
-	GCOverhead    float64       // Percentage of time spent in GC
+	BytesPerOp     uint64
+	AllocsPerOp    uint64
+	AllocRateMBPS  float64       // Allocations in MB per second
+	HeapInuseDelta int64         // Net change in HeapInuse bytes across the recorded window
+	NumGC          uint32        // Number of GC cycles during the recorded phase
+	GCPauseTotal   time.Duration // Total time the world was stopped for GC
+	GCPauseMax     time.Duration // Longest single STW GC pause during the recorded phase
+	GCOverhead     float64       // Percentage of wall time spent in STW GC pauses
+	GCCPUFraction  float64       // Percentage of total available CPU time spent in GC (STW + concurrent)
+
+	// Runtime & Contention Stats (from runtime/metrics)
+	CPUUtilization  float64       // Percentage of available GOMAXPROCS CPU time actively used
+	MutexWaitTotal  time.Duration // Cumulative goroutine wait time on contended mutexes
+	SchedLatencyP99 time.Duration // P99 runnable-queue wait latency
 
 	// Reliability
 	ErrorCount uint64
@@ -213,6 +226,8 @@ func runBenchmark[T any](
 	runtime.GC()
 	time.Sleep(50 * time.Millisecond)
 
+	preSpawnGoroutines := int64(runtime.NumGoroutine())
+
 	st := &runState{}
 	st.running.Store(true)
 	st.recording.Store(false)
@@ -252,6 +267,7 @@ func runBenchmark[T any](
 
 	var memBefore, memAfter runtime.MemStats
 	runtime.ReadMemStats(&memBefore)
+	rtBefore := readRuntimeSnapshot()
 
 	// Timeline Monitor
 	timeline := make([]TimePoint, 0, int(cfg.Duration.Seconds())+1)
@@ -300,10 +316,13 @@ func runBenchmark[T any](
 	}
 
 	runtime.ReadMemStats(&memAfter)
+	rtAfter := readRuntimeSnapshot()
 
 	goroutinesCreated := max(st.peakGoroutines.Load()-goroutineBaseline, 0)
+	goroutinesLeaked := max(int64(runtime.NumGoroutine())-preSpawnGoroutines, 0)
+	rtStats := computeRuntimeStats(rtBefore, rtAfter)
 
-	return analyzeResults(cfg, workerResults, memBytes, memAllocs, memBefore, memAfter, globalDuration, timeline, goroutinesCreated), nil
+	return analyzeResults(cfg, workerResults, memBytes, memAllocs, memBefore, memAfter, globalDuration, timeline, goroutinesCreated, goroutinesLeaked, rtStats), nil
 }
 
 // runWorker is one benchmark worker's full lifecycle: it waits at the start barrier,
@@ -471,10 +490,12 @@ type latencyStats struct {
 // gcStats holds the GC/memory-pressure metrics observed between two MemStats
 // snapshots taken before and after the recording window.
 type gcStats struct {
-	numGC      uint32
-	pauseTotal time.Duration
-	gcOverhead float64
-	allocRate  float64
+	numGC          uint32
+	pauseTotal     time.Duration
+	pauseMax       time.Duration
+	gcOverhead     float64
+	allocRate      float64
+	heapInuseDelta int64
 }
 
 // chunkAggregate holds one worker's contribution to the aggregated latency totals.
@@ -520,15 +541,16 @@ func aggregateWorkerChunks(head *chunk, allLatencies []time.Duration) (chunkAggr
 }
 
 // aggregateWorkerLatencies flattens every worker's chunked latency samples into a
-// single slice, alongside the running totals (ops, errors, total latency time) and
-// the average absolute jitter between consecutive recorded latencies within a worker.
-func aggregateWorkerLatencies(workers []workerStats, estimatedOps uint64) (totalOps, totalErrors uint64, totalTimeNs int64, allLatencies []time.Duration, jitter time.Duration) {
+// single slice, alongside the running totals (ops, min/max worker ops, errors,
+// total latency time) and the average absolute jitter between consecutive recorded
+// latencies within a worker.
+func aggregateWorkerLatencies(workers []workerStats, estimatedOps uint64) (totalOps, workerMinOps, workerMaxOps, totalErrors uint64, totalTimeNs int64, allLatencies []time.Duration, jitter time.Duration) {
 	allLatencies = make([]time.Duration, 0, estimatedOps)
 
 	var totalJitter float64
 	var jitterSamples uint64
 
-	for _, w := range workers {
+	for i, w := range workers {
 		totalErrors += w.errors
 
 		var agg chunkAggregate
@@ -537,13 +559,20 @@ func aggregateWorkerLatencies(workers []workerStats, estimatedOps uint64) (total
 		totalTimeNs += agg.totalTimeNs
 		totalJitter += agg.jitterSum
 		jitterSamples += agg.jitterSamples
+
+		if i == 0 || agg.totalOps < workerMinOps {
+			workerMinOps = agg.totalOps
+		}
+		if agg.totalOps > workerMaxOps {
+			workerMaxOps = agg.totalOps
+		}
 	}
 
 	if jitterSamples > 0 {
 		jitter = time.Duration(totalJitter / float64(jitterSamples))
 	}
 
-	return totalOps, totalErrors, totalTimeNs, allLatencies, jitter
+	return totalOps, workerMinOps, workerMaxOps, totalErrors, totalTimeNs, allLatencies, jitter
 }
 
 // computeLatencyStats sorts allLatencies in place and derives throughput, percentile,
@@ -624,11 +653,22 @@ func computeGCStats(mStart, mEnd runtime.MemStats, duration time.Duration) gcSta
 		allocRate = (float64(mEnd.TotalAlloc-mStart.TotalAlloc) / 1024 / 1024) / duration.Seconds()
 	}
 
+	var maxPauseNs uint64
+	pauseCount := min(numGC, uint32(len(mEnd.PauseNs)))
+	for i := range pauseCount {
+		idx := (mEnd.NumGC - 1 - i) % uint32(len(mEnd.PauseNs))
+		if mEnd.PauseNs[idx] > maxPauseNs {
+			maxPauseNs = mEnd.PauseNs[idx]
+		}
+	}
+
 	return gcStats{
-		numGC:      numGC,
-		pauseTotal: time.Duration(pauseNs), // #nosec G115
-		gcOverhead: gcOverhead,
-		allocRate:  allocRate,
+		numGC:          numGC,
+		pauseTotal:     time.Duration(pauseNs),    // #nosec G115
+		pauseMax:       time.Duration(maxPauseNs), // #nosec G115
+		gcOverhead:     gcOverhead,
+		allocRate:      allocRate,
+		heapInuseDelta: int64(mEnd.HeapInuse) - int64(mStart.HeapInuse), // #nosec G115
 	}
 }
 
@@ -639,13 +679,23 @@ func analyzeResults(
 	mStart, mEnd runtime.MemStats,
 	duration time.Duration,
 	timeline []TimePoint,
-	goroutinesCreated int64,
+	goroutinesCreated, goroutinesLeaked int64,
+	rt runtimeStats,
 ) Result {
 	estimatedOps := uint64(len(workers)) * uint64(chunkSize) * 2
-	totalOps, totalErrors, totalTimeNs, allLatencies, jitter := aggregateWorkerLatencies(workers, estimatedOps)
+	totalOps, workerMinOps, workerMaxOps, totalErrors, totalTimeNs, allLatencies, jitter := aggregateWorkerLatencies(workers, estimatedOps)
 
 	if totalOps == 0 {
-		return Result{Config: cfg, ErrorRate: 100.0}
+		return Result{
+			Config:            cfg,
+			ErrorRate:         100.0,
+			GoRoutinesCreated: goroutinesCreated,
+			GoRoutinesLeaked:  goroutinesLeaked,
+			CPUUtilization:    rt.cpuUtilization,
+			GCCPUFraction:     rt.gcCPUFraction,
+			MutexWaitTotal:    rt.mutexWaitTotal,
+			SchedLatencyP99:   rt.schedLatencyP99,
+		}
 	}
 
 	ls := computeLatencyStats(cfg, allLatencies, totalOps, totalTimeNs, duration)
@@ -655,6 +705,8 @@ func analyzeResults(
 		Config:            cfg,
 		GoRoutines:        cfg.Workers,
 		OpsTotal:          totalOps,
+		WorkerMinOps:      workerMinOps,
+		WorkerMaxOps:      workerMaxOps,
 		Duration:          duration,
 		OpsPerSecReal:     ls.opsPerSecReal,
 		OpsPerSecPure:     ls.opsPerSecPure,
@@ -675,14 +727,21 @@ func analyzeResults(
 		BytesPerOp:        memBytes,
 		AllocsPerOp:       memAllocs,
 		AllocRateMBPS:     gc.allocRate,
+		HeapInuseDelta:    gc.heapInuseDelta,
 		NumGC:             gc.numGC,
 		GCPauseTotal:      gc.pauseTotal,
+		GCPauseMax:        gc.pauseMax,
 		GCOverhead:        gc.gcOverhead,
+		GCCPUFraction:     rt.gcCPUFraction,
+		CPUUtilization:    rt.cpuUtilization,
+		MutexWaitTotal:    rt.mutexWaitTotal,
+		SchedLatencyP99:   rt.schedLatencyP99,
 		ErrorCount:        totalErrors,
 		ErrorRate:         (float64(totalErrors) / float64(totalOps)) * 100,
 		Histogram:         calcHistogramImproved(allLatencies, ls.minLat, ls.maxLat, 20),
 		Timeline:          timeline,
 		GoRoutinesCreated: goroutinesCreated,
+		GoRoutinesLeaked:  goroutinesLeaked,
 	}
 }
 
@@ -816,6 +875,7 @@ func (r Result) printSystemHealth(w *tabwriter.Writer) {
 	writef(w, " Memory\t%d B/op\tAllocated bytes per operation\n", r.BytesPerOp)
 	writef(w, " Allocs\t%d allocs/op\tAllocations per operation\n", r.AllocsPerOp)
 	writef(w, " Alloc Rate\t%.2f MB/s\tMemory pressure on system\n", r.AllocRateMBPS)
+	writef(w, " Heap Inuse Delta\t%+d B\tNet HeapInuse change across window\n", r.HeapInuseDelta)
 
 	// 3. GC Analysis
 	gcStatus := ColorGreen + "(Healthy)" + ColorReset
@@ -825,9 +885,19 @@ func (r Result) printSystemHealth(w *tabwriter.Writer) {
 		gcStatus = ColorYellow + "(High GC Pressure)" + ColorReset
 	}
 	writef(w, " GC Overhead\t%.2f%%\t%s\n", r.GCOverhead, gcStatus)
-	writef(w, " GC Pause\t%v\tTotal Stop-The-World time\n", r.GCPauseTotal)
+	writef(w, " GC Pause\t%v\tTotal Stop-The-World time (max %v)\n", r.GCPauseTotal, r.GCPauseMax)
+	writef(w, " GC CPU\t%.2f%%\tTotal GC CPU share (STW + concurrent)\n", r.GCCPUFraction)
 	writef(w, " GC Cycles\t%d\tFull garbage collection cycles\n", r.NumGC)
+
+	// 4. CPU, Scheduler & Contention
+	writef(w, " CPU Utilization\t%.2f%%\tActive GOMAXPROCS CPU share\n", r.CPUUtilization)
+	writef(w, " Mutex Wait\t%v\tCumulative goroutine mutex wait time\n", r.MutexWaitTotal)
+	writef(w, " Sched Wait P99\t%v\tP99 runnable-queue wait latency\n", r.SchedLatencyP99)
 	writef(w, " Goroutines Created\t%d\tNet goroutines above baseline during recording\n", r.GoRoutinesCreated)
+	writef(w, " Goroutines Leaked\t%d\tNet goroutines remaining after workers exit\n", r.GoRoutinesLeaked)
+	if r.GoRoutines > 1 {
+		writef(w, " Worker Ops (Min/Max)\t%d / %d\tPer-worker operation spread\n", r.WorkerMinOps, r.WorkerMaxOps)
+	}
 	writeLine(w, "")
 }
 

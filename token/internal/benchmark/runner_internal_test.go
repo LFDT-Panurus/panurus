@@ -8,12 +8,16 @@ package benchmark
 
 import (
 	"context"
+	"math"
+	"os"
+	"path/filepath"
 	"runtime"
+	"runtime/metrics"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	math "github.com/IBM/mathlib"
+	mathlib "github.com/IBM/mathlib"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +34,8 @@ func TestAnalyzeResults_ZeroLatencyDoesNotPanic(t *testing.T) {
 		runtime.MemStats{}, runtime.MemStats{},
 		time.Second,
 		nil,
-		0,
+		0, 0,
+		runtimeStats{},
 	)
 
 	assert.Equal(t, uint64(3), res.OpsTotal)
@@ -49,7 +54,8 @@ func TestAnalyzeResults_ZeroOps(t *testing.T) {
 		runtime.MemStats{}, runtime.MemStats{},
 		time.Second,
 		nil,
-		0,
+		0, 0,
+		runtimeStats{},
 	)
 
 	assert.Equal(t, uint64(0), res.OpsTotal)
@@ -141,7 +147,7 @@ func TestComputeGCStats_ZeroDuration(t *testing.T) {
 }
 
 func TestGenerateCasesAndDefaults(t *testing.T) {
-	cases := GenerateCases([]uint64{32}, []math.CurveID{math.BN254}, nil, []int{1, 2}, nil)
+	cases := GenerateCases([]uint64{32}, []mathlib.CurveID{mathlib.BN254}, nil, []int{1, 2}, nil)
 	require.Len(t, cases, 2)
 	assert.Equal(t, runtime.NumCPU(), cases[0].BenchmarkCase.Workers)
 	assert.Equal(t, 0, cases[0].BenchmarkCase.NumInputs)
@@ -226,4 +232,88 @@ func TestSanitizeProfileName(t *testing.T) {
 	assert.Equal(t, "TestFoo_bar_baz", sanitizeProfileName("TestFoo/bar baz"))
 	assert.Equal(t, "TestFoo_bar_baz", sanitizeProfileName(`TestFoo\bar:baz`))
 	assert.Equal(t, "cpu", sanitizeProfileName(""))
+}
+
+func TestComputeGCStats_MaxPauseAndHeapDelta(t *testing.T) {
+	mStart := runtime.MemStats{
+		NumGC:        2,
+		PauseTotalNs: 100,
+		HeapInuse:    1024,
+	}
+	mEnd := runtime.MemStats{
+		NumGC:        5,
+		PauseTotalNs: 100 + 2_000_000 + 5_000_000 + 1_000_000,
+		HeapInuse:    4096,
+	}
+	// Ring buffer entries for GC cycles #3 (idx 2), #4 (idx 3), #5 (idx 4)
+	mEnd.PauseNs[2] = 2_000_000
+	mEnd.PauseNs[3] = 5_000_000
+	mEnd.PauseNs[4] = 1_000_000
+
+	gc := computeGCStats(mStart, mEnd, time.Second)
+	assert.Equal(t, uint32(3), gc.numGC)
+	assert.Equal(t, 5*time.Millisecond, gc.pauseMax)
+	assert.Equal(t, int64(3072), gc.heapInuseDelta)
+}
+
+func TestComputeRuntimeStatsAndHistogramDelta(t *testing.T) {
+	before := runtimeSnapshot{
+		cpuTotal:  10.0,
+		cpuIdle:   4.0,
+		cpuGC:     0.5,
+		mutexWait: 1.0,
+		schedLatencies: &metrics.Float64Histogram{
+			Counts:  []uint64{10, 5, 1},
+			Buckets: []float64{0, 0.001, 0.01, math.Inf(1)},
+		},
+	}
+	after := runtimeSnapshot{
+		cpuTotal:  14.0, // +4.0s total
+		cpuIdle:   5.0,  // +1.0s idle => 75% utilization
+		cpuGC:     1.5,  // +1.0s gc   => 25% GC CPU
+		mutexWait: 1.25, // +250ms mutex wait
+		schedLatencies: &metrics.Float64Histogram{
+			Counts:  []uint64{10 + 98, 5 + 2, 1}, // delta: 98 in [0, 1ms), 2 in [1ms, 10ms) => P99 in [1ms, 10ms) => 10ms
+			Buckets: []float64{0, 0.001, 0.01, math.Inf(1)},
+		},
+	}
+
+	rs := computeRuntimeStats(before, after)
+	assert.InDelta(t, 75.0, rs.cpuUtilization, 1e-6)
+	assert.InDelta(t, 25.0, rs.gcCPUFraction, 1e-6)
+	assert.Equal(t, 250*time.Millisecond, rs.mutexWaitTotal)
+	assert.Equal(t, 10*time.Millisecond, rs.schedLatencyP99)
+}
+
+func TestAggregateWorkerLatencies_MinMaxOps(t *testing.T) {
+	w1 := workerStats{head: &chunk{idx: 2}}
+	w2 := workerStats{head: &chunk{idx: 5}}
+	w3 := workerStats{head: &chunk{idx: 3}}
+
+	totalOps, minOps, maxOps, _, _, _, _ := aggregateWorkerLatencies([]workerStats{w1, w2, w3}, 10)
+	assert.Equal(t, uint64(10), totalOps)
+	assert.Equal(t, uint64(2), minOps)
+	assert.Equal(t, uint64(5), maxOps)
+}
+
+func TestStartProfileInDir_WritesAllArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	stop := startProfileInDir(t, dir)
+	time.Sleep(10 * time.Millisecond)
+	stop()
+
+	prefix := sanitizeProfileName(t.Name())
+	for _, suffix := range []string{
+		"_cpu.pprof",
+		"_heap.pprof",
+		"_mutex.pprof",
+		"_block.pprof",
+		"_goroutine.pprof",
+		"_trace.out",
+	} {
+		path := filepath.Join(dir, prefix+suffix)
+		info, err := os.Stat(path)
+		require.NoError(t, err, "expected profile artifact %s", suffix)
+		assert.Positive(t, info.Size(), "expected non-empty profile artifact %s", suffix)
+	}
 }

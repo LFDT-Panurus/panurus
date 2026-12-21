@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/pprof"
+	"runtime/trace"
 	"strings"
 	"testing"
 	"time"
@@ -70,20 +71,72 @@ func sanitizeProfileName(name string) string {
 	return s
 }
 
-func startCPUProfile(tb testing.TB) func() {
+func startProfile(tb testing.TB) func() {
 	tb.Helper()
-	require.NoError(tb, os.MkdirAll("./profile", 0o750))
-	f, err := os.Create(filepath.Join("./profile", sanitizeProfileName(tb.Name())+"_cpu.pprof"))
+
+	return startProfileInDir(tb, "./profile")
+}
+
+func startProfileInDir(tb testing.TB, dir string) func() {
+	tb.Helper()
+	require.NoError(tb, os.MkdirAll(dir, 0o750))
+	prefix := sanitizeProfileName(tb.Name())
+
+	cpuFile, err := os.Create(filepath.Join(dir, prefix+"_cpu.pprof"))
 	require.NoError(tb, err)
-	if err := pprof.StartCPUProfile(f); err != nil {
-		_ = f.Close()
+	if err := pprof.StartCPUProfile(cpuFile); err != nil {
+		_ = cpuFile.Close()
 		require.NoError(tb, err)
 	}
 
-	return func() {
+	traceFile, err := os.Create(filepath.Join(dir, prefix+"_trace.out"))
+	if err != nil {
 		pprof.StopCPUProfile()
-		_ = f.Close()
+		_ = cpuFile.Close()
+		require.NoError(tb, err)
 	}
+	if err := trace.Start(traceFile); err != nil {
+		_ = traceFile.Close()
+		pprof.StopCPUProfile()
+		_ = cpuFile.Close()
+		require.NoError(tb, err)
+	}
+
+	prevMutexFraction := runtime.SetMutexProfileFraction(1)
+	runtime.SetBlockProfileRate(1)
+
+	return func() {
+		trace.Stop()
+		_ = traceFile.Close()
+
+		pprof.StopCPUProfile()
+		_ = cpuFile.Close()
+
+		runtime.GC()
+		writeNamedProfile(tb, filepath.Join(dir, prefix+"_heap.pprof"), func(f *os.File) error {
+			return pprof.WriteHeapProfile(f)
+		})
+		for _, kind := range []string{"mutex", "block", "goroutine"} {
+			if p := pprof.Lookup(kind); p != nil {
+				writeNamedProfile(tb, filepath.Join(dir, prefix+"_"+kind+".pprof"), func(f *os.File) error {
+					return p.WriteTo(f, 0)
+				})
+			}
+		}
+
+		runtime.SetMutexProfileFraction(prevMutexFraction)
+		runtime.SetBlockProfileRate(0)
+	}
+}
+
+func writeNamedProfile(tb testing.TB, path string, write func(*os.File) error) {
+	tb.Helper()
+	f, err := os.Create(path) // #nosec G304
+	require.NoError(tb, err)
+	err = write(f)
+	closeErr := f.Close()
+	require.NoError(tb, err)
+	require.NoError(tb, closeErr)
 }
 
 func prepareEnvs[T any](tb testing.TB, tc TestCase, newEnv func(*Case) (T, error)) []T {
@@ -119,7 +172,7 @@ func pickEnv[T any](envs []T) T {
 func (test *Test[T]) GoBenchmark(b *testing.B, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	b.Helper()
 	if ProfileEnabled() {
-		defer startCPUProfile(b)()
+		defer startProfile(b)()
 	}
 
 	for _, tc := range test.TestCases {
@@ -157,7 +210,7 @@ func runParallelCase[T any](b *testing.B, tc TestCase, newEnv func(*Case) (T, er
 func (test *Test[T]) GoBenchmarkParallel(b *testing.B, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	b.Helper()
 	if ProfileEnabled() {
-		defer startCPUProfile(b)()
+		defer startProfile(b)()
 	}
 
 	for _, tc := range test.TestCases {
@@ -175,7 +228,7 @@ func (test *Test[T]) GoBenchmarkParallel(b *testing.B, newEnv func(*Case) (T, er
 func (test *Test[T]) RunBenchmark(t *testing.T, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	t.Helper()
 	if ProfileEnabled() {
-		defer startCPUProfile(t)()
+		defer startProfile(t)()
 	}
 
 	for _, tc := range test.TestCases {

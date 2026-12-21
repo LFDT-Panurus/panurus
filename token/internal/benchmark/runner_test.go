@@ -34,6 +34,8 @@ func TestRunBenchmark(t *testing.T) {
 
 	assert.Equal(t, 2, res.GoRoutines)
 	assert.Positive(t, res.OpsTotal)
+	assert.Positive(t, res.WorkerMinOps)
+	assert.GreaterOrEqual(t, res.WorkerMaxOps, res.WorkerMinOps)
 	assert.Zero(t, res.ErrorCount)
 	assert.Zero(t, res.ErrorRate)
 	assert.GreaterOrEqual(t, res.MaxLatency, res.P99Latency)
@@ -46,6 +48,13 @@ func TestRunBenchmark(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "Real Throughput")
 	assert.Contains(t, out, "P99.99")
+	assert.Contains(t, out, "Heap Inuse Delta")
+	assert.Contains(t, out, "GC CPU")
+	assert.Contains(t, out, "CPU Utilization")
+	assert.Contains(t, out, "Mutex Wait")
+	assert.Contains(t, out, "Sched Wait P99")
+	assert.Contains(t, out, "Goroutines Leaked")
+	assert.Contains(t, out, "Worker Ops (Min/Max)")
 }
 
 func TestRunBenchmark_ErrorRate(t *testing.T) {
