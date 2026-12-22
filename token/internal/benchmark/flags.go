@@ -150,8 +150,9 @@ func ProfileEnabled() bool {
 }
 
 // SetupSamples returns the number of pre-generated setup samples to pool.
-// When 0, GoBenchmark and GoBenchmarkParallel create a single shared environment
-// per test case, while RunBenchmark creates one environment per worker.
+// When 0, GoBenchmark creates a single environment per test case, while
+// GoBenchmarkParallel and RunBenchmark give each worker goroutine its own
+// environment.
 func SetupSamples() uint {
 	return *setupSamples
 }

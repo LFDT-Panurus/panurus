@@ -226,6 +226,31 @@ func TestGoBenchmarkAndParallel(t *testing.T) {
 		})
 		assert.True(t, failed.Load(), "expected benchmark to be marked failed on work error")
 	})
+
+	t.Run("GoBenchmarkParallel_DedicatedEnvPerGoroutine", func(t *testing.T) {
+		type mutableEnv struct {
+			inUse atomic.Bool
+			hits  int // non-atomic: -race fails if shared across goroutines
+		}
+		var failed atomic.Bool
+		testing.Benchmark(func(b *testing.B) {
+			b.Helper()
+			bt := NewTest[*mutableEnv](cases[:1])
+			bt.GoBenchmarkParallel(b, func(c *Case) (*mutableEnv, error) {
+				return &mutableEnv{}, nil
+			}, func(ctx context.Context, env *mutableEnv) error {
+				if !env.inUse.CompareAndSwap(false, true) {
+					return errors.New("env shared concurrently across goroutines")
+				}
+				env.hits++
+				env.inUse.Store(false)
+
+				return nil
+			})
+			failed.Store(b.Failed())
+		})
+		assert.False(t, failed.Load(), "each parallel goroutine must receive its own env when -setup_samples=0")
+	})
 }
 
 func TestSanitizeProfileName(t *testing.T) {
@@ -258,31 +283,104 @@ func TestComputeGCStats_MaxPauseAndHeapDelta(t *testing.T) {
 
 func TestComputeRuntimeStatsAndHistogramDelta(t *testing.T) {
 	before := runtimeSnapshot{
-		cpuTotal:  10.0,
-		cpuIdle:   4.0,
-		cpuGC:     0.5,
-		mutexWait: 1.0,
+		processCPU: 10 * time.Second,
+		hasProcCPU: true,
+		cpuGC:      0.5,
+		mutexWait:  1.0,
 		schedLatencies: &metrics.Float64Histogram{
 			Counts:  []uint64{10, 5, 1},
 			Buckets: []float64{0, 0.001, 0.01, math.Inf(1)},
 		},
 	}
 	after := runtimeSnapshot{
-		cpuTotal:  14.0, // +4.0s total
-		cpuIdle:   5.0,  // +1.0s idle => 75% utilization
-		cpuGC:     1.5,  // +1.0s gc   => 25% GC CPU
-		mutexWait: 1.25, // +250ms mutex wait
+		processCPU: 13 * time.Second, // +3.0s CPU over 1s * 4 procs = 4.0s avail => 75% utilization
+		hasProcCPU: true,
+		cpuGC:      1.5,  // +1.0s gc over 4.0s avail => 25% GC CPU
+		mutexWait:  1.25, // +250ms mutex wait
 		schedLatencies: &metrics.Float64Histogram{
 			Counts:  []uint64{10 + 98, 5 + 2, 1}, // delta: 98 in [0, 1ms), 2 in [1ms, 10ms) => P99 in [1ms, 10ms) => 10ms
 			Buckets: []float64{0, 0.001, 0.01, math.Inf(1)},
 		},
 	}
 
-	rs := computeRuntimeStats(before, after)
+	rs := computeRuntimeStats(before, after, time.Second, 4)
 	assert.InDelta(t, 75.0, rs.cpuUtilization, 1e-6)
 	assert.InDelta(t, 25.0, rs.gcCPUFraction, 1e-6)
 	assert.Equal(t, 250*time.Millisecond, rs.mutexWaitTotal)
 	assert.Equal(t, 10*time.Millisecond, rs.schedLatencyP99)
+}
+
+func TestRunBenchmark_CPUUtilizationMeasuresRecordedWindow(t *testing.T) {
+	if _, ok := readProcessCPUTime(); !ok {
+		t.Skip("process CPU time unavailable on this platform")
+	}
+
+	res, err := runBenchmark(
+		NewConfig(1, 100*time.Millisecond, 10*time.Millisecond),
+		defaultMonitorTick,
+		func() (int, error) { return 0, nil },
+		func(int) error {
+			// Pure CPU work with zero allocations (0 GC cycles during recording).
+			sum := 0
+			for i := range 10_000 {
+				sum += i * i
+			}
+			_ = sum
+
+			return nil
+		},
+	)
+	require.NoError(t, err)
+	assert.Zero(t, res.NumGC)
+	assert.Positive(t, res.CPUUtilization, "CPU utilization should be positive during CPU-bound recording even with 0 GC cycles")
+}
+
+func TestRunBenchmark_GoroutinesLeaked(t *testing.T) {
+	t.Run("NoFalsePositivesWithManyWorkersAndSetupGoroutine", func(t *testing.T) {
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+
+		res, err := runBenchmark(
+			NewConfig(16, 80*time.Millisecond, 20*time.Millisecond),
+			defaultMonitorTick,
+			func() (int, error) {
+				// Simulate a persistent per-worker resource (e.g., connection pool) created in setup.
+				go func() { <-stop }()
+
+				return 1, nil
+			},
+			func(int) error {
+				time.Sleep(time.Millisecond)
+
+				return nil
+			},
+		)
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), res.GoRoutinesLeaked)
+	})
+
+	t.Run("DetectsActualLeak", func(t *testing.T) {
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+
+		var calls atomic.Int64
+		res, err := runBenchmark(
+			NewConfig(1, 100*time.Millisecond, 20*time.Millisecond),
+			defaultMonitorTick,
+			func() (int, error) { return 1, nil },
+			func(int) error {
+				time.Sleep(5 * time.Millisecond)
+				// Phase 1 runs 5 times and 20ms warmup runs ~4 times; spawn the leak during recording.
+				if calls.Add(1) == 12 {
+					go func() { <-stop }()
+				}
+
+				return nil
+			},
+		)
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, res.GoRoutinesLeaked, int64(1))
+	})
 }
 
 func TestAggregateWorkerLatencies_MinMaxOps(t *testing.T) {

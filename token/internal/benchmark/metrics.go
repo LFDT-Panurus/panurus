@@ -13,16 +13,14 @@ import (
 )
 
 const (
-	metricCPUTotal     = "/cpu/classes/total:cpu-seconds"
-	metricCPUIdle      = "/cpu/classes/idle:cpu-seconds"
 	metricCPUGC        = "/cpu/classes/gc/total:cpu-seconds"
 	metricMutexWait    = "/sync/mutex/wait/total:seconds"
 	metricSchedLatency = "/sched/latencies:seconds"
 )
 
 type runtimeSnapshot struct {
-	cpuTotal       float64
-	cpuIdle        float64
+	processCPU     time.Duration
+	hasProcCPU     bool
 	cpuGC          float64
 	mutexWait      float64
 	schedLatencies *metrics.Float64Histogram
@@ -37,8 +35,6 @@ type runtimeStats struct {
 
 func readRuntimeSnapshot() runtimeSnapshot {
 	samples := []metrics.Sample{
-		{Name: metricCPUTotal},
-		{Name: metricCPUIdle},
 		{Name: metricCPUGC},
 		{Name: metricMutexWait},
 		{Name: metricSchedLatency},
@@ -46,20 +42,15 @@ func readRuntimeSnapshot() runtimeSnapshot {
 	metrics.Read(samples)
 
 	var snap runtimeSnapshot
+	snap.processCPU, snap.hasProcCPU = readProcessCPUTime()
 	if samples[0].Value.Kind() == metrics.KindFloat64 {
-		snap.cpuTotal = samples[0].Value.Float64()
+		snap.cpuGC = samples[0].Value.Float64()
 	}
 	if samples[1].Value.Kind() == metrics.KindFloat64 {
-		snap.cpuIdle = samples[1].Value.Float64()
+		snap.mutexWait = samples[1].Value.Float64()
 	}
-	if samples[2].Value.Kind() == metrics.KindFloat64 {
-		snap.cpuGC = samples[2].Value.Float64()
-	}
-	if samples[3].Value.Kind() == metrics.KindFloat64 {
-		snap.mutexWait = samples[3].Value.Float64()
-	}
-	if samples[4].Value.Kind() == metrics.KindFloat64Histogram {
-		snap.schedLatencies = cloneHistogram(samples[4].Value.Float64Histogram())
+	if samples[2].Value.Kind() == metrics.KindFloat64Histogram {
+		snap.schedLatencies = cloneHistogram(samples[2].Value.Float64Histogram())
 	}
 
 	return snap
@@ -80,17 +71,20 @@ func cloneHistogram(h *metrics.Float64Histogram) *metrics.Float64Histogram {
 	}
 }
 
-func computeRuntimeStats(before, after runtimeSnapshot) runtimeStats {
+func computeRuntimeStats(before, after runtimeSnapshot, wallDuration time.Duration, gomaxprocs int) runtimeStats {
 	var rs runtimeStats
 
-	cpuTotalDelta := after.cpuTotal - before.cpuTotal
-	if cpuTotalDelta > 0 {
-		cpuIdleDelta := max(after.cpuIdle-before.cpuIdle, 0)
-		active := max(cpuTotalDelta-cpuIdleDelta, 0)
-		rs.cpuUtilization = min((active/cpuTotalDelta)*100, 100)
+	availCPUSeconds := wallDuration.Seconds() * float64(max(gomaxprocs, 1))
+	if availCPUSeconds > 0 {
+		if before.hasProcCPU && after.hasProcCPU {
+			if cpuDelta := after.processCPU - before.processCPU; cpuDelta > 0 {
+				rs.cpuUtilization = min((cpuDelta.Seconds()/availCPUSeconds)*100, 100)
+			}
+		}
 
-		cpuGCDelta := max(after.cpuGC-before.cpuGC, 0)
-		rs.gcCPUFraction = min((cpuGCDelta/cpuTotalDelta)*100, 100)
+		if cpuGCDelta := after.cpuGC - before.cpuGC; cpuGCDelta > 0 {
+			rs.gcCPUFraction = min((cpuGCDelta/availCPUSeconds)*100, 100)
+		}
 	}
 
 	if mutexDelta := after.mutexWait - before.mutexWait; mutexDelta > 0 {

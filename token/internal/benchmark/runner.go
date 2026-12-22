@@ -42,7 +42,8 @@ type Result struct {
 	// caused by the executor strategy (serial≈0, unbounded=n, pool=fixed).
 	GoRoutinesCreated int64
 	// GoRoutinesLeaked is the net number of goroutines remaining above the
-	// pre-spawn baseline after all workers and the monitor have exited.
+	// post-warmup baseline (excluding the benchmark workers and monitor) after
+	// all workers and the monitor have exited.
 	GoRoutinesLeaked int64
 
 	// Throughput
@@ -81,10 +82,10 @@ type Result struct {
 	GCPauseTotal   time.Duration // Total time the world was stopped for GC
 	GCPauseMax     time.Duration // Longest single STW GC pause during the recorded phase
 	GCOverhead     float64       // Percentage of wall time spent in STW GC pauses
-	GCCPUFraction  float64       // Percentage of total available CPU time spent in GC (STW + concurrent)
+	GCCPUFraction  float64       // Percentage of recorded-window GOMAXPROCS CPU time spent in completed GC cycles (STW + concurrent)
 
-	// Runtime & Contention Stats (from runtime/metrics)
-	CPUUtilization  float64       // Percentage of available GOMAXPROCS CPU time actively used
+	// Runtime & Contention Stats
+	CPUUtilization  float64       // Percentage of recorded-window GOMAXPROCS CPU time actively used by the process
 	MutexWaitTotal  time.Duration // Cumulative goroutine wait time on contended mutexes
 	SchedLatencyP99 time.Duration // P99 runnable-queue wait latency
 
@@ -226,8 +227,6 @@ func runBenchmark[T any](
 	runtime.GC()
 	time.Sleep(50 * time.Millisecond)
 
-	preSpawnGoroutines := int64(runtime.NumGoroutine())
-
 	st := &runState{}
 	st.running.Store(true)
 	st.recording.Store(false)
@@ -265,10 +264,6 @@ func runBenchmark[T any](
 		return Result{}, st.setupErr
 	}
 
-	var memBefore, memAfter runtime.MemStats
-	runtime.ReadMemStats(&memBefore)
-	rtBefore := readRuntimeSnapshot()
-
 	// Timeline Monitor
 	timeline := make([]TimePoint, 0, int(cfg.Duration.Seconds())+1)
 
@@ -289,11 +284,16 @@ func runBenchmark[T any](
 	}()
 	<-monitorStarted
 
-	// Baseline goroutine count: workers + monitor + main + any framework goroutines.
-	// Captured after spawning the monitor goroutine and just before recording starts
-	// so the monitor itself is not counted as a goroutine created by work().
+	// Baseline goroutine count: workers + monitor + main + any framework/setup goroutines.
+	// Captured after warmup and spawning the monitor goroutine, just before recording
+	// starts, so the monitor and persistent setup goroutines are not counted as created
+	// or leaked by work().
 	goroutineBaseline := int64(runtime.NumGoroutine())
 	st.peakGoroutines.Store(goroutineBaseline)
+
+	var memBefore, memAfter runtime.MemStats
+	runtime.ReadMemStats(&memBefore)
+	rtBefore := readRuntimeSnapshot()
 
 	st.startGlobal = time.Now()
 	st.recording.Store(true)
@@ -309,6 +309,7 @@ func runBenchmark[T any](
 	cancel()
 
 	globalDuration := time.Since(st.startGlobal)
+	rtAfter := readRuntimeSnapshot()
 	monitorWg.Wait() // BLOCK here until monitor goroutine returns
 
 	if st.setupErr != nil {
@@ -316,13 +317,35 @@ func runBenchmark[T any](
 	}
 
 	runtime.ReadMemStats(&memAfter)
-	rtAfter := readRuntimeSnapshot()
 
 	goroutinesCreated := max(st.peakGoroutines.Load()-goroutineBaseline, 0)
-	goroutinesLeaked := max(int64(runtime.NumGoroutine())-preSpawnGoroutines, 0)
-	rtStats := computeRuntimeStats(rtBefore, rtAfter)
+	expectedGoroutines := max(goroutineBaseline-int64(cfg.Workers)-1, 0)
+	goroutinesLeaked := measureLeakedGoroutines(expectedGoroutines, 50*time.Millisecond)
+	rtStats := computeRuntimeStats(rtBefore, rtAfter, globalDuration, runtime.GOMAXPROCS(0))
 
 	return analyzeResults(cfg, workerResults, memBytes, memAllocs, memBefore, memAfter, globalDuration, timeline, goroutinesCreated, goroutinesLeaked, rtStats), nil
+}
+
+// measureLeakedGoroutines returns the net goroutines remaining above baseline,
+// polling briefly up to settleTimeout so recently finished worker and monitor
+// goroutines can complete their deferred exit epilogues.
+func measureLeakedGoroutines(baseline int64, settleTimeout time.Duration) int64 {
+	leaked := max(int64(runtime.NumGoroutine())-baseline, 0)
+	if leaked == 0 {
+		return 0
+	}
+
+	deadline := time.Now().Add(settleTimeout)
+	for time.Now().Before(deadline) {
+		runtime.Gosched()
+		leaked = max(int64(runtime.NumGoroutine())-baseline, 0)
+		if leaked == 0 {
+			return 0
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	return max(int64(runtime.NumGoroutine())-baseline, 0)
 }
 
 // runWorker is one benchmark worker's full lifecycle: it waits at the start barrier,

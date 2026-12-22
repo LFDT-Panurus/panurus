@@ -188,12 +188,45 @@ func (test *Test[T]) GoBenchmark(b *testing.B, newEnv func(*Case) (T, error), wo
 
 func runParallelCase[T any](b *testing.B, tc TestCase, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	b.Helper()
-	envs := prepareEnvs(b, tc, newEnv)
+	var (
+		envs []T
+		pool chan T
+	)
+	if n := SetupSamples(); n > 0 {
+		envs = prepareEnvs(b, tc, newEnv)
+	} else {
+		procs := max(runtime.GOMAXPROCS(0), 1)
+		pool = make(chan T, procs)
+		for range procs {
+			e, err := newEnv(tc.BenchmarkCase)
+			require.NoError(b, err)
+			pool <- e
+		}
+	}
 	b.ResetTimer()
 
 	b.RunParallel(func(pb *testing.PB) {
+		var localEnv T
+		if len(envs) == 0 {
+			select {
+			case localEnv = <-pool:
+			default:
+				var err error
+				localEnv, err = newEnv(tc.BenchmarkCase)
+				if err != nil {
+					b.Error(err)
+
+					return
+				}
+			}
+		}
+
 		for pb.Next() {
-			if err := work(b.Context(), pickEnv(envs)); err != nil {
+			env := localEnv
+			if len(envs) > 0 {
+				env = pickEnv(envs)
+			}
+			if err := work(b.Context(), env); err != nil {
 				b.Error(err)
 
 				return
@@ -204,8 +237,10 @@ func runParallelCase[T any](b *testing.B, tc TestCase, newEnv func(*Case) (T, er
 
 // GoBenchmarkParallel runs the provided work function in parallel using
 // b.RunParallel. For each TestCase it runs a sub-benchmark, prepares
-// environments via newEnv, resets the timer so setup cost is excluded, and
-// executes work concurrently across goroutines managed by the testing package.
+// environments via newEnv (one dedicated environment per parallel goroutine
+// when SetupSamples() == 0, or a shared pool of SetupSamples() samples when
+// > 0), resets the timer so setup cost is excluded, and executes work
+// concurrently across goroutines managed by the testing package.
 // Profiling is started if enabled. The method calls b.Helper().
 func (test *Test[T]) GoBenchmarkParallel(b *testing.B, newEnv func(*Case) (T, error), work func(ctx context.Context, env T) error) {
 	b.Helper()
