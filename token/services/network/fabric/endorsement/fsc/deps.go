@@ -114,13 +114,17 @@ type ACLProvider interface {
 	CheckACL(signedProp *fabric.SignedProposal) error
 }
 
-// ChannelProvider provides access to the MSP manager for a given Fabric network and channel.
+// ChannelProvider provides access to channel-level services (MSP manager, ACL provider,
+// and channel identity key) for a given Fabric network and channel.
 //
 //go:generate counterfeiter -o mock/channel_provider.go -fake-name ChannelProvider . ChannelProvider
 type ChannelProvider interface {
 	// GetMSPManager returns the MSP manager for the given network and channel
 	GetMSPManager(network, channel string) (MSPManager, error)
 	GetACLProvider(network, channel string) (ACLProvider, error)
+	// GetChannelKey returns the channel key (platform, channel name, and genesis hash)
+	// identifying the underlying channel for the given local network alias and channel.
+	GetChannelKey(ctx context.Context, network, channel string) (*driver.ChannelKey, error)
 }
 
 // PublicParamsValidator deserializes raw public parameters bytes into a driver.PublicParameters
