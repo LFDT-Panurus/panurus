@@ -250,18 +250,15 @@ func runBenchmark[T any](
 
 	st.startWg.Wait()
 
-	if cfg.WarmupDuration > 0 {
-		select {
-		case <-ctx.Done():
-		case <-time.After(cfg.WarmupDuration):
-		}
-	}
-
 	if ctx.Err() != nil {
 		st.running.Store(false)
 		st.endWg.Wait()
 
 		return Result{}, st.setupErr
+	}
+
+	if cfg.WarmupDuration > 0 {
+		time.Sleep(cfg.WarmupDuration)
 	}
 
 	// Timeline Monitor
@@ -311,10 +308,6 @@ func runBenchmark[T any](
 	globalDuration := time.Since(st.startGlobal)
 	rtAfter := readRuntimeSnapshot()
 	monitorWg.Wait() // BLOCK here until monitor goroutine returns
-
-	if st.setupErr != nil {
-		return Result{}, st.setupErr
-	}
 
 	runtime.ReadMemStats(&memAfter)
 
@@ -439,6 +432,7 @@ func monitorTimeline(ctx context.Context, tickInterval time.Duration, st *runSta
 	defer ticker.Stop()
 	var prevOps uint64
 	startTime := time.Now()
+	prevTick := startTime
 	for {
 		select {
 		case <-ctx.Done():
@@ -450,7 +444,12 @@ func monitorTimeline(ctx context.Context, tickInterval time.Duration, st *runSta
 			currOps := st.opsCounter.Load()
 			delta := currOps - prevOps
 			prevOps = currOps
-			pt := TimePoint{Timestamp: t.Sub(startTime), OpsSec: float64(delta) / tickInterval.Seconds()}
+			elapsed := t.Sub(prevTick).Seconds()
+			prevTick = t
+			if elapsed <= 0 {
+				elapsed = tickInterval.Seconds()
+			}
+			pt := TimePoint{Timestamp: t.Sub(startTime), OpsSec: float64(delta) / elapsed}
 			*timeline = append(*timeline, pt)
 
 			updatePeakGoroutines(st)
@@ -710,21 +709,33 @@ func analyzeResults(
 	estimatedOps := uint64(len(workers)) * uint64(chunkSize) * 2
 	totalOps, workerMinOps, workerMaxOps, totalErrors, totalTimeNs, allLatencies, jitter := aggregateWorkerLatencies(workers, estimatedOps)
 
+	gc := computeGCStats(mStart, mEnd, duration)
+
 	if totalOps == 0 {
 		return Result{
 			Config:            cfg,
-			ErrorRate:         100.0,
-			GoRoutinesCreated: goroutinesCreated,
-			GoRoutinesLeaked:  goroutinesLeaked,
-			CPUUtilization:    rt.cpuUtilization,
+			GoRoutines:        cfg.Workers,
+			Duration:          duration,
+			BytesPerOp:        memBytes,
+			AllocsPerOp:       memAllocs,
+			AllocRateMBPS:     gc.allocRate,
+			HeapInuseDelta:    gc.heapInuseDelta,
+			NumGC:             gc.numGC,
+			GCPauseTotal:      gc.pauseTotal,
+			GCPauseMax:        gc.pauseMax,
+			GCOverhead:        gc.gcOverhead,
 			GCCPUFraction:     rt.gcCPUFraction,
+			CPUUtilization:    rt.cpuUtilization,
 			MutexWaitTotal:    rt.mutexWaitTotal,
 			SchedLatencyP99:   rt.schedLatencyP99,
+			ErrorRate:         100.0,
+			Timeline:          timeline,
+			GoRoutinesCreated: goroutinesCreated,
+			GoRoutinesLeaked:  goroutinesLeaked,
 		}
 	}
 
 	ls := computeLatencyStats(cfg, allLatencies, totalOps, totalTimeNs, duration)
-	gc := computeGCStats(mStart, mEnd, duration)
 
 	return Result{
 		Config:            cfg,

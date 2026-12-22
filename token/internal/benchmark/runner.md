@@ -125,7 +125,7 @@ Measures how consistent the system is.
 *   **Goroutines Created / Leaked**: Peak net goroutines above the post-warmup baseline during recording, and net goroutines still running above that baseline (excluding workers and monitor) after workers exit.
 *   **Worker Ops (Min/Max)**: Fewest and most operations completed by any single worker (shown when `Workers > 1`).
 
-> **Opt-in Profiling (`-profile`)**: Running tests/benchmarks with `-profile` captures `cpu.pprof`, `heap.pprof`, `mutex.pprof`, `block.pprof`, `goroutine.pprof`, and `trace.out` under `./profile/` for root-cause attribution (compatible with `cmd/memcheck` and `cmd/traceinspector`).
+> **Opt-in Profiling (`-profile`)**: Running tests/benchmarks with `-profile` captures `<test>_cpu.pprof`, `<test>_heap.pprof`, `<test>_mutex.pprof`, `<test>_block.pprof`, `<test>_goroutine.pprof`, and `<test>_trace.out` under `./profile/` for root-cause attribution (compatible with `cmd/memcheck` and `cmd/traceinspector`).
 
 ### 5. Latency Heatmap
 An ASCII bar chart visualizing the distribution of latencies. It uses color coding (Green/Yellow/Red) to indicate frequency density.

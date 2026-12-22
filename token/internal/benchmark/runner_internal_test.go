@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"runtime/metrics"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,8 @@ func TestAnalyzeResults_ZeroOps(t *testing.T) {
 	)
 
 	assert.Equal(t, uint64(0), res.OpsTotal)
+	assert.Equal(t, 1, res.GoRoutines)
+	assert.Equal(t, time.Second, res.Duration)
 	assert.InDelta(t, 100.0, res.ErrorRate, 1e-9)
 }
 
@@ -315,6 +318,9 @@ func TestRunBenchmark_CPUUtilizationMeasuresRecordedWindow(t *testing.T) {
 	if _, ok := readProcessCPUTime(); !ok {
 		t.Skip("process CPU time unavailable on this platform")
 	}
+
+	prevGC := debug.SetGCPercent(-1)
+	defer debug.SetGCPercent(prevGC)
 
 	res, err := runBenchmark(
 		NewConfig(1, 100*time.Millisecond, 10*time.Millisecond),
