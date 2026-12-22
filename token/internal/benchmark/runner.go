@@ -348,32 +348,34 @@ func measureLeakedGoroutines(baseline int64, settleTimeout time.Duration) int64 
 	return max(int64(runtime.NumGoroutine())-baseline, 0)
 }
 
-// runWorker is one benchmark worker's full lifecycle: it waits at the start barrier,
-// then repeatedly calls work(d) until st.running goes false, recording latencies (via
-// recordLatency) for operations that both start after recording began and observe
-// st.recording == true. Its result is stored into results[workerID].
+// runWorker is one benchmark worker's full lifecycle: it runs setup(), synchronizes
+// at the start barrier, then repeatedly calls work(d) until st.running goes false,
+// recording latencies (via recordLatency) for operations that both start after
+// recording began and observe st.recording == true. Its result is stored into
+// results[workerID].
 func runWorker[T any](workerID int, cancel context.CancelFunc, setup func() (T, error), work func(T) error, intervalPerOp time.Duration, st *runState, results []workerStats) {
 	currentChunk := &chunk{}
 	headChunk := currentChunk
 	var localErrors uint64
-	var nextTick time.Time
-
-	if intervalPerOp > 0 {
-		nextTick = time.Now()
-	}
-
-	// This acts as a "starting gun" (Barrier pattern).
-	// It ensures that all worker goroutines are spawned, initialized, and ready to go before any of them begin execution.
-	st.startWg.Done()
-	st.startWg.Wait()
 
 	d, err := setup()
 	if err != nil {
 		st.setupErrOnce.Do(func() { st.setupErr = err })
 		st.running.Store(false)
 		cancel()
+		st.startWg.Done()
 
 		return
+	}
+
+	// This acts as a "starting gun" (Barrier pattern).
+	// It ensures that all worker goroutines have completed setup and are ready to go before any of them begin execution.
+	st.startWg.Done()
+	st.startWg.Wait()
+
+	var nextTick time.Time
+	if intervalPerOp > 0 {
+		nextTick = time.Now()
 	}
 
 	for st.running.Load() {
@@ -448,7 +450,7 @@ func monitorTimeline(ctx context.Context, tickInterval time.Duration, st *runSta
 			currOps := st.opsCounter.Load()
 			delta := currOps - prevOps
 			prevOps = currOps
-			pt := TimePoint{Timestamp: t.Sub(startTime), OpsSec: float64(delta)}
+			pt := TimePoint{Timestamp: t.Sub(startTime), OpsSec: float64(delta) / tickInterval.Seconds()}
 			*timeline = append(*timeline, pt)
 
 			updatePeakGoroutines(st)

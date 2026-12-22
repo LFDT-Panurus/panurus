@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/metrics"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -359,20 +360,56 @@ func TestRunBenchmark_GoroutinesLeaked(t *testing.T) {
 		assert.Equal(t, int64(0), res.GoRoutinesLeaked)
 	})
 
+	t.Run("NoFalsePositivesWithZeroWarmupAndSetupGoroutine", func(t *testing.T) {
+		stop := make(chan struct{})
+		t.Cleanup(func() { close(stop) })
+
+		res, err := runBenchmark(
+			NewConfig(4, 60*time.Millisecond, 0),
+			defaultMonitorTick,
+			func() (int, error) {
+				time.Sleep(10 * time.Millisecond)
+				go func() { <-stop }()
+
+				return 1, nil
+			},
+			func(int) error {
+				time.Sleep(time.Millisecond)
+
+				return nil
+			},
+		)
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), res.GoRoutinesLeaked)
+	})
+
 	t.Run("DetectsActualLeak", func(t *testing.T) {
 		stop := make(chan struct{})
 		t.Cleanup(func() { close(stop) })
 
-		var calls atomic.Int64
+		var (
+			setupCalls  atomic.Int64
+			phase2Start atomic.Int64
+			leakOnce    sync.Once
+		)
 		res, err := runBenchmark(
 			NewConfig(1, 100*time.Millisecond, 20*time.Millisecond),
 			defaultMonitorTick,
-			func() (int, error) { return 1, nil },
+			func() (int, error) {
+				// Phase 1 calls setup once; Phase 2 worker calls setup next.
+				if setupCalls.Add(1) == 2 {
+					phase2Start.Store(time.Now().UnixNano())
+				}
+
+				return 1, nil
+			},
 			func(int) error {
-				time.Sleep(5 * time.Millisecond)
-				// Phase 1 runs 5 times and 20ms warmup runs ~4 times; spawn the leak during recording.
-				if calls.Add(1) == 12 {
-					go func() { <-stop }()
+				time.Sleep(time.Millisecond)
+				startNs := phase2Start.Load()
+				if startNs > 0 && time.Since(time.Unix(0, startNs)) >= 30*time.Millisecond {
+					leakOnce.Do(func() {
+						go func() { <-stop }()
+					})
 				}
 
 				return nil

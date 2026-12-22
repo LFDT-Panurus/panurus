@@ -160,9 +160,9 @@ The runner retains **every** latency sample in memory to provide precise percent
 *   **Constraint**: Running long "soak tests" (e.g., billions of operations) may trigger an Out-Of-Memory (OOM) crash.
 
 ### 2. Per-Worker "Setup" Function
-The `setup()` function runs once per worker goroutine after the start barrier and before the worker loop begins.
-*   **Impact**: If `setup()` is slower than `WarmupDuration` (or `WarmupDuration == 0`), workers may still be initializing when recording begins, reducing measured `Real Throughput`.
-*   **Constraint**: Use a `WarmupDuration` longer than `setup()` when `setup()` is expensive, and ensure `work(d)` does not rely on fresh state per call unless it resets or allocates it itself.
+The `setup()` function runs once per worker goroutine before the start barrier, so all workers finish initializing before warmup, goroutine-baseline capture, and recording begin.
+*   **Impact**: `setup()` time is excluded from both *Latency* and *Real Throughput* metrics, and persistent goroutines spawned by `setup()` are included in the pre-recording baseline.
+*   **Constraint**: Ensure `work(d)` does not rely on fresh state per call unless it resets or allocates it itself.
 
 ### 3. Nanosecond Precision
 The runner uses standard `time.Now()` and `time.Since()`.

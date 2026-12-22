@@ -106,6 +106,11 @@ func startProfileInDir(tb testing.TB, dir string) func() {
 	runtime.SetBlockProfileRate(1)
 
 	return func() {
+		defer func() {
+			runtime.SetMutexProfileFraction(prevMutexFraction)
+			runtime.SetBlockProfileRate(0)
+		}()
+
 		trace.Stop()
 		_ = traceFile.Close()
 
@@ -123,9 +128,6 @@ func startProfileInDir(tb testing.TB, dir string) func() {
 				})
 			}
 		}
-
-		runtime.SetMutexProfileFraction(prevMutexFraction)
-		runtime.SetBlockProfileRate(0)
 	}
 }
 
