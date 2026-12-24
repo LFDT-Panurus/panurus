@@ -295,8 +295,19 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	if len(tmsID.Network) == 0 || len(tmsID.Channel) == 0 || len(tmsID.Namespace) == 0 {
 		return nil, nil, errors.Wrapf(ErrInvalidTransient, "invalid tms id [%s]", tmsID)
 	}
-	if tx.Network() != tmsID.Network || tx.Channel() != tmsID.Channel {
-		return nil, nil, errors.Wrapf(ErrInvalidProposal, "tx network/channel [%s:%s] does not match tms id [%s]", tx.Network(), tx.Channel(), tmsID)
+	if tx.Channel() != tmsID.Channel {
+		return nil, nil, errors.Wrapf(ErrInvalidProposal, "tx channel [%s] does not match tms id [%s]", tx.Channel(), tmsID)
+	}
+	// Fast path: local network alias matches directly.
+	// When tx.Network() differs from tmsID.Network, verify that (tx.Network(), tx.Channel())
+	// and (tmsID.Network, tmsID.Channel) refer to the same underlying Fabric channel by
+	// comparing their ChannelKey (platform, channel name, and block-0 genesis hash).
+	// This permits dual-alias configurations of a single network while still rejecting
+	// cross-network proposals from distinct networks that happen to share a channel name.
+	if tx.Network() != tmsID.Network {
+		if err := r.verifySameChannel(ctx.Context(), tx.Network(), tx.Channel(), tmsID); err != nil {
+			return nil, nil, err
+		}
 	}
 	if r.tmsEnabled != nil && !r.tmsEnabled(tmsID) {
 		return nil, nil, errors.Wrapf(ErrInvalidProposal, "this node is not an endorser for tms [%s]", tmsID)
@@ -346,6 +357,25 @@ func (r *ResponderView) receive(ctx view.Context) (*Request, responderBehaviour,
 	rws = nil
 
 	return request, behaviour, nil
+}
+
+func (r *ResponderView) verifySameChannel(ctx context.Context, txNetwork, txChannel string, tmsID token2.TMSID) error {
+	if r.channelProvider == nil {
+		return errors.Wrapf(ErrInvalidProposal, "tx network/channel [%s:%s] does not match tms id [%s]", txNetwork, txChannel, tmsID)
+	}
+	txKey, err := r.channelProvider.GetChannelKey(ctx, txNetwork, txChannel)
+	if err != nil || txKey == nil || len(txKey.GenesisHash) == 0 {
+		return errors.Wrapf(ErrInvalidProposal, "failed to resolve channel key for tx [%s:%s] against tms id [%s]", txNetwork, txChannel, tmsID)
+	}
+	tmsKey, err := r.channelProvider.GetChannelKey(ctx, tmsID.Network, tmsID.Channel)
+	if err != nil || tmsKey == nil || len(tmsKey.GenesisHash) == 0 {
+		return errors.Wrapf(ErrInvalidProposal, "failed to resolve channel key for tms id [%s]", tmsID)
+	}
+	if !txKey.Matches(tmsKey) {
+		return errors.Wrapf(ErrInvalidProposal, "tx network/channel [%s:%s] does not match tms id [%s]", txNetwork, txChannel, tmsID)
+	}
+
+	return nil
 }
 
 // validateProposal performs the common proposal-level validation shared by all responders in this
