@@ -20,14 +20,14 @@ import (
 var logger = logging.MustGetLogger()
 
 const (
-	RootKey = "token"
-	TMSKey  = "tms"
+	rootKey = "token"
+	tmsKey  = "tms"
 )
 
 var (
-	TMSPath     = config.Join(RootKey, TMSKey)
-	VersionPath = config.Join(RootKey, "version")
-	EnabledPath = config.Join(RootKey, "enabled")
+	tmsPath     = config.Join(rootKey, tmsKey)
+	versionPath = config.Join(rootKey, "version")
+	enabledPath = config.Join(rootKey, "enabled")
 
 	// ErrConfigurationNotFound is returned when a configuration is not found
 	ErrConfigurationNotFound = errors.Errorf("configuration not found")
@@ -55,11 +55,11 @@ type Service struct {
 
 // NewService creates a new Service configuration.
 func NewService(cp Provider) *Service {
-	version := cp.GetString(VersionPath)
+	version := cp.GetString(versionPath)
 	if len(version) == 0 {
 		version = "v1"
 	}
-	enabled := cp.GetBool(EnabledPath)
+	enabled := cp.GetBool(enabledPath)
 	loader := &loader{cp: cp, validators: nil}
 
 	return &Service{
@@ -207,12 +207,12 @@ type loader struct {
 func (m *loader) load() (map[string]*Configuration, error) {
 	// load
 	var boxedConfig map[string]any
-	if err := m.cp.UnmarshalKey(TMSPath, &boxedConfig); err != nil {
-		logger.Debugf("cannot unmarshal configurations from [%s], try empty map: [%v]", TMSPath, err)
+	if err := m.cp.UnmarshalKey(tmsPath, &boxedConfig); err != nil {
+		logger.Debugf("cannot unmarshal configurations from [%s], try empty map: [%v]", tmsPath, err)
 		boxedConfig = map[string]any{}
 	}
 	if boxedConfig == nil {
-		logger.Debugf("configurations from [%s] is nil, return empty map", TMSPath)
+		logger.Debugf("configurations from [%s] is nil, return empty map", tmsPath)
 
 		return map[string]*Configuration{}, nil
 	}
@@ -220,7 +220,7 @@ func (m *loader) load() (map[string]*Configuration, error) {
 	tmsConfigs := map[string]*Configuration{}
 	for id := range boxedConfig {
 		tmsID := driver.TMSID{}
-		if err := m.cp.UnmarshalKey(config.Join(TMSPath, id), &tmsID); err != nil {
+		if err := m.cp.UnmarshalKey(config.Join(tmsPath, id), &tmsID); err != nil {
 			return nil, errors.WithMessagef(err, "cannot load tms configuration for [%s]", id)
 		}
 		tmsConfigs[id] = NewConfiguration(m.cp, id, tmsID)
