@@ -25,15 +25,15 @@ import (
 const (
 	// AddressLength is the length in bytes of an Ethereum address.
 	AddressLength = 20
-	// HashLength is the length in bytes of a Keccak256/SHA-256 hash.
-	HashLength = 32
+	// hashLength is the length in bytes of a Keccak256/SHA-256 hash.
+	hashLength = 32
 )
 
 // Address is a 20-byte Ethereum account or contract address.
 type Address [AddressLength]byte
 
 // Hash is a 32-byte hash value (Keccak256 or SHA-256).
-type Hash [HashLength]byte
+type Hash [hashLength]byte
 
 // BytesToAddress returns an Address set to the value of b.
 // If b is longer than AddressLength it is right-aligned (the low-order bytes are kept), matching
@@ -85,29 +85,29 @@ func (a *Address) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// BytesToHash returns a Hash set to the value of b, right-aligned like BytesToAddress.
-func BytesToHash(b []byte) Hash {
+// bytesToHash returns a Hash set to the value of b, right-aligned like BytesToAddress.
+func bytesToHash(b []byte) Hash {
 	var h Hash
-	if len(b) > HashLength {
-		b = b[len(b)-HashLength:]
+	if len(b) > hashLength {
+		b = b[len(b)-hashLength:]
 	}
-	copy(h[HashLength-len(b):], b)
+	copy(h[hashLength-len(b):], b)
 
 	return h
 }
 
 // HexToHash parses a hex string (with or without a 0x prefix) into a Hash.
-// It is strict: the decoded value must be exactly HashLength bytes.
+// It is strict: the decoded value must be exactly hashLength bytes.
 func HexToHash(s string) (Hash, error) {
 	b, err := decodeHex(s)
 	if err != nil {
 		return Hash{}, errors.Wrapf(err, "invalid hash [%s]", s)
 	}
-	if len(b) != HashLength {
-		return Hash{}, errors.Errorf("invalid hash length for [%s]: expected %d bytes, got %d", s, HashLength, len(b))
+	if len(b) != hashLength {
+		return Hash{}, errors.Errorf("invalid hash length for [%s]: expected %d bytes, got %d", s, hashLength, len(b))
 	}
 
-	return BytesToHash(b), nil
+	return bytesToHash(b), nil
 }
 
 // Bytes returns the hash as a byte slice.

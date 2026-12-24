@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 package evm
 
-// These tests cover the production signing path, Driver.authorizeSetupWithLocalIssuer, and the way the
+// These tests cover the production signing path, evmDriver.authorizeSetupWithLocalIssuer, and the way the
 // endorser verifies what it produces. Nothing here is a stand-in for the code under test: the TMS is a
 // real *token2.ManagementService, so the signature comes out of a real token2.IssuerWallet and is
 // checked by its real SignatureService, whose deserializer is the real zkatdlog one. Only the
@@ -179,10 +179,10 @@ func TestAuthorizeSetupWithLocalIssuer(t *testing.T) {
 	chain := chainState{raw: currentRaw, version: version}
 	msg := endorsement.SetupAuthorizationMessage(domain, version, currentRaw, newRaw)
 
-	// authorize runs the driver's SetupAuthorizer, then hands the request to an endorser.
+	// authorize runs the driver's setupAuthorizer, then hands the request to an endorser.
 	authorize := func(t *testing.T, provider *token2.ManagementServiceProvider) (*endorsement.SetupAuthorization, error) {
 		t.Helper()
-		d := &Driver{tmsProvider: provider}
+		d := &evmDriver{tmsProvider: provider}
 
 		return d.authorizeSetupWithLocalIssuer(viewCtx(t), tmsID, msg)
 	}
@@ -303,7 +303,7 @@ func TestAuthorizeSetupWithLocalIssuer(t *testing.T) {
 	})
 }
 
-// TestSetupPublicParamsThroughTheDriverAuthorizer is the whole sender side: Network.SetupPublicParams
+// TestSetupPublicParamsThroughTheDriverAuthorizer is the whole sender side: network.SetupPublicParams
 // asks the driver's authorizer, and the request it hands the endorsers is accepted by the real endorser
 // logic. No stand-in signs or verifies.
 func TestSetupPublicParamsThroughTheDriverAuthorizer(t *testing.T) {
@@ -312,7 +312,7 @@ func TestSetupPublicParamsThroughTheDriverAuthorizer(t *testing.T) {
 	_, newRaw := zkParams(t, issuer, outsider)
 
 	h := newSetupHarness(t, currentRaw)
-	d := &Driver{tmsProvider: signerTMS(t, h.tmsID, currentPP, issuer)}
+	d := &evmDriver{tmsProvider: signerTMS(t, h.tmsID, currentPP, issuer)}
 	h.n.SetSetupAuthorizer(d.authorizeSetupWithLocalIssuer)
 
 	_, err := h.n.SetupPublicParams(viewCtx(t), h.tmsID, newRaw, nil, driverTxID())
@@ -331,7 +331,7 @@ func TestSetupPublicParamsThroughTheDriverAuthorizer(t *testing.T) {
 
 	t.Run("a node without an issuer key sends no request", func(t *testing.T) {
 		h := newSetupHarness(t, currentRaw)
-		d := &Driver{tmsProvider: signerTMS(t, h.tmsID, currentPP, outsider)}
+		d := &evmDriver{tmsProvider: signerTMS(t, h.tmsID, currentPP, outsider)}
 		h.n.SetSetupAuthorizer(d.authorizeSetupWithLocalIssuer)
 
 		_, err := h.n.SetupPublicParams(viewCtx(t), h.tmsID, newRaw, nil, driverTxID())
@@ -387,7 +387,7 @@ func TestEndorserVerifiesThroughTheTMSSignatureService(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	d := &Driver{tmsProvider: signerTMS(t, tmsID, currentPP, issuer)}
+	d := &evmDriver{tmsProvider: signerTMS(t, tmsID, currentPP, issuer)}
 	authorization, err := d.authorizeSetupWithLocalIssuer(viewCtx(t), tmsID, endorsement.SetupAuthorizationMessage(domain, version, currentRaw, newRaw))
 	require.NoError(t, err)
 	request := func(raw []byte, a *endorsement.SetupAuthorization) *endorsement.EndorseRequest {
@@ -434,7 +434,7 @@ func TestInstallEndorsementInstallsTheSetupAuthorizer(t *testing.T) {
 			cfg.Endorsement.Allowlist = []string{"alice"}
 			cfg.applyDefaults()
 			require.NoError(t, cfg.Validate())
-			d := &Driver{
+			d := &evmDriver{
 				resolver: &crossTMSResolver{
 					network: "evm-net",
 					order:   []token2.TMSID{tmsID},

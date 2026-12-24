@@ -8,7 +8,6 @@ package abi
 
 import (
 	"encoding/hex"
-	"math/big"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,7 +56,7 @@ func goldenSignatures() [][]byte {
 // signature must match what the contract dispatches on, or every call reverts as an unknown method.
 func TestApplyStateDeltaSelector(t *testing.T) {
 	// Verified with `cast sig` against the signature taken from the compiled TokenState ABI.
-	assert.Equal(t, "e7920565", hex.EncodeToString(MethodID(ApplyStateDeltaMethod)))
+	assert.Equal(t, "e7920565", hex.EncodeToString(MethodID(applyStateDeltaMethod)))
 }
 
 // TestEncodeApplyStateDeltaGoldenVector is the Phase-B gate: the calldata must match, byte for byte,
@@ -134,7 +133,7 @@ func TestEncodeApplyStateDeltaSetupShape(t *testing.T) {
 	got := EncodeApplyStateDelta(delta, goldenSignatures())
 
 	require.Greater(t, len(got), selectorLength)
-	assert.Equal(t, MethodID(ApplyStateDeltaMethod), got[:selectorLength])
+	assert.Equal(t, MethodID(applyStateDeltaMethod), got[:selectorLength])
 	// the encoding is word aligned after the selector
 	assert.Zero(t, (len(got)-selectorLength)%wordLength)
 }
@@ -189,22 +188,12 @@ func TestEncodeSignaturesAreCovered(t *testing.T) {
 
 func TestStaticValues(t *testing.T) {
 	assert.Equal(t, "00000000000000000000000000000000000000000000000000000000000000ff",
-		hex.EncodeToString(Uint64(255).encode()))
+		hex.EncodeToString(uint64Value(255).encode()))
 	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000001",
 		hex.EncodeToString(Bool(true).encode()))
 	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
 		hex.EncodeToString(Bool(false).encode()))
-	assert.Equal(t, "00000000000000000000000000000000000000000000000000000000000004d2",
-		hex.EncodeToString(Uint256(big.NewInt(1234)).encode()))
-	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
-		hex.EncodeToString(Uint256(nil).encode()), "a nil big.Int encodes as zero")
-	assert.Equal(t, "0000000000000000000000000000000000000000000000000000000000000000",
-		hex.EncodeToString(Uint256(big.NewInt(-42)).encode()), "a negative big.Int encodes as zero")
-	overflow := new(big.Int).Lsh(big.NewInt(1), 256) // 2^256 would wrap to 0 if truncated
-	assert.Equal(t, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-		hex.EncodeToString(Uint256(overflow).encode()), "a value >= 2^256 saturates at maxUint256")
-
-	for _, v := range []Value{Uint64(1), Bool(true), Uint256(big.NewInt(1)), Bytes32(word(1))} {
+	for _, v := range []Value{uint64Value(1), Bool(true), bytes32(word(1))} {
 		assert.False(t, v.isDynamic())
 	}
 }
@@ -226,9 +215,9 @@ func TestBytesPadding(t *testing.T) {
 // TestTupleDynamicity checks a tuple is dynamic exactly when one of its members is, which decides
 // whether it is inlined or referenced by offset.
 func TestTupleDynamicity(t *testing.T) {
-	assert.False(t, Tuple(Bytes32(word(1)), Uint64(2)).isDynamic(), "all static members")
-	assert.True(t, Tuple(Bytes32(word(1)), Bytes([]byte("x"))).isDynamic(), "one dynamic member")
-	assert.True(t, Array().isDynamic(), "arrays are always dynamic")
+	assert.False(t, tuple(bytes32(word(1)), uint64Value(2)).isDynamic(), "all static members")
+	assert.True(t, tuple(bytes32(word(1)), Bytes([]byte("x"))).isDynamic(), "one dynamic member")
+	assert.True(t, array().isDynamic(), "arrays are always dynamic")
 	assert.True(t, Bytes(nil).isDynamic(), "bytes are always dynamic")
 }
 
@@ -236,6 +225,6 @@ func TestTupleDynamicity(t *testing.T) {
 func TestEmptyArraysEncodeAsLengthZero(t *testing.T) {
 	zero := "0000000000000000000000000000000000000000000000000000000000000000"
 	assert.Equal(t, zero, hex.EncodeToString(Bytes32Array(nil).encode()))
-	assert.Equal(t, zero, hex.EncodeToString(BytesArray(nil).encode()))
-	assert.Equal(t, zero, hex.EncodeToString(Array().encode()))
+	assert.Equal(t, zero, hex.EncodeToString(bytesArray(nil).encode()))
+	assert.Equal(t, zero, hex.EncodeToString(array().encode()))
 }

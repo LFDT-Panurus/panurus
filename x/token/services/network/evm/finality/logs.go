@@ -21,8 +21,8 @@ import (
 // be filtered on directly.
 const stateCommittedSignature = "StateCommitted(bytes32,bool,string)"
 
-// StateCommittedTopic returns topic 0 for the StateCommitted event.
-func StateCommittedTopic() client.Hash {
+// stateCommittedTopic returns topic 0 for the StateCommitted event.
+func stateCommittedTopic() client.Hash {
 	return crypto.Keccak256Hash([]byte(stateCommittedSignature))
 }
 
@@ -51,7 +51,7 @@ func (m *Manager) TxHashByAnchor(ctx context.Context, anchor [32]byte) (client.H
 		Address:    m.tokenState,
 		FromBlock:  m.fromBlock,
 		ToBlockTag: m.blockTag,
-		Topics:     [][]client.Hash{{StateCommittedTopic()}, {anchor}},
+		Topics:     [][]client.Hash{{stateCommittedTopic()}, {anchor}},
 	})
 	if err != nil {
 		return client.Hash{}, false, errors.Wrap(err, "finality: failed to search for the commit event")
