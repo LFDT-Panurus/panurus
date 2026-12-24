@@ -13,7 +13,7 @@ It orchestrates the execution of this work across multiple goroutines, captures 
 *   **Concurrent Execution**: Runs the benchmark across a user-defined number of workers (goroutines).
 *   **Open-Loop & Closed-Loop Modes**:
     *   **Closed-Loop**: Workers run as fast as possible (standard benchmark).
-    *   **Open-Loop**: Workers are rate-limited to simulate real-world arrival rates (fixes "Coordinated Omission" biases).
+    *   **Open-Loop (Rate-Limited)**: Workers pace operations to a target total ops/sec rate. Note: latency is measured per `work()` call rather than from scheduled arrival time, so queueing delay under saturation (Coordinated Omission) is not accumulated.
 *   **Time Series Visualization**: Generates a "Sparkline" graph of throughput over time to detect performance degradation or cold starts.
 *   **Two-Phase Measurement**:
     *   **Phase 1 (Memory)**: Runs serially in isolation to accurately measure heap allocations per operation without concurrency noise.
@@ -42,7 +42,7 @@ RateLimit      float64       // Total Ops/Sec limit (0 = Unlimited/Closed-Loop)
 // T is the type of data created by setup() and passed to work().
 func RunBenchmark[T any](
 cfg Config,                   // Configuration object
-setup func() T,               // Function to prepare data for each op
+setup func() T,               // Function to prepare per-worker state once before the loop
 work func(T) error,           // The function to benchmark
 ) Result
 ```
@@ -113,11 +113,19 @@ Measures how consistent the system is.
 *   **Jitter**: The average change in latency between consecutive operations on the same worker.
 *   **CV (Coefficient of Variation)**: `StdDev / Mean`. Used to grade stability (e.g., <5% is "Excellent").
 
-### 4. Memory & GC
+### 4. Memory, GC & Runtime Health
 *   **Memory**: Bytes allocated per operation (Phase 1).
 *   **Allocs**: Number of heap allocations per operation (Phase 1).
 *   **Alloc Rate**: Total memory pressure on the system in MB/s.
-*   **GC Overhead**: Percentage of wall-clock time lost to Stop-The-World GC pauses.
+*   **Heap Inuse Delta**: Net change in `HeapInuse` bytes across the recorded window.
+*   **GC Overhead & Pause**: Percentage of wall-clock time lost to Stop-The-World GC pauses, total STW pause time, and max single STW pause.
+*   **GC CPU**: Total GC CPU share (STW + concurrent mark/assist) of completed GC cycles across the recorded window (`Duration * GOMAXPROCS`) via `runtime/metrics`.
+*   **CPU Utilization**: Active percentage of recorded-window `GOMAXPROCS` CPU time consumed by the process (via OS `getrusage` on Unix).
+*   **Mutex Wait & Sched Wait P99**: Cumulative goroutine mutex wait time and P99 runnable-queue latency via `runtime/metrics` (always-on, zero hot-path overhead).
+*   **Goroutines Created / Leaked**: Peak net goroutines above the post-warmup baseline during recording, and net goroutines still running above that baseline (excluding workers and monitor) after workers exit.
+*   **Worker Ops (Min/Max)**: Fewest and most operations completed by any single worker (shown when `Workers > 1`).
+
+> **Opt-in Profiling (`-profile`)**: Running tests/benchmarks with `-profile` captures `<test>_cpu.pprof`, `<test>_heap.pprof`, `<test>_mutex.pprof`, `<test>_block.pprof`, `<test>_goroutine.pprof`, and `<test>_trace.out` under `./profile/` for root-cause attribution (compatible with `cmd/memcheck` and `cmd/traceinspector`).
 
 ### 5. Latency Heatmap
 An ASCII bar chart visualizing the distribution of latencies. It uses color coding (Green/Yellow/Red) to indicate frequency density.
@@ -151,10 +159,10 @@ The runner retains **every** latency sample in memory to provide precise percent
 *   **Impact**: It consumes approximately **80MB of RAM per 10 million operations**.
 *   **Constraint**: Running long "soak tests" (e.g., billions of operations) may trigger an Out-Of-Memory (OOM) crash.
 
-### 2. "Setup" Function Blocking
-The `setup()` function runs sequentially *inside* the worker loop.
-*   **Impact**: While `setup()` time is excluded from *Latency* metrics, it is included in the *Real Throughput* calculation.
-*   **Constraint**: If your `setup()` is slow (e.g., creates a complex object), you may see confusing results: low Latency (fast work) but low Throughput (slow loop).
+### 2. Per-Worker "Setup" Function
+The `setup()` function runs once per worker goroutine before the start barrier, so all workers finish initializing before warmup, goroutine-baseline capture, and recording begin.
+*   **Impact**: `setup()` time is excluded from both *Latency* and *Real Throughput* metrics, and persistent goroutines spawned by `setup()` are included in the pre-recording baseline.
+*   **Constraint**: Ensure `work(d)` does not rely on fresh state per call unless it resets or allocates it itself.
 
 ### 3. Nanosecond Precision
 The runner uses standard `time.Now()` and `time.Since()`.
