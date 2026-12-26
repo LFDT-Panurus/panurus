@@ -39,6 +39,9 @@ func TestOutput_IsRedeem(t *testing.T) {
 
 	output.Owner = nil
 	assert.True(t, output.IsRedeem())
+
+	var nilOutput *Output
+	require.NotPanics(t, func() { assert.False(t, nilOutput.IsRedeem()) })
 }
 
 func TestOutput_GetOwner(t *testing.T) {
