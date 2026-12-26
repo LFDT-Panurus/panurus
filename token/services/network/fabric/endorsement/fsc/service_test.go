@@ -323,6 +323,69 @@ func TestNewEndorsementService(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot find identity for endorser")
 	})
+
+	t.Run("policy type ignores case and surrounding spaces", func(t *testing.T) {
+		for value, expected := range map[string]string{
+			"All":         fsc.AllPolicy,
+			" all ":       fsc.AllPolicy,
+			"1OutN":       fsc.OneOutNPolicy,
+			"Namespace\n": fsc.NamespacePolicy,
+		} {
+			config := &mock2.Configuration{}
+			config.GetStringReturns(value)
+			config.UnmarshalKeyStub = endorsersStub("endorser1")
+
+			service, err := fsc.NewEndorsementService(
+				&mockNamespaceTxProcessor{},
+				tmsID,
+				config,
+				fsc.NewResponderRegistrar(&mockViewRegistry{}),
+				&mockViewManager{},
+				&mockIdentityProvider{identities: map[string]view.Identity{"endorser1": []byte("identity1")}},
+				nil,
+				nil,
+				&mock.EndorserService{},
+				&mock.TokenManagementSystemProvider{},
+				&mock.StorageProvider{},
+				&mock.ChannelProvider{},
+				&mock.EndorserSelector{},
+				&mock.PublicParamsValidator{},
+			)
+
+			require.NoError(t, err, "value [%q]", value)
+			assert.Equal(t, expected, service.PolicyType, "value [%q]", value)
+		}
+	})
+
+	t.Run("unsupported policy type has no side effects", func(t *testing.T) {
+		config := &mock2.Configuration{}
+		config.GetBoolReturns(true)
+		config.GetStringReturns("any")
+
+		namespaceProcessor := &mockNamespaceTxProcessor{}
+		viewRegistry := &mockViewRegistry{}
+
+		_, err := fsc.NewEndorsementService(
+			namespaceProcessor,
+			tmsID,
+			config,
+			fsc.NewResponderRegistrar(viewRegistry),
+			&mockViewManager{},
+			&mockIdentityProvider{},
+			nil,
+			nil,
+			&mock.EndorserService{},
+			&mock.TokenManagementSystemProvider{},
+			&mock.StorageProvider{},
+			&mock.ChannelProvider{},
+			&mock.EndorserSelector{},
+			&mock.PublicParamsValidator{},
+		)
+
+		require.ErrorContains(t, err, "unsupported endorsement policy type [any]")
+		assert.False(t, namespaceProcessor.enableTxProcessingCalled)
+		assert.False(t, viewRegistry.registerResponderCalled)
+	})
 }
 
 func TestEndorsementService_Endorse(t *testing.T) {

@@ -1083,6 +1083,20 @@ See FSC's
 
 ---
 
+## Configuration Changes
+
+### FSC endorsement policy type
+
+`services.network.fabric.fsc_endorsement.policy.type` accepts `1outn`, `all` or `namespace`,
+ignoring case and surrounding whitespace. An empty value means `all`.
+
+- Any other value, such as a typo, used to mean `all`. The endorsement service now fails to
+  load with `unsupported endorsement policy type`. Set `all` to keep the previous behaviour.
+- A value such as `1OutN` or `Namespace` also used to mean `all`. It now selects the policy it
+  names. Set `all` if you want to keep contacting every endorser.
+
+---
+
 ## Summary of Upgradability Responsibilities
 
 | Component | Responsibility | Mechanism |
