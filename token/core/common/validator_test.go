@@ -262,3 +262,82 @@ func TestIsAnyNil(t *testing.T) {
 	assert.False(t, IsAnyNil(&b))
 	assert.True(t, IsAnyNil(&b, a))
 }
+
+type benchActionDeserializer struct {
+	transfers []driver.TransferAction
+}
+
+func (d *benchActionDeserializer) DeserializeActions(_ *driver.TokenRequest) ([]driver.IssueAction, []driver.TransferAction, error) {
+	return nil, d.transfers, nil
+}
+
+type benchVerifier struct{}
+
+func (benchVerifier) Verify(_, _ []byte) error {
+	return nil
+}
+
+func BenchmarkVerifyTokenRequestFromRaw_LargePayload(b *testing.B) {
+	payload := make([]byte, 870*1024)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	sig := make([]byte, 512)
+	for i := range sig {
+		sig[i] = byte(i + 1)
+	}
+
+	tr := &driver.TokenRequest{
+		Version: driver.ProtocolV1,
+		Actions: []*driver.TypedAction{
+			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: payload},
+		},
+		Signatures: []*driver.RequestSignature{
+			{Action: &driver.ActionSignature{ActionID: 0, Signature: sig}},
+			{Action: &driver.ActionSignature{ActionID: 0, Signature: sig}},
+		},
+	}
+	raw, err := tr.Bytes()
+	require.NoError(b, err)
+
+	limits := utils.DefaultResourceLimits()
+	limits.MaxRequestBytes = 2 * 1024 * 1024
+	limits.MaxActionBytes = 2 * 1024 * 1024
+
+	ad := &benchActionDeserializer{
+		transfers: []driver.TransferAction{&dmock.TransferAction{}},
+	}
+	verifier := benchVerifier{}
+	v := NewValidator[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer](
+		logging.MustGetLogger(),
+		nil,
+		nil,
+		limits,
+		ad,
+		[]ValidateTransferFunc[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]{
+			func(c context.Context, ctx *Context[driver.PublicParameters, driver.Input, driver.TransferAction, driver.IssueAction, driver.Deserializer]) error {
+				for range 2 {
+					if _, err := ctx.SignatureProvider.HasBeenSignedBy(c, nil, verifier); err != nil {
+						return err
+					}
+				}
+
+				return nil
+			},
+		},
+		nil,
+		nil,
+	)
+
+	ctx := b.Context()
+	anchor := driver.TokenRequestAnchor("benchmark-anchor-txid")
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_, _, err := v.VerifyTokenRequestFromRaw(ctx, nil, anchor, raw)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}

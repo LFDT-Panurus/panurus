@@ -7,8 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 package crypto
 
 import (
+	"reflect"
+
 	idemix "github.com/IBM/idemix/bccsp"
+	"github.com/IBM/idemix/bccsp/handlers"
 	"github.com/IBM/idemix/bccsp/keystore"
+	"github.com/IBM/idemix/bccsp/schemes/aries"
 	idemix3 "github.com/IBM/idemix/bccsp/schemes/dlog/crypto"
 	"github.com/IBM/idemix/bccsp/schemes/dlog/crypto/translator/amcl"
 	bccsp "github.com/IBM/idemix/bccsp/types"
@@ -34,38 +38,56 @@ func NewKeyStore(curveID math.CurveID, backend keystore.KVS) (bccsp.KeyStore, er
 
 // NewBCCSP returns an instance of the idemix BCCSP for the given curve and kvsStore
 func NewBCCSP(keyStore bccsp.KeyStore, curveID math.CurveID) (bccsp.BCCSP, error) {
-	curve, tr, aries, err := GetCurveAndTranslator(curveID)
-	if err != nil {
-		return nil, err
-	}
-
-	var cryptoProvider bccsp.BCCSP
-	if aries {
-		cryptoProvider, err = idemix.NewAries(keyStore, curve, tr, true)
-	} else {
-		cryptoProvider, err = idemix.New(keyStore, curve, tr, true)
-	}
-	if err != nil {
-		return nil, errors.Wrap(err, "failed getting crypto provider")
-	}
-
-	return cryptoProvider, nil
+	return newBCCSP(keyStore, curveID)
 }
 
 // NewBCCSPWithDummyKeyStore creates an Idemix BCCSP with a dummy key store for testing.
 func NewBCCSPWithDummyKeyStore(curveID math.CurveID) (bccsp.BCCSP, error) {
-	curve, tr, aries, err := GetCurveAndTranslator(curveID)
+	return newBCCSP(&keystore.Dummy{}, curveID)
+}
+
+// newBCCSP instantiates the Idemix BCCSP and installs the local zero-copy
+// streaming nym signature verifier wrapper on the concrete *csp before
+// returning it as bccsp.BCCSP.
+//
+// TODO: remove the streaming NymVerifier AddWrapper override once
+// github.com/IBM/idemix ships native streaming nym verification.
+func newBCCSP(keyStore bccsp.KeyStore, curveID math.CurveID) (bccsp.BCCSP, error) {
+	curve, tr, isAries, err := GetCurveAndTranslator(curveID)
 	if err != nil {
 		return nil, err
 	}
-	var cryptoProvider bccsp.BCCSP
-	if aries {
-		cryptoProvider, err = idemix.NewAries(&keystore.Dummy{}, curve, tr, true)
-	} else {
-		cryptoProvider, err = idemix.New(&keystore.Dummy{}, curve, tr, true)
+
+	nymPKType := reflect.TypeOf(handlers.NewNymPublicKey(nil, tr))
+	if isAries {
+		cryptoProvider, err := idemix.NewAries(keyStore, curve, tr, true)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed getting crypto provider")
+		}
+		rng, err := curve.Rand()
+		if err != nil {
+			return nil, errors.Wrap(err, "failed instantiating PRNG")
+		}
+		if err := cryptoProvider.AddWrapper(nymPKType, &handlers.NymVerifier{
+			SmartcardNymSignatureScheme: &aries.SmartcardIdemixBackend{
+				Curve: curve,
+			},
+			NymSignatureScheme: newStreamingAriesNymScheme(curve, rng),
+		}); err != nil {
+			return nil, errors.Wrap(err, "failed installing streaming aries nym verifier")
+		}
+
+		return cryptoProvider, nil
 	}
+
+	cryptoProvider, err := idemix.New(keyStore, curve, tr, true)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed getting crypto provider")
+	}
+	if err := cryptoProvider.AddWrapper(nymPKType, &handlers.NymVerifier{
+		NymSignatureScheme: newStreamingDLogNymScheme(curve, tr),
+	}); err != nil {
+		return nil, errors.Wrap(err, "failed installing streaming dlog nym verifier")
 	}
 
 	return cryptoProvider, nil

@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/asn1"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
@@ -408,4 +409,187 @@ func TestFastMarshalDeterministic(t *testing.T) {
 	// All results must be identical
 	assert.True(t, bytes.Equal(result1, result2))
 	assert.True(t, bytes.Equal(result2, result3))
+}
+
+// TestMarshalSignatureMessageV1FromActions_Equivalence verifies byte-for-byte parity
+// between MarshalSignatureMessageV1FromActions and the two-step
+// MarshalSignatureMessageV1(MarshalTokenRequestForSigning(actions), anchor) flow.
+func TestMarshalSignatureMessageV1FromActions_Equivalence(t *testing.T) {
+	makePayload := func(n int) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = byte(i*31 + 7)
+		}
+
+		return b
+	}
+
+	testCases := []struct {
+		name    string
+		actions []*Action
+		anchor  []byte
+	}{
+		{
+			name:    "Nil actions",
+			actions: nil,
+			anchor:  []byte("anchor"),
+		},
+		{
+			name:    "Empty actions",
+			actions: []*Action{},
+			anchor:  []byte("anchor"),
+		},
+		{
+			name:    "Empty actions and empty anchor",
+			actions: []*Action{},
+			anchor:  []byte{},
+		},
+		{
+			name: "Single issue",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue-1")},
+			},
+			anchor: []byte("tx-anchor-1"),
+		},
+		{
+			name: "Single transfer",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer-1")},
+			},
+			anchor: []byte("tx-anchor-2"),
+		},
+		{
+			name: "Many mixed actions with binary and empty raw",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte{}},
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte{0x00, 0xFF, 0xDE, 0xAD}},
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue-2")},
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer-2")},
+			},
+			anchor: makePayload(128),
+		},
+		{
+			name: "Unknown action types map to default 0",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_UNSPECIFIED, Raw: []byte("unspecified")},
+				{Type: request.ActionType(99), Raw: []byte("unknown-99")},
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer")},
+			},
+			anchor: []byte("anchor-unknown-types"),
+		},
+		{
+			name: "DER boundary 127 bytes",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: makePayload(127)},
+			},
+			anchor: []byte("anchor-127"),
+		},
+		{
+			name: "DER boundary 128 bytes",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: makePayload(128)},
+			},
+			anchor: []byte("anchor-128"),
+		},
+		{
+			name: "DER boundary 255 bytes",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: makePayload(255)},
+			},
+			anchor: []byte("anchor-255"),
+		},
+		{
+			name: "DER boundary 256 bytes",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: makePayload(256)},
+			},
+			anchor: []byte("anchor-256"),
+		},
+		{
+			name: "DER boundary 65535 bytes",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: makePayload(65535)},
+			},
+			anchor: []byte("anchor-65535"),
+		},
+		{
+			name: "DER boundary 65536 bytes",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: makePayload(65536)},
+			},
+			anchor: []byte("anchor-65536"),
+		},
+		{
+			name: "Large 870KB payload",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: makePayload(870 * 1024)},
+			},
+			anchor: []byte("anchor-870kb"),
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			reqBytes, err := MarshalTokenRequestForSigning(tc.actions)
+			require.NoError(t, err)
+			expected, err := MarshalSignatureMessageV1(reqBytes, tc.anchor)
+			require.NoError(t, err)
+
+			got, err := MarshalSignatureMessageV1FromActions(tc.actions, tc.anchor)
+			require.NoError(t, err)
+
+			assert.Equal(t, expected, got)
+			assert.Equal(t, len(got), cap(got), "output slice must be sized exactly with a single allocation")
+		})
+	}
+}
+
+// TestMarshalSignatureMessageV1FromActions_NilAction verifies that nil elements in actions return an error.
+func TestMarshalSignatureMessageV1FromActions_NilAction(t *testing.T) {
+	testCases := []struct {
+		name    string
+		actions []*Action
+	}{
+		{
+			name:    "Single nil action",
+			actions: []*Action{nil},
+		},
+		{
+			name: "Nil action first",
+			actions: []*Action{
+				nil,
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue")},
+			},
+		},
+		{
+			name: "Nil action in middle",
+			actions: []*Action{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue")},
+				nil,
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer")},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := MarshalSignatureMessageV1FromActions(tc.actions, []byte("anchor"))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is nil")
+
+			_, err = MarshalTokenRequestForSigning(tc.actions)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "is nil")
+		})
+	}
+}
+
+// TestCheckASN1Length verifies the uint32 upper-bound length guard.
+func TestCheckASN1Length(t *testing.T) {
+	require.NoError(t, checkASN1Length(0))
+	require.NoError(t, checkASN1Length(65536))
+	if uint64(math.MaxInt) >= maxASN1Length {
+		require.NoError(t, checkASN1Length(maxASN1Length))
+	}
+	require.Error(t, checkASN1Length(maxASN1Length+1))
 }
