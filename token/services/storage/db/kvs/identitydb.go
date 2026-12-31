@@ -17,6 +17,7 @@ import (
 	idriver "github.com/LFDT-Panurus/panurus/token/services/identity/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
+	"github.com/LFDT-Panurus/panurus/token/services/utils/cache"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view/services/storage/kvs"
 )
@@ -26,6 +27,7 @@ const (
 	IdentityDBConfigurationPrefix = "configuration"
 	IdentityDBData                = "data"
 	IdentityDBSigner              = "signer"
+	defaultSignerInfoCacheSize    = 5000
 )
 
 // RecipientData contains information about the identity of a token owner
@@ -47,10 +49,17 @@ type RecipientData struct {
 type IdentityStore struct {
 	kvs   KVS
 	tmsID token.TMSID
+	// signerInfoCache caches confirmed signer-info existence (positive entries only).
+	// Signer rows are insert-once and never deleted, so a positive entry is permanent.
+	signerInfoCache *cache.SecondChanceCache[bool]
 }
 
 func NewIdentityStore(kvs KVS, tmsID token.TMSID) *IdentityStore {
-	return &IdentityStore{kvs: kvs, tmsID: tmsID}
+	return &IdentityStore{
+		kvs:             kvs,
+		tmsID:           tmsID,
+		signerInfoCache: cache.NewSecondChanceCache[bool](defaultSignerInfoCacheSize, 1),
+	}
 }
 
 // AddConfiguration stores the given identity configuration, overwriting any record previously
@@ -393,12 +402,18 @@ func (s *IdentityStore) StoreSignerInfo(ctx context.Context, id tdriver.Identity
 		if err := decodeRecord(raw, &existing); err != nil {
 			return errors.WithMessagef(err, "existing signer info for [%s]", idHash)
 		}
+		if s.signerInfoCache != nil {
+			s.signerInfoCache.Add(idHash, true)
+		}
 
 		return nil
 	}
 	err = s.kvs.Put(ctx, k, info)
 	if err != nil {
 		return errors.Wrap(err, "failed to store entry in kvs for the passed signer")
+	}
+	if s.signerInfoCache != nil {
+		s.signerInfoCache.Add(idHash, true)
 	}
 
 	return nil
@@ -432,6 +447,13 @@ func (s *IdentityStore) GetExistingSignerInfo(ctx context.Context, identities ..
 			continue
 		}
 		seen[idHash] = struct{}{}
+		if s.signerInfoCache != nil {
+			if v, ok := s.signerInfoCache.Get(idHash); ok && v {
+				existing = append(existing, idHash)
+
+				continue
+			}
+		}
 		k, err := kvs.CreateCompositeKey(
 			IdentityDBPrefix,
 			[]string{
@@ -448,6 +470,9 @@ func (s *IdentityStore) GetExistingSignerInfo(ctx context.Context, identities ..
 			return nil, errors.Wrapf(err, "failed to check for signer info for [%s]", idHash)
 		}
 		if found {
+			if s.signerInfoCache != nil {
+				s.signerInfoCache.Add(idHash, true)
+			}
 			existing = append(existing, idHash)
 		}
 	}

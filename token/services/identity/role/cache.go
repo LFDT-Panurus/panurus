@@ -31,9 +31,8 @@ type RecipientDataCache struct {
 	once   sync.Once
 	backed RecipientDataBackendFunc
 
-	cache        chan *driver.RecipientData
-	cacheTimeout time.Duration
-	metrics      *Metrics
+	cache   chan *driver.RecipientData
+	metrics *Metrics
 
 	// provisionCtx governs the lifetime of the background provisioning goroutine.
 	// It is created at construction time and cancelled by Close.
@@ -54,7 +53,6 @@ func NewRecipientDataCache(Logger logging.Logger, backed RecipientDataBackendFun
 		Logger:       Logger,
 		backed:       backed,
 		cache:        make(chan *driver.RecipientData, size),
-		cacheTimeout: time.Millisecond * 5,
 		metrics:      metrics,
 		provisionCtx: provisionCtx,
 		cancel:       cancel,
@@ -71,11 +69,12 @@ func (c *RecipientDataCache) Close() {
 }
 
 func (c *RecipientDataCache) RecipientData(ctx context.Context) (*driver.RecipientData, error) {
-	// Size 0 disables the cache: no channel will ever be written to, so do not wait on it.
+	if ctx.Err() != nil {
+		return nil, errors.New("context is done")
+	}
+
+	// Size 0 disables the cache: no channel will ever be written to, so go straight to the backend.
 	if cap(c.cache) == 0 {
-		if ctx.Err() != nil {
-			return nil, errors.New("context is done")
-		}
 		identity, err := c.backed(ctx)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed fetching wallet identity")
@@ -101,8 +100,6 @@ func (c *RecipientDataCache) RecipientData(ctx context.Context) (*driver.Recipie
 	if debug {
 		start = time.Now()
 	}
-	timeout := time.NewTimer(c.cacheTimeout)
-	defer timeout.Stop()
 
 	var identity *driver.RecipientData
 	var err error
@@ -114,17 +111,15 @@ func (c *RecipientDataCache) RecipientData(ctx context.Context) (*driver.Recipie
 		if debug {
 			c.Logger.DebugfContext(ctx, "fetched wallet recipient data from cache [%s], took [%v]", identity, time.Since(start))
 		}
-	case <-timeout.C:
+	default:
 		c.Logger.DebugfContext(ctx, "generating wallet recipient data on the spot")
 		identity, err = c.backed(ctx)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed fetching wallet identity")
 		}
 		if debug {
-			c.Logger.DebugfContext(ctx, "fetching wallet identity from backend after a timeout [%s] took [%v]", identity, time.Since(start))
+			c.Logger.DebugfContext(ctx, "fetching wallet identity from backend on cache miss [%s] took [%v]", identity, time.Since(start))
 		}
-	case <-ctx.Done():
-		return nil, errors.New("context is done")
 	}
 	c.Logger.DebugfContext(ctx, "fetching wallet recipient data done")
 

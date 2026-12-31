@@ -376,3 +376,91 @@ func TestRecipientDataCacheNegativeSize(t *testing.T) {
 	assert.Equal(t, driver.Identity("disabled"), rd.Identity)
 	c.assertNoProvisioning(t)
 }
+
+// TestRecipientDataCacheHitFromBuffer checks that once background provisioning has
+// populated the buffer, RecipientData serves from the channel without calling the backend.
+func TestRecipientDataCacheHitFromBuffer(t *testing.T) {
+	gauge := &countingGauge{}
+	var calls atomic.Int32
+	c := newTestCacheWithMetrics(t, 2, &role.Metrics{CacheLevelGauge: gauge, ProvisionFailuresCount: &countingCounter{}},
+		func(context.Context) (*driver.RecipientData, error) {
+			calls.Add(1)
+
+			return newRecipientData("buffered"), nil
+		})
+
+	// First call starts lazy provisioning.
+	_, err := c.RecipientData(t.Context())
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		return gauge.value() >= 1
+	}, 2*time.Second, 5*time.Millisecond)
+
+	// Stop provisioning so the next call can only hit the already-buffered entry
+	// (or fail the assertion if it invoked the backend).
+	c.Close()
+	c.requireProvisioning(t, 0, 2*time.Second)
+
+	callsBefore := calls.Load()
+	gaugeBefore := gauge.value()
+
+	rd, err := c.RecipientData(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, driver.Identity("buffered"), rd.Identity)
+	assert.Equal(t, callsBefore, calls.Load(), "expected buffered hit without backend call")
+	assert.InDelta(t, gaugeBefore-1, gauge.value(), 0.001)
+}
+
+// TestRecipientDataCacheMissDoesNotStall checks that cache misses (including after Close
+// when the buffer is empty) fall back to the backend immediately without waiting on a timer.
+func TestRecipientDataCacheMissDoesNotStall(t *testing.T) {
+	c := newTestCache(t, 10, func(context.Context) (*driver.RecipientData, error) {
+		return newRecipientData("on-miss"), nil
+	})
+	c.Close()
+
+	start := time.Now()
+	for range 200 {
+		rd, err := c.RecipientData(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, driver.Identity("on-miss"), rd.Identity)
+	}
+	// With the old 5 ms timeout, 200 misses took at least 1 s.
+	assert.Less(t, time.Since(start), 500*time.Millisecond)
+}
+
+// TestRecipientDataCacheCancelledContextWithCacheEnabled checks that a cancelled context
+// returns an error immediately without starting provisioning and without draining a
+// buffered entry.
+func TestRecipientDataCacheCancelledContextWithCacheEnabled(t *testing.T) {
+	gauge := &countingGauge{}
+	c := newTestCacheWithMetrics(t, 2, &role.Metrics{CacheLevelGauge: gauge, ProvisionFailuresCount: &countingCounter{}},
+		func(context.Context) (*driver.RecipientData, error) {
+			return newRecipientData("buffered"), nil
+		})
+
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Cancelled first call must not spawn provisioning.
+	rd, err := c.RecipientData(cancelled)
+	require.ErrorContains(t, err, "context is done")
+	assert.Nil(t, rd)
+	c.assertNoProvisioning(t)
+
+	// Now prime the cache and verify a cancelled context does not drain the buffer.
+	_, err = c.RecipientData(t.Context())
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		return gauge.value() >= 1
+	}, 2*time.Second, 5*time.Millisecond)
+
+	c.Close()
+	c.requireProvisioning(t, 0, 2*time.Second)
+	gaugeBefore := gauge.value()
+
+	rd, err = c.RecipientData(cancelled)
+	require.ErrorContains(t, err, "context is done")
+	assert.Nil(t, rd)
+	assert.InDelta(t, gaugeBefore, gauge.value(), 0.001)
+}

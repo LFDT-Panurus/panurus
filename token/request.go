@@ -1017,7 +1017,7 @@ func (r *Request) inputs(ctx context.Context, failOnMissing bool) (*InputStream,
 			return nil, fmt.Errorf("missing token ids for transfer [%d]", i)
 		}
 
-		extractedInputs, err := r.extractTransferInputs(ctx, i, transferAction, transferMeta, failOnMissing)
+		extractedInputs, err := r.extractTransferInputs(ctx, i, transferAction, transferMeta, failOnMissing, false)
 		if err != nil {
 			return nil, err
 		}
@@ -1085,9 +1085,12 @@ func (r *Request) extractIssueInputs(actionIndex int, action driver.IssueAction,
 	return inputs, nil
 }
 
-func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, action driver.TransferAction, metadata *TransferMetadata, failOnMissing bool) ([]*Input, error) {
+func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, action driver.TransferAction, metadata *TransferMetadata, failOnMissing, skipIdentityResolution bool) ([]*Input, error) {
 	tms := r.TokenService.tms
-	deserializer := tms.Deserializer()
+	var deserializer driver.Deserializer
+	if !skipIdentityResolution {
+		deserializer = tms.Deserializer()
+	}
 	var inputs []*Input
 	for j, input := range metadata.Inputs {
 		// Input senders may be absent on a filtered copy.
@@ -1107,21 +1110,22 @@ func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, ac
 			if sender == nil {
 				return nil, fmt.Errorf("nil input sender metadata for transfer [%d,%d]", actionIndex, j)
 			}
-			if deserializer != nil {
-				if err := deserializer.MatchIdentity(ctx, sender.Identity, sender.AuditInfo); err != nil {
-					return nil, fmt.Errorf("sender audit info does not match identity [%d,%d]: %w", actionIndex, j, err)
-				}
-			}
-			eID, rID, err := tms.WalletService().GetEIDAndRH(ctx, sender.Identity, sender.AuditInfo)
-			if err != nil {
-				return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", actionIndex, j, err)
-			}
-
 			in := NewInput(request.ActionType_ACTION_TYPE_TRANSFER, actionIndex, j, tokenID)
 			in.Owner = sender.Identity
 			in.OwnerAuditInfo = sender.AuditInfo
-			in.EnrollmentID = eID
-			in.RevocationHandler = rID
+			if !skipIdentityResolution {
+				if deserializer != nil {
+					if err := deserializer.MatchIdentity(ctx, sender.Identity, sender.AuditInfo); err != nil {
+						return nil, fmt.Errorf("sender audit info does not match identity [%d,%d]: %w", actionIndex, j, err)
+					}
+				}
+				eID, rID, err := tms.WalletService().GetEIDAndRH(ctx, sender.Identity, sender.AuditInfo)
+				if err != nil {
+					return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", actionIndex, j, err)
+				}
+				in.EnrollmentID = eID
+				in.RevocationHandler = rID
+			}
 			inputs = append(inputs, in)
 		}
 	}
@@ -1136,8 +1140,12 @@ func (r *Request) InputsAndOutputs(ctx context.Context) (*InputStream, *OutputSt
 	return r.inputsAndOutputs(ctx, false, false, false)
 }
 
-// InputsAndOutputsNoRecipients returns inputs and outputs without recipient identity information.
+// InputsAndOutputsNoRecipients returns inputs and outputs without resolving or verifying
+// sender or recipient audit info (MatchIdentity and GetEIDAndRH are skipped for both
+// transfer inputs and outputs; EnrollmentID and RevocationHandler are left empty).
 // Like InputsAndOutputs, it silently skips absent metadata for filtered copies.
+// Do NOT use it for authorization or audit verification — use Request.Inputs,
+// InputsAndOutputs, AuditRecord, or IsValid instead.
 func (r *Request) InputsAndOutputsNoRecipients(ctx context.Context) (*InputStream, *OutputStream, error) {
 	is, os, _, err := r.inputsAndOutputs(ctx, false, false, true)
 
@@ -1186,8 +1194,11 @@ func (r *Request) inputsAndOutputs(ctx context.Context, failOnMissing, verifyAct
 
 // ioCollector accumulates the inputs, outputs, and action attributes of a request, action by action.
 type ioCollector struct {
-	failOnMissing        bool
-	verifyActions        bool
+	failOnMissing bool
+	verifyActions bool
+	// noOutputForRecipient skips identity verification (MatchIdentity) and EID/RH
+	// resolution (GetEIDAndRH) for both transfer inputs and outputs, emitting one
+	// output per ledger output rather than per recipient.
 	noOutputForRecipient bool
 
 	inputs     []*Input
@@ -1246,7 +1257,7 @@ func (r *Request) collectTransfer(ctx context.Context, c *ioCollector, ts driver
 		return fmt.Errorf("missing token ids for transfer [%d]", i)
 	}
 
-	extractedInputs, err := r.extractTransferInputs(ctx, i, transferAction, transferMeta, c.failOnMissing)
+	extractedInputs, err := r.extractTransferInputs(ctx, i, transferAction, transferMeta, c.failOnMissing, c.noOutputForRecipient)
 	if err != nil {
 		return err
 	}

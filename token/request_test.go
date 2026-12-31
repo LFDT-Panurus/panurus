@@ -1639,6 +1639,39 @@ func TestRequest_Inputs_MissingMetadata(t *testing.T) {
 		require.ErrorContains(t, req.IsValid(ctx), "sender audit info does not match identity [0,0]")
 	})
 
+	t.Run("InputsAndOutputsNoRecipients skips sender MatchIdentity and GetEIDAndRH", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{{Identity: Identity("bob"), AuditInfo: []byte("forged-audit")}},
+		})
+		tms := req.TokenService.tms.(*driver2.TokenManagerService)
+		des := &driver2.Deserializer{}
+		des.MatchIdentityReturns(errors.New("identity mismatch"))
+		tms.DeserializerReturns(des)
+		ws := tms.WalletService().(*driver2.WalletService)
+
+		is, os, err := req.InputsAndOutputsNoRecipients(ctx)
+		require.NoError(t, err)
+		require.NotNil(t, os)
+		require.Equal(t, 1, is.Count())
+		assert.Equal(t, id0, is.At(0).Id)
+		assert.Equal(t, Identity("bob"), is.At(0).Owner)
+		assert.Equal(t, []byte("forged-audit"), is.At(0).OwnerAuditInfo)
+		assert.Empty(t, is.At(0).EnrollmentID)
+		assert.Empty(t, is.At(0).RevocationHandler)
+		assert.Zero(t, des.MatchIdentityCallCount())
+		assert.Zero(t, ws.GetEIDAndRHCallCount())
+	})
+
+	t.Run("InputsAndOutputsNoRecipients still rejects nil sender", func(t *testing.T) {
+		req := newReq(false, &driver.TransferInputMetadata{
+			TokenID: id0,
+			Senders: []*driver.AuditableIdentity{nil},
+		})
+		_, _, err := req.InputsAndOutputsNoRecipients(ctx)
+		require.ErrorContains(t, err, "nil input sender metadata for transfer [0,0]")
+	})
+
 	t.Run("rejects swapped action and metadata kinds", func(t *testing.T) {
 		req := newReq(false, &driver.TransferInputMetadata{
 			TokenID: id0,
