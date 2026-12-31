@@ -115,10 +115,11 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	}
 	// the owner signers that this node signs for with a derived key, such as the combined
 	// owner of the inputs of a transfer
-	derivedSigners, err := s.extractDerivedSigners(ctx, requiredSigners)
+	derivedSigners, derivedMap, err := s.extractDerivedSigners(ctx, requiredSigners)
 	if err != nil {
 		return errors.Wrapf(err, "failed collecting requests of signature")
 	}
+	defer clear(derivedMap)
 	requiredSigners = append(requiredSigners, derivedSigners...)
 
 	logger.DebugfContext(context.Context(), "expect up to [%d] requests to sign for tx id [%s]", len(requiredSigners), s.tx.ID())
@@ -148,7 +149,7 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 	}
 	s.deadline = s.clock().Add(budget)
 	for i := range requiredSigners {
-		more, err := s.handleSignatureRequestFor(context, typedSession, i, pending, tokenRequestToSign)
+		more, err := s.handleSignatureRequestFor(context, typedSession, i, pending, derivedMap, tokenRequestToSign)
 		if err != nil {
 			return err
 		}
@@ -161,7 +162,7 @@ func (s *EndorseView) handleSignatureRequests(context view.Context) error {
 }
 
 // handleSignatureRequestFor answers one signature request, reporting whether more may follow.
-func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSession *jsession.TypedSession, i int, pending map[string]int, tokenRequestToSign []byte) (bool, error) {
+func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSession *jsession.TypedSession, i int, pending map[string]int, derivedSigners map[string]token.Signer, tokenRequestToSign []byte) (bool, error) {
 	signatureRequest := &SignatureRequest{}
 
 	if i == 0 && s.tx.FromSignatureRequest != nil {
@@ -192,7 +193,8 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 	}
 
 	signerIdentity := signatureRequest.Signer
-	if pending[signerIdentity.UniqueID()] <= 0 {
+	uid := signerIdentity.UniqueID()
+	if pending[uid] <= 0 {
 		outstanding := 0
 		for _, n := range pending {
 			outstanding += n
@@ -205,18 +207,27 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 			outstanding,
 		)
 	}
-	pending[signerIdentity.UniqueID()]--
+	pending[uid]--
 
-	// sign the token request with the expected identity
-	sigService := s.tx.TokenService().SigService()
-	signer, err := sigService.GetSigner(context.Context(), token.Identity(signerIdentity))
-	if err != nil {
-		// no registered signer: the metadata may describe it as an owner signer
-		derived, derr := deriveOwnerSigner(context.Context(), sigService, s.tx.Request(), token.Identity(signerIdentity))
-		if derr != nil || derived == nil {
-			return false, errors.Wrapf(err, "cannot find signer for [%s]", signerIdentity)
+	// sign the token request with the expected identity; reuse the signer already
+	// derived by extractDerivedSigners when available, dropping it once no further
+	// requests for this signer remain pending
+	signer := derivedSigners[uid]
+	if signer != nil && pending[uid] <= 0 {
+		delete(derivedSigners, uid)
+	}
+	if signer == nil {
+		sigService := s.tx.TokenService().SigService()
+		var err error
+		signer, err = sigService.GetSigner(context.Context(), token.Identity(signerIdentity))
+		if err != nil {
+			// no registered signer: the metadata may describe it as an owner signer
+			derived, derr := deriveOwnerSigner(context.Context(), sigService, s.tx.Request(), token.Identity(signerIdentity))
+			if derr != nil || derived == nil {
+				return false, errors.Wrapf(err, "cannot find signer for [%s]", signerIdentity)
+			}
+			signer = derived
 		}
-		signer = derived
 	}
 	sigma, err := signer.Sign(tokenRequestToSign)
 	if err != nil {
@@ -561,29 +572,39 @@ func withIdentityNestingLimits(sp token.ServiceProvider, ctx context.Context) (c
 }
 
 // extractDerivedSigners returns the transfer signers, not in known, that the request metadata
-// describes as owner signers and that this node can derive a signer for.
-func (s *EndorseView) extractDerivedSigners(ctx context.Context, known []token.Identity) ([]token.Identity, error) {
+// describes as owner signers and that this node can derive a signer for, together with the
+// derived signers keyed by UniqueID so handleSignatureRequests can sign without deriving twice.
+func (s *EndorseView) extractDerivedSigners(ctx context.Context, known []token.Identity) ([]token.Identity, map[string]token.Signer, error) {
 	seen := sets.New[string]()
 	for _, id := range known {
 		seen.Add(id.UniqueID())
 	}
 	sigService := s.tx.TokenService().SigService()
 	var res []token.Identity
+	var signers map[string]token.Signer
 	for _, id := range s.tx.Request().TransferSigners() {
-		if id.IsNone() || seen.Contains(id.UniqueID()) {
+		if id.IsNone() {
 			continue
 		}
-		seen.Add(id.UniqueID())
+		uid := id.UniqueID()
+		if seen.Contains(uid) {
+			continue
+		}
+		seen.Add(uid)
 		signer, err := deriveOwnerSigner(ctx, sigService, s.tx.Request(), id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if signer != nil {
+			if signers == nil {
+				signers = make(map[string]token.Signer)
+			}
 			res = append(res, id)
+			signers[uid] = signer
 		}
 	}
 
-	return res, nil
+	return res, signers, nil
 }
 
 // extractRequiredSigners extracts from the given token request a list of identities that can generate a signature over it.
