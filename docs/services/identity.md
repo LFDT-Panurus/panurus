@@ -10,6 +10,13 @@ Private key material (X.509 signing keys, Idemix long-term user keys and pseudon
 Keys are loaded from the keystore only when needed, i.e. at sign time, and released right after use, so they stay in memory for the shortest time possible.
 Performance work on the sign/verify path must not resolve a key once and hold it; optimize allocations, hashing, or lookups of non-secret data instead.
 
+## Spend-Time Audit Matching (`SpendAuditMatcher` and `SpendSigner`)
+
+Identity schemes that bind spend-time revocation handles into spend signatures (such as `pqidemix`) can implement two optional extension interfaces in `token/driver`:
+
+- **`driver.SpendAuditMatcher`**: Implemented by identity deserializers (`MatchSpendIdentity(ctx, id, auditInfo, signature)`) and propagated through `common.Deserializer`, `TypedVerifierDeserializerMultiplex` (which tries all registered deserializers for the identity type), `TypedIdentityVerifierDeserializer`, and the composite deserializers (`multisig`, `boolpolicy`, and `htlc`). Composite deserializers unpack their respective signature envelopes (`MultiSignature`, `PolicySignature` with empty OR-branch slots falling back to `MatchIdentity`, and `htlc.ClaimSignature` vs reclaim by validation time) and propagate `nil` signatures to all components when the outer signature is empty so any `SpendAuditMatcher` component fails closed.
+- **`driver.SpendSigner`**: Implemented by signers that produce fresh per-spend `spendAuditInfo` alongside the signature (`SignWithAuditInfo(message)`), which `CollectEndorsementsView` and `EndorseView` carry into `TransferInputMetadata.SpendAuditInfo` (and into `TransferMetadata.OwnerSigners` for same-owner transfers). Callers spending composite (`multisig`, `boolpolicy`, `htlc`) or external-wallet recovered UTXOs can also attach a composite `SpendAuditInfo` directly via `Request.AppendSpendAuditInfo`.
+
 ## Overview
 
 The Identity Service abstracts the complexity of different cryptographic schemes, allowing Panurus to support multiple identity types (e.g., X.509, Idemix) and different storage backends seamlessly. 

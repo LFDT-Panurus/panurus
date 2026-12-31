@@ -918,7 +918,6 @@ github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.AuditInfoDese
 github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.AuditInfoMatcher
 github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.ErrMismatch
 github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.ErrNoRecipients
-github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.IdentityAuditInfo
 github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.InfoMatcher
 github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.PolicyVerifier
 github.com/LFDT-Panurus/panurus/token/services/identity/boolpolicy.TypedIdentityDeserializer
@@ -976,7 +975,6 @@ github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.GetScriptSe
 github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.None
 github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.OperationType
 github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.Script
-github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.ScriptType
 github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.ScriptTypeString
 github.com/LFDT-Panurus/panurus/token/services/identity/interop/htlc.TypedIdentityDeserializer
 github.com/LFDT-Panurus/panurus/token/services/identity/marshal.Encode

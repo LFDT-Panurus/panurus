@@ -195,7 +195,18 @@ func TransferAuditValidate() ValidateTransferAuditFunc {
 		if auditCtx.Deserializer == nil {
 			return errors.Errorf("deserializer is nil")
 		}
-		if err := validateTransferInputs(ctx, auditCtx.Deserializer, action.Inputs, metadata.Inputs, auditCtx.AuditTokens, auditCtx.PP.Precision()); err != nil {
+		actionSigs, err := common.ExtractActionSignatures(auditCtx.TokenRequest, auditCtx.ActionIndex)
+		if err != nil {
+			return errors.Wrapf(err, "failed extracting action signatures for transfer action [%d]", auditCtx.ActionIndex)
+		}
+		var signedMsg []byte
+		if len(actionSigs) > 0 {
+			signedMsg, err = auditCtx.TokenRequest.MarshalToMessageToSign([]byte(auditCtx.Anchor))
+			if err != nil {
+				return errors.Wrapf(err, "failed marshaling token request to message to sign for transfer action [%d]", auditCtx.ActionIndex)
+			}
+		}
+		if err := validateTransferInputs(ctx, auditCtx.Deserializer, action.Inputs, metadata.Inputs, auditCtx.AuditTokens, auditCtx.PP.Precision(), actionSigs, signedMsg); err != nil {
 			return errors.Wrapf(err, "transfer action inputs do not match metadata")
 		}
 
@@ -231,8 +242,11 @@ func TransferAuditValidate() ValidateTransferAuditFunc {
 
 // validateTransferInputs checks that every input's metadata names exactly one sender. The sender
 // must be the owner of the spent token, both in the action and in the auditor's own copy of the
-// token, and its audit info must match that owner. The action input's type and quantity must
-// equal those of the stored token.
+// token, and its audit info must match that owner. When spend signatures are attached to the
+// request, each input's signature is cryptographically verified over signedMsg and bound to the
+// input's effective audit info (SpendAuditInfo when present, otherwise Senders[0].AuditInfo) via
+// driver.SpendAuditMatcher if implemented. The action input's type and quantity must equal those
+// of the stored token.
 func validateTransferInputs(
 	ctx context.Context,
 	des driver.Deserializer,
@@ -240,10 +254,16 @@ func validateTransferInputs(
 	inputsMetadata []*driver.TransferInputMetadata,
 	auditTokens map[string]*token.Token,
 	precision uint64,
+	actionSigs [][]byte,
+	signedMsg []byte,
 ) error {
 	if len(inputs) != len(inputsMetadata) {
 		return errors.Errorf("expected [%d] input metadata, got [%d]", len(inputs), len(inputsMetadata))
 	}
+	if len(actionSigs) > 0 && len(actionSigs) < len(inputs) {
+		return errors.Errorf("expected at least [%d] input signatures, got [%d]", len(inputs), len(actionSigs))
+	}
+	spendMatcher, hasSpendMatcher := des.(driver.SpendAuditMatcher)
 	for i, in := range inputs {
 		if in == nil || in.ID == nil || in.Input == nil {
 			return errors.Errorf("input at index [%d] is nil", i)
@@ -293,8 +313,35 @@ func validateTransferInputs(
 		if len(sender.AuditInfo) == 0 {
 			return errors.Errorf("sender at index [%d] has empty audit info", i)
 		}
-		if err := des.MatchIdentity(ctx, owner, sender.AuditInfo); err != nil {
-			return errors.Wrapf(err, "sender audit info at index [%d] does not match token owner", i)
+
+		var sig []byte
+		if len(actionSigs) > 0 {
+			sig = actionSigs[i]
+			verifier, err := des.GetOwnerVerifier(ctx, owner)
+			if err != nil {
+				return errors.Wrapf(err, "failed getting owner verifier for input at index [%d]", i)
+			}
+			if err := verifier.Verify(signedMsg, sig); err != nil {
+				return errors.Wrapf(err, "input spend signature at index [%d] failed verification", i)
+			}
+		}
+
+		effectiveAuditInfo := sender.AuditInfo
+		if len(md.SpendAuditInfo) > 0 {
+			if err := des.MatchIdentity(ctx, owner, sender.AuditInfo); err != nil {
+				return errors.Wrapf(err, "sender audit info at index [%d] does not match token owner", i)
+			}
+			effectiveAuditInfo = md.SpendAuditInfo
+		}
+
+		if hasSpendMatcher {
+			if err := spendMatcher.MatchSpendIdentity(ctx, owner, effectiveAuditInfo, sig); err != nil {
+				return errors.Wrapf(err, "sender audit info at index [%d] does not match token owner", i)
+			}
+		} else {
+			if err := des.MatchIdentity(ctx, owner, effectiveAuditInfo); err != nil {
+				return errors.Wrapf(err, "sender audit info at index [%d] does not match token owner", i)
+			}
 		}
 	}
 

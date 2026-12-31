@@ -230,26 +230,26 @@ func TestValidateTransferInputs_MalformedInput(t *testing.T) {
 	id := &token.ID{TxId: "tx1"}
 	ctx := t.Context()
 
-	err := validateTransferInputs(ctx, des, []*actions.TransferActionInput{nil}, []*driver.TransferInputMetadata{{TokenID: id}}, nil, 64)
+	err := validateTransferInputs(ctx, des, []*actions.TransferActionInput{nil}, []*driver.TransferInputMetadata{{TokenID: id}}, nil, 64, nil, nil)
 	require.ErrorContains(t, err, "input at index [0] is nil")
 
 	in := []*actions.TransferActionInput{{ID: id, Input: &actions.Output{Owner: []byte("alice")}}}
-	err = validateTransferInputs(ctx, des, in, []*driver.TransferInputMetadata{nil}, nil, 64)
+	err = validateTransferInputs(ctx, des, in, []*driver.TransferInputMetadata{nil}, nil, 64, nil, nil)
 	require.ErrorContains(t, err, "metadata for input at index [0] is nil")
 
-	err = validateTransferInputs(ctx, des, in, nil, nil, 64)
+	err = validateTransferInputs(ctx, des, in, nil, nil, 64, nil, nil)
 	require.ErrorContains(t, err, "expected [1] input metadata, got [0]")
 
 	// An empty owner with an empty sender identity passes bytes.Equal, so it needs its own check.
 	emptyOwner := []*actions.TransferActionInput{{ID: id, Input: &actions.Output{}}}
 	emptySender := []*driver.TransferInputMetadata{{TokenID: id, Senders: []*driver.AuditableIdentity{{AuditInfo: []byte("x")}}}}
-	err = validateTransferInputs(ctx, des, emptyOwner, emptySender, nil, 64)
+	err = validateTransferInputs(ctx, des, emptyOwner, emptySender, nil, 64, nil, nil)
 	require.ErrorContains(t, err, "input at index [0] has an empty owner")
 
 	md := []*driver.TransferInputMetadata{{TokenID: id, Senders: []*driver.AuditableIdentity{{Identity: []byte("alice"), AuditInfo: []byte("x")}}}}
-	err = validateTransferInputs(ctx, des, in, md, nil, 64)
+	err = validateTransferInputs(ctx, des, in, md, nil, 64, nil, nil)
 	require.ErrorContains(t, err, "input token at index [0] not found in audit tokens")
-	err = validateTransferInputs(ctx, des, in, md, map[string]*token.Token{id.String(): nil}, 64)
+	err = validateTransferInputs(ctx, des, in, md, map[string]*token.Token{id.String(): nil}, 64, nil, nil)
 	require.ErrorContains(t, err, "input token at index [0] not found in audit tokens")
 	assert.Zero(t, des.MatchIdentityCallCount())
 }

@@ -39,6 +39,10 @@ message TransferInputMetadata {
   panurus.token.driver.v1.TokenID token_id = 1;
   // senders are the identities spending this token, with their audit information
   repeated AuditableIdentity senders = 2;
+  // spend_audit_info optionally carries fresh per-input spend-time audit information
+  // bound to the input spend signature (for example, when spending a recovered UTXO
+  // under a new revocation handle).
+  bytes spend_audit_info = 3;
 }
 
 // OutputMetadata describes a newly created token output.

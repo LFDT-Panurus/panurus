@@ -163,6 +163,85 @@ func (t *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, own
 	}, nil
 }
 
+// MatchSpendIdentity unpacks the HTLC script, audit info, and spend signature (when present)
+// and delegates spend matching to the active party (Recipient before Deadline via ClaimSignature,
+// Sender at/after Deadline via raw signature) while checking the inactive party with MatchIdentity.
+// When sig is empty, nil is propagated to both parties so any SpendAuditMatcher fails closed.
+func (t *TypedIdentityDeserializer) MatchSpendIdentity(ctx context.Context, owner driver.Identity, auditInfo, sig []byte) error {
+	ctx, err := idriver.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return errors.Wrap(err, "cannot match spend identity for htlc script identity")
+	}
+	tid, err := identity.UnmarshalTypedIdentity(owner)
+	if err != nil {
+		return errors.Wrap(err, "failed to unmarshal htlc owner identity")
+	}
+	if tid.Type != ScriptType {
+		return errors.Errorf("cannot match spend identity for type [%s], expected [%s]", tid.Type, ScriptType)
+	}
+	script := &htlc.Script{}
+	if err := json.Unmarshal(tid.Identity, script); err != nil {
+		return errors.Wrap(err, "failed to unmarshal htlc script")
+	}
+	scriptInf := &ScriptInfo{}
+	if err := json.Unmarshal(auditInfo, scriptInf); err != nil {
+		return errors.Wrap(err, "failed to unmarshal script info")
+	}
+
+	matchSpend := func(id driver.Identity, ai, s []byte) error {
+		if sm, ok := t.deserializer.(driver.SpendAuditMatcher); ok {
+			return sm.MatchSpendIdentity(ctx, id, ai, s)
+		}
+
+		return t.deserializer.MatchIdentity(ctx, id, ai)
+	}
+
+	senderID := driver.Identity(script.Sender)
+	recipientID := driver.Identity(script.Recipient)
+
+	if len(sig) == 0 {
+		if err := matchSpend(senderID, scriptInf.Sender, nil); err != nil {
+			return errors.Wrapf(err, "failed matching htlc sender spend identity [%s]", senderID.String())
+		}
+		if err := matchSpend(recipientID, scriptInf.Recipient, nil); err != nil {
+			return errors.Wrapf(err, "failed matching htlc recipient spend identity [%s]", recipientID.String())
+		}
+
+		return nil
+	}
+
+	now := time.Now()
+	if pinned, ok := htlc.ValidationTimeFrom(ctx); ok {
+		now = pinned
+	}
+	if now.Before(script.Deadline) {
+		claimSig := &htlc.ClaimSignature{}
+		if err := json.Unmarshal(sig, claimSig); err != nil {
+			return errors.Wrap(err, "failed to unmarshal htlc claim signature")
+		}
+		if len(claimSig.RecipientSignature) == 0 {
+			return errors.New("htlc claim signature has empty recipient signature")
+		}
+		if err := matchSpend(recipientID, scriptInf.Recipient, claimSig.RecipientSignature); err != nil {
+			return errors.Wrapf(err, "failed matching htlc recipient spend identity [%s]", recipientID.String())
+		}
+		if err := t.deserializer.MatchIdentity(ctx, senderID, scriptInf.Sender); err != nil {
+			return errors.Wrapf(err, "failed matching htlc sender identity [%s]", senderID.String())
+		}
+
+		return nil
+	}
+
+	if err := matchSpend(senderID, scriptInf.Sender, sig); err != nil {
+		return errors.Wrapf(err, "failed matching htlc sender spend identity [%s]", senderID.String())
+	}
+	if err := t.deserializer.MatchIdentity(ctx, recipientID, scriptInf.Recipient); err != nil {
+		return errors.Wrapf(err, "failed matching htlc recipient identity [%s]", recipientID.String())
+	}
+
+	return nil
+}
+
 // AuditDeserializer adapts a driver-level AuditInfoDeserializer to the
 // identity/interop HTLC ScriptInfo representation.
 // It extracts the recipient audit info from the ScriptInfo and delegates deserialization to the

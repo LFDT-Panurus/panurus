@@ -130,6 +130,108 @@ func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, own
 	return &InfoMatcher{AuditInfoMatcher: matchers}, nil
 }
 
+// MatchSpendIdentity unpacks the policy identity, audit info, and PolicySignature
+// (when present) and delegates per-component spend matching to the parent AuditInfoMatcher.
+// For a non-empty PolicySignature, signing slots (len(sigs[k]) > 0) are checked with
+// MatchSpendIdentity while non-signing OR-branch slots are checked with MatchIdentity.
+// When sig is empty, nil is propagated to every component's MatchSpendIdentity so any
+// component implementing driver.SpendAuditMatcher fails closed.
+func (d *TypedIdentityDeserializer) MatchSpendIdentity(ctx context.Context, owner driver.Identity, auditInfo, sig []byte) error {
+	ctx, err := driver2.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return errors.Wrap(err, "cannot match spend identity for policy identity")
+	}
+	ei := &AuditInfo{}
+	if err := json.Unmarshal(auditInfo, ei); err != nil {
+		return err
+	}
+	tid, err := identity.UnmarshalTypedIdentity(owner)
+	if err != nil {
+		return err
+	}
+	pi := PolicyIdentity{}
+	if err = pi.Deserialize(tid.Identity); err != nil {
+		return err
+	}
+	if err = validateComponentIdentities(pi.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
+		return errors.Wrap(err, "invalid policy identity")
+	}
+	if len(pi.Identities) != len(ei.IdentityAuditInfos) {
+		return errors.Errorf("expected %d audit info but received %d",
+			len(pi.Identities), len(ei.IdentityAuditInfos))
+	}
+
+	var compSigs [][]byte
+	if len(sig) > 0 {
+		ast, err := Parse(pi.Policy)
+		if err != nil {
+			return errors.Wrapf(err, "failed to parse policy [%s]", pi.Policy)
+		}
+		ps := &PolicySignature{}
+		if err := ps.FromBytes(sig); err != nil {
+			return errors.Wrap(err, "failed to unmarshal policy signature")
+		}
+		if len(ps.Signatures) != len(pi.Identities) {
+			return errors.Errorf("expected %d policy signature slots, got %d", len(pi.Identities), len(ps.Signatures))
+		}
+		if !policySatisfiedBySlots(ast, ps.Signatures) {
+			return errors.New("policy signature slots do not satisfy policy")
+		}
+		compSigs = ps.Signatures
+	}
+
+	sm, hasSpendMatcher := d.AuditInfoMatcher.(driver.SpendAuditMatcher)
+	for k, info := range ei.IdentityAuditInfos {
+		if compSigs != nil && len(compSigs[k]) == 0 {
+			// Non-signing OR-branch component: verify identity binding without a spend signature.
+			matcher, err := d.AuditInfoMatcher.GetAuditInfoMatcher(ctx, pi.Identities[k], info.AuditInfo)
+			if err != nil {
+				return err
+			}
+			if err := matcher.Match(ctx, pi.Identities[k]); err != nil {
+				return errors.Wrapf(err, "failed matching non-signing policy component [%d] identity", k)
+			}
+
+			continue
+		}
+		var compSig []byte
+		if compSigs != nil {
+			compSig = compSigs[k]
+		}
+		if hasSpendMatcher {
+			if err := sm.MatchSpendIdentity(ctx, pi.Identities[k], info.AuditInfo, compSig); err != nil {
+				return errors.Wrapf(err, "failed matching policy component [%d] spend identity", k)
+			}
+
+			continue
+		}
+		matcher, err := d.AuditInfoMatcher.GetAuditInfoMatcher(ctx, pi.Identities[k], info.AuditInfo)
+		if err != nil {
+			return err
+		}
+		if err := matcher.Match(ctx, pi.Identities[k]); err != nil {
+			return errors.Wrapf(err, "failed matching policy component [%d] identity", k)
+		}
+	}
+
+	return nil
+}
+
+// policySatisfiedBySlots evaluates the parsed policy AST treating each component
+// as satisfied iff its corresponding PolicySignature slot is non-empty.
+func policySatisfiedBySlots(node Node, sigs [][]byte) bool {
+	switch n := node.(type) {
+	case *RefNode:
+		return n.Index >= 0 && n.Index < len(sigs) && len(sigs[n.Index]) > 0
+	case *AndNode:
+		return policySatisfiedBySlots(n.Left, sigs) && policySatisfiedBySlots(n.Right, sigs)
+	case *OrNode:
+		return policySatisfiedBySlots(n.Left, sigs) || policySatisfiedBySlots(n.Right, sigs)
+	default:
+		return false
+	}
+}
+
 // DeserializeVerifier deserialises raw (the inner PolicyIdentity bytes, not the
 // full envelope) into a PolicyVerifier that evaluates the stored policy AST.
 func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ identity.Type, raw []byte) (driver.Verifier, error) {

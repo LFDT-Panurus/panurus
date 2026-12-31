@@ -218,12 +218,17 @@ func (s *EndorseView) handleSignatureRequestFor(context view.Context, typedSessi
 		}
 		signer = derived
 	}
-	sigma, err := signer.Sign(tokenRequestToSign)
+	var sigma, spendAuditInfo []byte
+	if spendSigner, ok := signer.(driver.SpendSigner); ok {
+		sigma, spendAuditInfo, err = spendSigner.SignWithAuditInfo(tokenRequestToSign)
+	} else {
+		sigma, err = signer.Sign(tokenRequestToSign)
+	}
 	if err != nil {
 		return false, errors.Wrapf(err, "failed signing request")
 	}
 	logger.DebugfContext(context.Context(), "Send back signature [%s][%s]", signerIdentity, utils.Hashable(sigma))
-	if err := typedSession.SendTyped(context.Context(), &SignaturePayload{Signature: sigma}, TypeSignature); err != nil {
+	if err := typedSession.SendTyped(context.Context(), &SignaturePayload{Signature: sigma, SpendAuditInfo: spendAuditInfo}, TypeSignature); err != nil {
 		return false, errors.Wrapf(err, "failed sending signature back")
 	}
 
@@ -458,6 +463,9 @@ func checkEndorsedTransferMetadata(actionID uint32, ex, rc *driver.TransferMetad
 					return errors.Errorf("transfer action [%d] input [%d] sender [%d] changed", actionID, j, k)
 				}
 			}
+		}
+		if len(exIn.SpendAuditInfo) > 0 && len(rcIn.SpendAuditInfo) > 0 && !bytes.Equal(exIn.SpendAuditInfo, rcIn.SpendAuditInfo) {
+			return errors.Errorf("transfer action [%d] input [%d] spend audit info changed", actionID, j)
 		}
 	}
 	for j := range ex.Outputs {

@@ -68,6 +68,17 @@ func (d *Deserializer) MatchIdentity(ctx context.Context, id driver.Identity, ai
 	return d.auditMatcherProvider.MatchIdentity(ctx, id, ai)
 }
 
+// MatchSpendIdentity binds an input identity and its spend-time audit info to the input
+// spend signature. If the underlying auditMatcherProvider implements driver.SpendAuditMatcher,
+// it delegates to it; otherwise it falls back to MatchIdentity.
+func (d *Deserializer) MatchSpendIdentity(ctx context.Context, id driver.Identity, ai, sig []byte) error {
+	if sm, ok := d.auditMatcherProvider.(driver.SpendAuditMatcher); ok {
+		return sm.MatchSpendIdentity(ctx, id, ai, sig)
+	}
+
+	return d.auditMatcherProvider.MatchIdentity(ctx, id, ai)
+}
+
 // GetAuditInfo returns the audit information for the passed identity, if available.
 func (d *Deserializer) GetAuditInfo(ctx context.Context, id driver.Identity, p driver.AuditInfoProvider) ([]byte, error) {
 	return d.auditMatcherProvider.GetAuditInfo(ctx, id, p)

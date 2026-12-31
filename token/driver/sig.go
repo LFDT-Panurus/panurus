@@ -36,3 +36,13 @@ type Signer interface {
 	// Sign signs the provided message and returns the resulting signature.
 	Sign(message []byte) ([]byte, error)
 }
+
+// SpendSigner is an optional extension of Signer for schemes whose spend signature
+// commits to fresh per-spend audit material (for example, a new revocation handle
+// pseudonym on a recovered UTXO). Callers that support SpendSigner attach the
+// returned spendAuditInfo to TransferInputMetadata.SpendAuditInfo.
+type SpendSigner interface {
+	// SignWithAuditInfo signs message and returns the signature together with
+	// optional spend-time audit info bound to that signature.
+	SignWithAuditInfo(message []byte) (signature []byte, spendAuditInfo []byte, err error)
+}

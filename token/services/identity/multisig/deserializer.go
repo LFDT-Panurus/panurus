@@ -120,6 +120,76 @@ func (d *TypedIdentityDeserializer) GetAuditInfoMatcher(ctx context.Context, own
 	return &InfoMatcher{AuditInfoMatcher: matchers}, nil
 }
 
+// MatchSpendIdentity unpacks the multisig identity, audit info, and MultiSignature
+// (when present) and delegates per-member spend matching to the parent AuditInfoMatcher.
+// When sig is empty, nil is propagated to each member so components implementing
+// driver.SpendAuditMatcher fail closed while others fall back to MatchIdentity.
+func (d *TypedIdentityDeserializer) MatchSpendIdentity(ctx context.Context, owner driver.Identity, auditInfo, sig []byte) error {
+	ctx, err := driver2.EnterCompositeIdentity(ctx)
+	if err != nil {
+		return errors.Wrap(err, "cannot match spend identity for multisig identity")
+	}
+	ei := &AuditInfo{}
+	if err := json.Unmarshal(auditInfo, ei); err != nil {
+		return err
+	}
+	id, err := identity.UnmarshalTypedIdentity(owner)
+	if err != nil {
+		return err
+	}
+	mid := MultiIdentity{}
+	if err := mid.Deserialize(id.Identity); err != nil {
+		return err
+	}
+	if err := validateComponentIdentities(mid.Identities, driver2.MaxIdentityComponentsFrom(ctx)); err != nil {
+		return errors.Wrap(err, "invalid multisig identity")
+	}
+	if len(mid.Identities) != len(ei.IdentityAuditInfos) {
+		return errors.Errorf("expected %d audit info but received %d", len(mid.Identities), len(ei.IdentityAuditInfos))
+	}
+
+	var memberSigs [][]byte
+	if len(sig) > 0 {
+		ms := &MultiSignature{}
+		if err := ms.FromBytes(sig); err != nil {
+			return errors.Wrap(err, "failed to unmarshal multisig signature")
+		}
+		if len(ms.Signatures) != len(mid.Identities) {
+			return errors.Errorf("expected %d multisig signatures, got %d", len(mid.Identities), len(ms.Signatures))
+		}
+		for k, s := range ms.Signatures {
+			if len(s) == 0 {
+				return errors.Errorf("multisig signature at index [%d] is empty", k)
+			}
+		}
+		memberSigs = ms.Signatures
+	}
+
+	sm, hasSpendMatcher := d.AuditInfoMatcher.(driver.SpendAuditMatcher)
+	for k, info := range ei.IdentityAuditInfos {
+		var memberSig []byte
+		if memberSigs != nil {
+			memberSig = memberSigs[k]
+		}
+		if hasSpendMatcher {
+			if err := sm.MatchSpendIdentity(ctx, mid.Identities[k], info.AuditInfo, memberSig); err != nil {
+				return errors.Wrapf(err, "failed matching multisig member [%d] spend identity", k)
+			}
+
+			continue
+		}
+		matcher, err := d.AuditInfoMatcher.GetAuditInfoMatcher(ctx, mid.Identities[k], info.AuditInfo)
+		if err != nil {
+			return err
+		}
+		if err := matcher.Match(ctx, mid.Identities[k]); err != nil {
+			return errors.Wrapf(err, "failed matching multisig member [%d] identity", k)
+		}
+	}
+
+	return nil
+}
+
 func (d *TypedIdentityDeserializer) DeserializeVerifier(ctx context.Context, typ identity.Type, raw []byte) (driver.Verifier, error) {
 	// account for this level of nesting before recursing into the components: the component
 	// deserializer is the parent multiplex, so a component may be a multisig identity in turn and
