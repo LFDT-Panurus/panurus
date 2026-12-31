@@ -204,16 +204,28 @@ func TestIdentityStoreSignerInfoCache(t *testing.T) {
 
 	// Concurrent reads and writes remain race-free.
 	expectedAll := []string{alice.UniqueID(), bob.UniqueID(), carol.UniqueID()}
+	const workers = 8
+	const iters = 20
+	errCh := make(chan error, workers*iters*2)
 	var wg sync.WaitGroup
-	for range 8 {
+	for range workers {
 		wg.Go(func() {
-			for range 20 {
+			for range iters {
 				got, err := db.GetExistingSignerInfo(ctx, alice, bob, carol)
-				assert.NoError(t, err)
-				assert.Equal(t, expectedAll, got)
-				assert.NoError(t, db.StoreSignerInfo(ctx, alice, []byte("alice-info")))
+				if err != nil {
+					errCh <- err
+				} else {
+					assert.Equal(t, expectedAll, got)
+				}
+				if err := db.StoreSignerInfo(ctx, alice, []byte("alice-info")); err != nil {
+					errCh <- err
+				}
 			}
 		})
 	}
 	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		require.NoError(t, err)
+	}
 }
