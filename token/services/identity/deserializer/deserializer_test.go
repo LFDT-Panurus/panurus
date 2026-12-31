@@ -754,6 +754,121 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		assert.Equal(t, 1, mockDeserializer2.DeserializeVerifierCallCount())
 	})
 
+	// When multiple deserializers for the same type each return a verifier
+	// (e.g. multiple idemixnym issuers where the owner is an opaque commitment
+	// until Verify inspects the signature), the multiplex must not stop at the
+	// first deserializer: Verify succeeds if any verifier accepts the signature.
+	t.Run("DeserializeVerifier_MultipleDeserializers_SecondVerifierAccepts", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		mockVerifier1 := &drivermock.Verifier{}
+		mockVerifier1.VerifyReturns(errors.New("wrong issuer key"))
+		mockDeserializer1 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer1.DeserializeVerifierReturns(mockVerifier1, nil)
+
+		mockVerifier2 := &drivermock.Verifier{}
+		mockVerifier2.VerifyReturns(nil)
+		mockDeserializer2 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer2.DeserializeVerifierReturns(mockVerifier2, nil)
+
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer1)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer2)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		verifier, err := multiplex.DeserializeVerifier(context.Background(), typedID)
+
+		require.NoError(t, err)
+		require.NotNil(t, verifier)
+		require.NoError(t, verifier.Verify([]byte("msg"), []byte("sig")))
+		assert.Equal(t, 1, mockVerifier1.VerifyCallCount())
+		assert.Equal(t, 1, mockVerifier2.VerifyCallCount())
+	})
+
+	t.Run("DeserializeVerifier_MultipleDeserializers_AllVerifiersReject", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		err1 := errors.New("issuer 1 rejected")
+		mockVerifier1 := &drivermock.Verifier{}
+		mockVerifier1.VerifyReturns(err1)
+		mockDeserializer1 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer1.DeserializeVerifierReturns(mockVerifier1, nil)
+
+		err2 := errors.New("issuer 2 rejected")
+		mockVerifier2 := &drivermock.Verifier{}
+		mockVerifier2.VerifyReturns(err2)
+		mockDeserializer2 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer2.DeserializeVerifierReturns(mockVerifier2, nil)
+
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer1)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer2)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		verifier, err := multiplex.DeserializeVerifier(context.Background(), typedID)
+
+		require.NoError(t, err)
+		err = verifier.Verify([]byte("msg"), []byte("sig"))
+		require.Error(t, err)
+		require.ErrorIs(t, err, err1)
+		require.ErrorIs(t, err, err2)
+	})
+
+	// When multiple deserializers for the same type each return a matcher
+	// (e.g. multiple idemix/idemixnym issuers where GetAuditInfoMatcher only
+	// decodes the audit info and binds its own issuer key), MatchIdentity and
+	// GetAuditInfoMatcher must try every matcher until one accepts the identity.
+	t.Run("MatchIdentity_MultipleDeserializers_SecondMatcherAccepts", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		mockMatcher1 := &drivermock.Matcher{}
+		mockMatcher1.MatchReturns(errors.New("wrong issuer key"))
+		mockDeserializer1 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer1.GetAuditInfoMatcherReturns(mockMatcher1, nil)
+
+		mockMatcher2 := &drivermock.Matcher{}
+		mockMatcher2.MatchReturns(nil)
+		mockDeserializer2 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer2.GetAuditInfoMatcherReturns(mockMatcher2, nil)
+
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer1)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer2)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		require.NoError(t, multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info")))
+		assert.Equal(t, 1, mockMatcher1.MatchCallCount())
+		assert.Equal(t, 1, mockMatcher2.MatchCallCount())
+
+		matcher, err := multiplex.GetAuditInfoMatcher(context.Background(), typedID, []byte("audit-info"))
+		require.NoError(t, err)
+		require.NoError(t, matcher.Match(context.Background(), typedID))
+		assert.Equal(t, 2, mockMatcher1.MatchCallCount())
+		assert.Equal(t, 2, mockMatcher2.MatchCallCount())
+	})
+
+	t.Run("MatchIdentity_MultipleDeserializers_AllMatchersReject", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		err1 := errors.New("issuer 1 mismatch")
+		mockMatcher1 := &drivermock.Matcher{}
+		mockMatcher1.MatchReturns(err1)
+		mockDeserializer1 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer1.GetAuditInfoMatcherReturns(mockMatcher1, nil)
+
+		err2 := errors.New("issuer 2 mismatch")
+		mockMatcher2 := &drivermock.Matcher{}
+		mockMatcher2.MatchReturns(err2)
+		mockDeserializer2 := &identitydrivermock.TypedVerifierDeserializer{}
+		mockDeserializer2.GetAuditInfoMatcherReturns(mockMatcher2, nil)
+
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer1)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer2)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		err := multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info"))
+		require.Error(t, err)
+		require.ErrorIs(t, err, err1)
+		require.ErrorIs(t, err, err2)
+	})
+
 	// Test success when trying to use a TypedVerifierDeserializerMultiplex to get the recipients corresponding to
 	// a typed id, where the TypedVerifierDeserializerMultiplex was set with
 	// two TypedVerifierDeserializers of the same type corresponding to the queried id,

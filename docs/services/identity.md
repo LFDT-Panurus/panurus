@@ -781,6 +781,25 @@ explicit bounds check instead — see `curveAt` in
 `token/core/common/encoding/asn1/asn1.go` and `PublicParams.Validate` in
 `token/core/zkatdlog/nogh/v1/setup/setup.go`.
 
+#### Multiple Idemix Issuers
+
+When public parameters list multiple Idemix issuer public keys (`IdemixIssuerPublicKeys`), the
+driver registers one `idemix` and one `idemixnym` deserializer per issuer key on the shared
+`TypedVerifierDeserializerMultiplex`.
+
+*   For `idemixnym`, `DeserializeVerifier` only sees the opaque `NymEID` commitment and cannot
+    identify the issuing key until `Verify` inspects the signature.
+*   For both `idemix` and `idemixnym`, `GetAuditInfoMatcher` only decodes the audit info JSON and
+    binds its own issuer key without checking the owner yet.
+
+`TypedVerifierDeserializerMultiplex` therefore collects every non-error verifier and matcher
+produced for the identity type: when more than one succeeds, it returns a composite verifier or
+matcher that succeeds as soon as any configured issuer accepts the signature or matches the
+identity, and rejects with the joined errors if none do. Composite owners (`boolpolicy`,
+`multisig`, `htlc`) delegate component resolution to the same multiplex, so they inherit
+multi-issuer verification and auditing automatically without embedding issuer identifiers in
+on-chain outputs.
+
 ### Other Identity Types
 
 The architecture supports specialized identity types for complex use cases:
