@@ -69,9 +69,9 @@ type IdentityStore struct {
 	signerInfoCache cache[bool]
 	// signerMu guards signerStores, signerDeletes, and every signerInfoCache write,
 	// so that concurrent reads and stores cannot poison the cache across a store or delete (#2586, #3115).
-	signerMu      sync.Mutex
-	signerStores  uint64
-	signerDeletes uint64
+	signerMu       sync.Mutex
+	signerStores   uint64
+	signerDeletes  uint64
 	auditInfoCache cache[[]byte]
 	errorWrapper   driver2.SQLErrorWrapper
 
