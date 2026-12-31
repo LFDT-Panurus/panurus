@@ -163,7 +163,36 @@ func TestMultiIdemixIssuerVerificationAndAudit(t *testing.T) {
 		require.Error(t, d.MatchIdentity(t.Context(), policyOwner, swappedAuditInfo))
 	})
 
-	t.Run("unregistered issuer is rejected for verification and audit", func(t *testing.T) {
+	t.Run("unregistered same-curve issuer is rejected for verification and audit", func(t *testing.T) {
+		// Both issuerA and issuerB use BLS12_381_BBS_GURVY: registering only
+		// issuerA ensures rejection comes from the untrusted issuer key rather
+		// than curve incompatibility.
+		onlyA := newMultiIssuerDeserializer(t, issuerA)
+
+		// idemixnym from unregistered same-curve issuerB
+		nymDesc, err := issuerB.nymKM.Identity(t.Context(), nil)
+		require.NoError(t, err)
+		nymOwner, err := identity.WrapWithType(idemixnym.IdentityType, nymDesc.Identity)
+		require.NoError(t, err)
+		nymSig, err := nymDesc.Signer.Sign(msg)
+		require.NoError(t, err)
+
+		nymVerifier, err := onlyA.GetOwnerVerifier(t.Context(), nymOwner)
+		require.NoError(t, err)
+		require.Error(t, nymVerifier.Verify(msg, nymSig))
+		require.Error(t, onlyA.MatchIdentity(t.Context(), nymOwner, nymDesc.AuditInfo))
+
+		// standard idemix from unregistered same-curve issuerB
+		idDesc, err := issuerB.idemixKM.Identity(t.Context(), nil)
+		require.NoError(t, err)
+		idOwner, err := identity.WrapWithType(idemix.IdentityType, idDesc.Identity)
+		require.NoError(t, err)
+		_, err = onlyA.GetOwnerVerifier(t.Context(), idOwner)
+		require.Error(t, err)
+		require.Error(t, onlyA.MatchIdentity(t.Context(), idOwner, idDesc.AuditInfo))
+	})
+
+	t.Run("unregistered different-curve issuer is rejected for verification and audit", func(t *testing.T) {
 		desc, err := untrusted.nymKM.Identity(t.Context(), nil)
 		require.NoError(t, err)
 		owner, err := identity.WrapWithType(idemixnym.IdentityType, desc.Identity)
@@ -193,5 +222,68 @@ func TestMultiIdemixIssuerVerificationAndAudit(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, verifier.Verify(msg, sigma))
 		require.NoError(t, mixed.MatchIdentity(t.Context(), owner, desc.AuditInfo))
+	})
+}
+
+func BenchmarkMultiIdemixDeserializeVerifier(b *testing.B) {
+	issuerA := newMultiIssuerWallet(b, idemixTestdata+"bls12_381_bbs/idemix", math.BLS12_381_BBS_GURVY)
+	issuerB := newMultiIssuerWallet(b, idemixTestdata+"bls12_381_bbs_gurvy/idemix", math.BLS12_381_BBS_GURVY)
+	d := newMultiIssuerDeserializer(b, issuerA, issuerB)
+
+	descA, err := issuerA.idemixKM.Identity(b.Context(), nil)
+	require.NoError(b, err)
+	ownerA, err := identity.WrapWithType(idemix.IdentityType, descA.Identity)
+	require.NoError(b, err)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		v, err := d.GetOwnerVerifier(b.Context(), ownerA)
+		if err != nil || v == nil {
+			b.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+
+// FuzzMultiIssuerDeserializeAndMatch feeds untrusted owner, signature, and audit
+// info bytes into a multi-issuer zkatdlog Deserializer to ensure verification and
+// audit matching never panic on malformed input.
+func FuzzMultiIssuerDeserializeAndMatch(f *testing.F) {
+	issuerA := newMultiIssuerWallet(f, idemixTestdata+"bls12_381_bbs/idemix", math.BLS12_381_BBS_GURVY)
+	issuerB := newMultiIssuerWallet(f, idemixTestdata+"bls12_381_bbs_gurvy/idemix", math.BLS12_381_BBS_GURVY)
+	d := newMultiIssuerDeserializer(f, issuerA, issuerB)
+	msg := []byte("fuzz-message")
+
+	// Valid idemixnym seed from second issuer.
+	nymDesc, err := issuerB.nymKM.Identity(f.Context(), nil)
+	require.NoError(f, err)
+	nymOwner, err := identity.WrapWithType(idemixnym.IdentityType, nymDesc.Identity)
+	require.NoError(f, err)
+	nymSig, err := nymDesc.Signer.Sign(msg)
+	require.NoError(f, err)
+	f.Add([]byte(nymOwner), nymSig, nymDesc.AuditInfo)
+
+	// Valid standard idemix seed from second issuer.
+	idDesc, err := issuerB.idemixKM.Identity(f.Context(), nil)
+	require.NoError(f, err)
+	idOwner, err := identity.WrapWithType(idemix.IdentityType, idDesc.Identity)
+	require.NoError(f, err)
+	idSig, err := idDesc.Signer.Sign(msg)
+	require.NoError(f, err)
+	f.Add([]byte(idOwner), idSig, idDesc.AuditInfo)
+
+	// Empty and malformed seeds.
+	f.Add([]byte{}, []byte{}, []byte{})
+	f.Add([]byte("not-a-typed-identity"), []byte("bad-sig"), []byte("{"))
+
+	f.Fuzz(func(t *testing.T, owner, sigma, auditInfo []byte) {
+		ctx := t.Context()
+		if v, err := d.GetOwnerVerifier(ctx, owner); err == nil && v != nil {
+			_ = v.Verify(msg, sigma)
+		}
+		_ = d.MatchIdentity(ctx, owner, auditInfo)
+		if m, err := d.GetAuditInfoMatcher(ctx, owner, auditInfo); err == nil && m != nil {
+			_ = m.Match(ctx, owner)
+		}
 	})
 }

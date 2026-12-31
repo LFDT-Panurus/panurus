@@ -56,10 +56,7 @@ func (v *TypedVerifierDeserializerMultiplex) DeserializeVerifier(ctx context.Con
 		return nil, errors.Errorf("no deserializer found for [%v]", si.Type)
 	}
 	logger.DebugfContext(ctx, "deserializing [%s] with type [%v]", id, si.Type)
-	var (
-		verifiers []driver.Verifier
-		errs      []error
-	)
+	var errs []error
 	for _, deserializer := range dess {
 		verifier, err := deserializer.DeserializeVerifier(ctx, si.Type, si.Identity)
 		if err != nil {
@@ -67,16 +64,11 @@ func (v *TypedVerifierDeserializerMultiplex) DeserializeVerifier(ctx context.Con
 
 			continue
 		}
-		verifiers = append(verifiers, verifier)
+
+		return verifier, nil
 	}
-	switch len(verifiers) {
-	case 0:
-		return nil, errors.Wrapf(errors.Join(errs...), "failed to deserialize verifier for [%v]", si.Type)
-	case 1:
-		return verifiers[0], nil
-	default:
-		return anyVerifier(verifiers), nil
-	}
+
+	return nil, errors.Wrapf(errors.Join(errs...), "failed to deserialize verifier for [%v]", si.Type)
 }
 
 func (v *TypedVerifierDeserializerMultiplex) Recipients(id driver.Identity) ([]driver.Identity, error) {
@@ -133,10 +125,17 @@ func (v *TypedVerifierDeserializerMultiplex) getMatcher(ctx context.Context, idT
 		return nil, errors.Errorf("no deserializer found for [%v]", idType)
 	}
 
-	var (
-		matchers []driver.Matcher
-		errs     []error
-	)
+	if len(dess) == 1 {
+		matcher, err := dess[0].GetAuditInfoMatcher(ctx, id, auditInfo)
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to find a valid owner matcher for [%s]", idType)
+		}
+
+		return matcher, nil
+	}
+
+	matchers := make([]driver.Matcher, 0, len(dess))
+	var errs []error
 	for _, deserializer := range dess {
 		matcher, err := deserializer.GetAuditInfoMatcher(ctx, id, auditInfo)
 		if err != nil {
@@ -162,16 +161,53 @@ func (v *TypedVerifierDeserializerMultiplex) MatchIdentity(ctx context.Context, 
 	if err != nil {
 		return errors.Wrapf(err, "failed to unmarshal identity [%s]", id)
 	}
-	matcher, err := v.getMatcher(ctx, recipient.Type, id, ai)
-	if err != nil {
-		return errors.Wrapf(err, "failed getting audit info matcher for [%s]", id)
+	v.mutex.RLock()
+	dess := slices.Clone(v.deserializers[recipient.Type])
+	v.mutex.RUnlock()
+	if dess == nil {
+		return errors.Wrapf(errors.Errorf("no deserializer found for [%v]", recipient.Type), "failed getting audit info matcher for [%s]", id)
 	}
-	err = matcher.Match(ctx, recipient.Identity)
-	if err != nil {
-		return errors.Wrapf(err, "failed to match identity to audit infor for [%s]:[%s]", id, utils.Hashable(ai))
+	if len(dess) == 1 {
+		matcher, err := dess[0].GetAuditInfoMatcher(ctx, id, ai)
+		if err != nil {
+			return errors.Wrapf(err, "failed getting audit info matcher for [%s]", id)
+		}
+		if err := matcher.Match(ctx, recipient.Identity); err != nil {
+			return errors.Wrapf(err, "failed to match identity to audit infor for [%s]:[%s]", id, utils.Hashable(ai))
+		}
+
+		return nil
 	}
 
-	return nil
+	var (
+		getErrs        []error
+		matchErrs      []error
+		matchedAnyImpl bool
+	)
+	for _, deserializer := range dess {
+		matcher, err := deserializer.GetAuditInfoMatcher(ctx, id, ai)
+		if err != nil {
+			getErrs = append(getErrs, err)
+
+			continue
+		}
+		matchedAnyImpl = true
+		if matcher == nil {
+			matchErrs = append(matchErrs, errors.New("nil matcher"))
+
+			continue
+		}
+		err = matcher.Match(ctx, recipient.Identity)
+		if err == nil {
+			return nil
+		}
+		matchErrs = append(matchErrs, err)
+	}
+	if !matchedAnyImpl {
+		return errors.Wrapf(errors.Join(getErrs...), "failed getting audit info matcher for [%s]", id)
+	}
+
+	return errors.Wrapf(errors.Join(matchErrs...), "failed to match identity to audit infor for [%s]:[%s]", id, utils.Hashable(ai))
 }
 
 func (v *TypedVerifierDeserializerMultiplex) GetAuditInfo(ctx context.Context, id driver.Identity, p driver.AuditInfoProvider) ([]byte, error) {
@@ -228,28 +264,6 @@ func (t *TypedIdentityVerifierDeserializer) GetAuditInfo(ctx context.Context, id
 
 func (t *TypedIdentityVerifierDeserializer) GetAuditInfoMatcher(ctx context.Context, owner driver.Identity, auditInfo []byte) (driver.Matcher, error) {
 	return t.MatcherDeserializer.GetAuditInfoMatcher(ctx, owner, auditInfo)
-}
-
-// anyVerifier accepts a signature accepted by any of its verifiers.
-type anyVerifier []driver.Verifier
-
-// Verify returns nil as soon as one verifier accepts the signature.
-func (a anyVerifier) Verify(message, sigma []byte) error {
-	errs := make([]error, 0, len(a))
-	for _, v := range a {
-		if v == nil {
-			errs = append(errs, errors.New("nil verifier"))
-
-			continue
-		}
-		err := v.Verify(message, sigma)
-		if err == nil {
-			return nil
-		}
-		errs = append(errs, err)
-	}
-
-	return errors.Wrap(errors.Join(errs...), "no verifier accepted the signature")
 }
 
 // anyMatcher matches an identity accepted by any of its matchers.

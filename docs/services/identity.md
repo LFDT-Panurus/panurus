@@ -784,21 +784,24 @@ explicit bounds check instead — see `curveAt` in
 #### Multiple Idemix Issuers
 
 When public parameters list multiple Idemix issuer public keys (`IdemixIssuerPublicKeys`), the
-driver registers one `idemix` and one `idemixnym` deserializer per issuer key on the shared
-`TypedVerifierDeserializerMultiplex`.
+zkatdlog driver handles `idemix` and `idemixnym` according to when each scheme binds the issuer key:
 
+*   For standard `idemix`, `DeserializeVerifier` validates the zero-knowledge proof immediately, so
+    `TypedVerifierDeserializerMultiplex.DeserializeVerifier` keeps its first-success short-circuit
+    and avoids verifying the same identity against the remaining issuer keys.
 *   For `idemixnym`, `DeserializeVerifier` only sees the opaque `NymEID` commitment and cannot
-    identify the issuing key until `Verify` inspects the signature.
-*   For both `idemix` and `idemixnym`, `GetAuditInfoMatcher` only decodes the audit info JSON and
-    binds its own issuer key without checking the owner yet.
+    identify the issuing key until `Verify` inspects the signature. When more than one issuer key
+    is configured, the driver registers a single multi-issuer `idemixnym` deserializer whose
+    verifier accepts a signature valid under any configured issuer key and whose audit matcher
+    checks remaining issuers lazily if the first does not match.
+*   For audit info matching on `TypedVerifierDeserializerMultiplex`, `MatchIdentity` tries each
+    registered deserializer in order and stops on the first match, while `GetAuditInfoMatcher`
+    collects all matchers when more than one deserializer is registered (returning the single
+    matcher directly on the single-issuer fast path).
 
-`TypedVerifierDeserializerMultiplex` therefore collects every non-error verifier and matcher
-produced for the identity type: when more than one succeeds, it returns a composite verifier or
-matcher that succeeds as soon as any configured issuer accepts the signature or matches the
-identity, and rejects with the joined errors if none do. Composite owners (`boolpolicy`,
-`multisig`, `htlc`) delegate component resolution to the same multiplex, so they inherit
-multi-issuer verification and auditing automatically without embedding issuer identifiers in
-on-chain outputs.
+Composite owners (`boolpolicy`, `multisig`, `htlc`) delegate component resolution to the same
+multiplex, so they inherit multi-issuer verification and auditing automatically without embedding
+issuer identifiers in on-chain outputs.
 
 ### Other Identity Types
 

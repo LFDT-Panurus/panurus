@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"context"
+
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	v1 "github.com/LFDT-Panurus/panurus/token/core/zkatdlog/nogh/v1/setup"
 	"github.com/LFDT-Panurus/panurus/token/driver"
@@ -45,8 +47,15 @@ func NewDeserializer(pp *v1.PublicParams) (*Deserializer, error) {
 		des.AddTypedVerifierDeserializer(idemix.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(idemixDes, idemixDes))
 
 		idemixNymDes := idemixnym.NewDeserializer(idemixDes)
-		des.AddTypedVerifierDeserializer(idemixnym.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(idemixNymDes, idemixNymDes))
 		nymIssuers = append(nymIssuers, nymIssuer{curveID: idemixIssuerPublicKey.Curve, deserializer: idemixNymDes})
+	}
+	switch len(nymIssuers) {
+	case 0:
+	case 1:
+		des.AddTypedVerifierDeserializer(idemixnym.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(nymIssuers[0].deserializer, nymIssuers[0].deserializer))
+	default:
+		nymMulti := multiNymDeserializer(nymIssuers)
+		des.AddTypedVerifierDeserializer(idemixnym.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(nymMulti, nymMulti))
 	}
 	des.AddTypedVerifierDeserializer(x509.IdentityType, deserializer.NewTypedIdentityVerifierDeserializer(&x509.IdentityDeserializer{}, &x509.AuditMatcherDeserializer{}))
 	des.AddTypedVerifierDeserializer(htlc2.ScriptType, htlc.NewTypedIdentityDeserializer(des))
@@ -91,4 +100,78 @@ func (d PublicParametersDeserializer) PublicParametersFromBytes(params []byte) (
 	}
 
 	return pp, nil
+}
+
+// multiNymDeserializer fans out idemixnym verifier and audit-info matching across
+// all idemix issuer keys configured in the public parameters. Because an idemixnym
+// owner is an opaque NymEID commitment until a signature or audit info is checked,
+// individual issuer deserializers cannot be disambiguated at DeserializeVerifier time.
+type multiNymDeserializer []nymIssuer
+
+func (m multiNymDeserializer) DeserializeVerifier(ctx context.Context, id driver.Identity) (driver.Verifier, error) {
+	verifiers := make(anyVerifier, 0, len(m))
+	var errs []error
+	for _, issuer := range m {
+		v, err := issuer.deserializer.DeserializeVerifier(ctx, id)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+		verifiers = append(verifiers, v)
+	}
+	if len(verifiers) == 0 {
+		return nil, errors.Wrap(errors.Join(errs...), "failed to deserialize idemixnym verifier")
+	}
+
+	return verifiers, nil
+}
+
+func (m multiNymDeserializer) GetAuditInfoMatcher(ctx context.Context, owner driver.Identity, auditInfo []byte) (driver.Matcher, error) {
+	// Parse once up front against the first issuer so malformed audit info fails fast
+	// without eagerly decoding JSON for every issuer when the first one matches.
+	first, err := m[0].deserializer.GetAuditInfoMatcher(ctx, owner, auditInfo)
+	if err != nil {
+		return nil, err
+	}
+
+	return &multiNymAuditMatcher{
+		first:     first,
+		rest:      m[1:],
+		owner:     owner,
+		auditInfo: auditInfo,
+	}, nil
+}
+
+// multiNymAuditMatcher checks the first issuer's pre-built matcher and only
+// constructs matchers for remaining issuers if earlier issuers reject.
+type multiNymAuditMatcher struct {
+	first     driver.Matcher
+	rest      []nymIssuer
+	owner     driver.Identity
+	auditInfo []byte
+}
+
+func (m *multiNymAuditMatcher) Match(ctx context.Context, id []byte) error {
+	err := m.first.Match(ctx, id)
+	if err == nil {
+		return nil
+	}
+	errs := make([]error, 1, 1+len(m.rest))
+	errs[0] = err
+	for _, issuer := range m.rest {
+		matcher, err := issuer.deserializer.GetAuditInfoMatcher(ctx, m.owner, m.auditInfo)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+		if err := matcher.Match(ctx, id); err == nil {
+			return nil
+		} else {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Wrap(errors.Join(errs...), "no issuer key matched the idemixnym identity")
 }

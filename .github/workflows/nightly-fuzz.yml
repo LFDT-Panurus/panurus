@@ -84,6 +84,9 @@ jobs:
           - name: zkatdlog-combined-owner-verifier
             pkg: ./token/core/zkatdlog/nogh/v1/driver
             func: FuzzGetCombinedOwnerVerifier
+          - name: zkatdlog-multi-issuer-deserializer
+            pkg: ./token/core/zkatdlog/nogh/v1/driver
+            func: FuzzMultiIssuerDeserializeAndMatch
           - name: identity-boolpolicy-audit-info-deserializer
             pkg: ./token/services/identity/boolpolicy
             func: FuzzDeserializeAuditInfoNoPanic

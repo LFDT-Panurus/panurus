@@ -754,20 +754,17 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		assert.Equal(t, 1, mockDeserializer2.DeserializeVerifierCallCount())
 	})
 
-	// When multiple deserializers for the same type each return a verifier
-	// (e.g. multiple idemixnym issuers where the owner is an opaque commitment
-	// until Verify inspects the signature), the multiplex must not stop at the
-	// first deserializer: Verify succeeds if any verifier accepts the signature.
-	t.Run("DeserializeVerifier_MultipleDeserializers_SecondVerifierAccepts", func(t *testing.T) {
+	// DeserializeVerifier must short-circuit on the first deserializer that
+	// succeeds so eager-validating schemes (such as standard idemix) do not
+	// re-run cryptographic verification against remaining issuers.
+	t.Run("DeserializeVerifier_MultipleDeserializers_FirstSucceedsShortCircuits", func(t *testing.T) {
 		multiplex := NewTypedVerifierDeserializerMultiplex()
 
 		mockVerifier1 := &drivermock.Verifier{}
-		mockVerifier1.VerifyReturns(errors.New("wrong issuer key"))
 		mockDeserializer1 := &identitydrivermock.TypedVerifierDeserializer{}
 		mockDeserializer1.DeserializeVerifierReturns(mockVerifier1, nil)
 
 		mockVerifier2 := &drivermock.Verifier{}
-		mockVerifier2.VerifyReturns(nil)
 		mockDeserializer2 := &identitydrivermock.TypedVerifierDeserializer{}
 		mockDeserializer2.DeserializeVerifierReturns(mockVerifier2, nil)
 
@@ -778,38 +775,35 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		verifier, err := multiplex.DeserializeVerifier(context.Background(), typedID)
 
 		require.NoError(t, err)
-		require.NotNil(t, verifier)
-		require.NoError(t, verifier.Verify([]byte("msg"), []byte("sig")))
-		assert.Equal(t, 1, mockVerifier1.VerifyCallCount())
-		assert.Equal(t, 1, mockVerifier2.VerifyCallCount())
+		assert.Equal(t, mockVerifier1, verifier)
+		assert.Equal(t, 1, mockDeserializer1.DeserializeVerifierCallCount())
+		assert.Equal(t, 0, mockDeserializer2.DeserializeVerifierCallCount())
 	})
 
-	t.Run("DeserializeVerifier_MultipleDeserializers_AllVerifiersReject", func(t *testing.T) {
+	// MatchIdentity evaluates deserializers lazily and stops as soon as the
+	// first matcher accepts the identity, avoiding unnecessary audit-info
+	// decoding for subsequent issuers.
+	t.Run("MatchIdentity_MultipleDeserializers_FirstMatcherShortCircuits", func(t *testing.T) {
 		multiplex := NewTypedVerifierDeserializerMultiplex()
 
-		err1 := errors.New("issuer 1 rejected")
-		mockVerifier1 := &drivermock.Verifier{}
-		mockVerifier1.VerifyReturns(err1)
+		mockMatcher1 := &drivermock.Matcher{}
+		mockMatcher1.MatchReturns(nil)
 		mockDeserializer1 := &identitydrivermock.TypedVerifierDeserializer{}
-		mockDeserializer1.DeserializeVerifierReturns(mockVerifier1, nil)
+		mockDeserializer1.GetAuditInfoMatcherReturns(mockMatcher1, nil)
 
-		err2 := errors.New("issuer 2 rejected")
-		mockVerifier2 := &drivermock.Verifier{}
-		mockVerifier2.VerifyReturns(err2)
+		mockMatcher2 := &drivermock.Matcher{}
 		mockDeserializer2 := &identitydrivermock.TypedVerifierDeserializer{}
-		mockDeserializer2.DeserializeVerifierReturns(mockVerifier2, nil)
+		mockDeserializer2.GetAuditInfoMatcherReturns(mockMatcher2, nil)
 
 		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer1)
 		multiplex.AddTypedVerifierDeserializer(identity.Type(99), mockDeserializer2)
 
 		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
-		verifier, err := multiplex.DeserializeVerifier(context.Background(), typedID)
-
-		require.NoError(t, err)
-		err = verifier.Verify([]byte("msg"), []byte("sig"))
-		require.Error(t, err)
-		require.ErrorIs(t, err, err1)
-		require.ErrorIs(t, err, err2)
+		require.NoError(t, multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info")))
+		assert.Equal(t, 1, mockDeserializer1.GetAuditInfoMatcherCallCount())
+		assert.Equal(t, 1, mockMatcher1.MatchCallCount())
+		assert.Equal(t, 0, mockDeserializer2.GetAuditInfoMatcherCallCount())
+		assert.Equal(t, 0, mockMatcher2.MatchCallCount())
 	})
 
 	// When multiple deserializers for the same type each return a matcher
