@@ -835,7 +835,7 @@ func validateTransferInputs(
 
 	for i, actionInput := range inputs {
 		var sig []byte
-		if hasSigs {
+		if hasSigs && i < len(actionSigs) {
 			sig = actionSigs[i]
 		}
 		if err := validateTransferInput(ctx, infoMatcher, des, i, actionInput, inputsMetadata[i], auditTokens, false, sig, hasSigs, signedMsg); err != nil {
