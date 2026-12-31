@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/buildinfo"
 	fscnode "github.com/hyperledger-labs/fabric-smart-client/node"
 	"github.com/hyperledger-labs/fabric-smart-client/node/cli"
@@ -41,7 +42,7 @@ func TestVersionText(t *testing.T) {
 	out := run(t)
 	assert.Contains(t, out, "FSC version:")
 	assert.Contains(t, out, " Panurus: panurus [")
-	assert.Contains(t, out, "protocol [1] envelope [1]")
+	assert.Contains(t, out, "protocol [2] envelope [1]")
 }
 
 func TestVersionJSON(t *testing.T) {
@@ -60,7 +61,7 @@ func TestVersionJSON(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(got[panurusKey], &p))
 	assert.NotEmpty(t, p.Version)
-	assert.EqualValues(t, 1, p.Protocol)
+	assert.EqualValues(t, driver.ProtocolV2, p.Protocol)
 	assert.EqualValues(t, 1, p.Envelope)
 	assert.Equal(t, []string{"fabtoken.v1", "zkatdlognogh.v1"}, p.Drivers)
 }
