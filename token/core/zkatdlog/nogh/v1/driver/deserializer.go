@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/LFDT-Panurus/panurus/token/core/common"
@@ -138,8 +139,8 @@ func (m multiNymDeserializer) GetAuditInfoMatcher(ctx context.Context, owner dri
 	return &multiNymAuditMatcher{
 		first:     first,
 		rest:      m[1:],
-		owner:     owner,
-		auditInfo: auditInfo,
+		owner:     bytes.Clone(owner),
+		auditInfo: bytes.Clone(auditInfo),
 	}, nil
 }
 
