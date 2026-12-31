@@ -18,6 +18,7 @@ import (
 	lookup2 "github.com/LFDT-Panurus/panurus/token/services/network/chaguar/lookup"
 	pp2 "github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/qe"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
@@ -64,6 +65,7 @@ func NewDriver(
 	finalityProvider fscfinality.ManagerProvider,
 	metricsProvider metrics.Provider,
 	ppValidator fsc.PublicParamsValidator,
+	rateLimiter ratelimit.Limiter,
 ) (driver.Driver, error) {
 	vkp := pp2.NewVersionKeeperProvider(ppFetcher)
 	kt := &keys.Translator{}
@@ -117,6 +119,7 @@ func NewDriver(
 			fnsProvider,
 			queryServiceProvider,
 			ppValidator,
+			rateLimiter,
 		),
 		setupListenerProvider: lookup2.NewSetupListenerProvider(
 			tmsProvider,

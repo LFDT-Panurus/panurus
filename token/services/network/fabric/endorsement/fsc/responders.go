@@ -14,13 +14,15 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 )
 
 // ResponderRegistrar registers the endorsement responders on a node.
 // FSC keys responders by initiator view type, so a second registration replaces the first.
 // The registrar therefore registers one TMS-agnostic responder, and dispatches on the TMS ID.
 type ResponderRegistrar struct {
-	registry ViewRegistry
+	registry    ViewRegistry
+	rateLimiter ratelimit.Limiter
 
 	mu         sync.RWMutex
 	registered bool
@@ -30,6 +32,14 @@ type ResponderRegistrar struct {
 // NewResponderRegistrar returns a registrar that registers its responders in the given registry.
 func NewResponderRegistrar(registry ViewRegistry) *ResponderRegistrar {
 	return &ResponderRegistrar{registry: registry, translator: map[token.TMSID]TranslatorProviderFunc{}}
+}
+
+// SetRateLimiter attaches a per-peer verification rate limiter to the endorsement responder
+// registered by this registrar. Must be called before Register.
+func (r *ResponderRegistrar) SetRateLimiter(l ratelimit.Limiter) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rateLimiter = l
 }
 
 // Register enables the endorsement of the given TMS.
@@ -45,6 +55,9 @@ func (r *ResponderRegistrar) Register(
 	// If the second registration fails, registered stays false and a retry registers both again.
 	if !r.registered {
 		responder := newView(r.translatorFor, r.enabled)
+		if rv, ok := responder.(*ResponderView); ok && r.rateLimiter != nil {
+			rv.rateLimiter = r.rateLimiter
+		}
 		if err := r.registry.RegisterResponder(responder, &SetupPublicParamsView{}); err != nil {
 			return errors.WithMessagef(err, "failed to register public params setup view for [%s]", tmsID)
 		}

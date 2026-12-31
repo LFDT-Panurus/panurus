@@ -336,6 +336,25 @@ exports none of these metrics.
 
 Source: `token/internal/selector/ratelimit/metrics.go`.
 
+## Endorsement verification rate limiting
+
+Recorded by the node-wide per-peer failure-weighted verification rate limiter
+(`token.validation.rateLimit`, enabled by default), shared across the Fabric/Chaguar FSC and EVM
+endorsement responders. Nothing is registered when `token.validation.rateLimit.enabled` is `false`.
+
+`denied_total` and `penalties_total` are labeled by `component` (`fsc_endorser` or `evm_endorser`)
+and deliberately not by peer ID or token pseudonym (`nymEID`), keeping cardinality bounded and
+preserving anonymity. `buckets_active` is a single process-wide gauge tracking live per-peer
+buckets.
+
+| Metric | Type | Labels | Description |
+|---|---|---|---|
+| `panurus_services_network_common_ratelimit_denied_total` | counter | `component` | Total number of endorsement requests denied by the per-peer verification rate limiter |
+| `panurus_services_network_common_ratelimit_penalties_total` | counter | `component` | Total number of verification failure penalties recorded by the per-peer rate limiter |
+| `panurus_services_network_common_ratelimit_buckets_active` | gauge | — | Number of live per-peer buckets held by the verification rate limiter |
+
+Source: `token/services/network/common/ratelimit/metrics.go`.
+
 ## Certification (interactive)
 
 `certified_tokens` is recorded by the certification service (server side); the remaining four are

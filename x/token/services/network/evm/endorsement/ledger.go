@@ -17,6 +17,10 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/keys"
 )
 
+// errLedgerRead tags transient EVM JSON-RPC / ABI decoding failures during ledger reads
+// so the verification rate limiter does not penalize honest peers for RPC outages.
+var errLedgerRead = errors.New("ledger read failed")
+
 // getTokenMethod is the canonical ABI signature of the TokenState read the ledger calls to resolve a
 // token id to its stored bytes.
 const getTokenMethod = "getToken(bytes32)" // #nosec G101 -- ABI method signature, not a credential
@@ -71,11 +75,11 @@ func (l *Ledger) GetState(id token.ID) ([]byte, error) {
 
 	raw, err := l.client.Call(l.ctx, l.tokenState, abi.EncodeBytes32Call(getTokenMethod, tokenID), l.blockTag)
 	if err != nil {
-		return nil, errors.Wrapf(err, "ledger: getToken call failed for [%s:%d]", id.TxId, id.Index)
+		return nil, errors.Join(errLedgerRead, errors.Wrapf(err, "ledger: getToken call failed for [%s:%d]", id.TxId, id.Index))
 	}
 	data, err := abi.DecodeBytes(raw)
 	if err != nil {
-		return nil, errors.Wrapf(err, "ledger: failed to decode getToken result for [%s:%d]", id.TxId, id.Index)
+		return nil, errors.Join(errLedgerRead, errors.Wrapf(err, "ledger: failed to decode getToken result for [%s:%d]", id.TxId, id.Index))
 	}
 
 	return data, nil

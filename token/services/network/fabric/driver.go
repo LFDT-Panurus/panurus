@@ -12,6 +12,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/keys"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
@@ -79,6 +80,7 @@ func NewGenericDriver(
 	endorserStoreServiceManager endorserdb.StoreServiceManager,
 	metricsProvider metrics.Provider,
 	ppValidator fsc.PublicParamsValidator,
+	rateLimiter ratelimit.Limiter,
 ) driver.Driver {
 	keyTranslator := &keys.Translator{}
 	endorserSelectionProvider := NewConfigEndorserSelectionProvider(configProvider)
@@ -107,6 +109,7 @@ func NewGenericDriver(
 			keyTranslator,
 			endorserStoreServiceManager,
 			ppValidator,
+			rateLimiter,
 		),
 		NewSetupListenerProvider(tmsProvider, tokensManager),
 		ttxStoreServiceManager,

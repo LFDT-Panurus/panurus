@@ -12,6 +12,7 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/services/network/chaguar/pp"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement"
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
@@ -57,11 +58,14 @@ func NewServiceProvider(
 	fabricProvider *fabric.NetworkServiceProvider,
 	queryServiceProvider queryservice.Provider,
 	ppValidator fsc.PublicParamsValidator,
+	rateLimiter ratelimit.Limiter,
 ) *ServiceProvider {
+	responders := fsc.NewResponderRegistrar(viewRegistry)
+	responders.SetRateLimiter(rateLimiter)
 	l := &loader{
 		configService:                 configService,
 		viewManager:                   viewManager,
-		responders:                    fsc.NewResponderRegistrar(viewRegistry),
+		responders:                    responders,
 		identityProvider:              identityProvider,
 		keyTranslator:                 keyTranslator,
 		versionKeeperProvider:         versionKeeperProvider,

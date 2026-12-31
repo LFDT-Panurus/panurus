@@ -48,7 +48,7 @@ func newConfigService(mspIDs []string) *config.Service {
 // newServiceProvider builds a ServiceProvider with only the configuration service wired.
 // The chaincode-endorsement branch of the loader uses nothing else.
 func newServiceProvider(configService *config.Service) *endorsement.ServiceProvider {
-	return endorsement.NewServiceProvider(nil, nil, configService, nil, nil, nil, nil, nil, nil)
+	return endorsement.NewServiceProvider(nil, nil, configService, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // TestChaincodeEndorsementServiceReadsSelection confirms the endorser selection

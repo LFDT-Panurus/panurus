@@ -219,6 +219,7 @@ func provideTokenServices(c *dig.Container, cfg driver.ConfigService) error {
 			dig.As(new(ftscore.ConfigService), new(db2.ConfigService), new(tms.ConfigService)),
 		),
 		c.Provide(ftsconfig.NewResourceLimitsProvider, dig.As(new(utils.ResourceLimitsProvider))),
+		c.Provide(ftsconfig.NewVerificationRateLimiter),
 
 		// network service
 		c.Provide(network.NewProvider),

@@ -281,11 +281,11 @@ func (f *SetupDeltaFactory) Build(ctx context.Context, req *EndorseRequest) (*st
 	if len(currentRaw) != 0 {
 		currentPP, curErr := f.ppValidator.PublicParametersFromBytes(currentRaw)
 		if curErr != nil {
-			return nil, errors.Join(ErrValidation, errors.Wrap(curErr,
+			return nil, errors.Join(ErrValidation, errLedgerRead, errors.Wrap(curErr,
 				"failed to unmarshal current public parameters for compatibility check"))
 		}
 		if currentPP == nil {
-			return nil, errors.Join(ErrValidation,
+			return nil, errors.Join(ErrValidation, errLedgerRead,
 				errors.New("public parameters validator returned no current parameters"))
 		}
 		if newPP.GraphHiding() != currentPP.GraphHiding() {

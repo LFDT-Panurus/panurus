@@ -14,6 +14,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/abi"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/client"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
@@ -37,6 +38,7 @@ type ServiceFactory struct {
 	client      client.EVMClient
 	viewManager ViewManager
 	ppValidator PublicParamsValidator
+	rateLimiter ratelimit.Limiter
 
 	mu       sync.Mutex
 	perTMS   map[string]TMSConfig
@@ -54,6 +56,9 @@ type FactoryConfig struct {
 	// resolved from what the bytes themselves declare, so it needs no TMS - unlike Client, it is used
 	// only for setup requests, never for reading token state.
 	PPValidator PublicParamsValidator
+	// RateLimiter enforces per-peer failure-weighted verification rate limiting on responders
+	// created by this factory. Nil disables rate limiting.
+	RateLimiter ratelimit.Limiter
 }
 
 // TMSConfig is what one TMS contributes to the endorsement factory: its own endorser set, quorum,
@@ -98,6 +103,7 @@ func NewServiceFactory(cfg FactoryConfig) (*ServiceFactory, error) {
 		client:      cfg.Client,
 		viewManager: cfg.ViewManager,
 		ppValidator: cfg.PPValidator,
+		rateLimiter: cfg.RateLimiter,
 		perTMS:      map[string]TMSConfig{},
 		services:    map[string]*Service{},
 	}, nil
@@ -298,6 +304,7 @@ func (f *ServiceFactory) NewResponder(
 		},
 	)
 	r.knownCaller = f.isKnownCaller
+	r.rateLimiter = f.rateLimiter
 
 	return r, nil
 }

@@ -742,6 +742,40 @@ out as a coordinated configuration change before any peer relies on the new valu
 
 ---
 
+### Optional: token.validation.rateLimit
+
+Configures the node-wide, anonymity-preserving, per-peer failure-weighted verification rate
+limiter for endorsement ingress (Fabric/Chaguar FSC and EVM endorsement responders). Buckets are
+keyed by authenticated peer transport identity (`Session().Info().Caller`), never by `nymEID`.
+Enabled by default; unlike `token.validation.limits`, these settings are operational and **not**
+consensus-relevant. See [Verification Rate Limiting](security/verification_rate_limiting.md).
+
+```yaml
+token:
+  validation:
+    rateLimit:
+      enabled: true
+      rate: 100
+      burst: 1000
+      baseCost: 0
+      failureWeight: 20
+      maxBuckets: 4096
+      idleTimeout: 5m
+```
+
+- `enabled`: enables/disables the rate limiter (default `true`).
+- `rate`: sustained token refill rate per second, per peer (default `100`).
+- `burst`: maximum token capacity per peer (default `1000`; `burst / failureWeight` bounds
+  concurrent in-flight verifications per peer).
+- `baseCost`: net tokens retained for valid requests (default `0`, pure failure-weighted mode).
+- `failureWeight`: tokens reserved upfront and retained on cryptographic/request validation
+  failures (default `20`; sustained invalid verifications capped at `rate / failureWeight`).
+- `maxBuckets`: maximum live per-peer buckets held in memory (default `4096`).
+- `idleTimeout`: idle eviction threshold (default `5m`; raised to at least `burst / rate`, capped
+  at `1h`).
+
+---
+
 ### Optional: token chaincode query limits (environment only)
 
 The read-only query functions of the token chaincode (`queryStates`, `queryTokens`,

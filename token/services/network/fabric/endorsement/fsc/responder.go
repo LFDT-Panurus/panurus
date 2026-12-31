@@ -18,6 +18,7 @@ import (
 	token2 "github.com/LFDT-Panurus/panurus/token"
 	"github.com/LFDT-Panurus/panurus/token/core/common"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/network/common/rws/translator"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
@@ -40,6 +41,18 @@ const (
 // from the request's (see rollbackValidationRecord), so it needs its own
 // deadline rather than inheriting the request's.
 const rollbackTimeout = 30 * time.Second
+
+const (
+	rateLimitComponent = "fsc_endorser"
+	anonymousPeerID    = "__anonymous__"
+)
+
+var (
+	errLedgerRead         = errors.New("ledger read failed")
+	errLocalInfra         = errors.New("local infrastructure error")
+	errVerifyTokenRequest = errors.New("token request verification failed")
+	errStaleLocalPP       = errors.New("local public parameters stale")
+)
 
 // Request models an in-flight request being processed by ResponderView. It carries the
 // fields common to every protocol handled by ResponderView plus the fields that are
@@ -117,6 +130,8 @@ type ResponderView struct {
 	behaviours      map[string]responderBehaviour
 	// tmsEnabled reports whether this node endorses for the given TMS. A nil value allows every TMS.
 	tmsEnabled func(token2.TMSID) bool
+	// rateLimiter enforces per-peer failure-weighted rate limiting before expensive verification.
+	rateLimiter ratelimit.Limiter
 }
 
 func newResponderView(
@@ -171,7 +186,44 @@ func NewResponderView(
 	return v
 }
 
+func peerIDFromSession(ctx view.Context) string {
+	if ctx == nil || ctx.Session() == nil {
+		return ""
+	}
+	caller := ctx.Session().Info().Caller
+	if caller.IsNone() {
+		return anonymousPeerID
+	}
+
+	return caller.UniqueID()
+}
+
+func shouldPenalizeValidationErr(ctx context.Context, err error) bool {
+	if err == nil || (ctx != nil && ctx.Err() != nil) {
+		return false
+	}
+	if errors.Is(err, ErrAlreadyProcessed) || errors.Is(err, errLedgerRead) || errors.Is(err, errLocalInfra) || errors.Is(err, errStaleLocalPP) {
+		return false
+	}
+
+	return errors.Is(err, errVerifyTokenRequest) || errors.Is(err, ErrValidatePublicParams)
+}
+
 func (r *ResponderView) Call(context view.Context) (any, error) {
+	done := func(bool) {}
+	if r.rateLimiter != nil {
+		peerID := peerIDFromSession(context)
+		var rlErr error
+		done, rlErr = r.rateLimiter.Allow(rateLimitComponent, peerID)
+		if rlErr != nil {
+			logger.DebugfContext(context.Context(), "rate limiting endorsement request from peer [%s]: %s", peerID, rlErr)
+
+			return nil, errors.Join(ErrValidateProposal, rlErr)
+		}
+	}
+	penalize := false
+	defer func() { done(penalize) }()
+
 	// receive
 	request, behaviour, err := r.receive(context)
 	if err != nil {
@@ -181,11 +233,16 @@ func (r *ResponderView) Call(context view.Context) (any, error) {
 
 	// validate proposal
 	if err := validateProposal(context, r.channelProvider, request.Tx, request.TMSID, request.Anchor); err != nil {
+		if context.Context().Err() == nil && !errors.Is(err, errLocalInfra) {
+			penalize = true
+		}
+
 		return nil, errors.Join(ErrValidateProposal, err)
 	}
 
 	// validate the request content
 	if err := behaviour.validate(context, request); err != nil {
+		penalize = shouldPenalizeValidationErr(context.Context(), err)
 		// Audit the failed request before returning. This is skipped for the already-processed
 		// rejection: that is not a failure of this request's content but a replay of a request
 		// that was already evaluated (and already recorded), so there is nothing new to audit.
@@ -202,6 +259,9 @@ func (r *ResponderView) Call(context view.Context) (any, error) {
 
 		return nil, errors.Join(ErrValidateProposal, err)
 	}
+	// Release the pessimistic reservation immediately once validation succeeds so honest
+	// peers do not hold concurrency slots across DB persistence and endorsement send.
+	done(false)
 
 	// persist behaviour-specific state *before* endorsing: endorsing releases the signed
 	// proposal response to the client (session.Send inside the FSC endorsement responder), so
@@ -397,7 +457,7 @@ func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *end
 	// is recognized by at least one MSP in the channel configuration.
 	mspManager, err := channelProvider.GetMSPManager(tmsID.Network, tmsID.Channel)
 	if err != nil {
-		return errors.Wrapf(err, "failed to get MSP manager for tx [%s]", anchor)
+		return errors.Join(errLocalInfra, errors.Wrapf(err, "failed to get MSP manager for tx [%s]", anchor))
 	}
 	if err := mspManager.IsValid(creator); err != nil {
 		return errors.Wrapf(err, "creator identity is not valid for tx [%s]", anchor)
@@ -405,7 +465,7 @@ func validateProposal(ctx view.Context, channelProvider ChannelProvider, tx *end
 
 	acl, err := channelProvider.GetACLProvider(tmsID.Network, tmsID.Channel)
 	if err != nil {
-		return errors.Wrapf(err, "failed to get ACL provider for tx [%s]", anchor)
+		return errors.Join(errLocalInfra, errors.Wrapf(err, "failed to get ACL provider for tx [%s]", anchor))
 	}
 	if err := acl.CheckACL(tx.SignedProposal()); err != nil {
 		return errors.Wrapf(err, "failed to check ACL for tx [%s]", anchor)
@@ -549,7 +609,12 @@ func (b *approvalBehaviour) validate(context view.Context, request *Request) err
 			return nil, errors.WithMessagef(err, "failed to create token key for id [%s]", id)
 		}
 
-		return request.Rws.GetDirectState(context.Context(), request.TMSID.Namespace, key)
+		val, err := request.Rws.GetDirectState(context.Context(), request.TMSID.Namespace, key)
+		if err != nil {
+			return nil, errors.Join(errLedgerRead, err)
+		}
+
+		return val, nil
 	}
 
 	logger.DebugfContext(context.Context(), "Get validator for TX [%s]", request.Anchor)
@@ -565,7 +630,7 @@ func (b *approvalBehaviour) validate(context view.Context, request *Request) err
 		request.RequestRaw,
 	)
 	if err != nil {
-		return errors.WithMessagef(err, "failed to verify token request for [%s]", request.Anchor)
+		return errors.Join(errVerifyTokenRequest, errors.WithMessagef(err, "failed to verify token request for [%s]", request.Anchor))
 	}
 	request.Actions = actions
 	request.Meta = meta
@@ -751,18 +816,18 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 	}
 
 	if b.keyTranslator == nil {
-		return errors.Join(ErrValidatePublicParams, errors.New("key translator is not configured"))
+		return errors.Join(ErrValidatePublicParams, errLocalInfra, errors.New("key translator is not configured"))
 	}
 	setupKey, err := b.keyTranslator.CreateSetupKey()
 	if err != nil {
-		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to create setup key for [%s]", request.TMSID))
+		return errors.Join(ErrValidatePublicParams, errLocalInfra, errors.Wrapf(err, "failed to create setup key for [%s]", request.TMSID))
 	}
 	// Read via GetState (not GetDirectState) so the validated setupKey version is
 	// recorded in the RWSet read-set, closing the TOCTOU window between validate and
 	// translate and binding Fabric's MVCC check to the exact validated version.
 	ledgerSetupRaw, err := request.Rws.GetState(ctx.Context(), request.TMSID.Namespace, setupKey)
 	if err != nil {
-		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to read current setup parameters from ledger for [%s]", request.TMSID))
+		return errors.Join(ErrValidatePublicParams, errLedgerRead, errors.Wrapf(err, "failed to read current setup parameters from ledger for [%s]", request.TMSID))
 	}
 
 	if request.Tms == nil {
@@ -775,7 +840,7 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 
 	currentPP := request.Tms.PublicParameters()
 	if currentPP == nil {
-		return errors.Join(ErrValidatePublicParams, errors.Errorf("no current public parameters found for [%s]", request.TMSID))
+		return errors.Join(ErrValidatePublicParams, errLocalInfra, errors.Errorf("no current public parameters found for [%s]", request.TMSID))
 	}
 	currentIssuers := currentPP.Issuers()
 	if len(currentIssuers) == 0 {
@@ -794,18 +859,18 @@ func (b *setupBehaviour) validate(ctx view.Context, request *Request) error {
 	}
 	currentPPHash, err := currentPublicParamsHash(request.Tms)
 	if err != nil {
-		return errors.Join(ErrValidatePublicParams, err)
+		return errors.Join(ErrValidatePublicParams, errLocalInfra, err)
 	}
 	ledgerPPHash := sha256.Sum256(ledgerSetupRaw)
 	if !bytes.Equal(ledgerPPHash[:], currentPPHash) {
-		return errors.Join(ErrValidatePublicParams, errors.Errorf("current public parameters in TMS do not match ledger state for [%s]", request.TMSID))
+		return errors.Join(ErrValidatePublicParams, errStaleLocalPP, errors.Errorf("current public parameters in TMS do not match ledger state for [%s]", request.TMSID))
 	}
 	if bytes.Equal(ledgerSetupRaw, request.PublicParamsRaw) {
 		return errors.Join(ErrValidatePublicParams, errors.Errorf("proposed public parameters are identical to current ledger state for [%s]", request.TMSID))
 	}
 	verifier, err := request.Tms.SigService().IssuerVerifier(ctx.Context(), token2.Identity(request.PublicParamsSig.SignerIdentity))
 	if err != nil {
-		return errors.Join(ErrValidatePublicParams, errors.Wrapf(err, "failed to get issuer verifier for [%s]", request.PublicParamsSig.SignerIdentity))
+		return errors.Join(ErrValidatePublicParams, errLocalInfra, errors.Wrapf(err, "failed to get issuer verifier for [%s]", request.PublicParamsSig.SignerIdentity))
 	}
 	payload := publicParamsReSetupPayload(request.TMSID, currentPPHash, request.PublicParamsRaw)
 	if err := verifier.Verify(payload, request.PublicParamsSig.Signature); err != nil {
