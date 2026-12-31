@@ -821,8 +821,16 @@ func validateTransferInputs(
 			combinedID = combined
 		}
 		if spendMatcher, ok := infoMatcher.(driver.SpendAuditMatcher); ok {
-			if err := spendMatcher.MatchSpendIdentity(ctx, combinedID, metadata.OwnerSigners[0].AuditInfo, sig); err != nil {
-				return errors.Wrap(err, "same-owner spend audit info does not match combined owner and signature")
+			// For same-owner transfers, each individual input has already passed MatchIdentity above,
+			// and the combined owner's AuditInfo may be a reference audit info (e.g., idemixnym's
+			// CombinedReferenceAuditInfo) that does not pass MatchIdentity on its own. Only invoke
+			// MatchSpendIdentity when the combined identity's deserializer natively implements
+			// driver.SpendAuditMatcher (or when infoMatcher does not expose HasSpendAuditMatcher).
+			checker, hasChecker := infoMatcher.(interface{ HasSpendAuditMatcher(driver.Identity) bool })
+			if !hasChecker || checker.HasSpendAuditMatcher(combinedID) {
+				if err := spendMatcher.MatchSpendIdentity(ctx, combinedID, metadata.OwnerSigners[0].AuditInfo, sig); err != nil {
+					return errors.Wrap(err, "same-owner spend audit info does not match combined owner and signature")
+				}
 			}
 		}
 

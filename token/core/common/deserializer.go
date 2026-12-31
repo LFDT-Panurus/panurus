@@ -79,6 +79,17 @@ func (d *Deserializer) MatchSpendIdentity(ctx context.Context, id driver.Identit
 	return d.auditMatcherProvider.MatchIdentity(ctx, id, ai)
 }
 
+// HasSpendAuditMatcher reports whether the underlying auditMatcherProvider natively
+// supports driver.SpendAuditMatcher for id (rather than falling back to MatchIdentity).
+func (d *Deserializer) HasSpendAuditMatcher(id driver.Identity) bool {
+	if checker, ok := d.auditMatcherProvider.(interface{ HasSpendAuditMatcher(driver.Identity) bool }); ok {
+		return checker.HasSpendAuditMatcher(id)
+	}
+	_, ok := d.auditMatcherProvider.(driver.SpendAuditMatcher)
+
+	return ok
+}
+
 // GetAuditInfo returns the audit information for the passed identity, if available.
 func (d *Deserializer) GetAuditInfo(ctx context.Context, id driver.Identity, p driver.AuditInfoProvider) ([]byte, error) {
 	return d.auditMatcherProvider.GetAuditInfo(ctx, id, p)

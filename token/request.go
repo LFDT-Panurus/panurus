@@ -1096,11 +1096,6 @@ func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, ac
 	var hasSameOwnerAudit bool
 	if sa, ok := action.(sameowner.SignedAction); ok && sa.IsSameOwnerSigned() &&
 		len(metadata.OwnerSigners) > 0 && len(metadata.OwnerSigners[0].AuditInfo) > 0 {
-		if deserializer != nil {
-			if err := deserializer.MatchIdentity(ctx, metadata.OwnerSigners[0].Identity, metadata.OwnerSigners[0].AuditInfo); err != nil {
-				return nil, fmt.Errorf("same-owner signer audit info does not match identity [%d]: %w", actionIndex, err)
-			}
-		}
 		var err error
 		sameOwnerEID, sameOwnerRH, err = tms.WalletService().GetEIDAndRH(ctx, metadata.OwnerSigners[0].Identity, metadata.OwnerSigners[0].AuditInfo)
 		if err != nil {

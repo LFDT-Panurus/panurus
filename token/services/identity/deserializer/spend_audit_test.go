@@ -135,6 +135,11 @@ func TestTypedVerifierDeserializerMultiplex_MatchSpendIdentity(t *testing.T) {
 		require.NoError(t, mux.MatchSpendIdentity(ctx, legacyID, []byte("x509-alice"), nil))
 		require.Error(t, mux.MatchSpendIdentity(ctx, legacyID, []byte("x509-bob"), nil))
 	})
+
+	t.Run("HasSpendAuditMatcher distinguishes native SpendAuditMatcher from fallback", func(t *testing.T) {
+		require.True(t, mux.HasSpendAuditMatcher(pqID))
+		require.False(t, mux.HasSpendAuditMatcher(legacyID))
+	})
 }
 
 func TestComposite_Multisig_MatchSpendIdentity(t *testing.T) {
