@@ -67,10 +67,11 @@ type IdentityStore struct {
 	notifier idriver.IdentityConfigurationNotifier
 
 	signerInfoCache cache[bool]
-	// signerMu guards signerStores and every signerInfoCache write, so that a read can tell
-	// whether a store landed while its query was in flight (#2586).
-	signerMu       sync.Mutex
-	signerStores   uint64
+	// signerMu guards signerStores, signerDeletes, and every signerInfoCache write,
+	// so that concurrent reads and stores cannot poison the cache across a store or delete (#2586, #3115).
+	signerMu      sync.Mutex
+	signerStores  uint64
+	signerDeletes uint64
 	auditInfoCache cache[[]byte]
 	errorWrapper   driver2.SQLErrorWrapper
 
@@ -512,11 +513,86 @@ func (db *IdentityStore) StoreSignerInfo(ctx context.Context, id tdriver.Identit
 	if err := integrity.CheckIdentity(id); err != nil {
 		return errors.WithMessage(err, "refusing to store signer info")
 	}
+	deletesBefore := db.currentSignerDeletes()
 	ctx, cancel := db.timeout.Context(ctx)
 	defer cancel()
-	_, err := db.storeSignerInfo(ctx, db.writeDB, id.UniqueID(), id, info, true)
+	_, err := db.storeSignerInfo(ctx, db.writeDB, id.UniqueID(), id, info, true, deletesBefore)
 
 	return err
+}
+
+// UpsertSignerInfo inserts or replaces the signer info bound to id.
+//
+// Verification: an empty id is refused, for the reason given on
+// StoreIdentityData. The ON CONFLICT ... DO UPDATE clause is guarded by
+// WHERE <Signers>.identity = excluded.identity so a hash collision cannot
+// overwrite another identity's row; a zero row count is reported as
+// integrity.ErrIdentityMismatch.
+func (db *IdentityStore) UpsertSignerInfo(ctx context.Context, id tdriver.Identity, info []byte) error {
+	if err := integrity.CheckIdentity(id); err != nil {
+		return errors.WithMessage(err, "refusing to upsert signer info")
+	}
+	h := id.UniqueID()
+	deletesBefore := db.currentSignerDeletes()
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
+
+	logger.DebugfContext(ctx, "upsert signer info for [%s]", h)
+	query, args := q.InsertInto(db.table.Signers).
+		Fields("identity_hash", "identity", "info").
+		Row(h, id, info).
+		OnConflict([]common3.FieldName{"identity_hash"}, q.OverwriteValue("info")).
+		Where(cond.Cmp(q.Table(db.table.Signers).Field("identity"), "=", q.ExcludedValue("identity"))).
+		Format()
+
+	logging.Debug(logger, query, h, utils.Hashable(info))
+	res, err := db.writeDB.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return errors.Wrapf(err, "failed to read rows affected while upserting signer info for [%s]", h)
+	}
+	if affected == 0 {
+		return errors.Wrapf(integrity.ErrIdentityMismatch, "refusing to overwrite signer info for [%s]", h)
+	}
+	db.cacheStoredSigner(h, deletesBefore)
+	logger.DebugfContext(ctx, "upsert signer info done")
+
+	return nil
+}
+
+// DeleteSignerInfo removes any signer info bound to id.
+// Deleting an identity that has no stored signer info is a no-op and returns nil.
+//
+// Verification: an empty id is refused, for the reason given on
+// StoreIdentityData. The DELETE is predicated on both identity_hash and identity
+// so a hash collision cannot delete another identity's row.
+func (db *IdentityStore) DeleteSignerInfo(ctx context.Context, id tdriver.Identity) error {
+	if err := integrity.CheckIdentity(id); err != nil {
+		return errors.WithMessage(err, "refusing to delete signer info")
+	}
+	h := id.UniqueID()
+	ctx, cancel := db.timeout.Context(ctx)
+	defer cancel()
+
+	logger.DebugfContext(ctx, "delete signer info for [%s]", h)
+	query, args := q.DeleteFrom(db.table.Signers).
+		Where(cond.And(
+			cond.Eq("identity_hash", h),
+			cond.Eq("identity", id),
+		)).
+		Format(db.ci)
+
+	logging.Debug(logger, query, h)
+	if _, err := db.writeDB.ExecContext(ctx, query, args...); err != nil {
+		return err
+	}
+	db.cacheDeletedSigner(h)
+	logger.DebugfContext(ctx, "delete signer info done")
+
+	return nil
 }
 
 // GetExistingSignerInfo returns the unique ids of the passed identities for which
@@ -549,9 +625,10 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 		return []string{}, nil
 	}
 
-	// Sampled before any read: a store counted after this point may be missing from the query.
+	// Sampled before any read: a store or delete counted after this point may make the query stale.
 	db.signerMu.Lock()
 	storesBefore := db.signerStores
+	deletesBefore := db.signerDeletes
 	db.signerMu.Unlock()
 
 	result := make([]string, 0)
@@ -595,15 +672,16 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 		return nil, errors.Wrap(err, "error reading existing signer info")
 	}
 
-	// The counter is global, not per hash: under a steady stream of stores, reads cache fewer
-	// negatives and query more often. Answers stay correct.
-	// A negative is only trusted if no store landed since the read began; otherwise the query
-	// may predate a row whose store already cached true (#2586). Positives are always final:
-	// signer rows are never deleted.
+	// The counters are global, not per hash: under a steady stream of writes/deletes, reads
+	// cache fewer results and query more often. Answers stay correct.
+	// A negative is only trusted if no store landed since the read began (#2586);
+	// a positive is only trusted if no delete landed since the read began (#3115).
 	db.signerMu.Lock()
 	storesChanged := db.signerStores != storesBefore
+	deletesChanged := db.signerDeletes != deletesBefore
 	for _, idHash := range idHashes {
-		if isFound := found.Contains(idHash); isFound || !storesChanged {
+		isFound := found.Contains(idHash)
+		if (isFound && !deletesChanged) || (!isFound && !storesChanged) {
 			db.signerInfoCache.Add(idHash, isFound)
 		}
 	}
@@ -612,13 +690,37 @@ func (db *IdentityStore) GetExistingSignerInfo(ctx context.Context, ids ...tdriv
 	return append(result, found.ToSlice()...), nil
 }
 
+func (db *IdentityStore) currentSignerDeletes() uint64 {
+	db.signerMu.Lock()
+	d := db.signerDeletes
+	db.signerMu.Unlock()
+
+	return d
+}
+
 // cacheStoredSigner records that signer info for the identity hash h is committed. It must run
-// after the commit: it bumps the counter that GetExistingSignerInfo uses to discard negatives
-// read concurrently (#2586).
-func (db *IdentityStore) cacheStoredSigner(h string) {
+// after the commit: it bumps signerStores so GetExistingSignerInfo discards negatives read
+// concurrently (#2586). If a delete landed since deletesBefore was sampled before the DB write,
+// h is evicted rather than cached as true so a stale store cannot revive a deleted row in the
+// cache (#3115).
+func (db *IdentityStore) cacheStoredSigner(h string, deletesBefore uint64) {
 	db.signerMu.Lock()
 	db.signerStores++
-	db.signerInfoCache.Add(h, true)
+	if db.signerDeletes == deletesBefore {
+		db.signerInfoCache.Add(h, true)
+	} else {
+		db.signerInfoCache.Delete(h)
+	}
+	db.signerMu.Unlock()
+}
+
+// cacheDeletedSigner invalidates any cached presence for h after a delete commits. It evicts
+// rather than caching false so a hash-collision no-op delete cannot poison another identity's
+// entry, and bumps signerDeletes so concurrent reads and stores do not cache stale positives.
+func (db *IdentityStore) cacheDeletedSigner(h string) {
+	db.signerMu.Lock()
+	db.signerDeletes++
+	db.signerInfoCache.Delete(h)
 	db.signerMu.Unlock()
 }
 
@@ -746,6 +848,7 @@ func (db *IdentityStore) IterateSigners(ctx context.Context, offset, limit int) 
 func (db *IdentityStore) RegisterIdentityDescriptor(ctx context.Context, descriptor *idriver.IdentityDescriptor, alias tdriver.Identity) error {
 	// store
 	logger.DebugfContext(ctx, "register identity descriptor...")
+	deletesBefore := db.currentSignerDeletes()
 	if err := db.registerIdentityDescriptor(ctx, descriptor, alias); err != nil {
 		logger.ErrorfContext(ctx, "register identity descriptor...failed: %v", err)
 
@@ -756,13 +859,13 @@ func (db *IdentityStore) RegisterIdentityDescriptor(ctx context.Context, descrip
 	// update all caches
 	logger.DebugfContext(ctx, "register identity descriptor...update caches...")
 	h := descriptor.Identity.UniqueID()
-	db.cacheStoredSigner(h)
+	db.cacheStoredSigner(h, deletesBefore)
 	if len(descriptor.AuditInfo) != 0 {
 		db.auditInfoCache.Add(h, descriptor.AuditInfo)
 	}
 	if !alias.IsNone() && !descriptor.Identity.Equal(alias) {
 		h = alias.UniqueID()
-		db.cacheStoredSigner(h)
+		db.cacheStoredSigner(h, deletesBefore)
 		if len(descriptor.AuditInfo) != 0 {
 			db.auditInfoCache.Add(h, descriptor.AuditInfo)
 		}
@@ -839,7 +942,7 @@ func (db *IdentityStore) storeDescriptorInfo(
 ) error {
 	h := id.UniqueID()
 	if err := db.insertIdempotently(ctx, tx, signerInfoSavepoint, func() (bool, error) {
-		return db.storeSignerInfo(ctx, tx, h, id, descriptor.SignerInfo, false)
+		return db.storeSignerInfo(ctx, tx, h, id, descriptor.SignerInfo, false, 0)
 	}); err != nil {
 		return errors.Wrapf(err, "failed to store signer info for %s", label)
 	}
@@ -947,7 +1050,7 @@ func (db *IdentityStore) Steps() []migrate.Step { return db.identitySchema().ste
 // not an error: the insert is idempotent and the returned boolean reports whether the row was
 // already there. Callers running on a shared transaction must react to that boolean, see
 // insertIdempotently.
-func (db *IdentityStore) storeSignerInfo(ctx context.Context, tx dbTransaction, h string, id tdriver.Identity, info []byte, updateCache bool) (bool, error) {
+func (db *IdentityStore) storeSignerInfo(ctx context.Context, tx dbTransaction, h string, id tdriver.Identity, info []byte, updateCache bool, deletesBefore uint64) (bool, error) {
 	logger.DebugfContext(ctx, "store signer info for [%s]", h)
 	query, args := q.InsertInto(db.table.Signers).
 		Fields("identity_hash", "identity", "info").
@@ -964,7 +1067,7 @@ func (db *IdentityStore) storeSignerInfo(ctx context.Context, tx dbTransaction, 
 		logger.DebugfContext(ctx, "signer info [%s] exists, no error to return", h)
 	}
 	if updateCache {
-		db.cacheStoredSigner(h)
+		db.cacheStoredSigner(h, deletesBefore)
 	}
 	logger.DebugfContext(ctx, "store signer info done")
 

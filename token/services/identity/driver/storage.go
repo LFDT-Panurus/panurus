@@ -204,11 +204,31 @@ type IdentityStoreService interface {
 	//
 	// Verification: as for GetAuditInfo.
 	GetTokenInfo(ctx context.Context, id []byte) ([]byte, []byte, error)
-	// StoreSignerInfo stores the passed signer info and bound it to the given identity
+	// StoreSignerInfo stores the passed signer info and bound it to the given identity.
+	// StoreSignerInfo is keep-first: if signer info already exists for id, the existing
+	// entry is preserved and nil is returned.
 	//
 	// Verification: an empty id is refused, for the reason given on
 	// StoreIdentityData.
 	StoreSignerInfo(ctx context.Context, id driver.Identity, info []byte) error
+	// UpsertSignerInfo inserts or replaces the signer info bound to the given identity.
+	// Unlike StoreSignerInfo (which is keep-first), UpsertSignerInfo overwrites an
+	// existing entry for the same identity, enabling in-place key recovery when a
+	// pre-loss pseudonym is re-derived under a new key on a node still holding stale
+	// signer info.
+	//
+	// Verification: an empty id is refused, for the reason given on StoreIdentityData.
+	// Backends that store the raw identity alongside the signer info (SQL) must refuse
+	// to overwrite a row belonging to a different identity that hashes to the same key
+	// (returning integrity.ErrIdentityMismatch).
+	UpsertSignerInfo(ctx context.Context, id driver.Identity, info []byte) error
+	// DeleteSignerInfo removes any signer info bound to the given identity.
+	// Deleting a non-existent identity is idempotent and returns nil.
+	//
+	// Verification: an empty id is refused, for the reason given on StoreIdentityData.
+	// Backends that store the raw identity alongside the signer info (SQL) must only
+	// delete a row whose stored identity matches id.
+	DeleteSignerInfo(ctx context.Context, id driver.Identity) error
 	// GetExistingSignerInfo returns the hashes of the identities for which StoreSignerInfo was called
 	//
 	// Verification: an implementation must not consult the shared "<empty>" key

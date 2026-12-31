@@ -44,7 +44,7 @@ func TestGetNonExistentKey(t *testing.T) {
 	assert.Len(t, store.GetHistory, 1)
 	assert.Equal(t, "nonexistent", store.GetHistory[0].Key)
 	assert.Nil(t, store.GetHistory[0].Value)
-	assert.Equal(t, "state [,nonexistent] does not exist", store.GetHistory[0].Error)
+	assert.Equal(t, "state [_default,nonexistent] does not exist", store.GetHistory[0].Error)
 }
 
 func TestTypeMismatch(t *testing.T) {
@@ -55,13 +55,13 @@ func TestTypeMismatch(t *testing.T) {
 	var wrongType string
 	err := store.Get("number", &wrongType)
 	require.Error(t, err)
-	assert.Equal(t, "failed retrieving state [,number], cannot unmarshal state: json: cannot unmarshal number into Go value of type string", err.Error())
+	assert.Equal(t, "failed retrieving state [_default,number], cannot unmarshal state: json: cannot unmarshal number into Go value of type string", err.Error())
 
 	assert.Equal(t, 1, store.GetCounter)
 	assert.Len(t, store.GetHistory, 1)
 	assert.Equal(t, "number", store.GetHistory[0].Key)
 	assert.Nil(t, store.GetHistory[0].Value)
-	assert.Equal(t, "failed retrieving state [,number], cannot unmarshal state: json: cannot unmarshal number into Go value of type string", store.GetHistory[0].Error)
+	assert.Equal(t, "failed retrieving state [_default,number], cannot unmarshal state: json: cannot unmarshal number into Go value of type string", store.GetHistory[0].Error)
 }
 
 // TestHistoryEntriesAreSnapshots asserts that the Put/Get history records the value each call

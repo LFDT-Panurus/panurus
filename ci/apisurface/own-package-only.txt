@@ -1674,7 +1674,6 @@ github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb.ValidationFail
 github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb.ValidationRecord
 github.com/LFDT-Panurus/panurus/token/services/storage/endorserdb.ValidationRecordsIterator
 github.com/LFDT-Panurus/panurus/token/services/storage/identitydb.StoreServiceManager
-github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrIdentityMismatch
 github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrNoActions
 github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrPublicParamsHashMismatch
 github.com/LFDT-Panurus/panurus/token/services/storage/integrity.ErrUnsupportedTokenRequestVersion

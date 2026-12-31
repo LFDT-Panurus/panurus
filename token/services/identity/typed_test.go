@@ -61,6 +61,30 @@ func TestWrapWithType(t *testing.T) {
 	assert.Equal(t, id, unmarshaledTI.Identity)
 }
 
+func TestIdentityTypeValues(t *testing.T) {
+	// Numeric IdentityType values are persisted in wire-encoded TypedIdentity
+	// envelopes (e.g., token owner fields); pin them so they are never renumbered.
+	tests := []struct {
+		name string
+		got  driver.IdentityType
+		want driver.IdentityType
+	}{
+		{"zero", driver.ZeroIdentityType, 0},
+		{"idemix", driver.IdemixIdentityType, 1},
+		{"x509", driver.X509IdentityType, 2},
+		{"idemixnym", driver.IdemixNymIdentityType, 3},
+		{"htlc", driver.HTLCScriptIdentityType, 4},
+		{"multisig", driver.MultiSigIdentityType, 5},
+		{"policy", driver.PolicyIdentityType, 6},
+		{"pqidemix", driver.PQIdemixIdentityType, 7},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.got)
+		})
+	}
+}
+
 func TestTypeToString(t *testing.T) {
 	tests := []struct {
 		typ  identity.Type
@@ -72,6 +96,7 @@ func TestTypeToString(t *testing.T) {
 		{driver.MultiSigIdentityType, driver.MultiSigIdentityTypeString},
 		{driver.HTLCScriptIdentityType, driver.HTLCScriptIdentityTypeString},
 		{driver.PolicyIdentityType, driver.PolicyIdentityTypeString},
+		{driver.PQIdemixIdentityType, driver.PQIdemixIdentityTypeString},
 		{identity.Type(100), "Type (100)"},
 	}
 	for _, tc := range tests {

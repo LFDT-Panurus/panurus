@@ -404,6 +404,63 @@ func (s *IdentityStore) StoreSignerInfo(ctx context.Context, id tdriver.Identity
 	return nil
 }
 
+// UpsertSignerInfo inserts or replaces the signer info bound to id.
+//
+// Verification: an empty id is refused, for the reason given on
+// StoreIdentityData. Unlike the SQL backend, this store does not keep the
+// raw identity alongside the signer info, so it cannot verify identity equality
+// on hash collision; see docs/security/store_integrity_verification.md.
+func (s *IdentityStore) UpsertSignerInfo(ctx context.Context, id tdriver.Identity, info []byte) error {
+	if err := integrity.CheckIdentity(id); err != nil {
+		return errors.WithMessage(err, "refusing to upsert signer info")
+	}
+	idHash := id.UniqueID()
+	k, err := kvs.CreateCompositeKey(
+		IdentityDBPrefix,
+		[]string{
+			IdentityDBSigner,
+			s.tmsID.String(),
+			idHash,
+		},
+	)
+	if err != nil {
+		return errors.Wrap(err, "failed to create composite key to upsert entry in kvs")
+	}
+	if err := s.kvs.Put(ctx, k, info); err != nil {
+		return errors.Wrap(err, "failed to upsert entry in kvs for the passed signer")
+	}
+
+	return nil
+}
+
+// DeleteSignerInfo removes any signer info bound to id.
+// Deleting a non-existent entry is idempotent and returns nil.
+//
+// Verification: an empty id is refused, for the reason given on
+// StoreIdentityData.
+func (s *IdentityStore) DeleteSignerInfo(ctx context.Context, id tdriver.Identity) error {
+	if err := integrity.CheckIdentity(id); err != nil {
+		return errors.WithMessage(err, "refusing to delete signer info")
+	}
+	idHash := id.UniqueID()
+	k, err := kvs.CreateCompositeKey(
+		IdentityDBPrefix,
+		[]string{
+			IdentityDBSigner,
+			s.tmsID.String(),
+			idHash,
+		},
+	)
+	if err != nil {
+		return errors.Wrap(err, "failed to create composite key to delete entry in kvs")
+	}
+	if err := s.kvs.Delete(ctx, k); err != nil {
+		return errors.Wrapf(err, "failed to delete signer info in kvs for [%s]", idHash)
+	}
+
+	return nil
+}
+
 // GetExistingSignerInfo returns the unique ids (tdriver.Identity.UniqueID) of the passed
 // identities that have signer info, each once, in order of first occurrence.
 //

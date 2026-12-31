@@ -60,6 +60,7 @@ var IdentityCases = []struct {
 }{
 	{"IdentityInfo", TIdentityInfo},
 	{"SignerInfo", TSignerInfo},
+	{"SignerInfoRecovery", tSignerInfoRecovery},
 	{"Configurations", TConfigurations},
 	{"AllConfigurations", TAllConfigurations},
 	{"GetConfiguration", TGetConfiguration},
@@ -487,6 +488,11 @@ func TEmptyIdentityRejected(t *testing.T, db driver.IdentityStore) {
 	require.Error(t, db.StoreIdentityData(ctx, empty, auditInfo, []byte("tok_meta"), []byte("tok_meta_audit")))
 	require.Error(t, db.StoreIdentityData(ctx, []byte{}, auditInfo, []byte("tok_meta"), []byte("tok_meta_audit")))
 	require.Error(t, db.StoreSignerInfo(ctx, empty, []byte("signer_info")))
+	require.Error(t, db.StoreSignerInfo(ctx, []byte{}, []byte("signer_info")))
+	require.Error(t, db.UpsertSignerInfo(ctx, empty, []byte("signer_info")))
+	require.Error(t, db.UpsertSignerInfo(ctx, []byte{}, []byte("signer_info")))
+	require.Error(t, db.DeleteSignerInfo(ctx, empty))
+	require.Error(t, db.DeleteSignerInfo(ctx, []byte{}))
 
 	_, err := db.GetAuditInfo(ctx, empty)
 	require.Error(t, err)
@@ -511,6 +517,135 @@ func TEmptyIdentityRejected(t *testing.T, db driver.IdentityStore) {
 	existing, err := db.GetExistingSignerInfo(ctx, empty)
 	require.NoError(t, err)
 	assert.Empty(t, existing, "an empty identity must never be reported as having signer info")
+}
+
+// tSignerInfoRecovery exercises UpsertSignerInfo and DeleteSignerInfo across all
+// IdentityStore backends, including keep-first preservation of StoreSignerInfo,
+// identical-payload upsert (RowsAffected == 1), nil/empty payloads, idempotent
+// delete, delete-before-reregister, and concurrent read/upsert/delete stress.
+func tSignerInfoRecovery(t *testing.T, db driver.IdentityStore) {
+	t.Helper()
+	ctx := t.Context()
+	id := []byte("recovery_nym_eid")
+	stale := []byte("stale_signer_info_v1")
+	recovered := []byte("recovered_signer_info_v2")
+	recoveredAgain := []byte("recovered_signer_info_v3")
+
+	// 1. Delete on a missing identity is idempotent.
+	require.NoError(t, db.DeleteSignerInfo(ctx, id))
+	exists, err := db.SignerInfoExists(ctx, id)
+	require.NoError(t, err)
+	assert.False(t, exists)
+
+	// 2. StoreSignerInfo remains keep-first.
+	require.NoError(t, db.StoreSignerInfo(ctx, id, stale))
+	require.NoError(t, db.StoreSignerInfo(ctx, id, recovered))
+	got, err := db.GetSignerInfo(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, stale, got)
+
+	// 3. UpsertSignerInfo replaces stale SignerInfo in place.
+	require.NoError(t, db.UpsertSignerInfo(ctx, id, recovered))
+	got, err = db.GetSignerInfo(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, recovered, got)
+	exists, err = db.SignerInfoExists(ctx, id)
+	require.NoError(t, err)
+	assert.True(t, exists)
+
+	// 4. UpsertSignerInfo with identical bytes must succeed (verifies RowsAffected == 1 on SQL).
+	require.NoError(t, db.UpsertSignerInfo(ctx, id, recovered))
+	got, err = db.GetSignerInfo(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, recovered, got)
+
+	// 5. UpsertSignerInfo on a fresh identity inserts it.
+	freshID := []byte("fresh_upsert_nym_eid")
+	require.NoError(t, db.UpsertSignerInfo(ctx, freshID, recoveredAgain))
+	got, err = db.GetSignerInfo(ctx, freshID)
+	require.NoError(t, err)
+	assert.Equal(t, recoveredAgain, got)
+
+	// 6. UpsertSignerInfo with nil and empty payloads.
+	require.NoError(t, db.UpsertSignerInfo(ctx, freshID, nil))
+	exists, err = db.SignerInfoExists(ctx, freshID)
+	require.NoError(t, err)
+	assert.True(t, exists)
+	got, err = db.GetSignerInfo(ctx, freshID)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+
+	require.NoError(t, db.UpsertSignerInfo(ctx, freshID, []byte{}))
+	exists, err = db.SignerInfoExists(ctx, freshID)
+	require.NoError(t, err)
+	assert.True(t, exists)
+	got, err = db.GetSignerInfo(ctx, freshID)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// 7. DeleteSignerInfo removes the entry and invalidates existence lookups.
+	require.NoError(t, db.DeleteSignerInfo(ctx, id))
+	exists, err = db.SignerInfoExists(ctx, id)
+	require.NoError(t, err)
+	assert.False(t, exists)
+	existing, err := db.GetExistingSignerInfo(ctx, id, freshID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{tdriver.Identity(freshID).UniqueID()}, existing)
+	got, err = db.GetSignerInfo(ctx, id)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+
+	// Second delete is idempotent.
+	require.NoError(t, db.DeleteSignerInfo(ctx, id))
+
+	// 8. Delete followed by RegisterIdentityDescriptor persists the recovered SignerInfo.
+	alias := []byte("recovery_typed_alias")
+	require.NoError(t, db.RegisterIdentityDescriptor(ctx, &idriver.IdentityDescriptor{
+		Identity:   id,
+		AuditInfo:  []byte("audit_v2"),
+		Signer:     &mock.Signer{},
+		SignerInfo: recoveredAgain,
+		Verifier:   &mock.Verifier{},
+	}, alias))
+	got, err = db.GetSignerInfo(ctx, id)
+	require.NoError(t, err)
+	assert.Equal(t, recoveredAgain, got)
+	gotAlias, err := db.GetSignerInfo(ctx, alias)
+	require.NoError(t, err)
+	assert.Equal(t, recoveredAgain, gotAlias)
+
+	// 9. Concurrent read/upsert/delete stress check (validated under -race).
+	raceID := []byte("concurrent_recovery_nym")
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			payload := []byte(fmt.Sprintf("payload-%d", worker))
+			for range 15 {
+				assert.NoError(t, db.UpsertSignerInfo(ctx, raceID, payload))
+				_, err := db.SignerInfoExists(ctx, raceID)
+				assert.NoError(t, err)
+				_, err = db.GetSignerInfo(ctx, raceID)
+				assert.NoError(t, err)
+				assert.NoError(t, db.DeleteSignerInfo(ctx, raceID))
+			}
+		}(g)
+	}
+	wg.Wait()
+
+	// Final state after settling must agree between cache and DB.
+	require.NoError(t, db.DeleteSignerInfo(ctx, raceID))
+	exists, err = db.SignerInfoExists(ctx, raceID)
+	require.NoError(t, err)
+	assert.False(t, exists)
+	require.NoError(t, db.UpsertSignerInfo(ctx, raceID, recovered))
+	exists, err = db.SignerInfoExists(ctx, raceID)
+	require.NoError(t, err)
+	assert.True(t, exists)
+	got, err = db.GetSignerInfo(ctx, raceID)
+	require.NoError(t, err)
+	assert.Equal(t, recovered, got)
 }
 
 func TIdentityNotifier(t *testing.T, db driver.IdentityStore) {

@@ -136,6 +136,18 @@ func (f *fakeIdentityStore) StoreSignerInfo(context.Context, tokendriver.Identit
 	return nil
 }
 
+func (f *fakeIdentityStore) UpsertSignerInfo(context.Context, tokendriver.Identity, []byte) error {
+	f.calls++
+
+	return nil
+}
+
+func (f *fakeIdentityStore) DeleteSignerInfo(context.Context, tokendriver.Identity) error {
+	f.calls++
+
+	return nil
+}
+
 func (f *fakeIdentityStore) RegisterIdentityDescriptor(context.Context, *idriver.IdentityDescriptor, tokendriver.Identity) error {
 	f.calls++
 
@@ -181,6 +193,13 @@ func TestGuardBoundsIdentityWrites(t *testing.T) {
 			wantSize: 3 + 4, // id + info
 			write: func(ctx context.Context, s driver.IdentityStore) error {
 				return s.StoreSignerInfo(ctx, tokendriver.Identity(make([]byte, 3)), make([]byte, 4))
+			},
+		},
+		{
+			op:       "UpsertSignerInfo",
+			wantSize: 3 + 4, // id + info
+			write: func(ctx context.Context, s driver.IdentityStore) error {
+				return s.UpsertSignerInfo(ctx, tokendriver.Identity(make([]byte, 3)), make([]byte, 4))
 			},
 		},
 		{

@@ -86,6 +86,8 @@ func TypeToString(t driver.IdentityType) string {
 		return tdriver.HTLCScriptIdentityTypeString
 	case tdriver.PolicyIdentityType:
 		return tdriver.PolicyIdentityTypeString
+	case tdriver.PQIdemixIdentityType:
+		return tdriver.PQIdemixIdentityTypeString
 	default:
 		return fmt.Sprintf("Type (%d)", t)
 	}
