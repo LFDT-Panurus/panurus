@@ -27,6 +27,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: driver-asn1fast-write-signature-message
+            pkg: ./token/driver/internal/asn1fast
+            func: FuzzWriteSignatureMessageV1MatchesMarshal
+          - name: driver-token-request-from-bytes-and-marshal
+            pkg: ./token/driver
+            func: FuzzTokenRequestFromBytesAndMarshalToMessageToSign
           - name: common-verify-token-request
             pkg: ./token/core/common
             func: FuzzVerifyTokenRequestFromRawNoPanic

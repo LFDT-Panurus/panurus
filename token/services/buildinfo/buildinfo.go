@@ -39,7 +39,7 @@ type Info struct {
 	// PanurusVersion is the version of the Panurus root module linked into the binary.
 	// It is "(devel)" for a module replaced by a local directory.
 	PanurusVersion string `json:"panurus_version"`
-	// ProtocolVersion is driver.ProtocolV1, the version of the token request format.
+	// ProtocolVersion is driver.ProtocolV2, the version of the token request format.
 	ProtocolVersion uint32 `json:"protocol_version"`
 	// EnvelopeVersion is the session envelope version this binary sends and accepts.
 	EnvelopeVersion uint32 `json:"envelope_version"`
@@ -56,7 +56,7 @@ func Get() Info {
 
 	return Info{
 		PanurusVersion:  moduleVersion(bi),
-		ProtocolVersion: driver.ProtocolV1,
+		ProtocolVersion: driver.ProtocolV2,
 		EnvelopeVersion: jsession.CurrentVersion,
 		Drivers:         Drivers(),
 	}

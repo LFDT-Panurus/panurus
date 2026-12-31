@@ -21,11 +21,12 @@ func requestFromBytesSeeds(f *testing.F) [][]byte {
 	f.Helper()
 
 	v1 := uint32(driver.ProtocolV1)
+	v2 := uint32(driver.ProtocolV2)
 	typed := func(t request.ActionType, raw []byte) *request.Action {
 		return &request.Action{Action: &request.Action_TypedAction{TypedAction: &request.TypedAction{Type: t, Raw: raw}}}
 	}
 	msgs := []*request.TokenRequestWithMetadata{
-		// valid: issue and transfer actions, application metadata, issue metadata
+		// valid V1: issue and transfer actions, application metadata, issue metadata
 		{
 			Version: v1,
 			Anchor:  "tx-1",
@@ -42,6 +43,21 @@ func requestFromBytesSeeds(f *testing.F) [][]byte {
 				Metadata: []*request.ActionMetadata{
 					{Metadata: &request.ActionMetadata_IssueMetadata{IssueMetadata: &request.IssueMetadata{}}},
 				},
+			},
+		},
+		// valid V2 inner request
+		{
+			Version: v1,
+			Anchor:  "tx-2",
+			Request: &request.TokenRequest{
+				Version: v2,
+				Actions: []*request.Action{
+					typed(request.ActionType_ACTION_TYPE_ISSUE, []byte("issue")),
+					typed(request.ActionType_ACTION_TYPE_TRANSFER, []byte("transfer")),
+				},
+			},
+			Metadata: &request.TokenRequestMetadata{
+				Version: v1,
 			},
 		},
 		// version only

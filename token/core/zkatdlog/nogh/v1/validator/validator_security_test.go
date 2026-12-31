@@ -1315,8 +1315,9 @@ func TestSecurityFA_MinProtocolVersionEnforced(t *testing.T) {
 
 	env := newSecurityTestEnv(t)
 
-	// Require at least version 2; the env produces version 1 requests.
-	env.Engine.SetMinProtocolVersion(2)
+	// Require at least ProtocolV2; explicitly serialize the request as ProtocolV1.
+	env.Engine.SetMinProtocolVersion(driver.ProtocolV2)
+	env.TRWithTransfer.Version = driver.ProtocolV1
 
 	raw, err := env.TRWithTransfer.Bytes()
 	require.NoError(t, err)

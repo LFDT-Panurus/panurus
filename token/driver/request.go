@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"crypto/sha512"
 	"errors"
 	"fmt"
 
@@ -20,10 +21,22 @@ import (
 )
 
 const (
-	// ProtocolV1 demarks the V1 version of the protocol
-	// This version uses a secure structured format with explicit Request and Anchor fields,
-	// providing robust boundary separation and preventing collision attacks.
+	// ProtocolV1 demarks the V1 version of the protocol.
+	// This version uses a structured DER ASN.1 format with explicit Request and Anchor fields,
+	// signed directly by every participant.
 	ProtocolV1 = 1
+
+	// ProtocolV2 demarks the V2 version of the protocol.
+	// This version pre-hashes the canonical V1 DER ASN.1 signing payload once per transaction
+	// with domain-separated SHA-512 so every owner, issuer, and auditor signature scheme signs
+	// and verifies a fixed 89-byte message ("panurus/token-request/v2:" || SHA-512(...)).
+	ProtocolV2 = 2
+
+	// protocolV2SigningPrefix domain-separates V2 token request signing payloads both inside
+	// the SHA-512 input and as an explicit prefix on the returned message:
+	//   - Byte 0 ('p' = 0x70) != 0x30 (DER ASN.1 SEQUENCE), guaranteeing V1/V2 syntactic disjointness.
+	//   - Byte 2 ('n' = 0x6e, protobuf wire type 6) guarantees rejection by proto.Unmarshal.
+	protocolV2SigningPrefix = "panurus/token-request/v2:"
 
 	// MaxAnchorSize defines the maximum allowed size for anchor parameter in bytes.
 	// This limit prevents potential DoS attacks through excessive memory allocation.
@@ -32,10 +45,10 @@ const (
 
 // Typed errors for protocol validation
 var (
-	// ErrAnchorEmpty is returned when the anchor parameter is empty in V1 protocol
+	// ErrAnchorEmpty is returned when the anchor parameter is empty
 	ErrAnchorEmpty = errors.New("anchor cannot be empty")
 
-	// ErrAnchorTooLarge is returned when the anchor exceeds MaxAnchorSize in V1 protocol
+	// ErrAnchorTooLarge is returned when the anchor exceeds MaxAnchorSize
 	ErrAnchorTooLarge = fmt.Errorf("anchor size exceeds maximum allowed size of %d bytes", MaxAnchorSize)
 
 	// ErrUnsupportedVersion is returned when an unsupported protocol version is encountered
@@ -171,9 +184,8 @@ type TypedAction struct {
 // A TokenRequest also includes the signatures (witnesses) required to authorize its actions.
 type TokenRequest struct {
 	// Version specifies the protocol version for this token request.
-	// Defaults to ProtocolV1 (structured format) for new requests.
-	// The asn1 tag with "-" means this field is never included in ASN.1 marshaling,
-	// ensuring consistent signature verification.
+	// Defaults to ProtocolV2 (domain-separated SHA-512 pre-hashed format) for new requests.
+	// ProtocolV1 (raw DER ASN.1 format) remains supported for backwards compatibility.
 	Version    uint32
 	Actions    []*TypedAction // Unified slice of all actions
 	Signatures []*RequestSignature
@@ -268,10 +280,10 @@ func (r *TokenRequest) ToProtos() (*request.TokenRequest, error) {
 		return nil, fmt.Errorf("failed converting request signatures: %w", err)
 	}
 
-	// Use stored version, defaulting to V1 (structured format) for new requests
-	version := r.Version
-	if version == 0 {
-		version = uint32(ProtocolV1)
+	// Use stored version, defaulting to V2 (pre-hashed format) for new requests
+	version, err := effectiveProtocolVersion(r.Version)
+	if err != nil {
+		return nil, err
 	}
 
 	return &request.TokenRequest{
@@ -281,11 +293,24 @@ func (r *TokenRequest) ToProtos() (*request.TokenRequest, error) {
 	}, nil
 }
 
+// effectiveProtocolVersion resolves a TokenRequest.Version, mapping 0 to ProtocolV2
+// and rejecting any version other than ProtocolV1 or ProtocolV2.
+func effectiveProtocolVersion(version uint32) (uint32, error) {
+	switch version {
+	case 0, uint32(ProtocolV2):
+		return uint32(ProtocolV2), nil
+	case uint32(ProtocolV1):
+		return uint32(ProtocolV1), nil
+	default:
+		return 0, fmt.Errorf("expected [%d] or [%d], got [%d]: %w", ProtocolV1, ProtocolV2, version, ErrUnsupportedVersion)
+	}
+}
+
 // FromProtos requires a non-nil tr; FromBytes only ever passes a freshly unmarshalled message.
 func (r *TokenRequest) FromProtos(tr *request.TokenRequest) error {
-	// Validate version - only ProtocolV1 (structured format) is supported
-	if tr.Version != uint32(ProtocolV1) {
-		return fmt.Errorf("expected [%d], got [%d]: %w", ProtocolV1, tr.Version, ErrUnsupportedVersion)
+	// Validate version - ProtocolV1 and ProtocolV2 are supported
+	if tr.Version != uint32(ProtocolV1) && tr.Version != uint32(ProtocolV2) {
+		return fmt.Errorf("expected [%d] or [%d], got [%d]: %w", ProtocolV1, ProtocolV2, tr.Version, ErrUnsupportedVersion)
 	}
 
 	// Store the version from the protobuf
@@ -376,7 +401,7 @@ func requestSignatureFromProto(signature *request.RequestSignature) (*RequestSig
 //
 // Special case: Empty requests (nil Actions or empty Actions slice) are allowed
 // to support test scenarios where requests are created but not yet populated.
-// This is necessary because ToProtos() sets Version=ProtocolV1 even for empty requests.
+// This is necessary because ToProtos() sets Version=ProtocolV2 even for empty requests.
 //
 // Returns an error if:
 //   - Any action in Actions is nil
@@ -430,10 +455,10 @@ func validateRequestSignature(i int, sig *RequestSignature) error {
 }
 
 // MarshalToMessageToSign creates a canonical byte representation of the TokenRequest
-// for signature generation using the structured ASN.1 format.
-//
-// The ProtocolV1 format uses a secure structured ASN.1 format with separate Request
-// and Anchor fields, providing robust boundary separation and preventing collision attacks.
+// for signature generation according to the request's protocol version:
+//   - ProtocolV1: structured DER ASN.1 SignatureMessageV1 bytes
+//   - ProtocolV2 (default when Version == 0): domain-separated SHA-512 digest
+//     ("panurus/token-request/v2:" || SHA-512("panurus/token-request/v2:" || SignatureMessageV1))
 //
 // Parameters:
 //   - anchor: A unique identifier (e.g., transaction ID) that binds this signature
@@ -442,11 +467,51 @@ func validateRequestSignature(i int, sig *RequestSignature) error {
 // Security considerations:
 //   - The anchor MUST be unique per transaction to prevent signature reuse
 //   - Signatures are not included in the marshaled data to avoid circular dependencies
-//   - Structured format provides strong security guarantees against collision attacks
+//   - ProtocolV2 pre-hashes the canonical request once per transaction so every signature
+//     scheme (including pure FIPS 204 ML-DSA) signs and verifies a fixed 89-byte payload
 //
 // Returns the message bytes to be signed, or an error if marshaling fails.
 func (r *TokenRequest) MarshalToMessageToSign(anchor []byte) ([]byte, error) {
-	return r.marshalToMessageToSignV1(anchor)
+	version, err := effectiveProtocolVersion(r.Version)
+	if err != nil {
+		return nil, err
+	}
+	switch version {
+	case uint32(ProtocolV1):
+		return r.marshalToMessageToSignV1(anchor)
+	case uint32(ProtocolV2):
+		return r.marshalToMessageToSignV2(anchor)
+	default:
+		return nil, fmt.Errorf("expected [%d] or [%d], got [%d]: %w", ProtocolV1, ProtocolV2, version, ErrUnsupportedVersion)
+	}
+}
+
+// marshalToMessageToSignV2 implements the V2 protocol signature message construction by
+// streaming the canonical V1 DER ASN.1 representation directly into a domain-separated
+// SHA-512 hash without allocating intermediate request or message buffers.
+func (r *TokenRequest) marshalToMessageToSignV2(anchor []byte) ([]byte, error) {
+	if len(anchor) == 0 {
+		return nil, ErrAnchorEmpty
+	}
+	if len(anchor) > MaxAnchorSize {
+		return nil, ErrAnchorTooLarge
+	}
+
+	actions := make([]*asn1fast.Action, len(r.Actions))
+	for i, a := range r.Actions {
+		actions[i] = (*asn1fast.Action)(a)
+	}
+
+	h := sha512.New()
+	_, _ = h.Write([]byte(protocolV2SigningPrefix))
+	if err := asn1fast.WriteSignatureMessageV1(h, actions, anchor); err != nil {
+		return nil, fmt.Errorf("audit of tx [%x] failed: error hashing token request for signature: %w", anchor, err)
+	}
+
+	out := make([]byte, len(protocolV2SigningPrefix), len(protocolV2SigningPrefix)+sha512.Size)
+	copy(out, protocolV2SigningPrefix)
+
+	return h.Sum(out), nil
 }
 
 // marshalToMessageToSignV1 implements the V1 protocol signature message construction

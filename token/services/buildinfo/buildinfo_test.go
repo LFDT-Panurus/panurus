@@ -64,7 +64,7 @@ func TestGet(t *testing.T) {
 	t.Parallel()
 
 	info := Get()
-	assert.EqualValues(t, driver.ProtocolV1, info.ProtocolVersion)
+	assert.EqualValues(t, driver.ProtocolV2, info.ProtocolVersion)
 	assert.Equal(t, jsession.CurrentVersion, info.EnvelopeVersion)
 	assert.Equal(t, []string{"fabtoken.v1", "zkatdlognogh.v1"}, info.Drivers)
 	assert.NotEmpty(t, info.PanurusVersion)
@@ -86,7 +86,7 @@ func TestWrite(t *testing.T) {
 
 	var text bytes.Buffer
 	require.NoError(t, Write(&text, "tool", false))
-	for _, want := range []string{"tool:", "Panurus version:", "Protocol version: 1", "Envelope version: 1", "fabtoken.v1, zkatdlognogh.v1", "Go version:", "OS/Arch:"} {
+	for _, want := range []string{"tool:", "Panurus version:", "Protocol version: 2", "Envelope version: 1", "fabtoken.v1, zkatdlognogh.v1", "Go version:", "OS/Arch:"} {
 		assert.Contains(t, text.String(), want)
 	}
 
@@ -95,7 +95,7 @@ func TestWrite(t *testing.T) {
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(raw.Bytes(), &got))
 	assert.Equal(t, "tool", got["program"])
-	assert.EqualValues(t, 1, got["protocol_version"])
+	assert.EqualValues(t, driver.ProtocolV2, got["protocol_version"])
 	assert.EqualValues(t, 1, got["envelope_version"])
 	assert.Equal(t, []any{"fabtoken.v1", "zkatdlognogh.v1"}, got["drivers"])
 	for _, k := range []string{"panurus_version", "vcs_revision", "vcs_modified", "go_version", "os", "arch"} {

@@ -485,9 +485,9 @@ func (t *Transaction) appendPayload(payload *Payload) error {
 	return nil
 }
 
-// mergeTokenRequest adopts the incoming token request, provided it is a superset-extension
-// of the current one and leaves the metadata of the existing actions unchanged. If this transaction has no actions yet, the incoming request is
-// adopted unconditionally.
+// mergeTokenRequest adopts the incoming token request, provided its protocol version,
+// signatures, and existing action metadata match and its actions are a superset-extension
+// of the current one.
 func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 	if incoming == nil {
 		return nil
@@ -497,6 +497,14 @@ func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 	}
 	if incoming.Actions == nil {
 		return errors.New("incoming token request has nil actions")
+	}
+	existingVersion := effectiveProtocolVersion(t.TokenRequest.Actions.Version)
+	incomingVersion := effectiveProtocolVersion(incoming.Actions.Version)
+	if existingVersion != driver.ProtocolV1 && existingVersion != driver.ProtocolV2 {
+		return errors.Errorf("existing token request has unsupported protocol version [%d]", existingVersion)
+	}
+	if existingVersion != incomingVersion {
+		return errors.Errorf("incoming token request has protocol version [%d], expected [%d]", incomingVersion, existingVersion)
 	}
 	if len(incoming.Actions.Signatures) != len(t.TokenRequest.Actions.Signatures) {
 		return errors.Errorf("incoming token request has unexpected signatures count [%d], expected [%d]", len(incoming.Actions.Signatures), len(t.TokenRequest.Actions.Signatures))
@@ -535,6 +543,15 @@ func (t *Transaction) mergeTokenRequest(incoming *token.Request) error {
 	t.TokenRequest = incoming
 
 	return nil
+}
+
+// effectiveProtocolVersion resolves a TokenRequest.Version, mapping 0 to ProtocolV2.
+func effectiveProtocolVersion(version uint32) uint32 {
+	if version == 0 {
+		return driver.ProtocolV2
+	}
+
+	return version
 }
 
 // equalRequestSignature reports whether two RequestSignature entries are identical.

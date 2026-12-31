@@ -97,7 +97,7 @@ type Validator[P driver.PublicParameters, T driver.Input, TA driver.TransferActi
 
 	// MinProtocolVersion specifies the minimum protocol version required for token requests.
 	// If set to 0, no minimum version is enforced (accepts all versions).
-	// If set to a specific version (e.g., driver.ProtocolV1), only requests with that version
+	// If set to a specific version (e.g., driver.ProtocolV2), only requests with that version
 	// or higher will be accepted, rejecting older protocol versions.
 	MinProtocolVersion uint32
 

@@ -40,53 +40,76 @@ func (s *captureSigner) Sign(msg []byte) ([]byte, error) {
 	return []byte("sig"), nil
 }
 
-// TestEndorseSignedMessageIsRejectedAsACommand checks the real endorse.go message shape: the
-// ASN.1 bytes TokenRequest.MarshalToSign produces for a peer-controlled issue action.
+// TestEndorseSignedMessageIsRejectedAsACommand checks the real endorse.go message shape:
+// both ProtocolV1 ASN.1 bytes and ProtocolV2 pre-hashed digest produced by TokenRequest.MarshalToSign
+// for a peer-controlled issue action.
 func TestEndorseSignedMessageIsRejectedAsACommand(t *testing.T) {
-	r := &token.Request{
-		Anchor: "attacker-chosen-anchor",
-		Actions: &driver.TokenRequest{
-			Actions: []*driver.TypedAction{
-				{Raw: []byte("attacker-controlled issue action bytes, as long as a real one")},
-			},
-		},
-	}
-	msg, err := r.MarshalToSign()
-	require.NoError(t, err)
+	for _, tc := range []struct {
+		name    string
+		version uint32
+	}{
+		{name: "ProtocolV1", version: driver.ProtocolV1},
+		{name: "ProtocolV2", version: driver.ProtocolV2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &token.Request{
+				Anchor: "attacker-chosen-anchor",
+				Actions: &driver.TokenRequest{
+					Version: tc.version,
+					Actions: []*driver.TypedAction{
+						{Raw: []byte("attacker-controlled issue action bytes, as long as a real one")},
+					},
+				},
+			}
+			msg, err := r.MarshalToSign()
+			require.NoError(t, err)
 
-	cmd := &viewservicepb.Command{}
-	if err := proto.Unmarshal(msg, cmd); err != nil {
-		return // rejected outright: not a parseable command
+			cmd := &viewservicepb.Command{}
+			if err := proto.Unmarshal(msg, cmd); err != nil {
+				return // rejected outright: not a parseable command
+			}
+			require.Empty(t, cmd.GetHeader().GetCreator(), "the signed request must not parse with a creator")
+		})
 	}
-	require.Empty(t, cmd.GetHeader().GetCreator(), "the ASN.1-wrapped request must not parse with a creator")
 }
 
 // TestHTLCClaimSignedMessageIsRejectedAsACommand mirrors the previous test for htlc's
 // ClaimSigner.Sign message shape: the real MarshalToSign() output concatenated with the preimage.
 func TestHTLCClaimSignedMessageIsRejectedAsACommand(t *testing.T) {
-	r := &token.Request{
-		Anchor: "attacker-chosen-anchor",
-		Actions: &driver.TokenRequest{
-			Actions: []*driver.TypedAction{
-				{Raw: []byte("attacker-controlled claim transfer action bytes")},
-			},
-		},
-	}
-	tokenRequestAndTxID, err := r.MarshalToSign()
-	require.NoError(t, err)
+	for _, tc := range []struct {
+		name    string
+		version uint32
+	}{
+		{name: "ProtocolV1", version: driver.ProtocolV1},
+		{name: "ProtocolV2", version: driver.ProtocolV2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &token.Request{
+				Anchor: "attacker-chosen-anchor",
+				Actions: &driver.TokenRequest{
+					Version: tc.version,
+					Actions: []*driver.TypedAction{
+						{Raw: []byte("attacker-controlled claim transfer action bytes")},
+					},
+				},
+			}
+			tokenRequestAndTxID, err := r.MarshalToSign()
+			require.NoError(t, err)
 
-	capture := &captureSigner{}
-	cs := &htlc.ClaimSigner{
-		Recipient: capture,
-		Preimage:  []byte("attacker-chosen preimage bytes"),
-	}
-	_, err = cs.Sign(tokenRequestAndTxID)
-	require.NoError(t, err)
-	require.NotEmpty(t, capture.signed)
+			capture := &captureSigner{}
+			cs := &htlc.ClaimSigner{
+				Recipient: capture,
+				Preimage:  []byte("attacker-chosen preimage bytes"),
+			}
+			_, err = cs.Sign(tokenRequestAndTxID)
+			require.NoError(t, err)
+			require.NotEmpty(t, capture.signed)
 
-	cmd := &viewservicepb.Command{}
-	if err := proto.Unmarshal(capture.signed, cmd); err != nil {
-		return
+			cmd := &viewservicepb.Command{}
+			if err := proto.Unmarshal(capture.signed, cmd); err != nil {
+				return
+			}
+			require.Empty(t, cmd.GetHeader().GetCreator(), "the claim message must not parse with a creator")
+		})
 	}
-	require.Empty(t, cmd.GetHeader().GetCreator(), "the claim message must not parse with a creator")
 }
