@@ -19,11 +19,19 @@ import (
 )
 
 func FuzzVerifyTokenRequestFromRawNoPanic(f *testing.F) {
-	valid, err := (&driver.TokenRequest{Actions: []*driver.TypedAction{
+	validV2, err := (&driver.TokenRequest{Actions: []*driver.TypedAction{
 		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer")},
 	}}).Bytes()
 	require.NoError(f, err)
-	f.Add(valid)
+	validV1, err := (&driver.TokenRequest{
+		Version: driver.ProtocolV1,
+		Actions: []*driver.TypedAction{
+			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer")},
+		},
+	}).Bytes()
+	require.NoError(f, err)
+	f.Add(validV2)
+	f.Add(validV1)
 	f.Add([]byte{})
 	f.Add([]byte("malformed"))
 

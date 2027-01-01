@@ -8,6 +8,8 @@ package asn1fast
 
 import (
 	"encoding/binary"
+	"errors"
+	"io"
 
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 )
@@ -88,6 +90,9 @@ func MarshalTokenRequestForSigning(actions []*Action) ([]byte, error) {
 	// Calculate size for actions sequence
 	actionsContentLen := 0
 	for _, action := range actions {
+		if action == nil {
+			return nil, errors.New("nil action")
+		}
 		// Each action is a SEQUENCE { type INTEGER, data OCTET STRING }
 		// Type encoding: 1 byte tag + 1 byte length + 1 byte value = 3 bytes
 		typeEncoding := 3
@@ -204,4 +209,98 @@ func appendLength(buf []byte, length int) []byte {
 	binary.BigEndian.PutUint32(lengthBytes[:], uint32(length))
 
 	return append(buf, 0x84, lengthBytes[0], lengthBytes[1], lengthBytes[2], lengthBytes[3])
+}
+
+// WriteSignatureMessageV1 streams the exact DER ASN.1 bytes of SignatureMessageV1
+// (matching MarshalSignatureMessageV1(MarshalTokenRequestForSigning(actions), anchor))
+// directly into w without allocating intermediate request or message buffers.
+func WriteSignatureMessageV1(w io.Writer, actions []*Action, anchor []byte) error {
+	// Pass 1: compute exact DER lengths without allocating payload buffers.
+	actionsContentLen := 0
+	for _, action := range actions {
+		if action == nil {
+			return errors.New("nil action")
+		}
+		dataLen := len(action.Raw)
+		dataEncoding := 1 + encodedLength(dataLen) + dataLen
+		actionContentLen := 3 + dataEncoding
+		actionsContentLen += 1 + encodedLength(actionContentLen) + actionContentLen
+	}
+	actionsTotal := 1 + encodedLength(actionsContentLen) + actionsContentLen
+	requestLen := 1 + encodedLength(actionsTotal) + actionsTotal
+
+	anchorLen := len(anchor)
+	contentLen := 1 + encodedLength(requestLen) + requestLen + 1 + encodedLength(anchorLen) + anchorLen
+
+	// Pass 2: stream DER headers and raw payload slices directly to w.
+	var hdr [8]byte
+	if err := writeTagAndLength(w, hdr[:0], 0x30, contentLen); err != nil {
+		return err
+	}
+	// First OCTET STRING (request)
+	if err := writeTagAndLength(w, hdr[:0], 0x04, requestLen); err != nil {
+		return err
+	}
+	// Outer TokenRequest SEQUENCE
+	if err := writeTagAndLength(w, hdr[:0], 0x30, actionsTotal); err != nil {
+		return err
+	}
+	// Actions SEQUENCE
+	if err := writeTagAndLength(w, hdr[:0], 0x30, actionsContentLen); err != nil {
+		return err
+	}
+
+	var typeField [3]byte
+	typeField[0] = 0x02 // INTEGER tag
+	typeField[1] = 0x01 // Length = 1
+
+	for _, action := range actions {
+		var actionTypeInt byte
+		switch action.Type {
+		case 1: // ACTION_TYPE_ISSUE
+			actionTypeInt = 0
+		case 2: // ACTION_TYPE_TRANSFER
+			actionTypeInt = 1
+		default:
+			actionTypeInt = 0 // Default to ISSUE for safety
+		}
+
+		dataLen := len(action.Raw)
+		actionContentLen := 3 + 1 + encodedLength(dataLen) + dataLen
+		if err := writeTagAndLength(w, hdr[:0], 0x30, actionContentLen); err != nil {
+			return err
+		}
+		typeField[2] = actionTypeInt
+		if _, err := w.Write(typeField[:]); err != nil {
+			return err
+		}
+		if err := writeTagAndLength(w, hdr[:0], 0x04, dataLen); err != nil {
+			return err
+		}
+		if len(action.Raw) > 0 {
+			if _, err := w.Write(action.Raw); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Second OCTET STRING (anchor)
+	if err := writeTagAndLength(w, hdr[:0], 0x04, anchorLen); err != nil {
+		return err
+	}
+	if len(anchor) > 0 {
+		if _, err := w.Write(anchor); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func writeTagAndLength(w io.Writer, scratch []byte, tag byte, length int) error {
+	buf := append(scratch, tag)
+	buf = appendLength(buf, length)
+	_, err := w.Write(buf)
+
+	return err
 }

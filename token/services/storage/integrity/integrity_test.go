@@ -198,6 +198,30 @@ func TestCheckStoredTokenRequest(t *testing.T) {
 			expected: integrity.ErrMalformedTokenRequest,
 		},
 		{
+			name: "valid inner V2",
+			txID: "tx1",
+			raw: func() []byte {
+				b, err := proto.Marshal(&request.TokenRequestWithMetadata{
+					Version: uint32(driver.ProtocolV1),
+					Anchor:  "tx1",
+					Request: &request.TokenRequest{
+						Version: uint32(driver.ProtocolV2),
+						Actions: []*request.Action{{
+							Action: &request.Action_TypedAction{
+								TypedAction: &request.TypedAction{
+									Type: request.ActionType(1),
+									Raw:  []byte("action"),
+								},
+							},
+						}},
+					},
+				})
+				require.NoError(t, err)
+
+				return b
+			}(),
+		},
+		{
 			name: "unsupported inner request version",
 			txID: "tx1",
 			raw: func() []byte {
@@ -205,7 +229,7 @@ func TestCheckStoredTokenRequest(t *testing.T) {
 					Version: uint32(driver.ProtocolV1),
 					Anchor:  "tx1",
 					Request: &request.TokenRequest{
-						Version: uint32(driver.ProtocolV1) + 1,
+						Version: uint32(driver.ProtocolV2) + 1,
 						Actions: []*request.Action{{
 							Action: &request.Action_TypedAction{
 								TypedAction: &request.TypedAction{
@@ -348,8 +372,12 @@ func TestCheckTokenRequestActions(t *testing.T) {
 			expected: integrity.ErrMalformedTokenRequest,
 		},
 		{
+			name: "valid V2",
+			raw:  actionsTokenRequest(uint32(driver.ProtocolV2), 1),
+		},
+		{
 			name:     "unsupported version",
-			raw:      actionsTokenRequest(uint32(driver.ProtocolV1)+1, 1),
+			raw:      actionsTokenRequest(uint32(driver.ProtocolV2)+1, 1),
 			expected: integrity.ErrUnsupportedTokenRequestVersion,
 		},
 		{
@@ -604,8 +632,9 @@ func FuzzCheckStoredTokenRequest(f *testing.F) {
 
 func FuzzCheckTokenRequestActions(f *testing.F) {
 	f.Add(actionsTokenRequest(uint32(driver.ProtocolV1), 1))
+	f.Add(actionsTokenRequest(uint32(driver.ProtocolV2), 1))
 	f.Add(actionsTokenRequest(uint32(driver.ProtocolV1), 0))
-	f.Add(actionsTokenRequest(uint32(driver.ProtocolV1)+1, 1))
+	f.Add(actionsTokenRequest(uint32(driver.ProtocolV2)+1, 1))
 	f.Add([]byte(nil))
 	f.Add([]byte{0xff, 0xff, 0xff, 0xff})
 	f.Add([]byte{0x08})

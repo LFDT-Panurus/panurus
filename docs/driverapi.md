@@ -254,9 +254,22 @@ The anchor parameter must satisfy these constraints:
 
 ### Implementation Notes
 
-Panurus uses an optimized fast marshaller (`fastMarshalTokenRequestForSigning`) that avoids reflection overhead while maintaining full ASN.1 compatibility.
+Panurus uses an optimized fast marshaller (`asn1fast.MarshalTokenRequestForSigning` / `asn1fast.MarshalSignatureMessageV1`) that avoids reflection overhead while maintaining full ASN.1 compatibility.
 
-The version field in `TokenRequest` is included in the signature message, binding the signature to a specific protocol version and ensuring that signatures cannot be replayed across different protocol versions.
+## Protocol V2
+
+Protocol V2 (`driver.ProtocolV2 = 2`, the default for new `TokenRequest`s) pre-hashes the canonical Protocol V1 DER ASN.1 `SignatureMessage` once per transaction using domain-separated SHA-512:
+
+```
+SigningMessageV2 = "panurus/token-request/v2:" || SHA-512("panurus/token-request/v2:" || DER(SignatureMessage))
+```
+
+This produces a fixed **89-byte** signing payload (`25`-byte domain prefix + `64`-byte SHA-512 digest):
+
+- **O(1) per-signature verification**: every owner, issuer, and auditor signature scheme (including pure FIPS 204 ML-DSA-65/87, ECDSA, and Idemix) signs and verifies a fixed 89-byte message rather than hashing the full serialized `TokenRequest` once per input.
+- **Zero-allocation streaming**: `asn1fast.WriteSignatureMessageV1` streams the canonical DER ASN.1 framing directly into `crypto/sha512` without allocating intermediate request or message buffers.
+- **Unconditional domain separation**: byte 0 (`'p'` = `0x70` ≠ `0x30`) makes V2 payloads syntactically disjoint from V1 DER ASN.1, and byte 2 (`'n'` = `0x6e`, invalid protobuf wire type 6) guarantees rejection by protobuf command decoders.
+- **Backwards compatibility**: validators accept both `ProtocolV1` and `ProtocolV2` requests by default; operators can require V2-only via `Validator.SetMinProtocolVersion(driver.ProtocolV2)`.
 
 ## Drivers
 

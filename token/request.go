@@ -262,7 +262,7 @@ type Request struct {
 func NewRequest(tokenService *ManagementService, anchor RequestAnchor) *Request {
 	return &Request{
 		Anchor:       anchor,
-		Actions:      &driver.TokenRequest{},
+		Actions:      &driver.TokenRequest{Version: driver.ProtocolV2},
 		Metadata:     &driver.TokenRequestMetadata{},
 		TokenService: tokenService,
 	}

@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 package driver
 
 import (
+	"bytes"
+	"crypto/sha512"
 	"encoding/asn1"
 	"testing"
 
@@ -274,14 +276,15 @@ func TestTokenRequestSerialization(t *testing.T) {
 	err = req2.FromBytes(raw)
 	require.NoError(t, err)
 
-	// Version defaults to V1 (structured format) for new requests
-	req.Version = ProtocolV1
+	// Version defaults to V2 (pre-hashed format) for new requests
+	req.Version = ProtocolV2
 	assert.Equal(t, req, req2)
 }
 
 // TestTokenRequest_MarshalToMessageToSign tests message marshaling for signing
 func TestTokenRequest_MarshalToMessageToSign(t *testing.T) {
-	req := &TokenRequest{
+	reqV1 := &TokenRequest{
+		Version: ProtocolV1,
 		Actions: []*TypedAction{
 			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
 			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
@@ -289,11 +292,21 @@ func TestTokenRequest_MarshalToMessageToSign(t *testing.T) {
 	}
 
 	anchor := []byte("anchor123")
-	msg, err := req.MarshalToMessageToSign(anchor)
+	msgV1, err := reqV1.MarshalToMessageToSign(anchor)
 	require.NoError(t, err)
-	assert.NotEmpty(t, msg)
-	// Verify anchor is appended
-	assert.Contains(t, string(msg), string(anchor))
+	assert.NotEmpty(t, msgV1)
+	// Verify anchor is embedded in V1 ASN.1 output
+	assert.Contains(t, string(msgV1), string(anchor))
+
+	// Default (Version 0) uses ProtocolV2 domain-separated SHA-512 digest
+	reqV2 := &TokenRequest{
+		Actions: reqV1.Actions,
+	}
+	msgV2, err := reqV2.MarshalToMessageToSign(anchor)
+	require.NoError(t, err)
+	assert.Len(t, msgV2, len(protocolV2SigningPrefix)+sha512.Size)
+	assert.True(t, bytes.HasPrefix(msgV2, []byte(protocolV2SigningPrefix)))
+	assert.NotEqual(t, msgV1, msgV2)
 }
 
 // TestAuditableIdentity_ToProtos tests conversion to protobuf
@@ -2166,7 +2179,24 @@ func TestTokenRequest_VersionPreservation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, uint32(ProtocolV1), trV1Restored.Version, "V1 version should be preserved")
 
-	// Test default to V1 for new requests
+	// Test V2 preservation
+	trV2 := &TokenRequest{
+		Actions: []*TypedAction{
+			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
+			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
+		},
+		Version: uint32(ProtocolV2),
+	}
+
+	bytes, err = trV2.Bytes()
+	require.NoError(t, err)
+
+	trV2Restored := &TokenRequest{}
+	err = trV2Restored.FromBytes(bytes)
+	require.NoError(t, err)
+	assert.Equal(t, uint32(ProtocolV2), trV2Restored.Version, "V2 version should be preserved")
+
+	// Test default to V2 for new requests
 	trNew := &TokenRequest{
 		Actions: []*TypedAction{
 			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
@@ -2181,7 +2211,7 @@ func TestTokenRequest_VersionPreservation(t *testing.T) {
 	trNewRestored := &TokenRequest{}
 	err = trNewRestored.FromBytes(bytes)
 	require.NoError(t, err)
-	assert.Equal(t, uint32(ProtocolV1), trNewRestored.Version, "New requests should default to V1")
+	assert.Equal(t, uint32(ProtocolV2), trNewRestored.Version, "New requests should default to V2")
 }
 
 // TestMarshalToMessageToSign_V1_StructuredFormat verifies V1 uses structured ASN.1 format

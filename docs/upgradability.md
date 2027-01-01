@@ -864,7 +864,7 @@ During an upgrade, check which Panurus version and protocols a binary speaks. `n
 | Field | Meaning |
 |---|---|
 | `panurus_version` | Version of the Panurus root module in the binary. A module replaced by a local directory, as in a build from the repository, reports `(devel)`. `unknown` means the binary does not link the module. |
-| `protocol_version` | `driver.ProtocolV1`, the version of the token request format. |
+| `protocol_version` | `driver.ProtocolV2`, the default version of the token request format (`ProtocolV1` remains accepted by validators for backwards compatibility; upgrade validators and endorsers before clients emit `ProtocolV2`, and optionally enforce V2-only via `Validator.SetMinProtocolVersion(driver.ProtocolV2)`). |
 | `envelope_version` | `CurrentVersion` of the session envelope. A node rejects an envelope of another version. |
 | `drivers` | Token driver identifiers, for example `fabtoken.v1`. |
 

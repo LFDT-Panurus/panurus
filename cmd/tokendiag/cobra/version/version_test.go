@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,7 +25,7 @@ func TestCmd(t *testing.T) {
 	cmd.SetArgs([]string{})
 	require.NoError(t, cmd.Execute())
 	assert.Contains(t, text.String(), ProgramName+":")
-	assert.Contains(t, text.String(), "Protocol version: 1")
+	assert.Contains(t, text.String(), "Protocol version: 2")
 
 	cmd = Cmd()
 	var raw bytes.Buffer
@@ -34,7 +35,7 @@ func TestCmd(t *testing.T) {
 	var got map[string]any
 	require.NoError(t, json.Unmarshal(raw.Bytes(), &got))
 	assert.Equal(t, ProgramName, got["program"])
-	assert.EqualValues(t, 1, got["protocol_version"])
+	assert.EqualValues(t, driver.ProtocolV2, got["protocol_version"])
 	assert.EqualValues(t, 1, got["envelope_version"])
 	assert.Equal(t, []any{"fabtoken.v1", "zkatdlognogh.v1"}, got["drivers"])
 

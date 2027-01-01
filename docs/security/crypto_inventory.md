@@ -20,7 +20,7 @@ They are marked **(literature)**.
 | `github.com/IBM/mathlib` | v0.4.0 | Pairing-friendly curve groups G1, G2, Gt and scalars Zr. Used by zkatdlog and Idemix. It is also imported in `token/core/common/encoding/asn1`, `token/services/utils` and `token/services/tokens/core/comm`. |
 | `github.com/consensys/gnark-crypto` | v0.22.0 | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
 | `github.com/IBM/idemix` | v0.4.0 | Anonymous credentials (Idemix). |
-| Go standard library (`crypto/*`) | go directive 1.27.5 | ECDSA, ML-DSA, SHA-2, SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
+| Go standard library (`crypto/*`) | go directive 1.27.5 | ECDSA, ML-DSA, SHA-2 (`crypto/sha256`, `crypto/sha512` for Protocol V2 `TokenRequest` pre-hashing in `token/driver/request.go`), SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
 | `golang.org/x/crypto` | v0.61.0 | SHA-3, ChaCha20. |
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
@@ -159,6 +159,7 @@ CBOMkit detects the following, so they appear in the CBOM built by `bom.yml`:
 | Use | Packages | Where |
 |-----|----------|-------|
 | SHA-256 hashing (identifiers, keys, [store integrity](store_integrity_verification.md), transcript) | `crypto/sha256` | Many packages, for example `token/services/utils`, `token/services/network/common/rws/keys`, `token/services/storage/db/sql/dbpool`. |
+| Protocol V2 `TokenRequest` pre-hashing: domain-separated SHA-512 over `panurus/token-request/v2:` and the canonical DER ASN.1 `SignatureMessage` (`89`-byte signing payload) | `crypto/sha512` | `token/driver/request.go` |
 | ttx acknowledgement digest: SHA-256 over the label `panurus/ttx/ack/v1`, the TMS ID, the transaction ID and the SHA-256 of the received transaction bytes, signed by the node's default identity (see [TTX Responder Threat Model](../services/ttx/ttx_responder_security.md#acknowledgement-signature)) | `crypto/sha256` | `token/services/ttx/ack.go` |
 | Random numbers | `crypto/rand` | For example `token/services/ttx`, `token/services/nfttx`, `.../crypto/upgrade`. |
 | ChaCha20 stream cipher | `golang.org/x/crypto/chacha20` | `token/core/common/crypto/rng/rng.go` (fast RNG). |
