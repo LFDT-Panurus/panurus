@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	Network   = "network"
-	Channel   = "channel"
-	Namespace = "namespace"
+	network   = "network"
+	channel   = "channel"
+	namespace = "namespace"
 )
 
 // Configuration is the configuration of a given configuration
@@ -72,33 +72,33 @@ func (m *Configuration) TranslatePath(path string) string {
 
 // UnmarshalKey takes a single key and unmarshals it into a Struct
 func (m *Configuration) UnmarshalKey(key string, rawVal any) error {
-	return m.cp.UnmarshalKey(config.Join(TMSPath, m.keyID, key), rawVal)
+	return m.cp.UnmarshalKey(config.Join(tmsPath, m.keyID, key), rawVal)
 }
 
 func (m *Configuration) GetString(key string) string {
-	return m.cp.GetString(config.Join(TMSPath, m.keyID, key))
+	return m.cp.GetString(config.Join(tmsPath, m.keyID, key))
 }
 
 func (m *Configuration) GetBool(key string) bool {
-	return m.cp.GetBool(config.Join(TMSPath, m.keyID, key))
+	return m.cp.GetBool(config.Join(tmsPath, m.keyID, key))
 }
 
 func (m *Configuration) IsSet(key string) bool {
-	return m.cp.IsSet(config.Join(TMSPath, m.keyID, key))
+	return m.cp.IsSet(config.Join(tmsPath, m.keyID, key))
 }
 
 // Serialize serializes this configuration with the respect to the passed tms ID
 func (m *Configuration) Serialize(tmsID token.TMSID) ([]byte, error) {
 	keyID := fmt.Sprintf("%s%s%s", tmsID.Network, tmsID.Channel, tmsID.Namespace)
 	keys := map[string]any{}
-	if err := m.cp.UnmarshalKey(config.Join(TMSPath, m.keyID), &keys); err != nil {
-		return nil, errors.Wrapf(err, "failed unmarshalling key [%s]", config.Join(TMSPath, m.keyID))
+	if err := m.cp.UnmarshalKey(config.Join(tmsPath, m.keyID), &keys); err != nil {
+		return nil, errors.Wrapf(err, "failed unmarshalling key [%s]", config.Join(tmsPath, m.keyID))
 	}
-	keys[Network] = tmsID.Network
-	keys[Channel] = tmsID.Channel
-	keys[Namespace] = tmsID.Namespace
-	c := &TMSConfig{
-		Token: TokenConfig{
+	keys[network] = tmsID.Network
+	keys[channel] = tmsID.Channel
+	keys[namespace] = tmsID.Namespace
+	c := &tmsConfig{
+		Token: tokenConfig{
 			TMS: map[string]map[string]any{
 				keyID: keys,
 			},
@@ -108,12 +108,12 @@ func (m *Configuration) Serialize(tmsID token.TMSID) ([]byte, error) {
 	return yaml.Marshal(c)
 }
 
-// TMSConfig is the TMS configuration
-type TMSConfig struct {
-	Token TokenConfig `yaml:"token"`
+// tmsConfig is the TMS configuration
+type tmsConfig struct {
+	Token tokenConfig `yaml:"token"`
 }
 
-// TokenConfig is used to serialize a TMS configuration
-type TokenConfig struct {
+// tokenConfig is used to serialize a TMS configuration
+type tokenConfig struct {
 	TMS map[string]map[string]any `mapstructure:"tms" yaml:"tms"`
 }

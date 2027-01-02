@@ -44,10 +44,6 @@ func DriverLogger(prefix string, networkID string, channel string, namespace str
 	return MustGetLogger(loggerName(prefix, networkID, channel, namespace))
 }
 
-func DeriveDriverLogger(logger Logger, prefix string, networkID string, channel string, namespace string) Logger {
-	return logger.Named(loggerName(prefix, networkID, channel, namespace))
-}
-
 func DriverLoggerFromPP(prefix string, id string) Logger {
 	return MustGetLogger(loggerName(prefix, id))
 }
