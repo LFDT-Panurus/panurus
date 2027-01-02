@@ -20,7 +20,8 @@ func NewInMemory() (KVS, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to create in-memory kvs store")
 	}
-	k, err := kvs.New(store, "", kvs.DefaultCacheSize)
+	// Use a non-empty namespace: FSC's sqlstore.KeyValueStore.DeleteStates rejects an empty namespace.
+	k, err := kvs.New(store, "_default", kvs.DefaultCacheSize)
 	if err != nil {
 		_ = store.Close()
 

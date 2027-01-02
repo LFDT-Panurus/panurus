@@ -69,6 +69,9 @@ error return and report a failed read as absent. A miss is either the in-tree KV
 * `StoreSignerInfo` is insert-once. If the lookup fails, or the existing entry doesn't decode, it
   returns an error and writes nothing. `AddConfiguration` likewise refuses to write when its
   collision check fails.
+* `UpsertSignerInfo` inserts or replaces the signer info entry directly via `KVS.Put` (supporting
+  in-place key recovery without failing on a stale or corrupt prior entry). `DeleteSignerInfo`
+  removes the entry via `KVS.Delete` and is idempotent when the key is absent.
 
 ## Write Atomicity
 

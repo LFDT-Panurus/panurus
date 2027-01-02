@@ -62,6 +62,14 @@ func (g *guardedIdentityStore) StoreSignerInfo(ctx context.Context, id tokendriv
 	return g.IdentityStore.StoreSignerInfo(ctx, id, info)
 }
 
+func (g *guardedIdentityStore) UpsertSignerInfo(ctx context.Context, id tokendriver.Identity, info []byte) error {
+	if err := CheckPayload("UpsertSignerInfo", len(id)+len(info), g.policy.MaxPayloadSize); err != nil {
+		return err
+	}
+
+	return g.IdentityStore.UpsertSignerInfo(ctx, id, info)
+}
+
 func (g *guardedIdentityStore) RegisterIdentityDescriptor(ctx context.Context, descriptor *idriver.IdentityDescriptor, alias tokendriver.Identity) error {
 	size := len(alias)
 	if descriptor != nil {

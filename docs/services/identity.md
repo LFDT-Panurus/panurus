@@ -859,7 +859,7 @@ Add a new constant to `token/driver/wallet.go` alongside the existing tags:
 ```go
 const (
     // ...existing tags...
-    MyNewIdentityType       IdentityType = 7
+    MyNewIdentityType       IdentityType = 8
     MyNewIdentityTypeString              = "mynew"
 )
 ```

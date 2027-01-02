@@ -63,6 +63,18 @@ type IdentityStoreService struct {
 		result1 []driver.IdentityConfiguration
 		result2 error
 	}
+	DeleteSignerInfoStub        func(context.Context, drivera.Identity) error
+	deleteSignerInfoMutex       sync.RWMutex
+	deleteSignerInfoArgsForCall []struct {
+		arg1 context.Context
+		arg2 drivera.Identity
+	}
+	deleteSignerInfoReturns struct {
+		result1 error
+	}
+	deleteSignerInfoReturnsOnCall map[int]struct {
+		result1 error
+	}
 	GetAuditInfoStub        func(context.Context, []byte) ([]byte, error)
 	getAuditInfoMutex       sync.RWMutex
 	getAuditInfoArgsForCall []struct {
@@ -260,6 +272,19 @@ type IdentityStoreService struct {
 		result1 error
 	}
 	storeSignerInfoReturnsOnCall map[int]struct {
+		result1 error
+	}
+	UpsertSignerInfoStub        func(context.Context, drivera.Identity, []byte) error
+	upsertSignerInfoMutex       sync.RWMutex
+	upsertSignerInfoArgsForCall []struct {
+		arg1 context.Context
+		arg2 drivera.Identity
+		arg3 []byte
+	}
+	upsertSignerInfoReturns struct {
+		result1 error
+	}
+	upsertSignerInfoReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
@@ -514,6 +539,68 @@ func (fake *IdentityStoreService) ConfigurationsByIDReturnsOnCall(i int, result1
 	}{result1, result2}
 }
 
+func (fake *IdentityStoreService) DeleteSignerInfo(arg1 context.Context, arg2 drivera.Identity) error {
+	fake.deleteSignerInfoMutex.Lock()
+	ret, specificReturn := fake.deleteSignerInfoReturnsOnCall[len(fake.deleteSignerInfoArgsForCall)]
+	fake.deleteSignerInfoArgsForCall = append(fake.deleteSignerInfoArgsForCall, struct {
+		arg1 context.Context
+		arg2 drivera.Identity
+	}{arg1, arg2})
+	stub := fake.DeleteSignerInfoStub
+	fakeReturns := fake.deleteSignerInfoReturns
+	fake.recordInvocation("DeleteSignerInfo", []interface{}{arg1, arg2})
+	fake.deleteSignerInfoMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *IdentityStoreService) DeleteSignerInfoCallCount() int {
+	fake.deleteSignerInfoMutex.RLock()
+	defer fake.deleteSignerInfoMutex.RUnlock()
+	return len(fake.deleteSignerInfoArgsForCall)
+}
+
+func (fake *IdentityStoreService) DeleteSignerInfoCalls(stub func(context.Context, drivera.Identity) error) {
+	fake.deleteSignerInfoMutex.Lock()
+	defer fake.deleteSignerInfoMutex.Unlock()
+	fake.DeleteSignerInfoStub = stub
+}
+
+func (fake *IdentityStoreService) DeleteSignerInfoArgsForCall(i int) (context.Context, drivera.Identity) {
+	fake.deleteSignerInfoMutex.RLock()
+	defer fake.deleteSignerInfoMutex.RUnlock()
+	argsForCall := fake.deleteSignerInfoArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *IdentityStoreService) DeleteSignerInfoReturns(result1 error) {
+	fake.deleteSignerInfoMutex.Lock()
+	defer fake.deleteSignerInfoMutex.Unlock()
+	fake.DeleteSignerInfoStub = nil
+	fake.deleteSignerInfoReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *IdentityStoreService) DeleteSignerInfoReturnsOnCall(i int, result1 error) {
+	fake.deleteSignerInfoMutex.Lock()
+	defer fake.deleteSignerInfoMutex.Unlock()
+	fake.DeleteSignerInfoStub = nil
+	if fake.deleteSignerInfoReturnsOnCall == nil {
+		fake.deleteSignerInfoReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.deleteSignerInfoReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
+}
+
 func (fake *IdentityStoreService) GetAuditInfo(arg1 context.Context, arg2 []byte) ([]byte, error) {
 	var arg2Copy []byte
 	if arg2 != nil {
@@ -719,20 +806,15 @@ func (fake *IdentityStoreService) GetConfigurationIDReturnsOnCall(i int, result1
 }
 
 func (fake *IdentityStoreService) GetExistingSignerInfo(arg1 context.Context, arg2 ...drivera.Identity) ([]string, error) {
-	var arg2Copy []drivera.Identity
-	if arg2 != nil {
-		arg2Copy = make([]drivera.Identity, len(arg2))
-		copy(arg2Copy, arg2)
-	}
 	fake.getExistingSignerInfoMutex.Lock()
 	ret, specificReturn := fake.getExistingSignerInfoReturnsOnCall[len(fake.getExistingSignerInfoArgsForCall)]
 	fake.getExistingSignerInfoArgsForCall = append(fake.getExistingSignerInfoArgsForCall, struct {
 		arg1 context.Context
 		arg2 []drivera.Identity
-	}{arg1, arg2Copy})
+	}{arg1, arg2})
 	stub := fake.GetExistingSignerInfoStub
 	fakeReturns := fake.getExistingSignerInfoReturns
-	fake.recordInvocation("GetExistingSignerInfo", []interface{}{arg1, arg2Copy})
+	fake.recordInvocation("GetExistingSignerInfo", []interface{}{arg1, arg2})
 	fake.getExistingSignerInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2...)
@@ -1183,21 +1265,16 @@ func (fake *IdentityStoreService) NotifierReturnsOnCall(i int, result1 driver.Id
 }
 
 func (fake *IdentityStoreService) RegisterIdentityDescriptor(arg1 context.Context, arg2 *driver.IdentityDescriptor, arg3 drivera.Identity) error {
-	var arg3Copy drivera.Identity
-	if arg3 != nil {
-		arg3Copy = make(drivera.Identity, len(arg3))
-		copy(arg3Copy, arg3)
-	}
 	fake.registerIdentityDescriptorMutex.Lock()
 	ret, specificReturn := fake.registerIdentityDescriptorReturnsOnCall[len(fake.registerIdentityDescriptorArgsForCall)]
 	fake.registerIdentityDescriptorArgsForCall = append(fake.registerIdentityDescriptorArgsForCall, struct {
 		arg1 context.Context
 		arg2 *driver.IdentityDescriptor
 		arg3 drivera.Identity
-	}{arg1, arg2, arg3Copy})
+	}{arg1, arg2, arg3})
 	stub := fake.RegisterIdentityDescriptorStub
 	fakeReturns := fake.registerIdentityDescriptorReturns
-	fake.recordInvocation("RegisterIdentityDescriptor", []interface{}{arg1, arg2, arg3Copy})
+	fake.recordInvocation("RegisterIdentityDescriptor", []interface{}{arg1, arg2, arg3})
 	fake.registerIdentityDescriptorMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -1406,11 +1483,6 @@ func (fake *IdentityStoreService) StoreIdentityDataReturnsOnCall(i int, result1 
 }
 
 func (fake *IdentityStoreService) StoreSignerInfo(arg1 context.Context, arg2 drivera.Identity, arg3 []byte) error {
-	var arg2Copy drivera.Identity
-	if arg2 != nil {
-		arg2Copy = make(drivera.Identity, len(arg2))
-		copy(arg2Copy, arg2)
-	}
 	var arg3Copy []byte
 	if arg3 != nil {
 		arg3Copy = make([]byte, len(arg3))
@@ -1422,10 +1494,10 @@ func (fake *IdentityStoreService) StoreSignerInfo(arg1 context.Context, arg2 dri
 		arg1 context.Context
 		arg2 drivera.Identity
 		arg3 []byte
-	}{arg1, arg2Copy, arg3Copy})
+	}{arg1, arg2, arg3Copy})
 	stub := fake.StoreSignerInfoStub
 	fakeReturns := fake.storeSignerInfoReturns
-	fake.recordInvocation("StoreSignerInfo", []interface{}{arg1, arg2Copy, arg3Copy})
+	fake.recordInvocation("StoreSignerInfo", []interface{}{arg1, arg2, arg3Copy})
 	fake.storeSignerInfoMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3)
@@ -1474,6 +1546,74 @@ func (fake *IdentityStoreService) StoreSignerInfoReturnsOnCall(i int, result1 er
 		})
 	}
 	fake.storeSignerInfoReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *IdentityStoreService) UpsertSignerInfo(arg1 context.Context, arg2 drivera.Identity, arg3 []byte) error {
+	var arg3Copy []byte
+	if arg3 != nil {
+		arg3Copy = make([]byte, len(arg3))
+		copy(arg3Copy, arg3)
+	}
+	fake.upsertSignerInfoMutex.Lock()
+	ret, specificReturn := fake.upsertSignerInfoReturnsOnCall[len(fake.upsertSignerInfoArgsForCall)]
+	fake.upsertSignerInfoArgsForCall = append(fake.upsertSignerInfoArgsForCall, struct {
+		arg1 context.Context
+		arg2 drivera.Identity
+		arg3 []byte
+	}{arg1, arg2, arg3Copy})
+	stub := fake.UpsertSignerInfoStub
+	fakeReturns := fake.upsertSignerInfoReturns
+	fake.recordInvocation("UpsertSignerInfo", []interface{}{arg1, arg2, arg3Copy})
+	fake.upsertSignerInfoMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *IdentityStoreService) UpsertSignerInfoCallCount() int {
+	fake.upsertSignerInfoMutex.RLock()
+	defer fake.upsertSignerInfoMutex.RUnlock()
+	return len(fake.upsertSignerInfoArgsForCall)
+}
+
+func (fake *IdentityStoreService) UpsertSignerInfoCalls(stub func(context.Context, drivera.Identity, []byte) error) {
+	fake.upsertSignerInfoMutex.Lock()
+	defer fake.upsertSignerInfoMutex.Unlock()
+	fake.UpsertSignerInfoStub = stub
+}
+
+func (fake *IdentityStoreService) UpsertSignerInfoArgsForCall(i int) (context.Context, drivera.Identity, []byte) {
+	fake.upsertSignerInfoMutex.RLock()
+	defer fake.upsertSignerInfoMutex.RUnlock()
+	argsForCall := fake.upsertSignerInfoArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *IdentityStoreService) UpsertSignerInfoReturns(result1 error) {
+	fake.upsertSignerInfoMutex.Lock()
+	defer fake.upsertSignerInfoMutex.Unlock()
+	fake.UpsertSignerInfoStub = nil
+	fake.upsertSignerInfoReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *IdentityStoreService) UpsertSignerInfoReturnsOnCall(i int, result1 error) {
+	fake.upsertSignerInfoMutex.Lock()
+	defer fake.upsertSignerInfoMutex.Unlock()
+	fake.UpsertSignerInfoStub = nil
+	if fake.upsertSignerInfoReturnsOnCall == nil {
+		fake.upsertSignerInfoReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.upsertSignerInfoReturnsOnCall[i] = struct {
 		result1 error
 	}{result1}
 }

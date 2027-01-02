@@ -12,6 +12,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
+	"github.com/LFDT-Panurus/panurus/token/services/storage/integrity"
 	cache2 "github.com/LFDT-Panurus/panurus/token/services/utils/cache"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/stretchr/testify/require"
@@ -233,5 +234,87 @@ func TestGetExistingSignerInfo_CachesNegativesAfterEarlierStore(t *testing.T) {
 		require.True(t, ok, "negative must be cached")
 		require.False(t, v)
 	}
+	require.NoError(t, f.mock.ExpectationsWereMet())
+}
+
+const (
+	signerInfoUpsert = "INSERT INTO SIGNERS \\(identity_hash, identity, info\\) VALUES \\(\\$1, \\$2, \\$3\\) ON CONFLICT \\(identity_hash\\) DO UPDATE SET info=excluded\\.info WHERE SIGNERS\\.identity = excluded\\.identity"
+	signerInfoDelete = "DELETE FROM SIGNERS WHERE \\(identity_hash = \\$1\\) AND \\(identity = \\$2\\)"
+)
+
+func TestUpsertSignerInfo_IdentityMismatchReturnsError(t *testing.T) {
+	c := newRecordingCache()
+	f := newSignerInfoStore(t, c)
+	id := tdriver.Identity("alice")
+	h := id.UniqueID()
+
+	// RowsAffected == 0 means the row exists under identity_hash with a different identity.
+	f.mock.ExpectExec(signerInfoUpsert).
+		WithArgs(h, id, []byte("new-info")).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+
+	err := f.store.UpsertSignerInfo(t.Context(), id, []byte("new-info"))
+	require.Error(t, err)
+	require.ErrorIs(t, err, integrity.ErrIdentityMismatch)
+	require.Empty(t, c.adds, "failed upsert must not populate signerInfoCache")
+	require.NoError(t, f.mock.ExpectationsWereMet())
+}
+
+// Regression test for #3115: a delete that lands while GetExistingSignerInfo is in flight
+// must not have its evicted entry re-cached as true by the stale read.
+func TestGetExistingSignerInfo_DoesNotOverwriteConcurrentDelete(t *testing.T) {
+	c := &hookCache{recordingCache: newRecordingCache()}
+	f := newSignerInfoStore(t, c)
+	ids, hashes := threeSigners()
+
+	deleted := false
+	c.onGet = func(key string) {
+		if deleted || key != hashes[2] {
+			return
+		}
+		deleted = true
+		require.NoError(t, f.store.DeleteSignerInfo(t.Context(), ids[0]))
+	}
+	f.mock.ExpectExec(signerInfoDelete).
+		WithArgs(hashes[0], ids[0]).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	// The read's snapshot predates the delete, so alice (hashes[0]) is still returned.
+	f.mock.ExpectQuery(signersSelect).
+		WithArgs(hashes[0], hashes[1], hashes[2]).
+		WillReturnRows(sqlmock.NewRows([]string{"identity_hash"}).AddRow(hashes[0]))
+
+	existing, err := f.store.GetExistingSignerInfo(t.Context(), ids...)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{hashes[0]}, existing)
+
+	// Positives must NOT be cached when a delete ran concurrently.
+	_, ok := c.recordingCache.Get(hashes[0])
+	require.False(t, ok, "stale read must not re-cache a positive after a concurrent delete")
+	// Negatives remain valid because no store ran concurrently.
+	v, ok := c.recordingCache.Get(hashes[1])
+	require.True(t, ok)
+	require.False(t, v)
+	require.NoError(t, f.mock.ExpectationsWereMet())
+}
+
+// Regression test for #3115: if a delete lands between sampling deletesBefore and
+// cacheStoredSigner, the store must evict rather than cache true.
+func TestCacheStoredSigner_EvictsAfterConcurrentDelete(t *testing.T) {
+	c := newRecordingCache()
+	f := newSignerInfoStore(t, c)
+	id := tdriver.Identity("alice")
+	h := id.UniqueID()
+
+	deletesBefore := f.store.currentSignerDeletes()
+	f.mock.ExpectExec(signerInfoDelete).
+		WithArgs(h, id).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, f.store.DeleteSignerInfo(t.Context(), id))
+
+	// Simulate an in-flight store finishing after the delete.
+	f.store.cacheStoredSigner(h, deletesBefore)
+
+	_, ok := c.Get(h)
+	require.False(t, ok, "stale store finishing after a delete must not cache true")
 	require.NoError(t, f.mock.ExpectationsWereMet())
 }

@@ -413,3 +413,63 @@ func TestIdentityStoreSignerInfoRoundTripInMemory(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists)
 }
+
+func TestIdentityStoreUpsertAndDeleteSignerInfoErrors(t *testing.T) {
+	ctx := t.Context()
+	id := tdriver.Identity("recover-me")
+
+	t.Run("upsert replaces corrupt entry without read-before-write", func(t *testing.T) {
+		store := &corruptGetKVS{}
+		db := NewIdentityStore(store, token.TMSID{Network: "n", Channel: "c", Namespace: "ns"})
+
+		require.NoError(t, db.UpsertSignerInfo(ctx, id, []byte("recovered")))
+		require.Equal(t, 1, store.puts)
+	})
+
+	t.Run("upsert propagates put error", func(t *testing.T) {
+		putErr := errors.New("kvs write failed")
+		store := &failingWriteKVS{putErr: putErr}
+		db := NewIdentityStore(store, token.TMSID{Network: "n", Channel: "c", Namespace: "ns"})
+
+		err := db.UpsertSignerInfo(ctx, id, []byte("recovered"))
+		require.ErrorIs(t, err, putErr)
+	})
+
+	t.Run("delete propagates delete error", func(t *testing.T) {
+		delErr := errors.New("kvs delete failed")
+		store := &failingWriteKVS{deleteErr: delErr}
+		db := NewIdentityStore(store, token.TMSID{Network: "n", Channel: "c", Namespace: "ns"})
+
+		err := db.DeleteSignerInfo(ctx, id)
+		require.ErrorIs(t, err, delErr)
+	})
+}
+
+type corruptGetKVS struct {
+	failingKVS
+	puts int
+}
+
+func (c *corruptGetKVS) Get(_ context.Context, _ string, _ any) error {
+	return errors.New("corrupt record should not be read by UpsertSignerInfo")
+}
+
+func (c *corruptGetKVS) Put(_ context.Context, _ string, _ any) error {
+	c.puts++
+
+	return nil
+}
+
+type failingWriteKVS struct {
+	failingKVS
+	putErr    error
+	deleteErr error
+}
+
+func (f *failingWriteKVS) Put(_ context.Context, _ string, _ any) error {
+	return f.putErr
+}
+
+func (f *failingWriteKVS) Delete(_ context.Context, _ string) error {
+	return f.deleteErr
+}

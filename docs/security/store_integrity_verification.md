@@ -131,10 +131,13 @@ tautology for the in-tree callers that pass a verifier at all: the x509 and idem
 derive it from the identity they are registering, and the `ttx` callers pass `nil`.
 
 **The KVS identity backend cannot compare signer identities.** It does not store the identity
-alongside the signer info, so `GetSignerInfo` there refuses an empty identity (the general rule from
-[Requirements §3](#requirements)) but cannot verify that the record found under an identity hash
-belongs to the requested identity. The SQL backend does both.
-This asymmetry is recorded on the KVS method itself; the shared spec in
+alongside the signer info, so `GetSignerInfo`, `UpsertSignerInfo`, and `DeleteSignerInfo` there
+refuse an empty identity (the general rule from [Requirements §3](#requirements)) but cannot verify
+that the record found under an identity hash belongs to the requested identity. The SQL backend
+enforces both (guarding `UpsertSignerInfo` with `WHERE identity = excluded.identity` and returning
+`ErrIdentityMismatch` on a collision, and predicating `DeleteSignerInfo` on both `identity_hash`
+and `identity`).
+This asymmetry is recorded on the KVS methods themselves; the shared spec in
 `token/services/storage/db/dbtest` holds both backends to everything they *can* both do.
 
 ## Why this is sufficient
