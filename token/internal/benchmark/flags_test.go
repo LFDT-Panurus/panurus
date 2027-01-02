@@ -12,6 +12,8 @@ import (
 	"time"
 
 	math "github.com/IBM/mathlib"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBits_DefaultsAndParsing(t *testing.T) {
@@ -162,4 +164,33 @@ func TestWorkers_NumCPUTokenAndParsing(t *testing.T) {
 	if err != nil || len(w) != 3 || w[2] != 4 {
 		t.Fatalf("unexpected parsed workers: %v err:%v", w, err)
 	}
+
+	// zero or negative workers rejected
+	*workers = "0"
+	_, err = Workers()
+	require.Error(t, err)
+
+	*workers = "-2"
+	_, err = Workers()
+	require.Error(t, err)
+}
+
+func TestDuration_NegativeFallback(t *testing.T) {
+	od := *duration
+	defer func() { *duration = od }()
+
+	*duration = -5 * time.Second
+	assert.Equal(t, 1*time.Second, Duration())
+}
+
+func TestIntegers_BoundsAnd64Bit(t *testing.T) {
+	vals, err := Integers[uint64]("4294967296")
+	require.NoError(t, err)
+	assert.Equal(t, []uint64{4294967296}, vals)
+
+	_, err = Integers[int8]("200")
+	require.Error(t, err)
+
+	_, err = Integers[uint8]("300")
+	require.Error(t, err)
 }

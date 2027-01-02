@@ -46,7 +46,7 @@ go test -trace=trace.out
 Run the tool against your generated trace file.
 
 ```
-trace-analyzer -file trace.out
+traceinspector -file trace.out
 ```
 
 ### Command-Line Flags
@@ -62,7 +62,7 @@ trace-analyzer -file trace.out
 **Analyze with custom thresholds:**
 Detect blocking events longer than 50ms and scheduler delays longer than 20ms:
 ```
-./trace-analyzer -file mytrace.out -block 50ms -latency 20ms
+traceinspector -file mytrace.out -block 50ms -latency 20ms
 ```
 
 ## Understanding the Output

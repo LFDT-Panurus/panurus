@@ -93,6 +93,22 @@ func printUnifiedReport(stats []*FuncStat, labels []*LabelStat, lines []*LineSta
 	}
 }
 
+func safeRatio(part, total int64) float64 {
+	if total <= 0 {
+		return 0
+	}
+
+	return float64(part) / float64(total)
+}
+
+func sampleValue(values []int64, idx int) int64 {
+	if idx < 0 || idx >= len(values) {
+		return 0
+	}
+
+	return values[idx]
+}
+
 // printHotLines renders SECTION 2: the source lines with the highest allocation volume.
 func printHotLines(w *tabwriter.Writer, lines []*LineStat, totalAlloc int64) {
 	writef(w, "\n## 2. HOT LINES (Exact Source Location)\n")
@@ -100,7 +116,7 @@ func printHotLines(w *tabwriter.Writer, lines []*LineStat, totalAlloc int64) {
 	writeLine(w, "---------\t--------\t-----------\t-------")
 	for i := 0; i < 10 && i < len(lines); i++ {
 		l := lines[i]
-		ratio := float64(l.AllocBytes) / float64(totalAlloc)
+		ratio := safeRatio(l.AllocBytes, totalAlloc)
 		if ratio < NoiseFloor {
 			continue
 		}
@@ -118,7 +134,7 @@ func printLabelStats(w *tabwriter.Writer, labels []*LabelStat, totalAlloc int64)
 	writeLine(w, "-----\t-------\t-----------\t------------")
 	for i := 0; i < 10 && i < len(labels); i++ {
 		l := labels[i]
-		ratio := float64(l.AllocBytes) / float64(totalAlloc)
+		ratio := safeRatio(l.AllocBytes, totalAlloc)
 		writef(w, "%s\t%.1f%%\t%s\t%s\n", l.Name, ratio*100, formatBytes(l.AllocBytes), formatBytes(l.InUseBytes))
 	}
 }
@@ -131,7 +147,7 @@ func printTopAllocators(w *tabwriter.Writer, stats []*FuncStat, totalAlloc int64
 	sort.Slice(stats, func(i, j int) bool { return stats[i].FlatAllocBytes > stats[j].FlatAllocBytes })
 	for i := 0; i < 20 && i < len(stats); i++ {
 		s := stats[i]
-		ratio := float64(s.FlatAllocBytes) / float64(totalAlloc)
+		ratio := safeRatio(s.FlatAllocBytes, totalAlloc)
 		if ratio < NoiseFloor {
 			continue
 		}
@@ -151,8 +167,8 @@ func printLeakCandidates(w *tabwriter.Writer, stats []*FuncStat, totalInUse, tot
 	sort.Slice(stats, func(i, j int) bool { return stats[i].FlatInUseBytes > stats[j].FlatInUseBytes })
 	for i := 0; i < 15 && i < len(stats); i++ {
 		s := stats[i]
-		inUseRatio := float64(s.FlatInUseBytes) / float64(totalInUse)
-		allocRatio := float64(s.FlatAllocBytes) / float64(totalAlloc)
+		inUseRatio := safeRatio(s.FlatInUseBytes, totalInUse)
+		allocRatio := safeRatio(s.FlatAllocBytes, totalAlloc)
 		if inUseRatio < NoiseFloor {
 			continue
 		}
@@ -170,7 +186,7 @@ func printRootCauseTrace(w *tabwriter.Writer, stats []*FuncStat, stacks []StackR
 	count := 0
 	for i := 0; i < len(stats) && count < 5; i++ {
 		s := stats[i]
-		if float64(s.FlatAllocBytes)/float64(totalAlloc) < NoiseFloor {
+		if safeRatio(s.FlatAllocBytes, totalAlloc) < NoiseFloor {
 			continue
 		}
 		writef(w, "\n [Rank #%d] Offender: %s\n", count+1, shortenName(s.Name))
@@ -210,7 +226,7 @@ func printFlameGraph(w *tabwriter.Writer, stacks []StackRecord, totalAlloc int64
 
 func printFlameNode(w *tabwriter.Writer, node *FlameNode, prefix string, totalAlloc int64, isLast bool) {
 	// Cutoff: Hide nodes with < 1% impact
-	ratio := float64(node.Total) / float64(totalAlloc)
+	ratio := safeRatio(node.Total, totalAlloc)
 	if ratio < 0.01 {
 		return
 	}
@@ -409,12 +425,16 @@ func printBlameTrace(w *tabwriter.Writer, trace []string) {
 	for i, fn := range trace {
 		indent := strings.Repeat(" ", i)
 		marker := ""
-		if !blameFound && !isStdLib(fn) {
+		if i == 0 {
+			if !isStdLib(fn) {
+				marker = "  (Allocator)  <-- [LIKELY CAUSE / ENTRY POINT]"
+				blameFound = true
+			} else {
+				marker = "  (Allocator)"
+			}
+		} else if !blameFound && !isStdLib(fn) {
 			marker = "  <-- [LIKELY CAUSE / ENTRY POINT]"
 			blameFound = true
-		}
-		if i == 0 {
-			marker = "  (Allocator)"
 		}
 		writef(w, " %s-> %s%s\n", indent, shortenName(fn), marker)
 		if i >= 15 {
@@ -460,7 +480,7 @@ func getTopCallers(callers map[string]int64, total int64) string {
 	sort.Slice(list, func(i, j int) bool { return list[i].Bytes > list[j].Bytes })
 	var parts []string
 	for i := 0; i < 2 && i < len(list); i++ {
-		pct := float64(list[i].Bytes) / float64(total) * 100
+		pct := safeRatio(list[i].Bytes, total) * 100
 		parts = append(parts, fmt.Sprintf("%s (%.0f%%)", shortenName(list[i].Name), pct))
 	}
 
@@ -587,7 +607,13 @@ func aggregateSamples(p *profile.Profile, idxAllocSpace, idxAllocObj, idxInUseSp
 	}
 
 	for _, s := range p.Sample {
-		data.addSample(s, s.Value[idxAllocSpace], s.Value[idxAllocObj], s.Value[idxInUseSpace], s.Value[idxInUseObj])
+		data.addSample(
+			s,
+			sampleValue(s.Value, idxAllocSpace),
+			sampleValue(s.Value, idxAllocObj),
+			sampleValue(s.Value, idxInUseSpace),
+			sampleValue(s.Value, idxInUseObj),
+		)
 	}
 
 	return data
