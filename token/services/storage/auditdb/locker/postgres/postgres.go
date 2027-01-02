@@ -765,10 +765,16 @@ func (p *Locker) AssertLocksHeldInTx(ctx context.Context, tx *sql.Tx, anchor str
 }
 
 // heartbeatLoop periodically renews the leases for anchor until ctx is
-// cancelled (by ReleaseLocks/stopHeartbeat) or a renewal fails. On renewal
-// failure it logs and returns, ending the loop: the leases will then expire and
-// become claimable by other replicas, and a subsequent AssertLocksHeld will
-// report the locks as lost.
+// cancelled (by ReleaseLocks/stopHeartbeat) or the leases are lost.
+//
+// Only ErrLockLost ends the loop on a failed renewal: a lease has expired or was
+// taken over, and renewing cannot bring it back. The leases will then become
+// claimable by other replicas, and a subsequent AssertLocksHeld will report the
+// locks as lost. Any other failure (a dropped connection, a statement that hit
+// QueryTimeout) says nothing about the leases, which stay valid until their TTL
+// elapses, so the renewal is tried again at the next tick. If the database stays
+// unreachable past the TTL, the first renewal that gets through matches no live
+// row and reports ErrLockLost.
 func (p *Locker) heartbeatLoop(ctx context.Context, anchor string, expected int) {
 	defer p.wg.Done()
 	ticker := time.NewTicker(p.cfg.Heartbeat)
@@ -778,10 +784,18 @@ func (p *Locker) heartbeatLoop(ctx context.Context, anchor string, expected int)
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := p.renewLeases(ctx, anchor, expected); err != nil {
-				logger.Warnf("eid lease heartbeat failed for [%s]: %v", anchor, err)
+			err := p.renewLeases(ctx, anchor, expected)
+			switch {
+			case err == nil:
+			case ctx.Err() != nil:
+				// released or closed while renewing
+				return
+			case errors.Is(err, errs.ErrLockLost):
+				logger.Warnf("eid leases lost for [%s], heartbeat stopped: %v", anchor, err)
 
 				return
+			default:
+				logger.Warnf("eid lease heartbeat failed for [%s], retrying in %s: %v", anchor, p.cfg.Heartbeat, err)
 			}
 		}
 	}

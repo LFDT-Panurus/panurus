@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb/locker/errs"
 	pgcond "github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/postgres"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -188,5 +189,58 @@ func TestCloseWaitsForHeartbeatsAndSignalsCloseCh(t *testing.T) {
 		t.Fatal("closeCh was not closed by Close()")
 	}
 	// Calling Close a second time must be idempotent and not panic on closing closeCh.
+	require.NoError(t, p.Close())
+}
+
+// newHeartbeatLocker returns a Locker with a short heartbeat on a mocked database.
+func newHeartbeatLocker(t *testing.T) (*Locker, sqlmock.Sqlmock) {
+	t.Helper()
+	db, dbMock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+
+	return &Locker{
+		db:       db,
+		table:    "eid_leases",
+		cfg:      Config{Owner: "owner-1", TTL: 30 * time.Second, Heartbeat: 10 * time.Millisecond},
+		ci:       pgcond.NewConditionInterpreter(),
+		sessions: make(map[string]*lockSession),
+		anchors:  make(map[string]*anchorState),
+	}, dbMock
+}
+
+// TestHeartbeatRetriesAfterTransientFailure checks that one failed renewal does not end the
+// heartbeat: the leases are valid until their TTL elapses, so the next tick must renew them.
+func TestHeartbeatRetriesAfterTransientFailure(t *testing.T) {
+	p, dbMock := newHeartbeatLocker(t)
+	dbMock.ExpectExec("UPDATE eid_leases").WillReturnError(sql.ErrConnDone)
+	dbMock.ExpectExec("UPDATE eid_leases").WillReturnResult(sqlmock.NewResult(0, 2))
+
+	require.True(t, p.startSession("a1", []string{"alice", "bob"}))
+	assert.Eventually(t, func() bool { return dbMock.ExpectationsWereMet() == nil },
+		5*time.Second, 10*time.Millisecond, "the heartbeat must renew the leases after a failed renewal")
+
+	require.NoError(t, p.Close())
+}
+
+// TestHeartbeatStopsWhenLeasesAreLost checks that the heartbeat ends by itself once a renewal
+// finds that a lease is gone.
+func TestHeartbeatStopsWhenLeasesAreLost(t *testing.T) {
+	p, dbMock := newHeartbeatLocker(t)
+	dbMock.ExpectExec("UPDATE eid_leases").WillReturnResult(sqlmock.NewResult(0, 1))
+
+	require.True(t, p.startSession("a1", []string{"alice", "bob"}))
+	stopped := make(chan struct{})
+	go func() {
+		p.wg.Wait()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Error("the heartbeat must stop once the leases are lost")
+	}
+	require.NoError(t, dbMock.ExpectationsWereMet())
+
 	require.NoError(t, p.Close())
 }
