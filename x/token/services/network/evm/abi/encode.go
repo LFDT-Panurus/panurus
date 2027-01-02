@@ -8,7 +8,6 @@ package abi
 
 import (
 	"encoding/binary"
-	"math/big"
 )
 
 // The write side of the codec: enough ABI encoding to call applyStateDelta, whose argument is a
@@ -43,33 +42,13 @@ func (v wordValue) encode() []byte {
 	return out
 }
 
-// Bytes32 encodes a bytes32, stored left-aligned as-is.
-func Bytes32(b [32]byte) Value { return wordValue(b) }
+// bytes32 encodes a bytes32, stored left-aligned as-is.
+func bytes32(b [32]byte) Value { return wordValue(b) }
 
-// Uint64 encodes a uint64 as a right-aligned 32-byte word (the ABI widens all integers to a word).
-func Uint64(x uint64) Value {
+// uint64Value encodes a uint64 as a right-aligned 32-byte word (the ABI widens all integers to a word).
+func uint64Value(x uint64) Value {
 	var w wordValue
 	binary.BigEndian.PutUint64(w[wordLength-8:], x)
-
-	return w
-}
-
-// Uint256 encodes a non-negative big.Int as a right-aligned 32-byte word. Nil or negative values
-// encode as zero rather than silently taking their absolute value; values exceeding 2^256-1
-// saturate at maxUint256 (0xff...ff) rather than silently wrapping modulo 2^256.
-func Uint256(x *big.Int) Value {
-	var w wordValue
-	if x != nil && x.Sign() > 0 {
-		b := x.Bytes()
-		if len(b) > wordLength {
-			for i := range w {
-				w[i] = 0xff
-			}
-
-			return w
-		}
-		copy(w[wordLength-len(b):], b)
-	}
 
 	return w
 }
@@ -115,21 +94,21 @@ func (v arrayValue) encode() []byte {
 	return append(lengthWord(len(v)), encodeValues(v)...)
 }
 
-// Array encodes a dynamic array (T[]) of the given elements.
-func Array(elems ...Value) Value { return arrayValue(elems) }
+// array encodes a dynamic array (T[]) of the given elements.
+func array(elems ...Value) Value { return arrayValue(elems) }
 
 // Bytes32Array encodes a bytes32[].
 func Bytes32Array(items [][32]byte) Value {
 	elems := make([]Value, len(items))
 	for i := range items {
-		elems[i] = Bytes32(items[i])
+		elems[i] = bytes32(items[i])
 	}
 
 	return arrayValue(elems)
 }
 
-// BytesArray encodes a bytes[].
-func BytesArray(items [][]byte) Value {
+// bytesArray encodes a bytes[].
+func bytesArray(items [][]byte) Value {
 	elems := make([]Value, len(items))
 	for i := range items {
 		elems[i] = Bytes(items[i])
@@ -154,8 +133,8 @@ func (v tupleValue) isDynamic() bool {
 
 func (v tupleValue) encode() []byte { return encodeValues(v) }
 
-// Tuple encodes a struct with the given fields, in declaration order.
-func Tuple(fields ...Value) Value { return tupleValue(fields) }
+// tuple encodes a struct with the given fields, in declaration order.
+func tuple(fields ...Value) Value { return tupleValue(fields) }
 
 // --- layout --------------------------------------------------------------------------------------
 

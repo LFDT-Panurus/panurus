@@ -25,7 +25,7 @@ type localMembership struct {
 // Compile-time check that the adapter satisfies the driver contract.
 var _ driver.LocalMembership = (*localMembership)(nil)
 
-// newLocalMembership wraps an FSC identity provider. A nil provider yields nil, so a Network built
+// newLocalMembership wraps an FSC identity provider. A nil provider yields nil, so a network built
 // without one keeps reporting nil rather than a membership that answers with empty identities.
 func newLocalMembership(provider view.IdentityProvider) driver.LocalMembership {
 	if provider == nil {

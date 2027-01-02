@@ -20,14 +20,14 @@ import (
 // syncs from.
 const getPublicParamsVersionMethod = "getPublicParamsVersion()"
 
-// VersionKeeper tracks the public-parameters version of one TMS. Endorsers refuse to sign a
+// versionKeeper tracks the public-parameters version of one TMS. Endorsers refuse to sign a
 // StateDelta whose version does not match, and the contract rejects one that does not match its own
 // at apply time, so this is the driver's cached view of that value.
 //
 // The on-chain convention: initialize sets version 0, and each endorsed setup delta increments it.
 // The keeper mirrors that, and is safe for concurrent use because the driver reads it from every
 // endorsement while a public-parameters update may be syncing.
-type VersionKeeper struct {
+type versionKeeper struct {
 	client     client.EVMClient
 	tokenState client.Address
 	blockTag   string
@@ -37,19 +37,19 @@ type VersionKeeper struct {
 	initialized bool
 }
 
-// NewVersionKeeper returns a keeper reading the TokenState clone at the given block tag. An empty
+// newVersionKeeper returns a keeper reading the TokenState clone at the given block tag. An empty
 // blockTag defaults to client.BlockTagFinalized. The keeper starts uninitialized: the first Sync
 // populates it.
-func NewVersionKeeper(evmClient client.EVMClient, tokenState client.Address, blockTag string) *VersionKeeper {
+func newVersionKeeper(evmClient client.EVMClient, tokenState client.Address, blockTag string) *versionKeeper {
 	if blockTag == "" {
 		blockTag = client.BlockTagFinalized
 	}
 
-	return &VersionKeeper{client: evmClient, tokenState: tokenState, blockTag: blockTag}
+	return &versionKeeper{client: evmClient, tokenState: tokenState, blockTag: blockTag}
 }
 
 // Sync reads the current version from the contract and caches it.
-func (k *VersionKeeper) Sync(ctx context.Context) (uint64, error) {
+func (k *versionKeeper) Sync(ctx context.Context) (uint64, error) {
 	raw, err := k.client.Call(ctx, k.tokenState, abi.MethodID(getPublicParamsVersionMethod), k.blockTag)
 	if err != nil {
 		return 0, errors.Wrap(err, "failed to read the public parameters version")
@@ -69,7 +69,7 @@ func (k *VersionKeeper) Sync(ctx context.Context) (uint64, error) {
 
 // GetVersion returns the cached version, syncing once if it has never been read. Callers on the
 // endorsement path use this rather than Sync so a steady state costs no round trip.
-func (k *VersionKeeper) GetVersion(ctx context.Context) (uint64, error) {
+func (k *versionKeeper) GetVersion(ctx context.Context) (uint64, error) {
 	k.mu.RLock()
 	version, initialized := k.version, k.initialized
 	k.mu.RUnlock()
@@ -82,7 +82,7 @@ func (k *VersionKeeper) GetVersion(ctx context.Context) (uint64, error) {
 
 // Cached returns the cached version and whether it has been populated, without ever calling the
 // node. It is for callers that must not block, such as diagnostics.
-func (k *VersionKeeper) Cached() (uint64, bool) {
+func (k *versionKeeper) Cached() (uint64, bool) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 
@@ -91,7 +91,7 @@ func (k *VersionKeeper) Cached() (uint64, bool) {
 
 // Invalidate drops the cached value so the next GetVersion re-reads from the contract. The driver
 // calls it after applying a public-parameters update, whose whole point is that the version moved.
-func (k *VersionKeeper) Invalidate() {
+func (k *versionKeeper) Invalidate() {
 	k.mu.Lock()
 	k.initialized = false
 	k.mu.Unlock()

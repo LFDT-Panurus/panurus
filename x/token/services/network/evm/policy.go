@@ -48,7 +48,7 @@ const (
 // node is reconfigured and restarted anyway, so there is little reorg exposure to speak of; reading at
 // "finalized" instead would leave a freshly deployed network unable to see its own verifier for the
 // whole finalization window, turning the common case into the one that gets no checking.
-func (n *Network) verifyEndorsementPolicy(ctx context.Context, nsBinding *namespaceBinding) error {
+func (n *network) verifyEndorsementPolicy(ctx context.Context, nsBinding *namespaceBinding) error {
 	verifier, ok := n.endorsementVerifierAddress(ctx, nsBinding)
 	if !ok {
 		return nil
@@ -77,7 +77,7 @@ func (n *Network) verifyEndorsementPolicy(ctx context.Context, nsBinding *namesp
 // TokenState holds the authoritative reference, which is why the configuration may leave it out
 // entirely, so it is read from there rather than taken from configuration. It reports false when the
 // answer could not be obtained, which is not an error: see verifyEndorsementPolicy.
-func (n *Network) endorsementVerifierAddress(ctx context.Context, nsBinding *namespaceBinding) (client.Address, bool) {
+func (n *network) endorsementVerifierAddress(ctx context.Context, nsBinding *namespaceBinding) (client.Address, bool) {
 	tokenState := nsBinding.tokenState
 	raw, err := n.client.Call(ctx, tokenState, abi.MethodID(endorsementVerifierMethod), client.BlockTagLatest)
 	if err != nil {
@@ -102,7 +102,7 @@ func (n *Network) endorsementVerifierAddress(ctx context.Context, nsBinding *nam
 }
 
 // verifyThreshold checks the configured quorum size is the one the contract enforces.
-func (n *Network) verifyThreshold(ctx context.Context, nsBinding *namespaceBinding, verifier client.Address) error {
+func (n *network) verifyThreshold(ctx context.Context, nsBinding *namespaceBinding, verifier client.Address) error {
 	raw, err := n.client.Call(ctx, verifier, abi.MethodID(getThresholdMethod), client.BlockTagLatest)
 	if err != nil {
 		logger.Warnf("could not read the on-chain endorsement threshold from %s: %v", verifier, err)
@@ -135,7 +135,7 @@ func (n *Network) verifyThreshold(ctx context.Context, nsBinding *namespaceBindi
 // static-word decode of the codec this driver keeps deliberately minimal. The opposite direction, an
 // endorser on chain that this node does not know about, needs no check: the threshold comparison
 // above already catches the case where it matters.
-func (n *Network) verifyEndorserSet(ctx context.Context, nsBinding *namespaceBinding, verifier client.Address) error {
+func (n *network) verifyEndorserSet(ctx context.Context, nsBinding *namespaceBinding, verifier client.Address) error {
 	for _, endorser := range nsBinding.config.Endorsement.Endorsers {
 		address, err := client.HexToAddress(endorser.Address)
 		if err != nil {

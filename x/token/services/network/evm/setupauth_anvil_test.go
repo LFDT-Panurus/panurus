@@ -12,7 +12,7 @@ package evm
 // Deploy.s.sol; endorsers are the real Responder (wired as esp.go wires it) reading the chain through
 // pp.ChainProvider and the getToken ledger, with the zkatdlog validator and issuer deserializer built
 // from the parameters on chain; requests travel from the real endorsement.Service and Initiator over
-// in-memory sessions; every transaction goes through Network.Broadcast and the driver's submitter.
+// in-memory sessions; every transaction goes through network.Broadcast and the driver's submitter.
 
 import (
 	"context"
@@ -196,7 +196,7 @@ func TestSetupAuthorizationAgainstAnvil(t *testing.T) {
 	require.NoError(t, err)
 	submitter, err := NewSubmitter(evmClient, secp256k1.PrivKeyFromBytes(keyBytes), tokenState, big.NewInt(testChainID), cfg.Gas)
 	require.NoError(t, err)
-	n, err := NewNetwork("evm-net", evmClient, []NamespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
+	n, err := newNetwork("evm-net", evmClient, []namespaceConfig{{Namespace: "token", Config: cfg, Submitter: submitter}}, nil, nil)
 	require.NoError(t, err)
 	_, err = n.Connect("token")
 	require.NoError(t, err)
@@ -264,19 +264,19 @@ func TestSetupAuthorizationAgainstAnvil(t *testing.T) {
 
 		return svc, vctx
 	}
-	broadcast := func(step string, env *Envelope) {
+	broadcast := func(step string, env *envelope) {
 		require.NoError(t, n.Broadcast(ctx, env), step)
 		require.Equal(t, uint64(1), waitMined(t, evmClient, env.EthTxHash), step+" reverted")
 		t.Logf("%s: mined %s", step, env.EthTxHash)
 	}
-	approve := func(caller, anchor string, req []byte) (*Envelope, error) {
+	approve := func(caller, anchor string, req []byte) (*envelope, error) {
 		svc, vctx := node(caller)
 		res, err := svc.Endorse(vctx, &endorsement.EndorseRequest{Kind: endorsement.KindApproval, TokenRequest: req, TMSID: tmsID, Anchor: anchor})
 		if err != nil {
 			return nil, err
 		}
 
-		return NewApprovedEnvelope(anchor, "token", res.Delta, res.Endorsements), nil
+		return newApprovedEnvelope(anchor, "token", res.Delta, res.Endorsements), nil
 	}
 	query := func(id *token.ID) ([]byte, bool) {
 		data, err := n.QueryTokens(ctx, "token", []*token.ID{id})
@@ -294,7 +294,7 @@ func TestSetupAuthorizationAgainstAnvil(t *testing.T) {
 		return raw, version
 	}
 	// authorizerOf signs the authorization with key, claiming to be claimed.
-	authorizerOf := func(key *testSigner, claimed tdriver.Identity) SetupAuthorizer {
+	authorizerOf := func(key *testSigner, claimed tdriver.Identity) setupAuthorizer {
 		return func(_ view.Context, _ token2.TMSID, msg []byte) (*endorsement.SetupAuthorization, error) {
 			sig, err := key.Signer.Sign(msg)
 			if err != nil {
@@ -329,7 +329,7 @@ func TestSetupAuthorizationAgainstAnvil(t *testing.T) {
 	rotRaw, err := rot.Serialize()
 	require.NoError(t, err)
 	aliceSvc, aliceCtx := node("alice")
-	n.SetEndorsementFactoryByID(func(token2.TMSID) (EndorsementService, error) { return aliceSvc, nil })
+	n.SetEndorsementFactoryByID(func(token2.TMSID) (endorsementService, error) { return aliceSvc, nil })
 
 	unchanged := func(step string) {
 		raw, version := chainState()
@@ -386,10 +386,10 @@ func TestSetupAuthorizationAgainstAnvil(t *testing.T) {
 	// The honest path: a current issuer authorizes the same kind of rotation, and it goes through.
 	n.SetSetupAuthorizer(authorizerOf(honestIssuer, honestIssuer.ID))
 	issuerSvc, issuerCtx := node("issuer")
-	n.SetEndorsementFactoryByID(func(token2.TMSID) (EndorsementService, error) { return issuerSvc, nil })
+	n.SetEndorsementFactoryByID(func(token2.TMSID) (endorsementService, error) { return issuerSvc, nil })
 	envR, err := n.SetupPublicParams(issuerCtx, tmsID, rotRaw, view.Identity("issuer"), driver.TxID{Creator: []byte("issuer")})
 	require.NoError(t, err, "the honest issuer's rotation must be endorsed")
-	broadcast("an issuer-authorized rotation", envR.(*Envelope))
+	broadcast("an issuer-authorized rotation", envR.(*envelope))
 	raw, version := chainState()
 	require.Equal(t, rotRaw, raw)
 	require.Equal(t, uint64(1), version)
@@ -406,7 +406,7 @@ func TestSetupAuthorizationAgainstAnvil(t *testing.T) {
 	require.NoError(t, err)
 	envS, err := n.SetupPublicParams(issuerCtx, tmsID, secondRaw, view.Identity("issuer"), driver.TxID{Creator: []byte("issuer")})
 	require.NoError(t, err)
-	broadcast("a second issuer-authorized update", envS.(*Envelope))
+	broadcast("a second issuer-authorized update", envS.(*envelope))
 
 	t.Run("an authorization cannot be replayed", func(t *testing.T) {
 		// A node that is not an issuer tries to put rotRaw back, with the issuer's old authorization.

@@ -34,7 +34,7 @@ func logManager(evm client.EVMClient) *Manager {
 // (cast keccak "StateCommitted(bytes32,bool,string)"). A wrong topic silently matches nothing, so the
 // recipient path would time out instead of failing loudly.
 func TestStateCommittedTopic(t *testing.T) {
-	topic := StateCommittedTopic()
+	topic := stateCommittedTopic()
 	assert.Equal(t,
 		"1ad9559f09f43d5013a1b23fe194a3e8fab5b51c6f7f083b461d3f7cb85dfa61",
 		hex.EncodeToString(topic[:]))
@@ -76,7 +76,7 @@ func TestTxHashByAnchorFiltersCorrectly(t *testing.T) {
 
 	require.Len(t, filter.Topics, 2)
 	require.Len(t, filter.Topics[0], 1)
-	assert.Equal(t, StateCommittedTopic(), filter.Topics[0][0])
+	assert.Equal(t, stateCommittedTopic(), filter.Topics[0][0])
 	require.Len(t, filter.Topics[1], 1)
 	assert.Equal(t, client.Hash(anchor(0x42)), filter.Topics[1][0], "the anchor is the indexed topic")
 }

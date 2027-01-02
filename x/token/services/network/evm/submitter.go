@@ -38,7 +38,7 @@ type Submitter struct {
 	gas                     GasConfig
 	maxFeePerGasCap         *big.Int
 	maxPriorityFeePerGasCap *big.Int
-	nonces                  *NonceManager
+	nonces                  *nonceManager
 }
 
 // NewSubmitter assembles a Submitter for one TMS, with a nonce sequence of its own.
@@ -52,19 +52,6 @@ func NewSubmitter(
 	return buildSubmitter(evmClient, key, tokenState, chainID, gas, nil)
 }
 
-// NewSubmitterWithKeyLoader assembles a Submitter that loads and zeroes its signing key on each
-// broadcast rather than caching the private key in memory.
-func NewSubmitterWithKeyLoader(
-	evmClient client.EVMClient,
-	address client.Address,
-	loadKey eip712.KeyLoader,
-	tokenState client.Address,
-	chainID *big.Int,
-	gas GasConfig,
-) (*Submitter, error) {
-	return buildSubmitterWithLoader(evmClient, address, loadKey, tokenState, chainID, gas, nil)
-}
-
 // buildSubmitter is NewSubmitter with the nonce sequence supplied by the caller, so several
 // Submitters paying from one account can share one. A nil nonces gets the Submitter its own.
 func buildSubmitter(
@@ -73,7 +60,7 @@ func buildSubmitter(
 	tokenState client.Address,
 	chainID *big.Int,
 	gas GasConfig,
-	nonces *NonceManager,
+	nonces *nonceManager,
 ) (*Submitter, error) {
 	if key == nil {
 		return nil, errors.New("submitter: nil signing key")
@@ -91,7 +78,7 @@ func buildSubmitterWithLoader(
 	tokenState client.Address,
 	chainID *big.Int,
 	gas GasConfig,
-	nonces *NonceManager,
+	nonces *nonceManager,
 ) (*Submitter, error) {
 	if loadKey == nil {
 		return nil, errors.New("submitter: nil key loader")
@@ -111,7 +98,7 @@ func assembleSubmitter(
 	tokenState client.Address,
 	chainID *big.Int,
 	gas GasConfig,
-	nonces *NonceManager,
+	nonces *nonceManager,
 ) (*Submitter, error) {
 	if evmClient == nil {
 		return nil, errors.New("submitter: nil evm client")
@@ -132,7 +119,7 @@ func assembleSubmitter(
 			gas.MaxPriorityFeePerGasCap, gas.MaxFeePerGasCap)
 	}
 	if nonces == nil {
-		nonces = NewNonceManager(evmClient, address)
+		nonces = newNonceManager(evmClient, address)
 	}
 	if gas.MaxGasLimit == 0 || maxFeeCap == nil || maxTipCap == nil {
 		logger.Warnf("submitter [%s]: gas/fee safety caps are not all configured (maxGasLimit=%d, maxFeePerGasCap=%q, maxPriorityFeePerGasCap=%q); "+
@@ -245,7 +232,7 @@ func (s *Submitter) Submit(
 // applying the configured safety margin (state can change between estimation and execution, so the
 // bare estimate is not enough).
 func (s *Submitter) gasLimit(ctx context.Context, data []byte) (uint64, error) {
-	if s.gas.Strategy == GasStrategyFixed {
+	if s.gas.Strategy == gasStrategyFixed {
 		if s.gas.Limit == 0 {
 			return 0, errors.New("submitter: fixed gas strategy with no limit configured")
 		}
@@ -275,7 +262,7 @@ func (s *Submitter) gasLimit(ctx context.Context, data []byte) (uint64, error) {
 
 	multiplier := s.gas.Multiplier
 	if math.IsNaN(multiplier) || math.IsInf(multiplier, 0) || multiplier < 1 {
-		multiplier = DefaultGasMultiplier
+		multiplier = defaultGasMultiplier
 	}
 	scaled := math.Ceil(float64(estimate) * multiplier)
 	if math.IsNaN(scaled) || math.IsInf(scaled, 0) || scaled > math.MaxInt64 {

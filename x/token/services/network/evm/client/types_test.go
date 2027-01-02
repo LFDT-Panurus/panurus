@@ -86,7 +86,7 @@ func TestHexToHash(t *testing.T) {
 	h, err := HexToHash(canonical)
 	require.NoError(t, err)
 	assert.Equal(t, canonical, h.Hex())
-	assert.Len(t, h.Bytes(), HashLength)
+	assert.Len(t, h.Bytes(), hashLength)
 
 	_, err = HexToHash("0xdeadbeef")
 	assert.Error(t, err, "hash shorter than 32 bytes must be rejected")

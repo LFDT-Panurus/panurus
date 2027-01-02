@@ -16,9 +16,9 @@ import (
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/endorsement"
 )
 
-// authorizeSetupWithLocalIssuer is the Driver's SetupAuthorizer. It signs with the first issuer of the
+// authorizeSetupWithLocalIssuer is the evmDriver's setupAuthorizer. It signs with the first issuer of the
 // TMS's current public parameters for which this node holds a key.
-func (d *Driver) authorizeSetupWithLocalIssuer(ctx view.Context, tmsID token2.TMSID, msg []byte) (*endorsement.SetupAuthorization, error) {
+func (d *evmDriver) authorizeSetupWithLocalIssuer(ctx view.Context, tmsID token2.TMSID, msg []byte) (*endorsement.SetupAuthorization, error) {
 	tms, err := d.resolveTMS(tmsID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "no tms found for [%s]", tmsID)

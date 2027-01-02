@@ -33,12 +33,12 @@ func sampleDelta() *statedelta.StateDelta {
 }
 
 func TestEnvelopeRoundTripsEndorsement(t *testing.T) {
-	env := NewApprovedEnvelope("anchorhex", "token", sampleDelta(), [][]byte{{0x01, 0x02}, {0x03, 0x04}})
+	env := newApprovedEnvelope("anchorhex", "token", sampleDelta(), [][]byte{{0x01, 0x02}, {0x03, 0x04}})
 
 	raw, err := env.Bytes()
 	require.NoError(t, err)
 
-	var got Envelope
+	var got envelope
 	require.NoError(t, got.FromBytes(raw))
 	assert.Equal(t, "anchorhex", got.TxID())
 	assert.Equal(t, "token", got.Namespace, "Broadcast resolves the submitter and TokenState from this")
@@ -50,11 +50,11 @@ func TestEnvelopeRoundTripsEndorsement(t *testing.T) {
 }
 
 func TestEnvelopeEmptyRoundTrips(t *testing.T) {
-	env := &Envelope{Anchor: "just-anchor"}
+	env := &envelope{Anchor: "just-anchor"}
 	raw, err := env.Bytes()
 	require.NoError(t, err)
 
-	var got Envelope
+	var got envelope
 	require.NoError(t, got.FromBytes(raw))
 	assert.Equal(t, "just-anchor", got.TxID())
 	assert.Nil(t, got.Delta, "an empty delta must stay omitted, not become a zero delta")

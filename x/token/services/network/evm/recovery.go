@@ -57,7 +57,7 @@ type selectorManagerProvider interface {
 // same anchor lookup a fresh listener would have done. The Fabric driver starts exactly these two
 // managers for the same reason, and Chaguar inherits them by building on it. This driver started
 // none, which stays invisible for as long as no node restarts.
-func (d *Driver) startRecovery(tmsID token2.TMSID, network *Network) error {
+func (d *evmDriver) startRecovery(tmsID token2.TMSID, network *network) error {
 	if d.ttxStores == nil || d.auditStores == nil || d.tokensManager == nil {
 		logger.Debugf("no transaction stores available; pending transactions will not be recovered on [%s]", tmsID)
 
@@ -115,7 +115,7 @@ func (d *Driver) startRecovery(tmsID token2.TMSID, network *Network) error {
 		handler := ttxfinality.NewTTXRecoveryHandler(
 			logger,
 			settledNetwork{
-				Network: network,
+				network: network,
 				store:   s.store,
 				timeout: binding.config.Finality.Timeout,
 				grace:   binding.config.Finality.ConflictGrace,
@@ -158,7 +158,7 @@ func (d *Driver) startRecovery(tmsID token2.TMSID, network *Network) error {
 //
 // The sweep delay is deliberately left alone. It answers "how soon is it worth asking again", which
 // is a different question from "how long before absence means rejection" - see settledNetwork.
-func (d *Driver) recoveryConfig(tmsID token2.TMSID) recovery.Config {
+func (d *evmDriver) recoveryConfig(tmsID token2.TMSID) recovery.Config {
 	cfg, err := d.resolver.ConfigurationFor(tmsID)
 	if err != nil {
 		logger.Debugf("no configuration for [%s]; recovering with the default settings: %v", tmsID, err)
@@ -184,7 +184,7 @@ type tokenRequestParser interface {
 }
 
 // spentReader answers whether tokens have already been spent on chain, and whether the transaction
-// that created them was applied. *Network satisfies it; it is declared here, on the consumer side, so
+// that created them was applied. *network satisfies it; it is declared here, on the consumer side, so
 // settledNetwork depends on the methods it calls rather than the whole network surface.
 type spentReader interface {
 	AreTokensSpent(ctx context.Context, namespace string, tokenIDs []*token.ID, meta []string) ([]bool, error)
@@ -224,7 +224,7 @@ type spentReader interface {
 // The finality listener (finality/manager.go) has no store and so cannot enumerate a transaction's
 // inputs. At its timeout it reports an error, never a verdict, and leaves the record to this sweep.
 type settledNetwork struct {
-	*Network
+	*network
 	store   recoveryStore
 	timeout time.Duration
 	// grace, parser, spent, and conflicts implement the evidence path. parser and spent are nil-safe:
@@ -300,7 +300,7 @@ func (n settledNetwork) GetTransactionStatus(
 	ctx context.Context,
 	namespace, txID string,
 ) (int, []byte, string, error) {
-	status, hash, message, err := n.Network.GetTransactionStatus(ctx, namespace, txID)
+	status, hash, message, err := n.network.GetTransactionStatus(ctx, namespace, txID)
 	if err != nil || status != driver.Unknown {
 		return status, hash, message, err
 	}
@@ -312,7 +312,7 @@ func (n settledNetwork) GetTransactionStatus(
 		// runs at a block at least as recent as the spent read that just condemned it, so if the
 		// transaction landed in between, this read sees it and the conflict is stood down instead of
 		// deleting a transfer that is now final.
-		recheckStatus, recheckHash, recheckMessage, recheckErr := n.Network.GetTransactionStatus(ctx, namespace, txID)
+		recheckStatus, recheckHash, recheckMessage, recheckErr := n.network.GetTransactionStatus(ctx, namespace, txID)
 		if recheckErr != nil {
 			logger.Debugf("could not re-read the anchor for [%s] before condemning it on conflicting "+
 				"evidence; leaving it for the next sweep: %v", txID, recheckErr)

@@ -67,7 +67,7 @@ func testSubmitter(t *testing.T, evm client.EVMClient, gas GasConfig) *Submitter
 }
 
 func estimateGas() GasConfig {
-	return GasConfig{Strategy: GasStrategyEstimate, Multiplier: DefaultGasMultiplier}
+	return GasConfig{Strategy: gasStrategyEstimate, Multiplier: defaultGasMultiplier}
 }
 
 // TestSubmitSendsSignedApplyStateDelta checks the whole write path: the endorsed delta is encoded as
@@ -98,7 +98,7 @@ func TestSubmitSendsSignedApplyStateDelta(t *testing.T) {
 func TestSubmitAppliesGasMultiplier(t *testing.T) {
 	evm := readySubmitterClient()
 	evm.EstimateGasReturns(100_000, nil)
-	s := testSubmitter(t, evm, GasConfig{Strategy: GasStrategyEstimate, Multiplier: 1.5})
+	s := testSubmitter(t, evm, GasConfig{Strategy: gasStrategyEstimate, Multiplier: 1.5})
 
 	limit, err := s.gasLimit(t.Context(), []byte{0x01})
 	require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestSubmitAppliesGasMultiplier(t *testing.T) {
 
 func TestSubmitFixedGasStrategy(t *testing.T) {
 	evm := readySubmitterClient()
-	s := testSubmitter(t, evm, GasConfig{Strategy: GasStrategyFixed, Limit: 250_000})
+	s := testSubmitter(t, evm, GasConfig{Strategy: gasStrategyFixed, Limit: 250_000})
 
 	limit, err := s.gasLimit(t.Context(), []byte{0x01})
 	require.NoError(t, err)
@@ -332,9 +332,9 @@ func TestSubmitterWithKeyLoaderRejectsNilAndMismatchedKey(t *testing.T) {
 
 	t.Run("nil key returns error without panicking", func(t *testing.T) {
 		evm := readySubmitterClient()
-		s, err := NewSubmitterWithKeyLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
+		s, err := buildSubmitterWithLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
 			return nil, nil
-		}, tokenState, big.NewInt(1337), estimateGas())
+		}, tokenState, big.NewInt(1337), estimateGas(), nil)
 		require.NoError(t, err)
 
 		_, _, err = s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
@@ -346,11 +346,11 @@ func TestSubmitterWithKeyLoaderRejectsNilAndMismatchedKey(t *testing.T) {
 	t.Run("mismatched key address is rejected and zeroed", func(t *testing.T) {
 		evm := readySubmitterClient()
 		var wrongKey *secp256k1.PrivateKey
-		s, err := NewSubmitterWithKeyLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
+		s, err := buildSubmitterWithLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
 			wrongKey = secp256k1.PrivKeyFromBytes([]byte{2})
 
 			return wrongKey, nil
-		}, tokenState, big.NewInt(1337), estimateGas())
+		}, tokenState, big.NewInt(1337), estimateGas(), nil)
 		require.NoError(t, err)
 
 		_, _, err = s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})
@@ -372,12 +372,12 @@ func TestSubmitterWithKeyLoaderLoadsAndZeroesPerSign(t *testing.T) {
 	tokenState, err := client.HexToAddress("0x5FbDB2315678afecb367f032d93F642f64180aa3")
 	require.NoError(t, err)
 
-	s, err := NewSubmitterWithKeyLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
+	s, err := buildSubmitterWithLoader(evm, addr, func() (*secp256k1.PrivateKey, error) {
 		k := secp256k1.PrivKeyFromBytes([]byte{1})
 		loadedKeys = append(loadedKeys, k)
 
 		return k, nil
-	}, tokenState, big.NewInt(1337), estimateGas())
+	}, tokenState, big.NewInt(1337), estimateGas(), nil)
 	require.NoError(t, err)
 
 	_, _, err = s.Submit(t.Context(), sampleDelta(), [][]byte{make([]byte, 65)})

@@ -9,16 +9,16 @@ package evm
 // Round 4, target #4: multi-TMS cross-contamination, built and observed live. Originally the
 // regression test for deferred finding #3 (BUG_HUNT_PROMPT.md's "known, deliberately deferred"
 // list): configNetworkResolver.ConfigFor picked one *Config for the first TMS to declare an EVM
-// network/channel, and token/services/network/network.go's Provider memoizes one *Network per
+// network/channel, and token/services/network/network.go's Provider memoizes one *network per
 // (network, channel) with the namespace NOT part of the memoization key. Every other TMS sharing
 // that network/channel was therefore routed, silently, through the first TMS's Contracts.TokenState,
 // EndorsementVerifier/EIP-712 domain, Submitter and Gas policy.
 //
 // Fixed by resolving configuration per TMS (ConfigForTMS) instead of once for the whole network, and
-// giving *Network a namespaceBinding per TMS instead of one shared reader/submitter/finality manager.
+// giving *network a namespaceBinding per TMS instead of one shared reader/submitter/finality manager.
 // KEPT as the isolation regression test the original comment promised: it now asserts the opposite of
 // what it used to - that TMS B's reads, writes and endorsement domain go through TMS B's own
-// TokenState, never TMS A's, even though both share one *Network object under the hood.
+// TokenState, never TMS A's, even though both share one *network object under the hood.
 
 import (
 	"math/big"
@@ -90,17 +90,17 @@ func (r *crossTMSResolver) ConfigurationFor(tmsID token2.TMSID) (*config.Configu
 	return nil, errors.Errorf("no configuration for [%s]", tmsID)
 }
 
-// driverNewWithClient reproduces Driver.New's body line for line, with exactly one substitution: the
+// driverNewWithClient reproduces evmDriver.New's body line for line, with exactly one substitution: the
 // real client.NewJSONRPCClient(config.Endpoint, nil) call is replaced with an already-constructed
 // client.EVMClient (a *mock.EVMClient in this test).
 //
 // New has no seam to inject a client -- it always dials the endpoint for real -- and this test needs
-// to observe every chain-facing call the constructed Network, Submitter and endorsement factory make,
+// to observe every chain-facing call the constructed network, Submitter and endorsement factory make,
 // which a live TCP dial cannot give it. Every other line -- resolving every TMS's own configuration
-// through the resolver, newSubmitter, NewNetwork, installEndorsement, watchPublicParams, the
+// through the resolver, newSubmitter, newNetwork, installEndorsement, watchPublicParams, the
 // recovery-starter wiring -- is copied unchanged from New, and it is exactly that part the test
 // exercises; only the transport, which the cross-TMS routing bug has nothing to do with, differs.
-func driverNewWithClient(d *Driver, network, channel string, evmClient client.EVMClient) (*Network, error) {
+func driverNewWithClient(d *evmDriver, network, channel string, evmClient client.EVMClient) (*network, error) {
 	if !d.resolver.IsEVMNetwork(network, channel) {
 		return nil, errors.Errorf("evm: no evm network configuration for [%s:%s]", network, channel)
 	}
@@ -114,7 +114,7 @@ func driverNewWithClient(d *Driver, network, channel string, evmClient client.EV
 		return nil, err
 	}
 
-	namespaces := make([]NamespaceConfig, 0, len(tmsIDs))
+	namespaces := make([]namespaceConfig, 0, len(tmsIDs))
 	for _, tmsID := range tmsIDs {
 		tmsConfig, err := d.resolver.ConfigForTMS(tmsID)
 		if err != nil {
@@ -127,10 +127,10 @@ func driverNewWithClient(d *Driver, network, channel string, evmClient client.EV
 		if err != nil {
 			return nil, err
 		}
-		namespaces = append(namespaces, NamespaceConfig{Namespace: tmsID.Namespace, Config: tmsConfig, Submitter: submitter})
+		namespaces = append(namespaces, namespaceConfig{Namespace: tmsID.Namespace, Config: tmsConfig, Submitter: submitter})
 	}
 
-	n, err := NewNetwork(network, evmClient, namespaces, nil, d.membership)
+	n, err := newNetwork(network, evmClient, namespaces, nil, d.membership)
 	if err != nil {
 		return nil, err
 	}
@@ -146,11 +146,11 @@ func driverNewWithClient(d *Driver, network, channel string, evmClient client.EV
 }
 
 // extractDomain reads the live, unexported eip712.Domain field off a *endorsement.Service returned
-// through the EndorsementService interface, via reflection. This is test-only introspection -- no
+// through the endorsementService interface, via reflection. This is test-only introspection -- no
 // production code is touched or needs to be -- used because endorsement.Service.domain has no
 // exported accessor and the point of this test is to observe the actual object the driver built for
 // each TMS, not to re-derive what it "should" contain.
-func extractDomain(t *testing.T, svc EndorsementService) eip712.Domain {
+func extractDomain(t *testing.T, svc endorsementService) eip712.Domain {
 	t.Helper()
 	v := reflect.ValueOf(svc)
 	require.Equal(t, reflect.Pointer, v.Kind(), "expected a pointer-backed *endorsement.Service")
@@ -165,11 +165,11 @@ func extractDomain(t *testing.T, svc EndorsementService) eip712.Domain {
 }
 
 // TestMultiTMSIsolation_Live builds two TMS on one EVM network/channel, each with its own, different
-// TokenState clone, drives them through the actual production entry points (Driver.New once,
-// Network.Connect per TMS -- confirmed below by call-counting rather than assumed), and observes --
+// TokenState clone, drives them through the actual production entry points (evmDriver.New once,
+// network.Connect per TMS -- confirmed below by call-counting rather than assumed), and observes --
 // live, on the constructed objects, not by re-reading source -- that TMS B's reads, its submitter and
 // its EIP-712 signing domain all go through TMS B's own TokenState, never TMS A's, even though a
-// single *Network object serves both.
+// single *network object serves both.
 func TestMultiTMSIsolation_Live(t *testing.T) {
 	const network = "evm-net"
 	const channel = ""
@@ -216,7 +216,7 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 	// passes.
 	evmClient.CodeAtReturns([]byte{0x60, 0x00}, nil)
 
-	d := &Driver{
+	d := &evmDriver{
 		resolver:    resolver,
 		identities:  fakeIdentityProvider{},
 		viewManager: fakeViewManager{},
@@ -225,11 +225,11 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 
 	// --- Step 1: the real per-(network,channel) entry point --------------------------------------
 	//
-	// token/services/network/network.go's Provider memoizes one *Network per (network,channel) via
+	// token/services/network/network.go's Provider memoizes one *network per (network,channel) via
 	// lazy.NewProviderWithKeyMapper(key, ms.newNetwork), keyed on netId{network,channel} alone -- the
 	// TMS/namespace is not part of the key. So networkProvider.newNetwork calls d.New(network,
 	// channel) exactly ONCE for this pair, no matter how many TMS share it, and the resulting
-	// *Network is reused by every one of them. Reproduce that here and confirm it: ConfigFor (the
+	// *network is reused by every one of them. Reproduce that here and confirm it: ConfigFor (the
 	// network-wide bootstrap) resolves exactly once, while ConfigForTMS resolves once per TMS -- the
 	// per-TMS resolution this fix adds.
 	n, err := driverNewWithClient(d, network, channel, evmClient)
@@ -243,7 +243,7 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 	// --- Step 2: the real per-TMS entry point -----------------------------------------------------
 	//
 	// Provider.Connect walks every configured TMS and, for each, calls GetNetwork(tmsID.Network,
-	// tmsID.Channel).Connect(tmsID.Namespace) -- GetNetwork returns the SAME memoized *Network for
+	// tmsID.Channel).Connect(tmsID.Namespace) -- GetNetwork returns the SAME memoized *network for
 	// both TMS A and TMS B, so Connect is what runs per TMS, on one shared object.
 	_, err = n.Connect(tmsA.Namespace)
 	require.NoError(t, err)
@@ -269,7 +269,7 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 	assert.NotEqual(t, addrA, calledTo, "it must not silently fall back to tms-a's TokenState")
 
 	// The same holds in the other direction: tms-a's own reads must still go through tms-a's contract,
-	// unaffected by tms-b sharing the same *Network object.
+	// unaffected by tms-b sharing the same *network object.
 	beforeQueryA := evmClient.CallCallCount()
 	evmClient.CallReturns(abiBytes([]byte("owned-by-a")), nil)
 	outA, err := n.QueryTokens(t.Context(), tmsA.Namespace, []*token.ID{{TxId: anchorHex(0x02), Index: 0}})
@@ -282,7 +282,7 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 	//
 	// Each namespace now has its own Submitter, resolved from its own config. Broadcast has no
 	// namespace argument of its own, so the envelope carries it: RequestApproval/SetupPublicParams
-	// fill Envelope.Namespace in from the TMS they were called for, and Broadcast routes on it.
+	// fill envelope.Namespace in from the TMS they were called for, and Broadcast routes on it.
 	evmClient.PendingNonceAtReturns(3, nil)
 	evmClient.EstimateGasReturns(100_000, nil)
 	evmClient.SuggestGasFeesReturns(client.GasFees{
@@ -291,7 +291,7 @@ func TestMultiTMSIsolation_Live(t *testing.T) {
 	}, nil)
 	evmClient.SendRawTransactionReturns(client.Hash{}, nil)
 
-	env := &Envelope{
+	env := &envelope{
 		Anchor:       anchorHex(0xA1),
 		Namespace:    tmsB.Namespace,
 		Delta:        testDelta(),

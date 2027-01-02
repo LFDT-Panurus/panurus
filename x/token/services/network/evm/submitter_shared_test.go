@@ -18,7 +18,7 @@ import (
 // submitter key get one nonce sequence between them. Each gets its own Submitter, bound to its own
 // TokenState, but the account is the same, and two counters for one account hand out the same nonce.
 func TestSubmittersForOneAccountShareANonceSequence(t *testing.T) {
-	d := &Driver{}
+	d := &evmDriver{}
 	evmClient := &mock.EVMClient{}
 	shared := writeKey(t, anvilKey1)
 

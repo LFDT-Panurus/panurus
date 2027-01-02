@@ -435,7 +435,7 @@ func TestNewWatcherValidatesItsInput(t *testing.T) {
 	// a non-positive interval falls back to the default rather than spinning
 	w, err := NewWatcher(&mock.EVMClient{}, tokenState, "latest", 0, func(context.Context, []byte, uint64) error { return nil })
 	require.NoError(t, err)
-	assert.Equal(t, DefaultWatchInterval, w.interval)
+	assert.Equal(t, defaultWatchInterval, w.interval)
 }
 
 // TestWatcherReloadsOnSameVersionReorg verifies that if a reorg on BlockTagLatest replaces one

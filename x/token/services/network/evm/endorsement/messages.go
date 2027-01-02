@@ -17,10 +17,10 @@ import (
 // the versioned envelope of token/services/utils/json/session, so a receiver rejects a message of
 // the wrong type or protocol version before decoding the body.
 const (
-	// TypeEndorseRequest is the initiator's request to an endorser.
-	TypeEndorseRequest = "evm.endorse.request"
-	// TypeEndorseResponse is the endorser's reply carrying the delta it built and its signature.
-	TypeEndorseResponse = "evm.endorse.response"
+	// typeEndorseRequest is the initiator's request to an endorser.
+	typeEndorseRequest = "evm.endorse.request"
+	// typeEndorseResponse is the endorser's reply carrying the delta it built and its signature.
+	typeEndorseResponse = "evm.endorse.response"
 
 	// ErrCodeStalePublicParams is carried on EndorseResponse.ErrCode when the responder refused
 	// because its local public parameters lag behind the chain, so the initiator can classify the

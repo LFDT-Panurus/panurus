@@ -90,7 +90,7 @@ func TestGoldenSetupDigest(t *testing.T) {
 	delta := fixtureSetupDelta()
 	require.NoError(t, delta.Validate())
 
-	hs := HashStruct(delta)
+	hs := hashStruct(delta)
 	assert.Equal(t, "aef849354e919674c879039b642d9c01720e23c7e971f403a79aa330580d08dc", hex.EncodeToString(hs[:]))
 
 	dig := Digest(fixtureDomain(t), delta)
@@ -121,7 +121,7 @@ func TestDigestSensitivity(t *testing.T) {
 		"ppHash":       func(s *statedelta.StateDelta) { s.PublicParamsHash = b32(0x62) },
 		"ppVersion":    func(s *statedelta.StateDelta) { s.PublicParamsVersion = 4 },
 		"isSetup":      func(s *statedelta.StateDelta) { s.IsSetup = true },
-		// setupParameters is digest-covered independently of isSetup: if HashStruct ever dropped the
+		// setupParameters is digest-covered independently of isSetup: if hashStruct ever dropped the
 		// field, isSetup's bool word would not catch it (found in the 2026-07-08 review).
 		"setupParameters": func(s *statedelta.StateDelta) { s.SetupParameters = []byte("x") },
 	}

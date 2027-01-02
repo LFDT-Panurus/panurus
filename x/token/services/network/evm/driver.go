@@ -48,7 +48,7 @@ type networkResolver interface {
 	IsEVMNetwork(network, channel string) bool
 	// ConfigFor returns the EVM configuration of the first TMS declaring the given network/channel.
 	// It is used only to bootstrap the one thing every TMS on a network must agree on - the endpoint
-	// and chain id, checked for agreement across every TMS in Driver.New - never for anything per-TMS,
+	// and chain id, checked for agreement across every TMS in evmDriver.New - never for anything per-TMS,
 	// since two TMS sharing a network are not required to share their contracts, endorsement policy,
 	// submitter or gas policy. ConfigForTMS is what resolves those.
 	ConfigFor(network, channel string) (*Config, error)
@@ -64,10 +64,10 @@ type networkResolver interface {
 	ConfigurationFor(tmsID token2.TMSID) (*config.Configuration, error)
 }
 
-// Driver is the EVM network driver factory. It implements driver.Driver: the network provider calls
+// evmDriver is the EVM network driver factory. It implements driver.Driver: the network provider calls
 // New for every (network, channel) and uses the first driver that returns no error, so New must
 // return an error for networks that are not configured for EVM.
-type Driver struct {
+type evmDriver struct {
 	resolver networkResolver
 	// membership owns identities the driver does not mint.
 	membership driver.LocalMembership
@@ -111,13 +111,13 @@ type Driver struct {
 	// Ethereum nonces are per account: two independent counters for it hand out the same nonce and
 	// whichever transaction is sent second fails "nonce too low".
 	noncesMu sync.Mutex
-	nonces   map[string]*NonceManager
+	nonces   map[string]*nonceManager
 }
 
-// Compile-time assertion that Driver satisfies the factory contract.
-var _ driver.Driver = (*Driver)(nil)
+// Compile-time assertion that evmDriver satisfies the factory contract.
+var _ driver.Driver = (*evmDriver)(nil)
 
-// NewDriver returns a new EVM network Driver. It is wired into the SDK dig container under the
+// NewDriver returns a new EVM network driver. It is wired into the SDK dig container under the
 // "network-drivers" group (see the evmdlog SDK module), which supplies both arguments.
 //
 // The identity provider is required rather than optional: the token drivers read
@@ -136,7 +136,7 @@ func NewDriver(
 	metricsProvider metrics.Provider,
 	ppValidator endorsement.PublicParamsValidator,
 ) driver.Driver {
-	return &Driver{
+	return &evmDriver{
 		resolver:      &configNetworkResolver{cs: configService},
 		membership:    newLocalMembership(identityProvider),
 		identities:    identityProvider,
@@ -153,22 +153,22 @@ func NewDriver(
 		metricsProvider: metricsProvider,
 		watchers:        map[string]*pp.Watcher{},
 		recoveries:      map[string][]*recovery.Manager{},
-		nonces:          map[string]*NonceManager{},
+		nonces:          map[string]*nonceManager{},
 	}
 }
 
-// New returns an EVM Network for the given network/channel, or an error if that network is not
+// New returns an EVM network for the given network/channel, or an error if that network is not
 // configured for EVM (so the network provider falls through to the next registered driver).
 //
 // The chain client is genuinely network-scoped: one endpoint, shared by every TMS declaring this
-// network/channel. Everything else this method builds - the submitter, the reader inside NewNetwork,
+// network/channel. Everything else this method builds - the submitter, the reader inside newNetwork,
 // the endorsement domain - is resolved per TMS instead, from that TMS's own configuration, because
-// token/services/network.Provider memoizes one *Network per (network, channel) and reuses it for
+// token/services/network.Provider memoizes one *network per (network, channel) and reuses it for
 // every TMS sharing that pair: building only one, network-wide instance of anything TMS-specific
 // would make every TMS after the first one silently read, write and sign through whichever TMS's
 // configuration happened to be resolved first. Local membership is supplied separately by the SDK
 // wiring, whose identities the driver does not own.
-func (d *Driver) New(network, channel string) (driver.Network, error) {
+func (d *evmDriver) New(network, channel string) (driver.Network, error) {
 	if !d.resolver.IsEVMNetwork(network, channel) {
 		return nil, errors.Errorf("evm: no evm network configuration for [%s:%s]", network, channel)
 	}
@@ -188,7 +188,7 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 		return nil, errors.Wrapf(err, "evm: failed to create a client for [%s:%s]", network, channel)
 	}
 
-	namespaces := make([]NamespaceConfig, 0, len(tmsIDs))
+	namespaces := make([]namespaceConfig, 0, len(tmsIDs))
 	for _, tmsID := range tmsIDs {
 		tmsConfig, err := d.resolver.ConfigForTMS(tmsID)
 		if err != nil {
@@ -211,14 +211,14 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 		if err != nil {
 			return nil, err
 		}
-		namespaces = append(namespaces, NamespaceConfig{
+		namespaces = append(namespaces, namespaceConfig{
 			Namespace: tmsID.Namespace,
 			Config:    tmsConfig,
 			Submitter: submitter,
 		})
 	}
 
-	n, err := NewNetwork(network, evmClient, namespaces, nil, d.membership)
+	n, err := newNetwork(network, evmClient, namespaces, nil, d.membership)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +249,7 @@ func (d *Driver) New(network, channel string) (driver.Network, error) {
 // network (as if they all watched the same contract) would push one TMS's parameters into another
 // TMS's store the moment their contracts diverge. Two TMS that do happen to point at the very same
 // contract are grouped together and correctly share one watcher and one fan-out.
-func (d *Driver) watchPublicParams(network, channel string, namespaces []NamespaceConfig, evmClient client.EVMClient) {
+func (d *evmDriver) watchPublicParams(network, channel string, namespaces []namespaceConfig, evmClient client.EVMClient) {
 	if d.tmsProvider == nil {
 		logger.Debugf("no token management service provider; this node cannot reload public parameters")
 
@@ -301,7 +301,7 @@ func (d *Driver) watchPublicParams(network, channel string, namespaces []Namespa
 		// against the contract's CURRENT (head) storage, not against what is finalized. A watcher
 		// polling at finalized would keep this TMS's local parameters - and therefore
 		// DeltaFactory.Build's localHash - behind that head value for the whole finalization lag after
-		// every setup update (MinFinalizedTagTimeout, tens of minutes on a chain configured for a deep
+		// every setup update (minFinalizedTagTimeout, tens of minutes on a chain configured for a deep
 		// finality depth), during which every ordinary approval this node endorses is refused with
 		// ErrStalePublicParams even though the update has already landed. Reading at latest keeps the
 		// two in step, up to the watcher's own poll interval.
@@ -338,7 +338,7 @@ func (d *Driver) watchPublicParams(network, channel string, namespaces []Namespa
 // was not fully applied and retries it rather than treating it as handled. Retrying is safe: Update is
 // a no-op when the parameters it is given already match the TMS's current ones, so a TMS that already
 // succeeded is not disturbed by a retry covering the whole batch.
-func (d *Driver) applyPublicParams(ctx context.Context, tmsIDs []token2.TMSID, raw []byte, version uint64) error {
+func (d *evmDriver) applyPublicParams(ctx context.Context, tmsIDs []token2.TMSID, raw []byte, version uint64) error {
 	var errs []error
 	for _, tmsID := range tmsIDs {
 		if err := d.tmsProvider.Update(tmsID, raw); err != nil {
@@ -371,7 +371,7 @@ func (d *Driver) applyPublicParams(ctx context.Context, tmsIDs []token2.TMSID, r
 // TMS's own registry, threshold, domain and TokenState (Register) instead of one set shared by the
 // whole network, and what is installed on the network is a resolver that asks the factory for the
 // right one when it is given a TMS to approve for.
-func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, evmClient client.EVMClient, network, channel string) error {
+func (d *evmDriver) installEndorsement(n *network, namespaces []namespaceConfig, evmClient client.EVMClient, network, channel string) error {
 	if d.viewManager == nil {
 		logger.Debugf("no view manager available; this node cannot collect endorsements")
 
@@ -451,7 +451,7 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 		}
 	}
 
-	n.SetEndorsementFactory(func(tms *token2.ManagementService) (EndorsementService, error) {
+	n.SetEndorsementFactory(func(tms *token2.ManagementService) (endorsementService, error) {
 		if tms == nil {
 			return nil, errors.New("evm: nil token management service")
 		}
@@ -462,7 +462,7 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 	})
 	// SetupPublicParams goes through this instead: it may run before any management service exists for
 	// the TMS (first-time setup), so it only ever has the id, never the wrapper above requires.
-	n.SetEndorsementFactoryByID(func(tmsID token2.TMSID) (EndorsementService, error) {
+	n.SetEndorsementFactoryByID(func(tmsID token2.TMSID) (endorsementService, error) {
 		return factory.ForTMS(tmsID)
 	})
 
@@ -484,7 +484,7 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 // newSubmitter builds the account that signs and pays for transactions. A network with no submitter
 // configured can still serve reads and collect endorsements, so a missing key is not fatal here; it
 // surfaces on the first Broadcast instead, where it is actionable.
-func (d *Driver) newSubmitter(config *Config, evmClient client.EVMClient) (*Submitter, error) {
+func (d *evmDriver) newSubmitter(config *Config, evmClient client.EVMClient) (*Submitter, error) {
 	if strings.TrimSpace(config.Submitter.Keystore) == "" {
 		logger.Debugf("no submitter key configured; this node cannot broadcast")
 
@@ -518,16 +518,16 @@ func (d *Driver) newSubmitter(config *Config, evmClient client.EVMClient) (*Subm
 // keying on the client too would bring back two counters for one account, which is the collision this
 // exists to prevent. The client given on first use is the one the manager recovers the pending nonce
 // through, and any endpoint serving that chain answers the same.
-func (d *Driver) nonceManager(chainID int64, account client.Address, evmClient client.EVMClient) *NonceManager {
+func (d *evmDriver) nonceManager(chainID int64, account client.Address, evmClient client.EVMClient) *nonceManager {
 	d.noncesMu.Lock()
 	defer d.noncesMu.Unlock()
 	if d.nonces == nil {
-		d.nonces = map[string]*NonceManager{}
+		d.nonces = map[string]*nonceManager{}
 	}
 	key := strconv.FormatInt(chainID, 10) + ":" + account.Hex()
 	manager, ok := d.nonces[key]
 	if !ok {
-		manager = NewNonceManager(evmClient, account)
+		manager = newNonceManager(evmClient, account)
 		d.nonces[key] = manager
 	}
 
@@ -556,7 +556,7 @@ func (d *Driver) nonceManager(chainID int64, account client.Address, evmClient c
 //
 // The TMS is resolved when a request arrives rather than now: resolving one here would ask the token
 // layer for a service that is still being built through this very driver.
-func (d *Driver) registerEndorser(networkKey string, factory *endorsement.ServiceFactory, signer *eip712.Signer) error {
+func (d *evmDriver) registerEndorser(networkKey string, factory *endorsement.ServiceFactory, signer *eip712.Signer) error {
 	if d.viewRegistry == nil || signer == nil {
 		return nil
 	}
@@ -588,7 +588,7 @@ func (d *Driver) registerEndorser(networkKey string, factory *endorsement.Servic
 }
 
 // endorsementAuthorizer builds the allowlist of requesters a TMS admits for endorsement.
-func (d *Driver) endorsementAuthorizer(config *Config) (*endorsement.Authorizer, error) {
+func (d *evmDriver) endorsementAuthorizer(config *Config) (*endorsement.Authorizer, error) {
 	allowed, err := config.AllowedRequesters(d.resolveIdentity)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to resolve the endorsement allowlist")
@@ -603,7 +603,7 @@ func (d *Driver) endorsementAuthorizer(config *Config) (*endorsement.Authorizer,
 
 // setupAuthorizer builds the separate, fail-closed allowlist of requesters permitted to submit
 // KindSetup requests for a TMS. Returns nil when SetupAllowlist is empty (all setup requests refused).
-func (d *Driver) setupAuthorizer(config *Config) (*endorsement.Authorizer, error) {
+func (d *evmDriver) setupAuthorizer(config *Config) (*endorsement.Authorizer, error) {
 	allowed, err := config.AllowedSetupRequesters(d.resolveIdentity)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to resolve the setup endorsement allowlist")
@@ -639,7 +639,7 @@ func loadEndorserSigner(config *Config) (*eip712.Signer, error) {
 }
 
 // resolveIdentity turns a configured node name into the identity that node speaks with.
-func (d *Driver) resolveIdentity(name string) (view2.Identity, error) {
+func (d *evmDriver) resolveIdentity(name string) (view2.Identity, error) {
 	if d.identities == nil {
 		return nil, errors.New("evm: no identity provider available")
 	}
@@ -653,7 +653,7 @@ func (d *Driver) resolveIdentity(name string) (view2.Identity, error) {
 }
 
 // resolveTMS looks up the management service for a TMS id, for a request that has just arrived.
-func (d *Driver) resolveTMS(tmsID token2.TMSID) (*token2.ManagementService, error) {
+func (d *evmDriver) resolveTMS(tmsID token2.TMSID) (*token2.ManagementService, error) {
 	if d.tmsProvider == nil {
 		return nil, errors.New("evm: no token management service provider available")
 	}

@@ -49,7 +49,7 @@ func TestLedgerGetStateResolvesAndDecodes(t *testing.T) {
 	evm.CallReturns(abiBytes(want), nil)
 
 	tokenState := addr(0xAA)
-	l := NewLedger(context.Background(), evm, tokenState, "")
+	l := newLedger(context.Background(), evm, tokenState, "")
 
 	txID := anchorHex(0xB1)
 	got, err := l.GetState(token.ID{TxId: txID, Index: 3})
@@ -60,7 +60,7 @@ func TestLedgerGetStateResolvesAndDecodes(t *testing.T) {
 	require.Equal(t, 1, evm.CallCallCount())
 	_, to, data, tag := evm.CallArgsForCall(0)
 	assert.Equal(t, tokenState, to)
-	assert.Equal(t, DefaultBlockTag, tag)
+	assert.Equal(t, defaultBlockTag, tag)
 
 	anchor, err := keys.AnchorFromTxID(txID)
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestLedgerGetStateEmptyForAbsentToken(t *testing.T) {
 	evm := &mock.EVMClient{}
 	evm.CallReturns(abiBytes(nil), nil) // getToken returns empty bytes for an unknown id
 
-	l := NewLedger(context.Background(), evm, addr(0xAA), "finalized")
+	l := newLedger(context.Background(), evm, addr(0xAA), "finalized")
 	got, err := l.GetState(token.ID{TxId: anchorHex(0x01), Index: 0})
 	require.NoError(t, err)
 	assert.Empty(t, got, "an absent token reads as empty, which the validator treats as not found")
@@ -80,7 +80,7 @@ func TestLedgerGetStateEmptyForAbsentToken(t *testing.T) {
 
 func TestLedgerGetStateErrors(t *testing.T) {
 	t.Run("invalid anchor", func(t *testing.T) {
-		l := NewLedger(context.Background(), &mock.EVMClient{}, addr(0xAA), "")
+		l := newLedger(context.Background(), &mock.EVMClient{}, addr(0xAA), "")
 		_, err := l.GetState(token.ID{TxId: "not-hex", Index: 0})
 		require.Error(t, err)
 	})
@@ -88,7 +88,7 @@ func TestLedgerGetStateErrors(t *testing.T) {
 	t.Run("call failure is wrapped", func(t *testing.T) {
 		evm := &mock.EVMClient{}
 		evm.CallReturns(nil, assert.AnError)
-		l := NewLedger(context.Background(), evm, addr(0xAA), "")
+		l := newLedger(context.Background(), evm, addr(0xAA), "")
 		_, err := l.GetState(token.ID{TxId: anchorHex(0x01), Index: 0})
 		require.Error(t, err)
 	})
@@ -96,13 +96,13 @@ func TestLedgerGetStateErrors(t *testing.T) {
 	t.Run("undecodable result is wrapped", func(t *testing.T) {
 		evm := &mock.EVMClient{}
 		evm.CallReturns([]byte{0x01, 0x02}, nil) // too short to be an ABI bytes return
-		l := NewLedger(context.Background(), evm, addr(0xAA), "")
+		l := newLedger(context.Background(), evm, addr(0xAA), "")
 		_, err := l.GetState(token.ID{TxId: anchorHex(0x01), Index: 0})
 		require.Error(t, err)
 	})
 }
 
-// compile-time check that Ledger satisfies the SDK ledger contract.
+// compile-time check that ledger satisfies the SDK ledger contract.
 var _ interface {
 	GetState(id token.ID) ([]byte, error)
-} = (*Ledger)(nil)
+} = (*ledger)(nil)

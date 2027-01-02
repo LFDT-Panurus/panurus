@@ -41,7 +41,7 @@ type DeltaFactory struct {
 	blockTag   string
 }
 
-// NewDeltaFactory assembles a DeltaFactory. An empty blockTag defaults to DefaultBlockTag.
+// NewDeltaFactory assembles a DeltaFactory. An empty blockTag defaults to defaultBlockTag.
 //
 // localPP is the public parameters manager of the TMS that validator itself validates against - the
 // same one validator was built from. Build cross-checks its hash against the chain's before signing,
@@ -56,7 +56,7 @@ func NewDeltaFactory(
 	blockTag string,
 ) *DeltaFactory {
 	if blockTag == "" {
-		blockTag = DefaultBlockTag
+		blockTag = defaultBlockTag
 	}
 
 	return &DeltaFactory{
@@ -94,7 +94,7 @@ func (f *DeltaFactory) Build(ctx context.Context, req *EndorseRequest) (*statede
 			localHash, chainHash, ppVersion)
 	}
 
-	ledger := NewLedger(ctx, f.client, f.tokenState, f.blockTag)
+	ledger := newLedger(ctx, f.client, f.tokenState, f.blockTag)
 	actions, meta, err := f.validator.UnmarshallAndVerifyWithMetadata(
 		ctx,
 		ledger,
@@ -144,7 +144,7 @@ func (a *setupAction) GetSetupParameters() ([]byte, error) {
 // SetupDeltaFactory turns a setup request's new public parameters into the StateDelta an endorser
 // signs. It belongs to the responder alone, like DeltaFactory, but needs none of its collaborators: a
 // setup delta reads no token state and is validated against no existing token request, so there is
-// nothing for a RequestValidator or a Ledger to do. What it does need is a PublicParamsValidator, to
+// nothing for a RequestValidator or a ledger to do. What it does need is a PublicParamsValidator, to
 // check the new parameters are well-formed before signing anything over them, and the chain's current
 // parameters, which the delta binds to as its optimistic-concurrency baseline exactly as an ordinary
 // delta binds to the parameters it was validated against (TokenState.applyStateDelta compares
