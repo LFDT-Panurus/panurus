@@ -12,6 +12,7 @@ import (
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
+	"github.com/LFDT-Panurus/panurus/token/services/interop/htlc"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
 	"github.com/LFDT-Panurus/panurus/token/token"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
@@ -182,6 +183,12 @@ func (a *Auditor[P, IA, TA, DS]) CheckWithActions(
 		return errors.Errorf("auditTokens cannot be nil for tx [%s]", txID)
 	}
 
+	// Pin a single validation instant for the entire audit check if the caller has not already
+	// done so, ensuring HTLC verifier and SpendAuditMatcher observe the exact same deadline side.
+	if _, ok := htlc.ValidationTimeFrom(ctx); !ok {
+		ctx = htlc.WithValidationTime(ctx, time.Now())
+	}
+
 	// Process each action in order, matching with its metadata.
 	// ValidateStructure() (called by MatchActions or Check) has already confirmed metadata types are correct.
 	issueIndex := 0
@@ -271,6 +278,9 @@ func (a *Auditor[P, IA, TA, DS]) CheckTransfer(
 	auditTokens map[string]*token.Token,
 	actionIndex int,
 ) error {
+	if _, ok := htlc.ValidationTimeFrom(ctx); !ok {
+		ctx = htlc.WithValidationTime(ctx, time.Now())
+	}
 	context := &AuditContext[P, IA, TA, DS]{
 		Logger:               a.Logger,
 		Tracer:               a.Tracer,
@@ -290,6 +300,36 @@ func (a *Auditor[P, IA, TA, DS]) CheckTransfer(
 	}
 
 	return nil
+}
+
+// ExtractActionSignatures validates all action-signature ActionIDs in tokenRequest
+// and returns the ordered signatures attached to actionIndex.
+// When tokenRequest is nil (e.g. unit tests invoking a validator directly without a
+// request envelope), it returns nil, nil so SpendAuditMatcher implementations still
+// fail closed on the missing signature while legacy matchers fall back to MatchIdentity.
+func ExtractActionSignatures(tokenRequest *driver.TokenRequest, actionIndex int) ([][]byte, error) {
+	if tokenRequest == nil {
+		return nil, nil
+	}
+	if actionIndex < 0 || actionIndex >= len(tokenRequest.Actions) {
+		return nil, errors.Errorf("action index [%d] out of range (have [%d] actions)", actionIndex, len(tokenRequest.Actions))
+	}
+	numActions := uint64(len(tokenRequest.Actions))
+	targetActionID := uint64(actionIndex)
+	var sigs [][]byte
+	for i, sig := range tokenRequest.Signatures {
+		if sig == nil || sig.Action == nil {
+			continue
+		}
+		if uint64(sig.Action.ActionID) >= numActions {
+			return nil, errors.Errorf("action signature [%d] references out-of-range action ID [%d] (have [%d] actions)", i, sig.Action.ActionID, len(tokenRequest.Actions))
+		}
+		if uint64(sig.Action.ActionID) == targetActionID {
+			sigs = append(sigs, sig.Action.Signature)
+		}
+	}
+
+	return sigs, nil
 }
 
 // recordTokenID adds id to tokenIDMap/tokenIDs, or returns an error if id was already recorded

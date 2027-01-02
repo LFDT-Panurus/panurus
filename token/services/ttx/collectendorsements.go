@@ -75,6 +75,10 @@ type CollectEndorsementsView struct {
 	// still in flight can read the cache while the deferred cleanup deletes from it.
 	sessionsMu sync.Mutex
 	sessions   map[string]view.Session
+
+	// spendAuditInfos records optional per-signer spend-time audit info produced by
+	// driver.SpendSigner (locally or remotely) during Call; written only on Call's goroutine.
+	spendAuditInfos map[string][]byte
 }
 
 // NewCollectEndorsementsView returns an instance of the CollectEndorsementsView struct.
@@ -125,6 +129,7 @@ func (c *CollectEndorsementsView) Call(context view.Context) (any, error) {
 	defer c.cleanupSessions(context.Context())
 
 	// 1. First collect signatures on the token request
+	c.spendAuditInfos = make(map[string][]byte)
 	issueSigmas, err := c.requestSignaturesOnIssues(context, externalWallets)
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed requesting signatures on issues")
@@ -140,6 +145,7 @@ func (c *CollectEndorsementsView) Call(context view.Context) (any, error) {
 	if !c.tx.TokenRequest.AppendSignatures(mergeSigmas(issueSigmas, transferSigmas)) {
 		return nil, errors.New("failed appending signatures to token request, some signatures are missing")
 	}
+	c.tx.TokenRequest.AppendSpendAuditInfo(c.spendAuditInfos)
 
 	// 2. Audit
 	if !c.Opts.SkipAuditing {
@@ -501,7 +507,7 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 		// fanOut abandons workers on the first error or its deadline; done stops them between requests
 		done, cancel := collectionContext(vctx.Context())
 		defer cancel()
-		nodeSigmas, err := fanOut(done, len(nodes), AnswerCollectionTimeout, func(workerCtx context.Context, i int) ([][]byte, error) {
+		nodeResults, err := fanOut(done, len(nodes), AnswerCollectionTimeout, func(workerCtx context.Context, i int) ([]remoteSignatureResult, error) {
 			return c.signRemoteNode(workerCtx, vctx, nodes[i], txRaw, requestRaw, verifierGetter)
 		})
 		if err != nil {
@@ -509,7 +515,10 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 		}
 		for i, node := range nodes {
 			for j, party := range node.parties {
-				sigmas[party.UniqueID()] = nodeSigmas[i][j]
+				sigmas[party.UniqueID()] = nodeResults[i][j].sigma
+				if len(nodeResults[i][j].spendAuditInfo) > 0 {
+					c.recordSpendAuditInfo(party, nodeResults[i][j].spendAuditInfo)
+				}
 				// the signature verified: the node holds the key, so its route can be kept
 				// the binding is only a routing cache: a failure must not abort valid signatures
 				if err := c.bindProven(vctx, party); err != nil {
@@ -528,13 +537,34 @@ func (c *CollectEndorsementsView) requestSignatures(nesting context.Context, sig
 func (c *CollectEndorsementsView) signLocal(ctx context.Context, party view.Identity, signer token.Signer, requestRaw []byte) ([]byte, error) {
 	logger.DebugfContext(ctx, "signing [request_hash=%s][tx_id=%s][nonce=%s]", utils.Hashable(requestRaw), c.tx.ID(), logging.Base64(c.tx.TxID.Nonce))
 
-	sigma, err := signer.Sign(requestRaw)
+	var sigma, spendAuditInfo []byte
+	var err error
+	if spendSigner, ok := signer.(driver.SpendSigner); ok {
+		sigma, spendAuditInfo, err = spendSigner.SignWithAuditInfo(requestRaw)
+	} else {
+		sigma, err = signer.Sign(requestRaw)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if len(spendAuditInfo) > 0 {
+		c.recordSpendAuditInfo(party, spendAuditInfo)
 	}
 	logger.DebugfContext(ctx, "signature generated (local, me) [%s,%s,%s,%v]", utils.Hashable(requestRaw), utils.Hashable(sigma), party, logging.Identifier(signer))
 
 	return sigma, nil
+}
+
+func (c *CollectEndorsementsView) recordSpendAuditInfo(party view.Identity, spendAuditInfo []byte) {
+	if c.spendAuditInfos == nil {
+		c.spendAuditInfos = make(map[string][]byte)
+	}
+	c.spendAuditInfos[party.UniqueID()] = spendAuditInfo
+}
+
+type remoteSignatureResult struct {
+	sigma          []byte
+	spendAuditInfo []byte
 }
 
 // signExternal generates a signature using an external wallet signer for the given party.
@@ -697,20 +727,20 @@ func (c *CollectEndorsementsView) signRemoteNode(
 	txRaw []byte,
 	requestRaw []byte,
 	verifierGetter verifierGetterFunc,
-) ([][]byte, error) {
-	sigmas := make([][]byte, len(node.parties))
+) ([]remoteSignatureResult, error) {
+	results := make([]remoteSignatureResult, len(node.parties))
 	for i, party := range node.parties {
 		if err := done.Err(); err != nil {
 			return nil, errors.Wrapf(err, "signature collection ended before asking party [%s]", party)
 		}
-		sigma, err := c.signRemote(withViewContext(context, done), node.session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
+		sigma, spendAuditInfo, err := c.signRemote(withViewContext(context, done), node.session, party, &SignatureRequest{TX: txRaw, Signer: party}, requestRaw, verifierGetter)
 		if err != nil {
 			return nil, errors.WithMessagef(err, "failed signing remote for party [%s]", party)
 		}
-		sigmas[i] = sigma
+		results[i] = remoteSignatureResult{sigma: sigma, spendAuditInfo: spendAuditInfo}
 	}
 
-	return sigmas, nil
+	return results, nil
 }
 
 // signRemote requests a signature from a remote party over session: it sends the
@@ -723,31 +753,31 @@ func (c *CollectEndorsementsView) signRemote(
 	signatureRequest *SignatureRequest,
 	requestRaw []byte,
 	verifierGetter verifierGetterFunc,
-) ([]byte, error) {
+) ([]byte, []byte, error) {
 	ts := session2.NewTypedSession(context, session)
 	if err := ts.SendTyped(context.Context(), signatureRequest, TypeSignatureRequest); err != nil {
-		return nil, errors.Wrap(err, "failed sending transaction content")
+		return nil, nil, errors.Wrap(err, "failed sending transaction content")
 	}
 
 	var signaturePayload SignaturePayload
 	if err := ts.ReceiveTypedWithTimeout(TypeSignature, &signaturePayload, SigResponseTimeout); err != nil {
-		return nil, errors.Wrap(err, "failed reading message")
+		return nil, nil, errors.Wrap(err, "failed reading message")
 	}
 	sigma := signaturePayload.Signature
 	verifier, err := verifierGetter(context.Context(), token.Identity(party))
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed getting verifier for [%s]", party)
+		return nil, nil, errors.Wrapf(err, "failed getting verifier for [%s]", party)
 	}
 	logger.DebugfContext(context.Context(), "verify signature [%s][%s][%s] for txid [%s]", utils.Hashable(requestRaw), utils.Hashable(sigma), party, c.tx.ID())
 
 	err = verifier.Verify(requestRaw, sigma)
 	if err != nil {
-		return nil, errors.Wrapf(err, "failed verifying signature [%s] from [%s]", sigma, party)
+		return nil, nil, errors.Wrapf(err, "failed verifying signature [%s] from [%s]", sigma, party)
 	}
 
 	logger.DebugfContext(context.Context(), "signature verified [%s,%s,%s]", utils.Hashable(requestRaw), utils.Hashable(sigma), party)
 
-	return sigma, nil
+	return sigma, signaturePayload.SpendAuditInfo, nil
 }
 
 // requestApproval invokes the token chaincode to collect endorsements on the token request

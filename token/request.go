@@ -1088,6 +1088,22 @@ func (r *Request) extractIssueInputs(actionIndex int, action driver.IssueAction,
 func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, action driver.TransferAction, metadata *TransferMetadata, failOnMissing bool) ([]*Input, error) {
 	tms := r.TokenService.tms
 	deserializer := tms.Deserializer()
+
+	// For same-owner-signed transfers, OwnerSigners[0] carries the spend-bound audit info
+	// matched against the combined spend signature in AuditorCheck. Resolve its EID/RH once
+	// so every input's attribution stays consistent with the spend-bound revocation handle.
+	var sameOwnerEID, sameOwnerRH string
+	var hasSameOwnerAudit bool
+	if sa, ok := action.(sameowner.SignedAction); ok && sa.IsSameOwnerSigned() &&
+		len(metadata.OwnerSigners) > 0 && len(metadata.OwnerSigners[0].AuditInfo) > 0 {
+		var err error
+		sameOwnerEID, sameOwnerRH, err = tms.WalletService().GetEIDAndRH(ctx, metadata.OwnerSigners[0].Identity, metadata.OwnerSigners[0].AuditInfo)
+		if err != nil {
+			return nil, fmt.Errorf("failed getting enrollment id and revocation handle from same-owner signer [%d]: %w", actionIndex, err)
+		}
+		hasSameOwnerAudit = true
+	}
+
 	var inputs []*Input
 	for j, input := range metadata.Inputs {
 		// Input senders may be absent on a filtered copy.
@@ -1117,9 +1133,40 @@ func (r *Request) extractTransferInputs(ctx context.Context, actionIndex int, ac
 				return nil, fmt.Errorf("failed getting enrollment id and revocation handle [%d,%d]: %w", actionIndex, j, err)
 			}
 
+			effectiveAuditInfo := sender.AuditInfo
+			if len(input.SpendAuditInfo) > 0 {
+				if deserializer != nil {
+					if err := deserializer.MatchIdentity(ctx, sender.Identity, input.SpendAuditInfo); err != nil {
+						return nil, fmt.Errorf("spend audit info does not match identity [%d,%d]: %w", actionIndex, j, err)
+					}
+				}
+				spendEID, spendRH, err := tms.WalletService().GetEIDAndRH(ctx, sender.Identity, input.SpendAuditInfo)
+				if err != nil {
+					return nil, fmt.Errorf("failed getting enrollment id and revocation handle from spend audit info [%d,%d]: %w", actionIndex, j, err)
+				}
+				if spendEID != eID {
+					return nil, fmt.Errorf("spend audit info enrollment id [%s] does not match sender enrollment id [%s] for transfer [%d,%d]", spendEID, eID, actionIndex, j)
+				}
+				effectiveAuditInfo = input.SpendAuditInfo
+				eID = spendEID
+				rID = spendRH
+			}
+
+			if hasSameOwnerAudit {
+				if sameOwnerEID != "" && eID != "" && sameOwnerEID != eID {
+					return nil, fmt.Errorf("same-owner signer enrollment id [%s] does not match input sender enrollment id [%s] for transfer [%d,%d]", sameOwnerEID, eID, actionIndex, j)
+				}
+				if len(input.SpendAuditInfo) > 0 && sameOwnerRH != "" && rID != "" && sameOwnerRH != rID {
+					return nil, fmt.Errorf("same-owner signer revocation handle [%s] does not match input spend revocation handle [%s] for transfer [%d,%d]", sameOwnerRH, rID, actionIndex, j)
+				}
+				if sameOwnerRH != "" {
+					rID = sameOwnerRH
+				}
+			}
+
 			in := NewInput(request.ActionType_ACTION_TYPE_TRANSFER, actionIndex, j, tokenID)
 			in.Owner = sender.Identity
-			in.OwnerAuditInfo = sender.AuditInfo
+			in.OwnerAuditInfo = effectiveAuditInfo
 			in.EnrollmentID = eID
 			in.RevocationHandler = rID
 			inputs = append(inputs, in)
@@ -1401,6 +1448,33 @@ func (r *Request) AppendSignatures(sigmas map[string][]byte) bool {
 	r.Actions.Signatures = append(r.Actions.Signatures, signatures...)
 
 	return all
+}
+
+// AppendSpendAuditInfo attaches per-input spend-time audit information keyed by
+// sender identity UniqueID to matching TransferInputMetadata entries and to
+// matching same-owner TransferMetadata.OwnerSigners entries.
+func (r *Request) AppendSpendAuditInfo(spendAuditInfos map[string][]byte) {
+	if r == nil || r.Metadata == nil || len(spendAuditInfos) == 0 {
+		return
+	}
+	for _, entry := range r.Metadata.Actions {
+		if entry == nil || entry.TransferMetadata == nil {
+			continue
+		}
+		for _, in := range entry.TransferMetadata.Inputs {
+			if in == nil || len(in.Senders) == 0 || in.Senders[0] == nil {
+				continue
+			}
+			if ai, ok := spendAuditInfos[in.Senders[0].Identity.UniqueID()]; ok && len(ai) > 0 {
+				in.SpendAuditInfo = ai
+			}
+		}
+		for k := range entry.TransferMetadata.OwnerSigners {
+			if ai, ok := spendAuditInfos[entry.TransferMetadata.OwnerSigners[k].Identity.UniqueID()]; ok && len(ai) > 0 {
+				entry.TransferMetadata.OwnerSigners[k].AuditInfo = ai
+			}
+		}
+	}
 }
 
 // OwnerSignerAuditInfo returns the audit info of the passed owner signer, if a transfer of the

@@ -41,6 +41,17 @@ type AuditMatcherProvider interface {
 	GetAuditInfo(ctx context.Context, id Identity, p AuditInfoProvider) ([]byte, error)
 }
 
+// SpendAuditMatcher is an optional interface implemented by Deserializer,
+// AuditMatcherProvider, and identity-type deserializers that bind an input's
+// spend-time audit info to its spend signature.
+//
+// Implementations for anonymous credential schemes that bind revocation handles
+// into signatures (such as PQIdemix's sig.NymRH) MUST fail closed when signature
+// is empty and verify that signature is cryptographically bound to auditInfo.
+type SpendAuditMatcher interface {
+	MatchSpendIdentity(ctx context.Context, id Identity, auditInfo, signature []byte) error
+}
+
 // RecipientExtractor extracts the recipients from an identity
 //
 //go:generate counterfeiter -o ../../internal/mock/recipient_extractor.go -fake-name RecipientExtractor . RecipientExtractor

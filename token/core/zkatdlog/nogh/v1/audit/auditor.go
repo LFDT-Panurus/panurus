@@ -155,11 +155,16 @@ func NewAuditor(logger logging.Logger, tracer trace.Tracer, infoMatcher InfoMatc
 		TransferAuditValidate(infoMatcher, pp, c),
 	}
 
+	var des driver.Deserializer
+	if d, ok := infoMatcher.(driver.Deserializer); ok {
+		des = d
+	}
+
 	auditor := common.NewAuditor[*v1.PublicParams, *issue.Action, *transfer.Action, driver.Deserializer](
 		logger,
 		tracer,
 		publicParams,
-		nil, // deserializer not needed for zkatdlog auditor
+		des,
 		&ActionDeserializer{PublicParams: publicParams},
 		issueValidators,
 		transferValidators,
@@ -289,8 +294,20 @@ func TransferAuditValidate(infoMatcher InfoMatcher, pedersenParams []*math.G1, c
 			return errors.Wrapf(err, "transfer action does not match metadata")
 		}
 
+		actionSigs, err := common.ExtractActionSignatures(auditCtx.TokenRequest, auditCtx.ActionIndex)
+		if err != nil {
+			return errors.Wrapf(err, "failed extracting action signatures for transfer action [%d]", auditCtx.ActionIndex)
+		}
+		var signedMsg []byte
+		if len(actionSigs) > 0 {
+			signedMsg, err = auditCtx.TokenRequest.MarshalToMessageToSign([]byte(auditCtx.Anchor))
+			if err != nil {
+				return errors.Wrapf(err, "failed marshaling token request to message to sign for transfer action [%d]", auditCtx.ActionIndex)
+			}
+		}
+
 		// Validate inputs
-		if err := validateTransferInputs(ctx, infoMatcher, action.Inputs, metadata.Inputs); err != nil {
+		if err := validateTransferInputs(ctx, infoMatcher, auditCtx.Deserializer, action, metadata, auditCtx.AuditTokens, actionSigs, signedMsg); err != nil {
 			return err
 		}
 
@@ -596,8 +613,27 @@ func validateIssuer(ctx context.Context, infoMatcher InfoMatcher, issuers []driv
 	return nil
 }
 
-// validateTransferInput validates the i-th transfer action input against its metadata.
-func validateTransferInput(ctx context.Context, infoMatcher InfoMatcher, i int, actionInput *transfer.ActionInput, inputMetadata *driver.TransferInputMetadata) error {
+// combinedOwnerVerifierProvider mirrors validator.CombinedOwnerVerifierProvider so the auditor
+// can verify SameOwnerSignature transfers without importing the validator package.
+type combinedOwnerVerifierProvider interface {
+	GetCombinedOwnerVerifier(ctx context.Context, owners []driver.Identity, bind []byte) (driver.Identity, driver.Verifier, error)
+}
+
+// validateTransferInput validates the i-th transfer action input against its metadata,
+// stored audit token owner, and optional spend signature.
+func validateTransferInput(
+	ctx context.Context,
+	infoMatcher InfoMatcher,
+	des driver.Deserializer,
+	i int,
+	actionInput *transfer.ActionInput,
+	inputMetadata *driver.TransferInputMetadata,
+	auditTokens map[string]*token2.Token,
+	sameOwner bool,
+	sig []byte,
+	hasSigs bool,
+	signedMsg []byte,
+) error {
 	if actionInput == nil || actionInput.Token == nil {
 		return errors.Errorf("input at index [%d] is nil", i)
 	}
@@ -639,6 +675,13 @@ func validateTransferInput(ctx context.Context, infoMatcher InfoMatcher, i int, 
 		)
 	}
 
+	// Bind the action input's owner to the auditor's stored copy of the spent token (mirroring fabtoken).
+	if auditToken, ok := auditTokens[actionInput.ID.String()]; ok && auditToken != nil && len(auditToken.Owner) > 0 {
+		if !bytes.Equal(auditToken.Owner, actionInput.Token.Owner) {
+			return errors.Errorf("token owner at index [%d] does not match the stored token owner", i)
+		}
+	}
+
 	// Create inspectable token for input (only need audit info for sender)
 	inspectable, err := NewInspectableToken(
 		actionInput.Token,
@@ -655,17 +698,155 @@ func validateTransferInput(ctx context.Context, infoMatcher InfoMatcher, i int, 
 	if inspectable.Identity.Identity.IsNone() {
 		return errors.Errorf("input at index [%d] has empty owner", i)
 	}
-	if err := InspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
+
+	if sameOwner {
+		// For SameOwnerSignature transfers, the single combined signature is verified and
+		// spend-matched at the action level in validateTransferInputs; verify each input's
+		// audit info matches its owner here.
+		if err := InspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
+			return errors.Wrapf(err, "failed inspecting input sender at index [%d]", i)
+		}
+		if len(inputMetadata.SpendAuditInfo) > 0 {
+			spendInspectable := &InspectableIdentity{
+				Identity:  actionInput.Token.Owner,
+				AuditInfo: inputMetadata.SpendAuditInfo,
+			}
+			if err := InspectIdentity(ctx, infoMatcher, spendInspectable, i); err != nil {
+				return errors.Wrapf(err, "failed inspecting input spend audit info at index [%d]", i)
+			}
+		}
+
+		return nil
+	}
+
+	if hasSigs {
+		if des == nil {
+			return errors.Errorf("deserializer is nil; cannot verify input spend signature at index [%d]", i)
+		}
+		verifier, err := des.GetOwnerVerifier(ctx, actionInput.Token.Owner)
+		if err != nil {
+			return errors.Wrapf(err, "failed getting owner verifier for input at index [%d]", i)
+		}
+		if err := verifier.Verify(signedMsg, sig); err != nil {
+			return errors.Wrapf(err, "input spend signature at index [%d] failed verification", i)
+		}
+	}
+
+	effectiveAuditInfo := inputMetadata.Senders[0].AuditInfo
+	if len(inputMetadata.SpendAuditInfo) > 0 {
+		if err := InspectIdentity(ctx, infoMatcher, &inspectable.Identity, i); err != nil {
+			return errors.Wrapf(err, "failed inspecting input sender at index [%d]", i)
+		}
+		effectiveAuditInfo = inputMetadata.SpendAuditInfo
+	}
+
+	if spendMatcher, ok := infoMatcher.(driver.SpendAuditMatcher); ok {
+		if len(effectiveAuditInfo) == 0 {
+			return errors.Errorf("failed to inspect identity at index [%d]: audit info is nil", i)
+		}
+		if err := spendMatcher.MatchSpendIdentity(ctx, actionInput.Token.Owner, effectiveAuditInfo, sig); err != nil {
+			return errors.Wrapf(err, "owner at index [%d] does not match the provided opening", i)
+		}
+
+		return nil
+	}
+
+	effectiveInspectable := &InspectableIdentity{
+		Identity:  actionInput.Token.Owner,
+		AuditInfo: effectiveAuditInfo,
+	}
+	if err := InspectIdentity(ctx, infoMatcher, effectiveInspectable, i); err != nil {
 		return errors.Wrapf(err, "failed inspecting input sender at index [%d]", i)
 	}
 
 	return nil
 }
 
-// validateTransferInputs validates transfer action inputs against metadata.
-func validateTransferInputs(ctx context.Context, infoMatcher InfoMatcher, inputs []*transfer.ActionInput, inputsMetadata []*driver.TransferInputMetadata) error {
+// validateTransferInputs validates transfer action inputs against metadata and spend signatures.
+func validateTransferInputs(
+	ctx context.Context,
+	infoMatcher InfoMatcher,
+	des driver.Deserializer,
+	action *transfer.Action,
+	metadata *driver.TransferMetadata,
+	auditTokens map[string]*token2.Token,
+	actionSigs [][]byte,
+	signedMsg []byte,
+) error {
+	inputs := action.Inputs
+	inputsMetadata := metadata.Inputs
+	hasSigs := len(actionSigs) > 0
+
+	if action.SameOwnerSignature {
+		for i, actionInput := range inputs {
+			if err := validateTransferInput(ctx, infoMatcher, des, i, actionInput, inputsMetadata[i], auditTokens, true, nil, false, nil); err != nil {
+				return err
+			}
+		}
+		if len(metadata.OwnerSigners) != 1 {
+			return errors.Errorf("same-owner transfer metadata must have exactly one owner signer, found [%d]", len(metadata.OwnerSigners))
+		}
+		if len(metadata.OwnerSigners[0].AuditInfo) == 0 {
+			return errors.New("same-owner transfer metadata owner signer has empty audit info")
+		}
+		var sig []byte
+		if hasSigs {
+			sig = actionSigs[0]
+		}
+		combinedID := metadata.OwnerSigners[0].Identity
+		if hasSigs && des == nil {
+			return errors.New("deserializer is nil; cannot verify same-owner spend signature")
+		}
+		if des != nil {
+			provider, ok := des.(combinedOwnerVerifierProvider)
+			if !ok {
+				return errors.New("deserializer does not support combined owner verification for same-owner transfer")
+			}
+			owners, bind, err := action.SameOwnerStatement()
+			if err != nil {
+				return errors.Wrap(err, "failed deriving same-owner statement")
+			}
+			combined, verifier, err := provider.GetCombinedOwnerVerifier(ctx, owners, bind)
+			if err != nil {
+				return errors.Wrap(err, "failed deriving combined owner verifier")
+			}
+			if !combined.Equal(metadata.OwnerSigners[0].Identity) {
+				return errors.New("same-owner transfer metadata owner signer identity does not match derived combined owner")
+			}
+			if hasSigs {
+				if err := verifier.Verify(signedMsg, sig); err != nil {
+					return errors.Wrap(err, "same-owner spend signature failed verification")
+				}
+			}
+			combinedID = combined
+		}
+		if spendMatcher, ok := infoMatcher.(driver.SpendAuditMatcher); ok {
+			// For same-owner transfers, each individual input has already passed MatchIdentity above,
+			// and the combined owner's AuditInfo may be a reference audit info (e.g., idemixnym's
+			// CombinedReferenceAuditInfo) that does not pass MatchIdentity on its own. Only invoke
+			// MatchSpendIdentity when the combined identity's deserializer natively implements
+			// driver.SpendAuditMatcher (or when infoMatcher does not expose HasSpendAuditMatcher).
+			checker, hasChecker := infoMatcher.(interface{ HasSpendAuditMatcher(driver.Identity) bool })
+			if !hasChecker || checker.HasSpendAuditMatcher(combinedID) {
+				if err := spendMatcher.MatchSpendIdentity(ctx, combinedID, metadata.OwnerSigners[0].AuditInfo, sig); err != nil {
+					return errors.Wrap(err, "same-owner spend audit info does not match combined owner and signature")
+				}
+			}
+		}
+
+		return nil
+	}
+
+	if hasSigs && len(actionSigs) < len(inputs) {
+		return errors.Errorf("expected at least [%d] input signatures, got [%d]", len(inputs), len(actionSigs))
+	}
+
 	for i, actionInput := range inputs {
-		if err := validateTransferInput(ctx, infoMatcher, i, actionInput, inputsMetadata[i]); err != nil {
+		var sig []byte
+		if hasSigs && i < len(actionSigs) {
+			sig = actionSigs[i]
+		}
+		if err := validateTransferInput(ctx, infoMatcher, des, i, actionInput, inputsMetadata[i], auditTokens, false, sig, hasSigs, signedMsg); err != nil {
 			return err
 		}
 	}

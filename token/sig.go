@@ -55,6 +55,17 @@ func (s *SignatureService) MatchIdentity(ctx context.Context, id Identity, audit
 	return s.deserializer.MatchIdentity(ctx, id, auditInfo)
 }
 
+// MatchSpendIdentity binds id and its spend-time auditInfo to the input spend signature.
+// If the underlying deserializer implements driver.SpendAuditMatcher, it delegates to it;
+// otherwise it falls back to MatchIdentity.
+func (s *SignatureService) MatchSpendIdentity(ctx context.Context, id Identity, auditInfo, signature []byte) error {
+	if sm, ok := s.deserializer.(driver.SpendAuditMatcher); ok {
+		return sm.MatchSpendIdentity(ctx, id, auditInfo, signature)
+	}
+
+	return s.deserializer.MatchIdentity(ctx, id, auditInfo)
+}
+
 // GetSigner returns a signer bound to the given identity
 func (s *SignatureService) GetSigner(ctx context.Context, id Identity) (Signer, error) {
 	return s.identityProvider.GetSigner(ctx, id)

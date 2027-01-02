@@ -59,6 +59,19 @@ func requestFromBytesSeeds(f *testing.F) [][]byte {
 		{Version: v1, Metadata: &request.TokenRequestMetadata{Version: v1, Metadata: []*request.ActionMetadata{
 			{Metadata: &request.ActionMetadata_TransferMetadata{TransferMetadata: &request.TransferMetadata{}}},
 		}}},
+		// transfer input carrying per-input spend_audit_info
+		{Version: v1, Metadata: &request.TokenRequestMetadata{Version: v1, Metadata: []*request.ActionMetadata{
+			{Metadata: &request.ActionMetadata_TransferMetadata{TransferMetadata: &request.TransferMetadata{
+				Inputs: []*request.TransferInputMetadata{
+					{
+						Senders: []*request.AuditableIdentity{
+							{AuditInfo: []byte("ai-rh1")},
+						},
+						SpendAuditInfo: []byte("ai-rh2"),
+					},
+				},
+			}}},
+		}}},
 	}
 
 	seeds := make([][]byte, 0, len(msgs)+4)

@@ -158,6 +158,77 @@ func (v *TypedVerifierDeserializerMultiplex) MatchIdentity(ctx context.Context, 
 	return nil
 }
 
+// MatchSpendIdentity binds id and its spend-time audit info ai to the spend signature sig.
+// It tries every deserializer registered for id's IdentityType until one succeeds, delegating
+// to driver.SpendAuditMatcher when implemented and falling back to GetAuditInfoMatcher + Match
+// for identity types that do not implement SpendAuditMatcher.
+func (v *TypedVerifierDeserializerMultiplex) MatchSpendIdentity(ctx context.Context, id driver.Identity, ai, sig []byte) error {
+	recipient, err := identity.UnmarshalTypedIdentity(id)
+	if err != nil {
+		return errors.Wrapf(err, "failed to unmarshal identity [%s]", id)
+	}
+	v.mutex.RLock()
+	dess := slices.Clone(v.deserializers[recipient.Type])
+	v.mutex.RUnlock()
+	if dess == nil {
+		return errors.Errorf("no deserializer found for [%v]", recipient.Type)
+	}
+
+	var errs []error
+	for _, deserializer := range dess {
+		if sm, ok := deserializer.(driver.SpendAuditMatcher); ok {
+			if err := sm.MatchSpendIdentity(ctx, id, ai, sig); err != nil {
+				errs = append(errs, err)
+
+				continue
+			}
+
+			return nil
+		}
+		matcher, err := deserializer.GetAuditInfoMatcher(ctx, id, ai)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+		if err := matcher.Match(ctx, recipient.Identity); err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+
+		return nil
+	}
+
+	return errors.Wrapf(errors.Join(errs...), "failed to match spend identity to audit info for [%s]:[%s]", id, utils.Hashable(ai))
+}
+
+// HasSpendAuditMatcher reports whether any deserializer registered for id's IdentityType
+// natively implements driver.SpendAuditMatcher (rather than falling back to MatchIdentity).
+func (v *TypedVerifierDeserializerMultiplex) HasSpendAuditMatcher(id driver.Identity) bool {
+	recipient, err := identity.UnmarshalTypedIdentity(id)
+	if err != nil {
+		return false
+	}
+	v.mutex.RLock()
+	dess := slices.Clone(v.deserializers[recipient.Type])
+	v.mutex.RUnlock()
+	for _, d := range dess {
+		if checker, ok := d.(interface{ HasSpendAuditMatcher(driver.Identity) bool }); ok {
+			if checker.HasSpendAuditMatcher(id) {
+				return true
+			}
+
+			continue
+		}
+		if _, ok := d.(driver.SpendAuditMatcher); ok {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (v *TypedVerifierDeserializerMultiplex) GetAuditInfo(ctx context.Context, id driver.Identity, p driver.AuditInfoProvider) ([]byte, error) {
 	si, err := identity.UnmarshalTypedIdentity(id)
 	if err != nil {
@@ -212,4 +283,32 @@ func (t *TypedIdentityVerifierDeserializer) GetAuditInfo(ctx context.Context, id
 
 func (t *TypedIdentityVerifierDeserializer) GetAuditInfoMatcher(ctx context.Context, owner driver.Identity, auditInfo []byte) (driver.Matcher, error) {
 	return t.MatcherDeserializer.GetAuditInfoMatcher(ctx, owner, auditInfo)
+}
+
+// MatchSpendIdentity unwraps the TypedIdentity envelope and delegates to
+// MatcherDeserializer.MatchSpendIdentity when supported, passing the raw inner
+// identity bytes (matching Matcher.Match and DeserializeVerifier). Otherwise it
+// falls back to GetAuditInfoMatcher + Match.
+func (t *TypedIdentityVerifierDeserializer) MatchSpendIdentity(ctx context.Context, id driver.Identity, auditInfo, sig []byte) error {
+	recipient, err := identity.UnmarshalTypedIdentity(id)
+	if err != nil {
+		return errors.Wrapf(err, "failed to unmarshal identity [%s]", id)
+	}
+	if sm, ok := t.MatcherDeserializer.(driver.SpendAuditMatcher); ok {
+		return sm.MatchSpendIdentity(ctx, recipient.Identity, auditInfo, sig)
+	}
+	matcher, err := t.MatcherDeserializer.GetAuditInfoMatcher(ctx, id, auditInfo)
+	if err != nil {
+		return err
+	}
+
+	return matcher.Match(ctx, recipient.Identity)
+}
+
+// HasSpendAuditMatcher reports whether the wrapped MatcherDeserializer natively
+// implements driver.SpendAuditMatcher.
+func (t *TypedIdentityVerifierDeserializer) HasSpendAuditMatcher(_ driver.Identity) bool {
+	_, ok := t.MatcherDeserializer.(driver.SpendAuditMatcher)
+
+	return ok
 }

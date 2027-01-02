@@ -733,6 +733,25 @@ func (i *IssueMetadata) IsOutputAbsent(j int) bool {
 type TransferInputMetadata struct {
 	TokenID *token.ID
 	Senders []*AuditableIdentity
+	// SpendAuditInfo optionally carries per-input spend-time audit info bound to the
+	// input spend signature (e.g., for a recovered UTXO spent under a new revocation handle).
+	SpendAuditInfo []byte
+}
+
+// EffectiveAuditInfo returns SpendAuditInfo when non-empty, falling back to the
+// first sender's AuditInfo when present.
+func (t *TransferInputMetadata) EffectiveAuditInfo() []byte {
+	if t == nil {
+		return nil
+	}
+	if len(t.SpendAuditInfo) > 0 {
+		return t.SpendAuditInfo
+	}
+	if len(t.Senders) > 0 && t.Senders[0] != nil {
+		return t.Senders[0].AuditInfo
+	}
+
+	return nil
 }
 
 func (t *TransferInputMetadata) ToProtos() (*request.TransferInputMetadata, error) {
@@ -746,8 +765,9 @@ func (t *TransferInputMetadata) ToProtos() (*request.TransferInputMetadata, erro
 	}
 
 	return &request.TransferInputMetadata{
-		TokenId: tokenID,
-		Senders: senders,
+		TokenId:        tokenID,
+		Senders:        senders,
+		SpendAuditInfo: t.SpendAuditInfo,
 	}, nil
 }
 
@@ -760,6 +780,7 @@ func (t *TransferInputMetadata) FromProtos(transferInputMetadata *request.Transf
 	if err := util.FromProtosSlice(transferInputMetadata.Senders, t.Senders); err != nil {
 		return fmt.Errorf("failed unmarshalling token metadata: %w", err)
 	}
+	t.SpendAuditInfo = transferInputMetadata.SpendAuditInfo
 
 	return nil
 }

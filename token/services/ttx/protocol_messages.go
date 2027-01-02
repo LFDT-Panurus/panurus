@@ -49,5 +49,6 @@ type TransactionPayload struct {
 
 // SignaturePayload carries a signature on the wire.
 type SignaturePayload struct {
-	Signature []byte `json:"signature"`
+	Signature      []byte `json:"signature"`
+	SpendAuditInfo []byte `json:"spend_audit_info,omitempty"`
 }

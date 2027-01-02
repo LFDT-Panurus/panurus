@@ -193,6 +193,7 @@ func (m *Metadata) filterTransfer(ctx context.Context, transfer *driver.Transfer
 	if counter > 0 {
 		for i, input := range transfer.Inputs {
 			clone.Inputs[i].Senders = input.Senders
+			clone.Inputs[i].SpendAuditInfo = input.SpendAuditInfo
 		}
 	}
 	// Keep the owner signers, which replace the senders as signers. Their audit info follows the senders.

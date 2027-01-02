@@ -144,9 +144,13 @@ type TransferInputMetadata struct {
 	// token_id uniquely identifies the token being transferred
 	TokenId *v1.TokenID `protobuf:"bytes,1,opt,name=token_id,json=tokenId,proto3" json:"token_id,omitempty"`
 	// senders are the identities spending this token, with their audit information
-	Senders       []*AuditableIdentity `protobuf:"bytes,2,rep,name=senders,proto3" json:"senders,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Senders []*AuditableIdentity `protobuf:"bytes,2,rep,name=senders,proto3" json:"senders,omitempty"`
+	// spend_audit_info optionally carries fresh per-input spend-time audit information
+	// bound to the input spend signature (for example, when spending a recovered UTXO
+	// under a new revocation handle).
+	SpendAuditInfo []byte `protobuf:"bytes,3,opt,name=spend_audit_info,json=spendAuditInfo,proto3" json:"spend_audit_info,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *TransferInputMetadata) Reset() {
@@ -189,6 +193,13 @@ func (x *TransferInputMetadata) GetTokenId() *v1.TokenID {
 func (x *TransferInputMetadata) GetSenders() []*AuditableIdentity {
 	if x != nil {
 		return x.Senders
+	}
+	return nil
+}
+
+func (x *TransferInputMetadata) GetSpendAuditInfo() []byte {
+	if x != nil {
+		return x.SpendAuditInfo
 	}
 	return nil
 }
@@ -1262,10 +1273,11 @@ const file_token_driver_protos_v1_request_proto_rawDesc = "" +
 	"\x11AuditableIdentity\x12=\n" +
 	"\bidentity\x18\x01 \x01(\v2!.panurus.token.driver.v1.IdentityR\bidentity\x12\x1d\n" +
 	"\n" +
-	"audit_info\x18\x02 \x01(\fR\tauditInfo\"\x9a\x01\n" +
+	"audit_info\x18\x02 \x01(\fR\tauditInfo\"\xc4\x01\n" +
 	"\x15TransferInputMetadata\x12;\n" +
 	"\btoken_id\x18\x01 \x01(\v2 .panurus.token.driver.v1.TokenIDR\atokenId\x12D\n" +
-	"\asenders\x18\x02 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\asenders\"\x95\x01\n" +
+	"\asenders\x18\x02 \x03(\v2*.panurus.token.driver.v1.AuditableIdentityR\asenders\x12(\n" +
+	"\x10spend_audit_info\x18\x03 \x01(\fR\x0espendAuditInfo\"\x95\x01\n" +
 	"\x0eOutputMetadata\x12\x1a\n" +
 	"\bmetadata\x18\x01 \x01(\fR\bmetadata\x12\x1d\n" +
 	"\n" +
