@@ -280,6 +280,9 @@ The set of endorsers to contact is selected by `fsc_endorsement.policy.type`:
   [Chaguar FSC Endorsement Service](network-chaguar.md#fsc-endorsement-service) for
   the equivalent (query-service-based) mechanism on Chaguar.
 
+Case and surrounding whitespace are ignored. Any other value fails the loading of the
+endorsement service (see [Upgradability](../upgradability.md#fsc-endorsement-policy-type)).
+
 ### Public Parameters Setup/Update via FSC
 
 Besides endorsing token requests, the same FSC endorsement machinery can be used to

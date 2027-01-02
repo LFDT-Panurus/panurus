@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"math/rand"
+	"strings"
 
 	"github.com/LFDT-Panurus/panurus/token"
 	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
@@ -60,6 +61,19 @@ func NewEndorsementService(
 	endorserSelector EndorserSelector,
 	ppValidator PublicParamsValidator,
 ) (*EndorsementService, error) {
+	policyType := strings.ToLower(strings.TrimSpace(configuration.GetString(PolicyType)))
+	if len(policyType) == 0 {
+		policyType = AllPolicy
+	}
+	switch policyType {
+	case AllPolicy, OneOutNPolicy, NamespacePolicy:
+	default:
+		return nil, errors.Errorf("unsupported endorsement policy type [%s] for [%s]", policyType, tmsID)
+	}
+	if policyType == NamespacePolicy && endorserSelector == nil {
+		return nil, errors.Errorf("namespace endorsement policy requires a non-nil endorser selector for [%s]", tmsID)
+	}
+
 	if configuration.GetBool(AmIAnEndorserKey) {
 		logger.Debug("this node is an endorser, prepare it...")
 		if err := namespaceProcessor.EnableTxProcessing(tmsID); err != nil {
@@ -81,19 +95,6 @@ func NewEndorsementService(
 		}
 	} else {
 		logger.Debugf("this node is an not endorser, is key set? [%v].", configuration.IsSet(AmIAnEndorserKey))
-	}
-
-	policyType := configuration.GetString(PolicyType)
-	if len(policyType) == 0 {
-		policyType = AllPolicy
-	}
-	switch policyType {
-	case AllPolicy, OneOutNPolicy, NamespacePolicy:
-	default:
-		return nil, errors.Errorf("unsupported endorsement policy type [%s] for [%s]", policyType, tmsID)
-	}
-	if policyType == NamespacePolicy && endorserSelector == nil {
-		return nil, errors.Errorf("namespace endorsement policy requires a non-nil endorser selector for [%s]", tmsID)
 	}
 
 	var endorserIDs []string
