@@ -8,7 +8,10 @@ package ttx
 
 import (
 	"context"
+	"encoding/json"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	drivermock "github.com/LFDT-Panurus/panurus/internal/mock"
 	"github.com/LFDT-Panurus/panurus/internal/token/services/ttx/dep"
@@ -16,6 +19,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/driver/protos-go/v1/request"
 	tokenmock "github.com/LFDT-Panurus/panurus/token/mock"
+	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	fsclogging "github.com/hyperledger-labs/fabric-smart-client/pkg/logging/loggingtest"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
@@ -25,11 +29,14 @@ import (
 
 type derivingIP struct {
 	*drivermock.IdentityProvider
-	signer driver.Signer
-	err    error
+	signer      driver.Signer
+	err         error
+	deriveCalls atomic.Int32
 }
 
 func (d *derivingIP) DeriveSigner(context.Context, driver.Identity, []byte) (driver.Signer, error) {
+	d.deriveCalls.Add(1)
+
 	return d.signer, d.err
 }
 
@@ -176,28 +183,258 @@ func TestExtractDerivedSigners(t *testing.T) {
 	}
 
 	t.Run("derivable owner signer", func(t *testing.T) {
-		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
-		res, err := newView(ip).extractDerivedSigners(t.Context(), nil)
+		s := &drivermock.Signer{}
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: s}
+		res, signers, err := newView(ip).extractDerivedSigners(t.Context(), nil)
 		require.NoError(t, err)
 		assert.Equal(t, []token.Identity{id}, res)
+		assert.Equal(t, map[string]token.Signer{id.UniqueID(): s}, signers)
 	})
 	t.Run("already known", func(t *testing.T) {
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
-		res, err := newView(ip).extractDerivedSigners(t.Context(), []token.Identity{id})
+		res, signers, err := newView(ip).extractDerivedSigners(t.Context(), []token.Identity{id})
 		require.NoError(t, err)
 		assert.Empty(t, res)
+		assert.Nil(t, signers)
 	})
 	t.Run("no key to derive", func(t *testing.T) {
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, err: errors.New("no key")}
-		res, err := newView(ip).extractDerivedSigners(t.Context(), nil)
+		res, signers, err := newView(ip).extractDerivedSigners(t.Context(), nil)
 		require.NoError(t, err)
 		assert.Empty(t, res)
+		assert.Nil(t, signers)
 	})
 	t.Run("not confirmed by the action", func(t *testing.T) {
 		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: &drivermock.Signer{}}
 		v, _ := newDerivedView(t, ip, listed, token.Identity("other"))
-		_, err := (&EndorseView{tx: v.tx}).extractDerivedSigners(t.Context(), nil)
+		res, signers, err := (&EndorseView{tx: v.tx}).extractDerivedSigners(t.Context(), nil)
 		require.ErrorContains(t, err, "does not sign for the inputs")
+		assert.Nil(t, res)
+		assert.Nil(t, signers)
+	})
+	t.Run("deduplicates transfer signers and skips empty", func(t *testing.T) {
+		s := &drivermock.Signer{}
+		ip := &derivingIP{IdentityProvider: &drivermock.IdentityProvider{}, signer: s}
+		v, _ := newDerivedView(t, ip, []driver.AuditableIdentity{
+			{Identity: nil, AuditInfo: []byte("ai")},
+			{Identity: id, AuditInfo: []byte("ai")},
+			{Identity: id, AuditInfo: []byte("ai")},
+		}, id)
+		res, signers, err := (&EndorseView{tx: v.tx}).extractDerivedSigners(t.Context(), nil)
+		require.NoError(t, err)
+		assert.Equal(t, []token.Identity{id}, res)
+		assert.Equal(t, map[string]token.Signer{id.UniqueID(): s}, signers)
+		assert.Equal(t, int32(1), ip.deriveCalls.Load())
+	})
+}
+
+type derivedTestSession struct {
+	view.Session
+	ch   chan *view.Message
+	sent [][]byte
+}
+
+func (s *derivedTestSession) Info() view.SessionInfo { return view.SessionInfo{} }
+
+func (s *derivedTestSession) Send(_ context.Context, payload []byte) error {
+	s.sent = append(s.sent, payload)
+
+	return nil
+}
+
+func (s *derivedTestSession) Receive() <-chan *view.Message { return s.ch }
+
+type derivedTestViewContext struct {
+	fakeViewContext
+	sess view.Session
+}
+
+func (c *derivedTestViewContext) Session() view.Session { return c.sess }
+
+func TestEndorseView_DerivedSignerDerivedOnce(t *testing.T) {
+	id := token.Identity("derived-owner")
+	listed := []driver.AuditableIdentity{{Identity: id, AuditInfo: []byte("ai")}}
+
+	mustEnvelope := func(t *testing.T, msgType string, payload any) []byte {
+		t.Helper()
+		env, err := jsession.WrapEnvelope(payload, msgType)
+		require.NoError(t, err)
+		raw, err := json.Marshal(env)
+		require.NoError(t, err)
+
+		return raw
+	}
+
+	newHarness := func(t *testing.T) (*EndorseView, *derivedTestViewContext, *derivedTestSession, chan *view.Message, *derivingIP, *drivermock.Signer) {
+		t.Helper()
+		signer := &drivermock.Signer{}
+		signer.SignReturns([]byte("derived-sigma"), nil)
+		baseIP := &drivermock.IdentityProvider{}
+		baseIP.IsMeReturns(false, nil)
+		baseIP.GetSignerReturns(nil, errors.New("not registered"))
+		ip := &derivingIP{IdentityProvider: baseIP, signer: signer}
+
+		cv, _ := newDerivedView(t, ip, listed)
+		ch := make(chan *view.Message, 4)
+		sess := &derivedTestSession{ch: ch}
+		vctx := &derivedTestViewContext{
+			t:          t,
+			getService: func(any) (any, error) { return nil, errors.New("not registered") },
+			sess:       sess,
+		}
+
+		return &EndorseView{tx: cv.tx, receiveBudget: 5 * time.Second}, vctx, sess, ch, ip, signer
+	}
+
+	assertSentSignature := func(t *testing.T, sess *derivedTestSession, callIdx int, expected []byte) {
+		t.Helper()
+		raw := sess.sent[callIdx]
+		var env jsession.Envelope
+		require.NoError(t, json.Unmarshal(raw, &env))
+		assert.Equal(t, TypeSignature, env.Type)
+		var sig SignaturePayload
+		require.NoError(t, json.Unmarshal(env.Body, &sig))
+		assert.Equal(t, expected, sig.Signature)
+	}
+
+	t.Run("session signature request derives once and skips GetSigner", func(t *testing.T) {
+		ev, vctx, sess, ch, ip, signer := newHarness(t)
+		expectedToSign, err := ev.tx.TokenRequest.MarshalToSign()
+		require.NoError(t, err)
+		ch <- &view.Message{
+			Payload: mustEnvelope(t, TypeSignatureRequest, &SignatureRequest{Signer: view.Identity(id)}),
+		}
+
+		require.NoError(t, ev.handleSignatureRequests(vctx))
+		assert.Equal(t, int32(1), ip.deriveCalls.Load())
+		assert.Equal(t, 0, ip.GetSignerCallCount())
+		assert.Equal(t, 1, signer.SignCallCount())
+		assert.Equal(t, expectedToSign, signer.SignArgsForCall(0))
+		require.Len(t, sess.sent, 1)
+		assertSentSignature(t, sess, 0, []byte("derived-sigma"))
+	})
+
+	t.Run("mixed registered and derived signers in one call", func(t *testing.T) {
+		regID := token.Identity("registered-issuer")
+		regSigner := &drivermock.Signer{}
+		regSigner.SignReturns([]byte("registered-sigma"), nil)
+
+		ev, vctx, sess, ch, ip, derivedSigner := newHarness(t)
+		// Add an issue action whose issuer is a registered local signer.
+		ev.tx.TokenRequest.Actions.Actions = append(ev.tx.TokenRequest.Actions.Actions, &driver.TypedAction{
+			Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue"),
+		})
+		ev.tx.TokenRequest.Metadata.Actions = append(ev.tx.TokenRequest.Metadata.Actions, &driver.ActionMetadataEntry{
+			IssueMetadata: &driver.IssueMetadata{Issuer: driver.AuditableIdentity{Identity: regID}},
+		})
+		ip.IsMeStub = func(_ context.Context, target driver.Identity) (bool, error) {
+			return target.Equal(regID), nil
+		}
+		ip.GetSignerStub = func(_ context.Context, target driver.Identity) (driver.Signer, error) {
+			if target.Equal(regID) {
+				return regSigner, nil
+			}
+
+			return nil, errors.New("not registered")
+		}
+
+		ch <- &view.Message{
+			Payload: mustEnvelope(t, TypeSignatureRequest, &SignatureRequest{Signer: view.Identity(regID)}),
+		}
+		ch <- &view.Message{
+			Payload: mustEnvelope(t, TypeSignatureRequest, &SignatureRequest{Signer: view.Identity(id)}),
+		}
+
+		require.NoError(t, ev.handleSignatureRequests(vctx))
+		assert.Equal(t, int32(1), ip.deriveCalls.Load())
+		assert.Equal(t, 1, ip.GetSignerCallCount())
+		assert.Equal(t, 1, regSigner.SignCallCount())
+		assert.Equal(t, 1, derivedSigner.SignCallCount())
+		require.Len(t, sess.sent, 2)
+		assertSentSignature(t, sess, 0, []byte("registered-sigma"))
+		assertSentSignature(t, sess, 1, []byte("derived-sigma"))
+	})
+
+	t.Run("FromSignatureRequest derives once and skips GetSigner", func(t *testing.T) {
+		ev, vctx, sess, _, ip, signer := newHarness(t)
+		ev.tx.FromSignatureRequest = &SignatureRequest{Signer: view.Identity(id)}
+
+		require.NoError(t, ev.handleSignatureRequests(vctx))
+		assert.Equal(t, int32(1), ip.deriveCalls.Load())
+		assert.Equal(t, 0, ip.GetSignerCallCount())
+		assert.Equal(t, 1, signer.SignCallCount())
+		require.Len(t, sess.sent, 1)
+		assertSentSignature(t, sess, 0, []byte("derived-sigma"))
+	})
+
+	t.Run("early distribution message stops collection without signing", func(t *testing.T) {
+		ev, vctx, sess, ch, ip, signer := newHarness(t)
+		ch <- &view.Message{
+			Payload: mustEnvelope(t, TypeTransaction, []byte("tx-bytes")),
+		}
+
+		require.NoError(t, ev.handleSignatureRequests(vctx))
+		assert.Equal(t, int32(1), ip.deriveCalls.Load())
+		assert.Equal(t, 0, ip.GetSignerCallCount())
+		assert.Equal(t, 0, signer.SignCallCount())
+		assert.Empty(t, sess.sent)
+		require.NotNil(t, ev.pendingMessage)
+		assert.Equal(t, TypeTransaction, ev.pendingMessage.Type)
+	})
+
+	t.Run("cross-phase pending > 1 reuses derived signer and deletes on last use", func(t *testing.T) {
+		ev, vctx, sess, ch, ip, signer := newHarness(t)
+		ev.deadline = time.Now().Add(5 * time.Second)
+		typedSession := jsession.NewTypedSessionFromContext(vctx)
+		uid := id.UniqueID()
+		pending := map[string]int{uid: 2}
+		derivedSigners := map[string]token.Signer{uid: signer}
+		toSign := []byte("request-to-sign")
+
+		for range 2 {
+			ch <- &view.Message{
+				Payload: mustEnvelope(t, TypeSignatureRequest, &SignatureRequest{Signer: view.Identity(id)}),
+			}
+		}
+
+		more, err := ev.handleSignatureRequestFor(vctx, typedSession, 0, pending, derivedSigners, toSign)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, 1, pending[uid])
+		assert.Contains(t, derivedSigners, uid, "derived signer must stay available while pending[uid] > 0")
+
+		more, err = ev.handleSignatureRequestFor(vctx, typedSession, 1, pending, derivedSigners, toSign)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, 0, pending[uid])
+		assert.NotContains(t, derivedSigners, uid, "derived signer must be deleted once pending[uid] == 0")
+
+		assert.Equal(t, int32(0), ip.deriveCalls.Load())
+		assert.Equal(t, 0, ip.GetSignerCallCount())
+		assert.Equal(t, 2, signer.SignCallCount())
+		require.Len(t, sess.sent, 2)
+		assertSentSignature(t, sess, 0, []byte("derived-sigma"))
+		assertSentSignature(t, sess, 1, []byte("derived-sigma"))
+	})
+
+	t.Run("nil derivedSigners falls back to GetSigner then deriveOwnerSigner", func(t *testing.T) {
+		ev, vctx, sess, ch, ip, signer := newHarness(t)
+		ev.deadline = time.Now().Add(5 * time.Second)
+		typedSession := jsession.NewTypedSessionFromContext(vctx)
+		uid := id.UniqueID()
+		pending := map[string]int{uid: 1}
+		ch <- &view.Message{
+			Payload: mustEnvelope(t, TypeSignatureRequest, &SignatureRequest{Signer: view.Identity(id)}),
+		}
+
+		more, err := ev.handleSignatureRequestFor(vctx, typedSession, 0, pending, nil, []byte("request-to-sign"))
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, int32(1), ip.deriveCalls.Load())
+		assert.Equal(t, 1, ip.GetSignerCallCount())
+		assert.Equal(t, 1, signer.SignCallCount())
+		require.Len(t, sess.sent, 1)
+		assertSentSignature(t, sess, 0, []byte("derived-sigma"))
 	})
 }
 
