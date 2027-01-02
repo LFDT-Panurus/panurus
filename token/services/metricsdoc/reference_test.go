@@ -34,6 +34,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
 	_ "github.com/LFDT-Panurus/panurus/token/services/logging" // registers the "panurus" metric namespace replacer
 	chaguarqueue "github.com/LFDT-Panurus/panurus/token/services/network/chaguar/finality/queue"
+	netratelimit "github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/observability"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/db/sql/dbpool"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/checks"
@@ -308,6 +309,15 @@ var groups = []group{
 			{file: "token/internal/selector/ratelimit/limiter.go", call: "NewMetrics(c.Metrics)"},
 		},
 		build: func(p metrics.Provider) { ratelimit.NewMetrics(p) },
+	},
+	{
+		subsystem: "Endorsement verification (rate limiter)",
+		source:    "token/services/network/common/ratelimit/metrics.go",
+		scope:     direct,
+		wiring: []wiringSite{
+			{file: "token/services/network/common/ratelimit/limiter.go", call: "newMetrics(c.Metrics)"},
+		},
+		build: func(p metrics.Provider) { netratelimit.New(netratelimit.Config{Metrics: p}) },
 	},
 	{
 		subsystem: "Certification service (server)",

@@ -14,6 +14,7 @@ import (
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 
 	token2 "github.com/LFDT-Panurus/panurus/token"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	session2 "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/eip712"
 	"github.com/LFDT-Panurus/panurus/x/token/services/network/evm/statedelta"
@@ -32,6 +33,8 @@ const maxWireRequestBytes = 6 << 20
 // once so an allowlisted peer cannot exhaust CPU (ZK verification), disk (on-demand key loading),
 // or RPC capacity with an unbounded flood of concurrent sessions.
 const maxConcurrentEndorsements = 64
+
+const rateLimitComponent = "evm_endorser"
 
 // deltaBuilder is what endorse needs of either factory kind: DeltaFactory and SetupDeltaFactory
 // differ in how they resolve and validate, not in how their result gets turned into a signed
@@ -80,6 +83,8 @@ type Responder struct {
 	knownCaller func(caller view.Identity) bool
 	// sem bounds concurrent endorsement requests processed by Call.
 	sem chan struct{}
+	// rateLimiter enforces per-peer failure-weighted rate limiting before expensive verification.
+	rateLimiter ratelimit.Limiter
 }
 
 // NewResponder assembles a Responder for this node from its collaborators. authorizerFor resolves the
@@ -109,6 +114,17 @@ func NewResponder(
 // and reply. The session authenticates the caller, so authorization uses ts.Info().Caller rather
 // than anything the request declares. A declined endorsement is sent back to the initiator as a
 // response carrying the reason (so the initiator sees why), and also returned as the view's error.
+func shouldPenalizeErr(ctx context.Context, err error) bool {
+	if err == nil || (ctx != nil && ctx.Err() != nil) {
+		return false
+	}
+	if errors.Is(err, errLedgerRead) || errors.Is(err, ErrStalePublicParams) {
+		return false
+	}
+
+	return errors.Is(err, ErrValidation) || errors.Is(err, ErrSetupUnauthorized)
+}
+
 func (r *Responder) Call(context view.Context) (any, error) {
 	ts := session2.NewTypedSessionFromContext(context)
 	caller := ts.Info().Caller
@@ -124,6 +140,20 @@ func (r *Responder) Call(context view.Context) (any, error) {
 
 		return nil, resp.Error()
 	}
+	done := func(bool) {}
+	if r.rateLimiter != nil {
+		var rlErr error
+		done, rlErr = r.rateLimiter.Allow(rateLimitComponent, caller.UniqueID())
+		if rlErr != nil {
+			resp := &EndorseResponse{Err: rlErr.Error()}
+			_ = ts.SendTyped(context.Context(), resp, TypeEndorseResponse)
+
+			return nil, resp.Error()
+		}
+	}
+	penalize := false
+	defer func() { done(penalize) }()
+
 	if r.sem != nil {
 		select {
 		case r.sem <- struct{}{}:
@@ -155,7 +185,10 @@ func (r *Responder) Call(context view.Context) (any, error) {
 		return nil, errors.Wrap(err, "failed to receive endorse request")
 	}
 
-	resp := r.Handle(context.Context(), caller, &req)
+	resp, handleErr := r.handle(context.Context(), caller, &req)
+	penalize = shouldPenalizeErr(context.Context(), handleErr)
+	done(penalize)
+
 	if err := ts.SendTyped(context.Context(), resp, TypeEndorseResponse); err != nil {
 		return nil, errors.Wrap(err, "failed to send endorse response")
 	}
@@ -176,6 +209,12 @@ func (r *Responder) Call(context view.Context) (any, error) {
 // into the transaction, and producing one means validating the request, which is precisely the work
 // this flow delegates to endorsers, so the endorsers hand back what they signed.
 func (r *Responder) Handle(ctx context.Context, caller view.Identity, req *EndorseRequest) *EndorseResponse {
+	resp, _ := r.handle(ctx, caller, req)
+
+	return resp
+}
+
+func (r *Responder) handle(ctx context.Context, caller view.Identity, req *EndorseRequest) (*EndorseResponse, error) {
 	delta, sig, err := r.endorse(ctx, caller, req)
 	if err != nil {
 		resp := &EndorseResponse{Err: err.Error()}
@@ -183,10 +222,10 @@ func (r *Responder) Handle(ctx context.Context, caller view.Identity, req *Endor
 			resp.ErrCode = ErrCodeStalePublicParams
 		}
 
-		return resp
+		return resp, err
 	}
 
-	return &EndorseResponse{Delta: delta, Signature: sig, EndorserAddress: r.signer.Address().Hex()}
+	return &EndorseResponse{Delta: delta, Signature: sig, EndorserAddress: r.signer.Address().Hex()}, nil
 }
 
 // endorse is the decision proper: authorize, then validate-and-translate through the shared factory,

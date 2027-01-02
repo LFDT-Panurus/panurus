@@ -312,7 +312,7 @@ func TestNewDriver(t *testing.T) {
 	cs := config.NewService(fakeConfigProvider{})
 	d := NewDriver(
 		cs, fakeIdentityProvider{}, nil, nil, nil, nil, nil, nil,
-		tracenoop.NewTracerProvider(), nil, nil,
+		tracenoop.NewTracerProvider(), nil, nil, nil,
 	)
 
 	impl, ok := d.(*Driver)

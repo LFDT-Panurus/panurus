@@ -19,6 +19,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/core/common/metrics"
 	"github.com/LFDT-Panurus/panurus/token/services/config"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
+	"github.com/LFDT-Panurus/panurus/token/services/network/common/ratelimit"
 	"github.com/LFDT-Panurus/panurus/token/services/network/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/auditdb"
 	"github.com/LFDT-Panurus/panurus/token/services/storage/services/recovery"
@@ -84,6 +85,7 @@ type Driver struct {
 	// ppValidator deserializes and validates a namespace's new public parameters for the setup
 	// endorsement path, independently of any TMS - see PublicParamsValidator's doc comment.
 	ppValidator endorsement.PublicParamsValidator
+	rateLimiter ratelimit.Limiter
 	// tokensManager gives the token store for a TMS, so a parameters update is persisted as well as
 	// applied to the running service.
 	tokensManager *tokens.ServiceManager
@@ -135,6 +137,7 @@ func NewDriver(
 	tracerProvider trace.TracerProvider,
 	metricsProvider metrics.Provider,
 	ppValidator endorsement.PublicParamsValidator,
+	rateLimiter ratelimit.Limiter,
 ) driver.Driver {
 	return &Driver{
 		resolver:      &configNetworkResolver{cs: configService},
@@ -147,6 +150,7 @@ func NewDriver(
 		ttxStores:     ttxStores,
 		auditStores:   auditStores,
 		ppValidator:   ppValidator,
+		rateLimiter:   rateLimiter,
 		recoveryTracer: tracerProvider.Tracer("finality_listener", tracing.WithMetricsOpts(tracing.MetricsOpts{
 			LabelNames: []tracing.LabelName{},
 		})),
@@ -382,6 +386,7 @@ func (d *Driver) installEndorsement(n *Network, namespaces []NamespaceConfig, ev
 		Client:      evmClient,
 		ViewManager: d.viewManager,
 		PPValidator: d.ppValidator,
+		RateLimiter: d.rateLimiter,
 	})
 	if err != nil {
 		return err
