@@ -37,7 +37,22 @@ check_refs "empty body" '' ''
 check_refs "no reference" 'just a description\nsee #3' ''
 check_refs "prefixes #3" 'prefixes #3' ''
 check_refs "cross-repo ref" 'Fixes LFDT-Panurus/panurus#7' ''
-check_refs "issue URL" 'Fixes https://github.com/LFDT-Panurus/panurus/issues/7' ''
+check_refs "issue URL" 'Fixes https://github.com/LFDT-Panurus/panurus/issues/7' 'close 7;'
+check_refs "issue URL, colon, case" 'closes: HTTPS://GitHub.com/lfdt-panurus/Panurus/issues/8' 'close 8;'
+check_refs "Part of issue URL" 'Part of https://github.com/LFDT-Panurus/panurus/issues/9' 'part 9;'
+check_refs "issue URL with anchor" 'Fixes https://github.com/LFDT-Panurus/panurus/issues/7#issuecomment-1' 'close 7;'
+check_refs "URL and #N mixed" 'Fixes #3\nFixes https://github.com/LFDT-Panurus/panurus/issues/3' 'close 3;'
+check_refs "pull URL" 'Fixes https://github.com/LFDT-Panurus/panurus/pull/7' ''
+check_refs "other repo URL" 'Fixes https://github.com/other/panurus/issues/7' ''
+check_refs "repo prefix URL" 'Fixes https://github.com/LFDT-Panurus/panurus-x/issues/7' ''
+check_refs "http URL" 'Fixes http://github.com/LFDT-Panurus/panurus/issues/7' ''
+check_refs "bare issue URL" 'see https://github.com/LFDT-Panurus/panurus/issues/7' ''
+check_refs "too long URL number" 'Fixes https://github.com/LFDT-Panurus/panurus/issues/12345678901' ''
+# The repository name is matched literally: "." is no wildcard.
+got="$(echo 'Fixes https://github.com/o/rXx/issues/7' | GH_REPO=o/r.x "$script" refs)"
+if [ -z "$got" ]; then pass "refs: repo dot literal"; else fail "refs: repo dot literal: got '$got'"; fi
+got="$(echo 'Fixes https://github.com/o/r.x/issues/7' | GH_REPO=o/r.x "$script" refs)"
+if [ "$got" = "close 7" ]; then pass "refs: repo with dot"; else fail "refs: repo with dot: got '$got'"; fi
 check_refs "only first of a list" 'Fixes #1 and #2' 'close 1;'
 check_refs "leading zeros" 'Fixes #0012' 'close 12;'
 check_refs "too long number" 'Fixes #12345678901' ''
@@ -79,6 +94,9 @@ pr 18 alice "$(labels_json priority/P3)" 'fixes: #10'
 many() { local i out=""; for ((i = 1; i <= $1; i++)); do out="$out Fixes #$i"; done; echo "$out"; }
 pr 19 alice "$(labels_json priority/P3)" "$(many 20)"  # 20 unique refs: at the cap
 pr 20 alice "$(labels_json priority/P3)" "$(many 21)"  # 21 unique refs: over the cap
+pr 21 'mergify[bot]' "$(labels_json)" 'Mergify template'
+pr 22 alice "$(labels_json priority/P3)" 'Fixes https://github.com/o/r/issues/10'
+pr 23 alice "$(labels_json)" 'Fixes https://github.com/LFDT-Panurus/panurus/issues/10'  # not GH_REPO
 
 check_mode() {
   local mode="$1" n="$2" want="$3" rc
@@ -109,6 +127,11 @@ check_mode priority 18 0 # colon form
 check_mode link 19 0    # 20 references: allowed
 check_mode link 20 1    # 21 references: rejected
 check_mode priority 20 1 # 21 references: rejected
+check_mode link 21 0    # Mergify exempt
+check_mode priority 21 0 # Mergify without link
+check_mode link 22 0    # issue URL of this repository
+check_mode priority 22 0 # issue URL: priority from the issue
+check_mode link 23 1    # issue URL of another repository
 check_mode link abc 2   # invalid PR number
 check_mode bogus 1 2    # invalid mode
 

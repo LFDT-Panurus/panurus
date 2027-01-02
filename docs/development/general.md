@@ -159,12 +159,14 @@ GitHub workflows apply part of the rules above:
 
 Linked-issue rule:
 - Accepted forms, in any case, with an optional colon: GitHub's closing keywords (`Fixes`, `Closes`,
-  `Resolves` and their variants) followed by `#N`, and `Part of #N`.
+  `Resolves` and their variants) followed by `#N`, and `Part of #N`. Instead of `#N`, the issue URL
+  of this repository counts too: `Fixes https://github.com/LFDT-Panurus/panurus/issues/N`.
 - `#N` must be an issue of this repository. Closed issues count. Pull requests and missing numbers are ignored with a warning.
-- Not counted: `owner/repo#N`, issue URLs, and other numbers in a list (`Fixes #1 and #2` counts only `#1`).
-  References in HTML comments or code blocks count.
+- Not counted: `owner/repo#N`, URLs of other repositories, `/pull/N` URLs, and other numbers in a list
+  (`Fixes #1 and #2` counts only `#1`). References in HTML comments or code blocks count.
 - At most 20 distinct references. A body with more fails the check, because each reference costs one API call.
-- Exempt: PRs labelled `needs-decision`, and PRs opened by Dependabot.
+- Exempt: PRs labelled `needs-decision`, and PRs opened by Dependabot or Mergify (`mergify[bot]`).
+  Both bots rewrite the bodies of their PRs, which removes any reference a maintainer adds.
 
 Priority rule:
 - The expected priority is the highest one (lowest `P` number) among the issues the PR closes.

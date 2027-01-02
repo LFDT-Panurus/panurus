@@ -26,12 +26,16 @@ usage() {
   exit 2
 }
 
+# repo_re is $repo as an extended regex (its "." and other special characters escaped).
+repo_re="$(sed 's/[][\.*^$+?(){}|]/\\&/g' <<<"$repo")"
+
 # parse_refs reads a PR body on stdin. It prints "close <n>" for Fixes/Closes/Resolves #n (GitHub
-# closing keywords) and "part <n>" for Part of #n, case-insensitive, sorted and unique. No reference
-# is not an error.
+# closing keywords) and "part <n>" for Part of #n, case-insensitive, sorted and unique. Instead of
+# #n, the issue URL https://github.com/$repo/issues/n is accepted too; URLs of other repositories
+# and /pull/ URLs are not. No reference is not an error.
 parse_refs() {
-  { tr -d '\r' | grep -ioE '(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?|part[[:space:]]+of)[[:space:]]*:?[[:space:]]*#[0-9]+' || true; } |
-    awk '{ n = $0; sub(/.*#/, "", n); if (length(n) > 9) next
+  { tr -d '\r' | grep -ioE "(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?|part[[:space:]]+of)[[:space:]]*:?[[:space:]]*(#|https://github\.com/${repo_re}/issues/)[0-9]+" || true; } |
+    awk '{ n = $0; sub(/.*[#\/]/, "", n); if (length(n) > 9) next
            k = (tolower($0) ~ /part[[:space:]]+of/) ? "part" : "close"; print k, n + 0 }' |
     sort -u -k1,1 -k2,2n
 }
@@ -72,8 +76,10 @@ author="$(jq -r '.user.login' <<<"$pr_json")"
 labels="$(jq -r '.labels[].name' <<<"$pr_json")"
 refs="$(jq -r '.body // ""' <<<"$pr_json" | parse_refs)"
 
-if [ "$mode" = link ] && { grep -qx needs-decision <<<"$labels" || [ "$author" = "dependabot[bot]" ]; }; then
-  echo "PR #$pr is exempt (needs-decision label or Dependabot author)"
+# Dependabot and Mergify rewrite the bodies of their PRs, which drops any added reference.
+if [ "$mode" = link ] && { grep -qx needs-decision <<<"$labels" ||
+  [ "$author" = "dependabot[bot]" ] || [ "$author" = "mergify[bot]" ]; }; then
+  echo "PR #$pr is exempt (needs-decision label, or Dependabot or Mergify author)"
   exit 0
 fi
 
@@ -97,7 +103,7 @@ done <<<"$refs"
 
 if [ "$mode" = link ]; then
   if [ -z "$valid" ]; then
-    echo "::error::PR #$pr links no issue. Add 'Fixes #N' (or Closes/Resolves), or 'Part of #N' for partial work, to the PR body."
+    echo "::error::PR #$pr links no issue. Add 'Fixes #N' (or Closes/Resolves, or the issue URL instead of #N), or 'Part of #N' for partial work, to the PR body."
     exit 1
   fi
   echo "PR #$pr links: $(awk 'NF { printf "%s#%s ", ($1 == "part" ? "part of " : ""), $2 }' <<<"$valid")"
