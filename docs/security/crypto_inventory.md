@@ -21,7 +21,7 @@ They are marked **(literature)**.
 | `github.com/consensys/gnark-crypto` | v0.22.0 | Native BN254 and BLS12-381 scalar-field arithmetic in the range proofs. Also the backend of the `*_GURVY` mathlib curves. |
 | `github.com/IBM/idemix` | v0.4.0 | Anonymous credentials (Idemix). |
 | Go standard library (`crypto/*`) | go directive 1.27.5 | ECDSA, ML-DSA, SHA-2, SHA-3 (`crypto/sha3`, Fiat-Shamir suite), X.509, random numbers. |
-| `golang.org/x/crypto` | v0.61.0 | SHA-3, ChaCha20. |
+| `golang.org/x/crypto` | v0.61.0 | SHA-3, ChaCha20, BLAKE2b-384 (Aries streaming nym verifier). |
 
 The `*_GURVY` mathlib curve names refer to the gnark-crypto backend of mathlib (`mathlib@v0.4.0/math.go`, curve list in the package comment).
 
@@ -128,7 +128,7 @@ Identity code lives in `token/services/identity`.
 |------|-------|
 | Owning packages | `token/services/identity/idemix` (key manager, deserializer) and `token/services/identity/idemix/crypto` (curve selection, audit info). `token/services/identity/idemixnym` and `.../idemixnym/nym` wrap an Idemix identity with a pseudonym derived from the enrollment ID. |
 | Library | `IBM/idemix` v0.4.0 and `IBM/mathlib` v0.4.0. |
-| Schemes | The legacy dlog scheme and the Aries (BBS+) scheme. `IBM/idemix` picks the scheme from the key material (`idemix@v0.4.0/README.md`, "Behavior notes"). Panurus selects Aries when the curve is `BLS12_381_BBS_GURVY` or `BLS12_381_BBS_GURVY_FAST_RNG` (the curve switch in `.../idemix/crypto/bccsp.go`). |
+| Schemes | The legacy dlog scheme and the Aries (BBS+) scheme. `IBM/idemix` picks the scheme from the key material (`idemix@v0.4.0/README.md`, "Behavior notes"). Panurus selects Aries when the curve is `BLS12_381_BBS_GURVY` or `BLS12_381_BBS_GURVY_FAST_RNG` (the curve switch in `.../idemix/crypto/bccsp.go`). `.../idemix/crypto/nym_verifier_streaming.go` installs a temporary zero-copy streaming pseudonym-signature verifier wrapper (same SHA-256 / BLAKE2b-384 Fiat-Shamir challenges and curves as `IBM/idemix` v0.4.0) until upstream `IBM/idemix` ships native streaming verification. |
 | Curves accepted by Panurus | `BN254`, `BLS12_377_GURVY`, `FP256BN_AMCL`, `FP256BN_AMCL_MIRACL`, `BLS12_381_BBS_GURVY`, `BLS12_381_BBS_GURVY_FAST_RNG`. `BLS12_381_BBS` is rewritten to `BLS12_381_BBS_GURVY` (the same switch). Any other ID is rejected. |
 | Pseudonym SKI | SHA-256 of the pseudonym public key (`.../idemix/crypto/ski.go`). |
 | Security assumptions (literature) | Aries/BBS+: the BBS+ signature is usually analyzed under a q-type strong-Diffie-Hellman (q-SDH) assumption in the pairing groups, with Fiat-Shamir proofs. Legacy dlog scheme: no assumption is stated in the `IBM/idemix` v0.4.0 sources or README. |
@@ -163,6 +163,7 @@ CBOMkit detects the following, so they appear in the CBOM built by `bom.yml`:
 | Random numbers | `crypto/rand` | For example `token/services/ttx`, `token/services/nfttx`, `.../crypto/upgrade`. |
 | ChaCha20 stream cipher | `golang.org/x/crypto/chacha20` | `token/core/common/crypto/rng/rng.go` (fast RNG). |
 | SHA-3 | `golang.org/x/crypto/sha3`, `crypto/sha3` | `token/services/identity/x509/crypto/csp/csp.go` (x/crypto), `token/core/common/crypto/hashsuite` (standard library). |
+| BLAKE2b-384 | `golang.org/x/crypto/blake2b` | `token/services/identity/idemix/crypto/nym_verifier_streaming.go` (temporary Aries streaming nym verifier wrapper matching `IBM/idemix` v0.4.0). |
 | ECDSA, ML-DSA, X.509 | `crypto/ecdsa`, `crypto/mldsa`, `crypto/x509` | `token/services/identity/x509`. `crypto/x509` is not recognized by CBOMkit. |
 
 The network backends (Fabric, Chaguar) bring their own cryptography, for example endorsement signatures in `token/services/network/chaguar/endorsement`. This page does not inventory them.

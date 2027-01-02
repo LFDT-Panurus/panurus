@@ -175,8 +175,12 @@ func (v *Validator[P, T, TA, IA, DS]) VerifyTokenRequestFromRaw(ctx context.Cont
 	if err := v.CheckRawRequestSize(raw); err != nil {
 		return nil, nil, err
 	}
-	tr := &driver.TokenRequest{}
-	err := tr.FromBytes(raw)
+	// unmarshalTokenRequestNoCopy aliases TypedAction.Raw and signature slices directly into raw
+	// using 3-index slices (cap == len). Built-in action deserializers and ASN.1 marshallers treat
+	// these slices as read-only and copy out any retained data; custom validators registered via
+	// TransferValidators, IssueValidators, or AuditingValidators must likewise treat
+	// ctx.TokenRequest slices as read-only.
+	tr, err := unmarshalTokenRequestNoCopy(raw)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "failed to unmarshal token request")
 	}
@@ -292,8 +296,9 @@ func (v *Validator[P, T, TA, IA, DS]) VerifyTokenRequest(
 
 // UnmarshalActions unmarshals the actions from the passed raw representation of a token request.
 func (v *Validator[P, T, TA, IA, DS]) UnmarshalActions(raw []byte) ([]any, error) {
-	tr := &driver.TokenRequest{}
-	err := tr.FromBytes(raw)
+	// unmarshalTokenRequestNoCopy aliases TypedAction.Raw directly into raw (read-only, cap == len);
+	// ActionDeserializer.DeserializeActions copies out any retained data into the returned actions.
+	tr, err := unmarshalTokenRequestNoCopy(raw)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to unmarshal token request")
 	}

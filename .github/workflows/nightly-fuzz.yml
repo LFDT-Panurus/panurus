@@ -33,6 +33,9 @@ jobs:
           - name: common-signature-envelope
             pkg: ./token/core/common
             func: FuzzStructuredTokenRequestSignatureEnvelope
+          - name: common-request-nocopy-equivalence
+            pkg: ./token/core/common
+            func: FuzzUnmarshalTokenRequestNoCopyEquivalence
           - name: fabtoken-action-deserializer
             pkg: ./token/core/fabtoken/v1/validator
             func: FuzzActionDeserializerNoPanic
@@ -72,6 +75,9 @@ jobs:
           - name: identity-idemix-ski-from-identity
             pkg: ./token/services/identity/idemix/crypto
             func: FuzzSKIFromIdentityNoPanic
+          - name: identity-idemix-streaming-nym-verify
+            pkg: ./token/services/identity/idemix/crypto
+            func: FuzzStreamingNymVerifyEquivalence
           - name: identity-idemixnym-audit-info-deserializer
             pkg: ./token/services/identity/idemixnym/nym
             func: FuzzDeserializeAuditInfoNoPanic

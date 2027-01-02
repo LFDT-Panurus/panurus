@@ -7,9 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 package crypto
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/IBM/idemix/bccsp/keystore"
+	bccsp "github.com/IBM/idemix/bccsp/types"
 	math "github.com/IBM/mathlib"
 	math2 "github.com/LFDT-Panurus/panurus/token/core/common/crypto/math"
 	"github.com/stretchr/testify/assert"
@@ -355,4 +357,62 @@ func TestGetCurveAndTranslator_BLS12_381_BBS_Switch(t *testing.T) {
 	assert.NotNil(t, curve)
 	assert.NotNil(t, translator)
 	assert.True(t, aries, "BLS12_381_BBS should use Aries implementation")
+}
+
+// BenchmarkNymVerify_LargeMessage measures allocation and throughput of
+// pseudonym signature verification over an ~870 KB message payload.
+func BenchmarkNymVerify_LargeMessage(b *testing.B) {
+	msg := bytes.Repeat([]byte("panurus-large-token-request-payload-"), 24750) // ~891 KB (~870 KiB)
+	curves := []struct {
+		name    string
+		curveID math.CurveID
+	}{
+		{"BN254", math.BN254},
+		{"BLS12_381_BBS_GURVY", math.BLS12_381_BBS_GURVY},
+	}
+
+	for _, tc := range curves {
+		b.Run(tc.name, func(b *testing.B) {
+			csp, err := NewBCCSPWithDummyKeyStore(tc.curveID)
+			require.NoError(b, err)
+
+			isk, err := csp.KeyGen(&bccsp.IdemixIssuerKeyGenOpts{
+				Temporary:      true,
+				AttributeNames: []string{"attr1", "attr2"},
+			})
+			require.NoError(b, err)
+
+			ipk, err := isk.PublicKey()
+			require.NoError(b, err)
+
+			usk, err := csp.KeyGen(&bccsp.IdemixUserSecretKeyGenOpts{Temporary: true})
+			require.NoError(b, err)
+
+			nymSK, err := csp.KeyDeriv(usk, &bccsp.IdemixNymKeyDerivationOpts{
+				Temporary: true,
+				IssuerPK:  ipk,
+			})
+			require.NoError(b, err)
+
+			nymPK, err := nymSK.PublicKey()
+			require.NoError(b, err)
+
+			sig, err := csp.Sign(usk, msg, &bccsp.IdemixNymSignerOpts{
+				Nym:      nymSK,
+				IssuerPK: ipk,
+			})
+			require.NoError(b, err)
+
+			opts := &bccsp.IdemixNymSignerOpts{IssuerPK: ipk}
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				valid, err := csp.Verify(nymPK, sig, msg, opts)
+				if err != nil || !valid {
+					b.Fatalf("verify failed: valid=%v err=%v", valid, err)
+				}
+			}
+		})
+	}
 }

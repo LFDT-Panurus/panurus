@@ -79,23 +79,43 @@ func TestMarshalToMessageToSignV1_UsesFastMarshaller(t *testing.T) {
 
 // BenchmarkMarshalToMessageToSignV1_Complete benchmarks the complete V1 marshalling flow
 func BenchmarkMarshalToMessageToSignV1_Complete(b *testing.B) {
-	tr := &TokenRequest{
-		Actions: []*TypedAction{
-			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 500)},
-			{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 800)},
-			{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 600)},
-		},
-	}
 	anchor := []byte("test-anchor-data")
 
-	b.ResetTimer()
-	b.ReportAllocs()
-	for range b.N {
-		_, err := tr.marshalToMessageToSignV1(anchor)
-		if err != nil {
-			b.Fatal(err)
+	b.Run("Small", func(b *testing.B) {
+		tr := &TokenRequest{
+			Actions: []*TypedAction{
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 500)},
+				{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 800)},
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 600)},
+			},
 		}
-	}
+
+		b.ResetTimer()
+		b.ReportAllocs()
+		for range b.N {
+			_, err := tr.marshalToMessageToSignV1(anchor)
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("Large870KB", func(b *testing.B) {
+		tr := &TokenRequest{
+			Actions: []*TypedAction{
+				{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 870*1024)},
+			},
+		}
+
+		b.ResetTimer()
+		b.ReportAllocs()
+		for range b.N {
+			_, err := tr.marshalToMessageToSignV1(anchor)
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 // TestTypedActionIsDeclaredInDriver checks that TypedAction is a driver type, not an

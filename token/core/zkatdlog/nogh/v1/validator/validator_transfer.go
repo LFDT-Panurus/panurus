@@ -9,6 +9,7 @@ package validator
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -41,19 +42,25 @@ func verifyTransferInputSignature(c context.Context, ctx *Context, i int, in *tr
 	tok := in.Token
 
 	// check sender signature
-	uniqueID := driver.Identity(tok.Owner).UniqueID()
-	ctx.Logger.Debugf("check sender [%d][%s]", i, uniqueID)
+	debugEnabled := !utils.IsNil(ctx.Logger) && ctx.Logger.IsEnabledFor(slog.LevelDebug)
+	var uniqueID string
+	if debugEnabled {
+		uniqueID = driver.Identity(tok.Owner).UniqueID()
+		ctx.Logger.Debugf("check sender [%d][%s]", i, uniqueID)
+	}
 	verifier, err := ctx.Deserializer.GetOwnerVerifier(c, tok.Owner)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed deserializing owner [%d][%s]", i, uniqueID)
+		return nil, nil, errors.Wrapf(err, "failed deserializing owner [%d][%s]", i, driver.Identity(tok.Owner).UniqueID())
 	}
 	if utils.IsNil(ctx.SignatureProvider) {
 		return nil, nil, common.ErrNilSignatureProvider
 	}
-	ctx.Logger.Debugf("signature verification [%d][%s]", i, uniqueID)
+	if debugEnabled {
+		ctx.Logger.Debugf("signature verification [%d][%s]", i, uniqueID)
+	}
 	sigma, err := ctx.SignatureProvider.HasBeenSignedBy(c, tok.Owner, verifier)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "failed signature verification [%d][%s]", i, uniqueID)
+		return nil, nil, errors.Wrapf(err, "failed signature verification [%d][%s]", i, driver.Identity(tok.Owner).UniqueID())
 	}
 
 	return tok, sigma, nil

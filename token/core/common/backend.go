@@ -8,6 +8,7 @@ package common
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/logging"
@@ -56,7 +57,7 @@ func (b *Backend) HasBeenSignedBy(ctx context.Context, id driver.Identity, verif
 	sigma := b.Sigs[b.Cursor]
 	b.Cursor++
 
-	if !utils.IsNil(b.Logger) {
+	if !utils.IsNil(b.Logger) && b.Logger.IsEnabledFor(slog.LevelDebug) {
 		b.Logger.DebugfContext(ctx, "verify signature [%s][%s][%s]", id, logging.Base64(sigma), utils.Hashable(b.Message))
 	}
 

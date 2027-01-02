@@ -469,20 +469,14 @@ func (r *TokenRequest) marshalToMessageToSignV1(anchor []byte) ([]byte, error) {
 		return nil, ErrAnchorTooLarge
 	}
 
-	// Marshal the request data using fast marshaller with typed actions in order
+	// Marshal the request data and signature message in a single allocation.
 	// TypedAction and asn1fast.Action share their underlying type, so each pointer
 	// converts for free; only the slice is rebuilt.
 	actions := make([]*asn1fast.Action, len(r.Actions))
 	for i, a := range r.Actions {
 		actions[i] = (*asn1fast.Action)(a)
 	}
-	requestBytes, err := asn1fast.MarshalTokenRequestForSigning(actions)
-	if err != nil {
-		return nil, fmt.Errorf("audit of tx [%x] failed: error marshal token request for signature: %w", anchor, err)
-	}
-
-	// Marshal the complete structured message using fast marshaller
-	msgBytes, err := asn1fast.MarshalSignatureMessageV1(requestBytes, anchor)
+	msgBytes, err := asn1fast.MarshalSignatureMessageV1FromActions(actions, anchor)
 	if err != nil {
 		return nil, fmt.Errorf("audit of tx [%x] failed: error marshal signature message: %w", anchor, err)
 	}

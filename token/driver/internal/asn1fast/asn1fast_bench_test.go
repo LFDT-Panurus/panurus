@@ -323,3 +323,57 @@ func BenchmarkManySmallItems_Std(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkFastMarshalSignatureMessageV1FromActions_Small benchmarks single-allocation marshaller with small data
+func BenchmarkFastMarshalSignatureMessageV1FromActions_Small(b *testing.B) {
+	actions := []*Action{
+		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: []byte("issue1")},
+		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: []byte("transfer1")},
+	}
+	anchor := []byte("anchor")
+
+	b.ResetTimer()
+	b.ReportAllocs()
+	for range b.N {
+		_, err := MarshalSignatureMessageV1FromActions(actions, anchor)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkFastMarshalSignatureMessageV1FromActions_Medium benchmarks single-allocation marshaller with medium data
+func BenchmarkFastMarshalSignatureMessageV1FromActions_Medium(b *testing.B) {
+	actions := []*Action{
+		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 500)},
+		{Type: request.ActionType_ACTION_TYPE_ISSUE, Raw: make([]byte, 800)},
+		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 600)},
+	}
+	anchor := make([]byte, 64)
+
+	b.ResetTimer()
+	b.ReportAllocs()
+	for range b.N {
+		_, err := MarshalSignatureMessageV1FromActions(actions, anchor)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkFastMarshalSignatureMessageV1FromActions_Large870KB benchmarks single-allocation marshaller with an ~870KB payload
+func BenchmarkFastMarshalSignatureMessageV1FromActions_Large870KB(b *testing.B) {
+	actions := []*Action{
+		{Type: request.ActionType_ACTION_TYPE_TRANSFER, Raw: make([]byte, 870*1024)},
+	}
+	anchor := make([]byte, 64)
+
+	b.ResetTimer()
+	b.ReportAllocs()
+	for range b.N {
+		_, err := MarshalSignatureMessageV1FromActions(actions, anchor)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
