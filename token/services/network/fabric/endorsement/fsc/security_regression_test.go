@@ -19,6 +19,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc/mock"
 	"github.com/hyperledger-labs/fabric-smart-client/pkg/errors"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric"
+	fabricdriver "github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/services/endorser"
 	"github.com/hyperledger-labs/fabric-smart-client/platform/view"
 	"github.com/stretchr/testify/assert"
@@ -28,15 +29,37 @@ import (
 func TestResponderView_CrossNetworkAndChannelRejected(t *testing.T) {
 	t.Parallel()
 
-	t.Run("network mismatch rejected", func(t *testing.T) {
+	t.Run("cross-network same-channel with mismatched channel key rejected", func(t *testing.T) {
 		t.Parallel()
 		m := mockNewRequestApprovalResponderView(t, nil)
 		m.fabricTx.NetworkReturns("other_network")
+		m.channelProvider.GetChannelKeyCalls(func(_ context.Context, network, channel string) (*fabricdriver.ChannelKey, error) {
+			switch network {
+			case "other_network":
+				return &fabricdriver.ChannelKey{Platform: fabric.DriverName, Channel: channel, GenesisHash: []byte("genesis-other")}, nil
+			case "a_network":
+				return &fabricdriver.ChannelKey{Platform: fabric.DriverName, Channel: channel, GenesisHash: []byte("genesis-tms")}, nil
+			default:
+				return nil, errors.Errorf("unexpected network [%s]", network)
+			}
+		})
 
 		_, err := m.view.Call(m.ctx)
 		require.Error(t, err)
 		require.ErrorIs(t, err, fsc.ErrInvalidProposal)
 		assert.Contains(t, err.Error(), "does not match tms id")
+	})
+
+	t.Run("cross-network same-channel when channel key cannot be resolved rejected", func(t *testing.T) {
+		t.Parallel()
+		m := mockNewRequestApprovalResponderView(t, nil)
+		m.fabricTx.NetworkReturns("other_network")
+		m.channelProvider.GetChannelKeyReturns(nil, errors.New("ledger unavailable"))
+
+		_, err := m.view.Call(m.ctx)
+		require.Error(t, err)
+		require.ErrorIs(t, err, fsc.ErrInvalidProposal)
+		assert.Contains(t, err.Error(), "failed to resolve channel key")
 	})
 
 	t.Run("channel mismatch rejected", func(t *testing.T) {
@@ -68,6 +91,41 @@ func TestResponderView_CrossNetworkAndChannelRejected(t *testing.T) {
 		_, err := m.view.Call(m.ctx)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "proposal is nil")
+	})
+}
+
+func TestResponderView_DualAliasNetworkAccepted(t *testing.T) {
+	t.Parallel()
+
+	sameChannelKey := func(_ context.Context, _, channel string) (*fabricdriver.ChannelKey, error) {
+		return &fabricdriver.ChannelKey{
+			Platform:    fabric.DriverName,
+			Channel:     channel,
+			GenesisHash: []byte("same-genesis-hash"),
+		}, nil
+	}
+
+	t.Run("dual-alias local network accepted for invoke", func(t *testing.T) {
+		t.Parallel()
+		m := mockNewRequestApprovalResponderView(t, nil)
+		// FSC resolves tx.Network() locally from the channel key and may return
+		// a different alias (e.g. "default") when one Fabric network is configured
+		// under two names and the TMS lives on the other alias ("a_network").
+		m.fabricTx.NetworkReturns("default")
+		m.channelProvider.GetChannelKeyCalls(sameChannelKey)
+
+		_, err := m.view.Call(m.ctx)
+		require.NoError(t, err)
+	})
+
+	t.Run("dual-alias local network accepted for setup", func(t *testing.T) {
+		t.Parallel()
+		m := mockNewSetupPublicParamsResponderView(t, nil)
+		m.fabricTx.NetworkReturns("default")
+		m.channelProvider.GetChannelKeyCalls(sameChannelKey)
+
+		_, err := m.view.Call(m.ctx)
+		require.NoError(t, err)
 	})
 }
 

@@ -190,6 +190,21 @@ func (c *ChannelProvider) GetACLProvider(network, channel string) (fsc.ACLProvid
 	return &noopACLProvider{}, nil
 }
 
+// GetChannelKey returns the channel key (platform, channel name, and genesis hash)
+// identifying the underlying channel for the given network and channel.
+func (c *ChannelProvider) GetChannelKey(ctx context.Context, network, channel string) (*fdriver.ChannelKey, error) {
+	fns, err := c.fnsp.FabricNetworkService(network)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to get fabric network service for [%s]", network)
+	}
+	ch, err := fns.Channel(channel)
+	if err != nil {
+		return nil, errors.WithMessagef(err, "failed to get channel [%s] for network [%s]", channel, network)
+	}
+
+	return ch.ChannelKey(ctx)
+}
+
 // NamespaceTxProcessor models a namespace transaction processor for fabric
 type NamespaceTxProcessor struct {
 	networkServiceProvider *fabric.NetworkServiceProvider

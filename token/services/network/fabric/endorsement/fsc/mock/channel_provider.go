@@ -2,9 +2,11 @@
 package mock
 
 import (
+	"context"
 	"sync"
 
 	"github.com/LFDT-Panurus/panurus/token/services/network/fabric/endorsement/fsc"
+	"github.com/hyperledger-labs/fabric-smart-client/platform/fabric/driver"
 )
 
 type ChannelProvider struct {
@@ -20,6 +22,21 @@ type ChannelProvider struct {
 	}
 	getACLProviderReturnsOnCall map[int]struct {
 		result1 fsc.ACLProvider
+		result2 error
+	}
+	GetChannelKeyStub        func(context.Context, string, string) (*driver.ChannelKey, error)
+	getChannelKeyMutex       sync.RWMutex
+	getChannelKeyArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}
+	getChannelKeyReturns struct {
+		result1 *driver.ChannelKey
+		result2 error
+	}
+	getChannelKeyReturnsOnCall map[int]struct {
+		result1 *driver.ChannelKey
 		result2 error
 	}
 	GetMSPManagerStub        func(string, string) (fsc.MSPManager, error)
@@ -101,6 +118,72 @@ func (fake *ChannelProvider) GetACLProviderReturnsOnCall(i int, result1 fsc.ACLP
 	}
 	fake.getACLProviderReturnsOnCall[i] = struct {
 		result1 fsc.ACLProvider
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *ChannelProvider) GetChannelKey(arg1 context.Context, arg2 string, arg3 string) (*driver.ChannelKey, error) {
+	fake.getChannelKeyMutex.Lock()
+	ret, specificReturn := fake.getChannelKeyReturnsOnCall[len(fake.getChannelKeyArgsForCall)]
+	fake.getChannelKeyArgsForCall = append(fake.getChannelKeyArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}{arg1, arg2, arg3})
+	stub := fake.GetChannelKeyStub
+	fakeReturns := fake.getChannelKeyReturns
+	fake.recordInvocation("GetChannelKey", []interface{}{arg1, arg2, arg3})
+	fake.getChannelKeyMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *ChannelProvider) GetChannelKeyCallCount() int {
+	fake.getChannelKeyMutex.RLock()
+	defer fake.getChannelKeyMutex.RUnlock()
+	return len(fake.getChannelKeyArgsForCall)
+}
+
+func (fake *ChannelProvider) GetChannelKeyCalls(stub func(context.Context, string, string) (*driver.ChannelKey, error)) {
+	fake.getChannelKeyMutex.Lock()
+	defer fake.getChannelKeyMutex.Unlock()
+	fake.GetChannelKeyStub = stub
+}
+
+func (fake *ChannelProvider) GetChannelKeyArgsForCall(i int) (context.Context, string, string) {
+	fake.getChannelKeyMutex.RLock()
+	defer fake.getChannelKeyMutex.RUnlock()
+	argsForCall := fake.getChannelKeyArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *ChannelProvider) GetChannelKeyReturns(result1 *driver.ChannelKey, result2 error) {
+	fake.getChannelKeyMutex.Lock()
+	defer fake.getChannelKeyMutex.Unlock()
+	fake.GetChannelKeyStub = nil
+	fake.getChannelKeyReturns = struct {
+		result1 *driver.ChannelKey
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *ChannelProvider) GetChannelKeyReturnsOnCall(i int, result1 *driver.ChannelKey, result2 error) {
+	fake.getChannelKeyMutex.Lock()
+	defer fake.getChannelKeyMutex.Unlock()
+	fake.GetChannelKeyStub = nil
+	if fake.getChannelKeyReturnsOnCall == nil {
+		fake.getChannelKeyReturnsOnCall = make(map[int]struct {
+			result1 *driver.ChannelKey
+			result2 error
+		})
+	}
+	fake.getChannelKeyReturnsOnCall[i] = struct {
+		result1 *driver.ChannelKey
 		result2 error
 	}{result1, result2}
 }
