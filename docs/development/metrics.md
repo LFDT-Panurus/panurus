@@ -61,17 +61,20 @@ Two consequences are worth internalising before writing a query or a dashboard:
   `panurus_services_network_chaguar_finality_queue_finality_queue_pending_events`. They are correct as
   listed; see [Metric hygiene](#metric-hygiene) for why they are not renamed here.
 
-### Names of internal packages
+### Names of moved packages
 
-Moving a package under `token/internal` would rename its metrics (and its loggers and tracers,
-which are named the same way): `token/internal/selector/sherdlock` would export
-`panurus_internal_selector_sherdlock_*`. To keep the names stable, `token/services/logging/init.go`
-lists each moved directory in `movedPackages` with the directory it had before, and registers a
-replacer for it. The selector implementations, moved from `token/services/selector` to
-`token/internal/selector` (#2740), therefore still export `panurus_services_selector_*`, and their
-loggers are still named `panurus.services.selector.*`.
+Moving a package under `token/internal` or `x/` would rename its metrics (and its loggers and
+tracers, which are named the same way): `token/internal/selector/sherdlock` would export
+`panurus_internal_selector_sherdlock_*`, and `x/token/services/certifier/interactive` would not
+carry the `panurus` namespace at all. To keep the names stable, `token/services/logging/init.go`
+lists each moved directory in `movedPackages`, relative to the repository root, with the directory
+it had under `token/` before, and registers a replacer for it. The selector implementations, moved
+from `token/services/selector` to `token/internal/selector` (#2740), therefore still export
+`panurus_services_selector_*`, and their loggers are still named `panurus.services.selector.*`.
+Likewise the certifier drivers, moved from `token/services/certifier` to
+`x/token/services/certifier` (#3013), still export `panurus_services_certifier_interactive_*`.
 
-When moving another package under `token/internal`, add its old and new directories to
+When moving another package under `token/internal` or `x/`, add its old and new directories to
 `movedPackages`.
 
 ### The TMS-scoped provider changes the prefix
@@ -350,7 +353,7 @@ recorded by the certification client. Note the asymmetry in labels — the clien
 | `panurus_services_certifier_interactive_certification_pending_tokens` | gauge | `channel,namespace` | Current number of tokens waiting in the certification input buffer. |
 | `panurus_services_certifier_interactive_certification_dropped_tokens_total` | counter | `channel,namespace` | Total number of tokens dropped because the certification buffer was full. |
 
-Source: `token/services/certifier/interactive/metrics.go`.
+Source: `x/token/services/certifier/interactive/metrics.go`.
 
 ## Identity and caches
 

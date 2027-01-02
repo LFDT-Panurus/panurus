@@ -5,8 +5,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
 	"github.com/LFDT-Panurus/panurus/token/token"
+	"github.com/LFDT-Panurus/panurus/x/token/services/certifier/interactive"
 )
 
 type CertificationStorageMock struct {

@@ -29,7 +29,6 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/sherdlock"
 	"github.com/LFDT-Panurus/panurus/token/internal/selector/simple"
 	"github.com/LFDT-Panurus/panurus/token/services/auditor"
-	"github.com/LFDT-Panurus/panurus/token/services/certifier/interactive"
 	"github.com/LFDT-Panurus/panurus/token/services/identity"
 	"github.com/LFDT-Panurus/panurus/token/services/identity/role"
 	_ "github.com/LFDT-Panurus/panurus/token/services/logging" // registers the "panurus" metric namespace replacer
@@ -40,6 +39,7 @@ import (
 	"github.com/LFDT-Panurus/panurus/token/services/ttx"
 	ttxfinality "github.com/LFDT-Panurus/panurus/token/services/ttx/finality"
 	jsession "github.com/LFDT-Panurus/panurus/token/services/utils/json/session"
+	"github.com/LFDT-Panurus/panurus/x/token/services/certifier/interactive"
 )
 
 const (
@@ -311,19 +311,19 @@ var groups = []group{
 	},
 	{
 		subsystem: "Certification service (server)",
-		source:    "token/services/certifier/interactive/metrics.go",
+		source:    "x/token/services/certifier/interactive/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/services/certifier/interactive/service.go", call: "NewMetrics(mp)"},
+			{file: "x/token/services/certifier/interactive/service.go", call: "NewMetrics(mp)"},
 		},
 		build: func(p metrics.Provider) { interactive.NewMetrics(p) },
 	},
 	{
 		subsystem: "Certification client",
-		source:    "token/services/certifier/interactive/metrics.go",
+		source:    "x/token/services/certifier/interactive/metrics.go",
 		scope:     direct,
 		wiring: []wiringSite{
-			{file: "token/services/certifier/interactive/client.go", call: "newClientMetrics(metricsProvider)"},
+			{file: "x/token/services/certifier/interactive/client.go", call: "newClientMetrics(metricsProvider)"},
 		},
 		build: func(p metrics.Provider) { interactive.NewClientMetrics(p) },
 	},
