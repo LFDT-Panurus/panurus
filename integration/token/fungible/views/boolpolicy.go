@@ -199,7 +199,7 @@ func (m *PolicyAcceptSpendView) Call(context view.Context) (any, error) {
 	assert.NoError(err, "failed receiving policy spend transaction")
 
 	// Business-logic checks (the library does not enforce these).
-	assertCoOwnerSpendAllowed(context, tx.Transaction, request.Token.Id)
+	assertCoOwnerSpendAllowed(context, tx.Transaction, request.Token)
 
 	_, err = context.RunView(ttx.NewEndorseView(tx.Transaction))
 	assert.NoError(err, "failed to endorse policy spend transaction")

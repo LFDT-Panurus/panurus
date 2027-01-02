@@ -40,6 +40,13 @@ import (
 // PolicyAcceptSpendView), verbatim except that assert.* calls return an error (those views live
 // in the integration module).
 func coOwnerCheck(ctx context.Context, tx *ttx.Transaction, request *token2.UnspentToken, sigService *token.SignatureService) error {
+	if request == nil {
+		return errors.New("expected token is nil")
+	}
+	if len(request.Owner) == 0 {
+		return errors.New("expected token owner is empty")
+	}
+
 	limits := utils.DefaultResourceLimits()
 	ctx = iddriver.WithIdentityNestingLimits(ctx, limits.MaxIdentityDepth, limits.MaxIdentityComponents)
 
@@ -53,7 +60,7 @@ func coOwnerCheck(ctx context.Context, tx *ttx.Transaction, request *token2.Unsp
 	matched := false
 	for i := range inputs.Count() {
 		in := inputs.At(i)
-		if in.Id != nil && in.Id.Equal(request.Id) {
+		if !matched && in.Id != nil && in.Id.Equal(request.Id) && in.Owner.Equal(request.Owner) {
 			matched = true
 
 			continue
@@ -237,6 +244,7 @@ const (
 	modeHideSecondAction = "hideSecondAction" // SpendRequest{M1}; tx has Action 0 spending M1 (honest) and Action 1 spending M2 (all-empty metadata)
 	modeStripIDsAction   = "stripIDsAction"   // SpendRequest{M1}; tx has Action 0 spending M1 (honest) and Action 1 spending M2 (nil TokenID, honest Senders)
 	modePhantomAction    = "phantomAction"    // SpendRequest{M1}; tx spends M1 (honest), plus a trailing phantom metadata entry naming bob
+	modeOwnToken         = "ownToken"         // SpendRequest{TB, Owner: composite}; tx honestly spends Bob's single-owner token TB
 	modeControl          = "control"          // SpendRequest{M1}; tx spends M1+M2; honest metadata (the check must refuse)
 	modeLegit            = "legit"            // SpendRequest{M1}; tx spends only M1; honest metadata (must go through)
 )
@@ -295,6 +303,12 @@ func runCoOwner(t *testing.T, drv *fxDrv, mode string) {
 		spendReq = &token2.UnspentToken{Id: *M1, Owner: composite, Type: "USD", Quantity: "0xa"}
 		aliceNode.transfer(t, req, []*token2.ID{M1}, []*token2.Token{{Owner: alice.id, Type: "USD", Quantity: "0xa"}})
 		nReq, target = 1, M1
+	case modeOwnToken:
+		// SpendRequest names Bob's single-owner token TB while spoofing Owner as the valid multisig
+		// composite (passing ReceiveSpendRequestView); the tx honestly spends TB (owned by bob.id).
+		spendReq = &token2.UnspentToken{Id: *TB, Owner: composite, Type: "USD", Quantity: token2.NewQuantityFromUInt64(300).Hex()}
+		aliceNode.transfer(t, req, []*token2.ID{TB}, []*token2.Token{{Owner: alice.id, Type: "USD", Quantity: token2.NewQuantityFromUInt64(300).Hex()}})
+		nReq, target = 1, TB
 	case modeHideSecondAction:
 		// SpendRequest names M1; Action 0 spends M1 with honest metadata, Action 1 spends M2
 		// with all-empty input metadata (imitating a FilterBy-filtered action).
@@ -412,8 +426,9 @@ func runCoOwner(t *testing.T, drv *fxDrv, mode string) {
 	t.Logf("BOB SpendRequest names %s; Request.Inputs() reports IDs %v", spendReq.Id.String(), ins.IDs())
 	checkErr := coOwnerCheck(ctx, bobTx, spendReq, bobSS)
 	t.Logf("BOB co-owner check (MultiSigAcceptSpendView loop): err=%v", checkErr)
-	if mode == modeControl {
-		require.Error(t, checkErr, "control: with honest metadata the documented check must refuse")
+	if mode == modeControl || mode == modeOwnToken {
+		require.Error(t, checkErr, "check must refuse unexpected or owner-mismatched input")
+		require.Empty(t, bobSigner.signed, "Bob must not have signed")
 
 		return
 	}
@@ -512,6 +527,12 @@ func TestCoOwnerCheck_HonestMetadata_ExtraInputRefused_Fabtoken(t *testing.T) {
 }
 func TestCoOwnerCheck_HonestMetadata_ExtraInputRefused_Zkatdlog(t *testing.T) {
 	runCoOwner(t, newZkatdlogDrv(), modeControl)
+}
+func TestCoOwnerCheck_OwnTokenSpoofedOwner_Fabtoken(t *testing.T) {
+	runCoOwner(t, newFabtokenDrv(), modeOwnToken)
+}
+func TestCoOwnerCheck_OwnTokenSpoofedOwner_Zkatdlog(t *testing.T) {
+	runCoOwner(t, newZkatdlogDrv(), modeOwnToken)
 }
 func TestCoOwnerCheck_HonestSpend_Succeeds_Fabtoken(t *testing.T) {
 	runCoOwner(t, newFabtokenDrv(), modeLegit)
