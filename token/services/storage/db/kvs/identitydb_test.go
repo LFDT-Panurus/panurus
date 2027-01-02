@@ -7,9 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 package kvs
 
 import (
+	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/LFDT-Panurus/panurus/token"
+	tdriver "github.com/LFDT-Panurus/panurus/token/driver"
 	"github.com/LFDT-Panurus/panurus/token/services/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -125,4 +129,103 @@ func TestIdentityStoreInvalidCompositeKeyReturnsError(t *testing.T) {
 	require.Error(t, err)
 	_, _, err = db.GetTokenInfo(ctx, []byte("alice"))
 	require.Error(t, err)
+}
+
+type countingKVS struct {
+	KVS
+	gets atomic.Int64
+}
+
+func (c *countingKVS) Get(ctx context.Context, id string, state any) error {
+	c.gets.Add(1)
+
+	return c.KVS.Get(ctx, id, state)
+}
+
+// TestIdentityStoreSignerInfoCache verifies that IdentityStore caches confirmed signer-info
+// existence to avoid repeat KVS reads on warm entries, does not cache negative lookups, and
+// preserves deduplication and first-occurrence ordering in GetExistingSignerInfo.
+func TestIdentityStoreSignerInfoCache(t *testing.T) {
+	backend, err := NewInMemory()
+	require.NoError(t, err)
+	tmsID := token.TMSID{Network: "net", Channel: "ch", Namespace: "signer-cache-" + uniqueSuffix()}
+	counted := &countingKVS{KVS: backend}
+	db := NewIdentityStore(counted, tmsID)
+	ctx := t.Context()
+
+	alice := tdriver.Identity("alice-signer")
+	bob := tdriver.Identity("bob-signer")
+	carol := tdriver.Identity("carol-missing")
+
+	// Missing identity must not be negatively cached.
+	exists, err := db.SignerInfoExists(ctx, alice)
+	require.NoError(t, err)
+	assert.False(t, exists)
+	assert.Equal(t, int64(1), counted.gets.Load())
+
+	// StoreSignerInfo warms the cache for alice.
+	require.NoError(t, db.StoreSignerInfo(ctx, alice, []byte("alice-info")))
+	getsAfterStore := counted.gets.Load()
+
+	// Warm SignerInfoExists and GetExistingSignerInfo must not hit KVS.
+	exists, err = db.SignerInfoExists(ctx, alice)
+	require.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, getsAfterStore, counted.gets.Load())
+
+	existing, err := db.GetExistingSignerInfo(ctx, alice, alice)
+	require.NoError(t, err)
+	assert.Equal(t, []string{alice.UniqueID()}, existing)
+	assert.Equal(t, getsAfterStore, counted.gets.Load())
+
+	// Store bob via a separate IdentityStore instance (simulating cold cache / pre-existing entry).
+	otherDB := NewIdentityStore(backend, tmsID)
+	require.NoError(t, otherDB.StoreSignerInfo(ctx, bob, []byte("bob-info")))
+
+	// Interleaved hit (alice), miss-then-found (bob), duplicate (alice), and absent (carol):
+	// order of first occurrence must be preserved, and only bob and carol should touch KVS.
+	existing, err = db.GetExistingSignerInfo(ctx, alice, bob, alice, carol, bob)
+	require.NoError(t, err)
+	assert.Equal(t, []string{alice.UniqueID(), bob.UniqueID()}, existing)
+	assert.Equal(t, getsAfterStore+2, counted.gets.Load())
+
+	// Subsequent lookup for bob is now warm and hits 0 KVS reads.
+	getsBeforeBob := counted.gets.Load()
+	exists, err = db.SignerInfoExists(ctx, bob)
+	require.NoError(t, err)
+	assert.True(t, exists)
+	assert.Equal(t, getsBeforeBob, counted.gets.Load())
+
+	// Carol was not negatively cached: once stored via another instance, db sees it immediately.
+	require.NoError(t, otherDB.StoreSignerInfo(ctx, carol, []byte("carol-info")))
+	exists, err = db.SignerInfoExists(ctx, carol)
+	require.NoError(t, err)
+	assert.True(t, exists)
+
+	// Concurrent reads and writes remain race-free.
+	expectedAll := []string{alice.UniqueID(), bob.UniqueID(), carol.UniqueID()}
+	const workers = 8
+	const iters = 20
+	errCh := make(chan error, workers*iters*2)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for range iters {
+				got, err := db.GetExistingSignerInfo(ctx, alice, bob, carol)
+				if err != nil {
+					errCh <- err
+				} else {
+					assert.Equal(t, expectedAll, got)
+				}
+				if err := db.StoreSignerInfo(ctx, alice, []byte("alice-info")); err != nil {
+					errCh <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		require.NoError(t, err)
+	}
 }

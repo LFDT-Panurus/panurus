@@ -140,22 +140,78 @@ func (v *TypedVerifierDeserializerMultiplex) getMatcher(ctx context.Context, idT
 	return nil, errors.Wrapf(errors.Join(errs...), "failed to find a valid owner matcher for [%s]", idType)
 }
 
+// directIdentityMatcher is an optional fast path for typed verifier deserializers
+// (and MatcherDeserializers wrapped in TypedIdentityVerifierDeserializer) that can
+// match an unwrapped raw identity against its audit info directly, avoiding the
+// intermediate allocation of a driver.Matcher via GetAuditInfoMatcher.
+type directIdentityMatcher interface {
+	MatchIdentity(ctx context.Context, id driver.Identity, ai []byte) error
+}
+
+func directMatcherFor(d TypedVerifierDeserializer) directIdentityMatcher {
+	if dm, ok := d.(directIdentityMatcher); ok {
+		return dm
+	}
+	if wrapped, ok := d.(*TypedIdentityVerifierDeserializer); ok && wrapped != nil && wrapped.MatcherDeserializer != nil {
+		if dm, ok := wrapped.MatcherDeserializer.(directIdentityMatcher); ok {
+			return dm
+		}
+	}
+
+	return nil
+}
+
 func (v *TypedVerifierDeserializerMultiplex) MatchIdentity(ctx context.Context, id driver.Identity, ai []byte) error {
 	// match identity and audit info
 	recipient, err := identity.UnmarshalTypedIdentity(id)
 	if err != nil {
 		return errors.Wrapf(err, "failed to unmarshal identity [%s]", id)
 	}
-	matcher, err := v.getMatcher(ctx, recipient.Type, id, ai)
-	if err != nil {
-		return errors.Wrapf(err, "failed getting audit info matcher for [%s]", id)
-	}
-	err = matcher.Match(ctx, recipient.Identity)
-	if err != nil {
-		return errors.Wrapf(err, "failed to match identity to audit infor for [%s]:[%s]", id, utils.Hashable(ai))
+	v.mutex.RLock()
+	dess := slices.Clone(v.deserializers[recipient.Type])
+	v.mutex.RUnlock()
+	if len(dess) == 0 {
+		return errors.Wrapf(errors.Errorf("no deserializer found for [%v]", recipient.Type), "failed getting audit info matcher for [%s]", id)
 	}
 
-	return nil
+	var errs []error
+	hasMatchErr := false
+	for _, deserializer := range dess {
+		if dm := directMatcherFor(deserializer); dm != nil {
+			if err := dm.MatchIdentity(ctx, recipient.Identity, ai); err != nil {
+				errs = append(errs, err)
+				hasMatchErr = true
+
+				continue
+			}
+
+			return nil
+		}
+
+		matcher, err := deserializer.GetAuditInfoMatcher(ctx, id, ai)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+		if err := matcher.Match(ctx, recipient.Identity); err != nil {
+			errs = append(errs, err)
+			hasMatchErr = true
+
+			continue
+		}
+
+		return nil
+	}
+
+	if hasMatchErr {
+		return errors.Wrapf(errors.Join(errs...), "failed to match identity to audit infor for [%s]:[%s]", id, utils.Hashable(ai))
+	}
+
+	return errors.Wrapf(
+		errors.Wrapf(errors.Join(errs...), "failed to find a valid owner matcher for [%s]", recipient.Type),
+		"failed getting audit info matcher for [%s]", id,
+	)
 }
 
 func (v *TypedVerifierDeserializerMultiplex) GetAuditInfo(ctx context.Context, id driver.Identity, p driver.AuditInfoProvider) ([]byte, error) {

@@ -605,6 +605,132 @@ func TestTypedVerifierDeserializerMultiplex(t *testing.T) {
 		assert.Equal(t, 1, mockMatcher.MatchCallCount())
 	})
 
+	t.Run("MatchIdentity_DirectFastPath", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		mockDeserializer := &identitydrivermock.TypedVerifierDeserializer{}
+		var gotID driver.Identity
+		var gotAI []byte
+		var directCalls int
+		direct := &fakeDirectTypedVerifierDeserializer{
+			TypedVerifierDeserializer: mockDeserializer,
+			matchFn: func(_ context.Context, id driver.Identity, ai []byte) error {
+				directCalls++
+				gotID = id
+				gotAI = ai
+
+				return nil
+			},
+		}
+
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), direct)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		err := multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info"))
+
+		require.NoError(t, err)
+		assert.Equal(t, 1, directCalls)
+		assert.Equal(t, driver.Identity("raw-identity"), gotID)
+		assert.Equal(t, []byte("audit-info"), gotAI)
+		assert.Zero(t, mockDeserializer.GetAuditInfoMatcherCallCount())
+	})
+
+	t.Run("MatchIdentity_WrappedDirectFastPath", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		mockMatcherDes := &drivermock.MatcherDeserializer{}
+		var gotID driver.Identity
+		var gotAI []byte
+		var directCalls int
+		directMatcherDes := &fakeDirectMatcherDeserializer{
+			MatcherDeserializer: mockMatcherDes,
+			matchFn: func(_ context.Context, id driver.Identity, ai []byte) error {
+				directCalls++
+				gotID = id
+				gotAI = ai
+
+				return nil
+			},
+		}
+		wrapped := NewTypedIdentityVerifierDeserializer(&drivermock.VerifierDeserializer{}, directMatcherDes)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), wrapped)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		err := multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info"))
+
+		require.NoError(t, err)
+		assert.Equal(t, 1, directCalls)
+		assert.Equal(t, driver.Identity("raw-identity"), gotID)
+		assert.Equal(t, []byte("audit-info"), gotAI)
+		assert.Zero(t, mockMatcherDes.GetAuditInfoMatcherCallCount())
+	})
+
+	t.Run("MatchIdentity_WrappedFallback", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		mockMatcher := &drivermock.Matcher{}
+		mockMatcher.MatchReturns(nil)
+		mockMatcherDes := &drivermock.MatcherDeserializer{}
+		mockMatcherDes.GetAuditInfoMatcherReturns(mockMatcher, nil)
+
+		wrapped := NewTypedIdentityVerifierDeserializer(&drivermock.VerifierDeserializer{}, mockMatcherDes)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), wrapped)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		err := multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info"))
+
+		require.NoError(t, err)
+		assert.Equal(t, 1, mockMatcherDes.GetAuditInfoMatcherCallCount())
+		assert.Equal(t, 1, mockMatcher.MatchCallCount())
+	})
+
+	t.Run("MatchIdentity_MultiDeserializerFallbackAndFastPath", func(t *testing.T) {
+		multiplex := NewTypedVerifierDeserializerMultiplex()
+
+		firstErr := errors.New("first deserializer mismatch")
+		first := &fakeDirectTypedVerifierDeserializer{
+			TypedVerifierDeserializer: &identitydrivermock.TypedVerifierDeserializer{},
+			matchFn: func(context.Context, driver.Identity, []byte) error {
+				return firstErr
+			},
+		}
+		second := &fakeDirectTypedVerifierDeserializer{
+			TypedVerifierDeserializer: &identitydrivermock.TypedVerifierDeserializer{},
+			matchFn: func(context.Context, driver.Identity, []byte) error {
+				return nil
+			},
+		}
+
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), first)
+		multiplex.AddTypedVerifierDeserializer(identity.Type(99), second)
+
+		typedID := createTypedIdentity(t, identity.Type(99), []byte("raw-identity"))
+		require.NoError(t, multiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info")))
+
+		// When all deserializers fail, errors.Is preserves every underlying error.
+		failMultiplex := NewTypedVerifierDeserializerMultiplex()
+		secondErr := errors.New("second matcher error")
+		fallback := &identitydrivermock.TypedVerifierDeserializer{}
+		fallback.GetAuditInfoMatcherReturns(nil, secondErr)
+		failMultiplex.AddTypedVerifierDeserializer(identity.Type(99), first)
+		failMultiplex.AddTypedVerifierDeserializer(identity.Type(99), fallback)
+
+		err := failMultiplex.MatchIdentity(context.Background(), typedID, []byte("audit-info"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to match identity to audit infor")
+		require.ErrorIs(t, err, firstErr)
+		require.ErrorIs(t, err, secondErr)
+
+		// When all fallback deserializers fail GetAuditInfoMatcher, matcher error wrapping is preserved.
+		matcherOnlyFail := NewTypedVerifierDeserializerMultiplex()
+		matcherOnlyFail.AddTypedVerifierDeserializer(identity.Type(99), fallback)
+		err = matcherOnlyFail.MatchIdentity(context.Background(), typedID, []byte("audit-info"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed getting audit info matcher")
+		assert.Contains(t, err.Error(), "failed to find a valid owner matcher")
+		require.ErrorIs(t, err, secondErr)
+	})
+
 	// Test success getting AuditInfo for an id of a type that corresponds to a deserializer on
 	// a TypedVerifierDeserializerMultiplex and using an AuditInfoProvider
 	t.Run("GetAuditInfo_Success", func(t *testing.T) {
@@ -972,4 +1098,22 @@ func TestDeserializerMultiplexConcurrency(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+type fakeDirectTypedVerifierDeserializer struct {
+	TypedVerifierDeserializer
+	matchFn func(ctx context.Context, id driver.Identity, ai []byte) error
+}
+
+func (f *fakeDirectTypedVerifierDeserializer) MatchIdentity(ctx context.Context, id driver.Identity, ai []byte) error {
+	return f.matchFn(ctx, id, ai)
+}
+
+type fakeDirectMatcherDeserializer struct {
+	driver.MatcherDeserializer
+	matchFn func(ctx context.Context, id driver.Identity, ai []byte) error
+}
+
+func (f *fakeDirectMatcherDeserializer) MatchIdentity(ctx context.Context, id driver.Identity, ai []byte) error {
+	return f.matchFn(ctx, id, ai)
 }

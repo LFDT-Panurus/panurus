@@ -1899,7 +1899,6 @@ github.com/LFDT-Panurus/panurus/token/services/utils.Hasher
 github.com/LFDT-Panurus/panurus/token/services/utils.IdentityFunc
 github.com/LFDT-Panurus/panurus/token/services/utils.Logger
 github.com/LFDT-Panurus/panurus/token/services/utils/cache.NoCache
-github.com/LFDT-Panurus/panurus/token/services/utils/cache.SecondChanceCache
 github.com/LFDT-Panurus/panurus/token/services/utils/cache.ZeroCost
 github.com/LFDT-Panurus/panurus/token/services/utils/drivers.Holder
 github.com/LFDT-Panurus/panurus/token/services/utils/json.UnmarshalWithDisallowUnknownFields
